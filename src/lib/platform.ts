@@ -94,6 +94,23 @@ export function isEmbeddedWebView(
   return false;
 }
 
+/**
+ * True when running inside the native app wrapper (the Capacitor
+ * shell), as opposed to a real browser tab or an installed PWA.
+ * This is the gate for native-only capabilities such as the
+ * native Google sign-in bridge (src/infrastructure/auth/
+ * nativeGoogleSignIn.ts): the Capacitor bridge global is the
+ * strongest signal, and the remaining embedded-WebView heuristics
+ * in isEmbeddedWebView() are exactly what PlatformContext exposes
+ * as `isNativeWrapper`, so both stay in lockstep.
+ */
+export function isNativeWrapper(
+  userAgent?: string,
+  globals: WebViewGlobalsLike = typeof window !== 'undefined' ? (window as unknown as WebViewGlobalsLike) : {},
+): boolean {
+  return isEmbeddedWebView(userAgent, globals);
+}
+
 export interface NavigatorLike {
   userAgent: string;
   maxTouchPoints?: number;

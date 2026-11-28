@@ -1,6 +1,6 @@
 import { db } from '../database/dexie-db';
 import { MatchScorecard, DomainEvent, MatchStatus, MatchResultType } from '@/domain/cricket/types';
-import { SyncEngine } from '../sync/SyncEngine';
+import { loadSyncEngine } from '../sync/loadSyncEngine';
 import { StorageManagerService } from './StorageManagerService';
 
 /**
@@ -109,6 +109,7 @@ export class MatchRepository {
     // already saved as PENDING, and the failure is recorded
     // durably in app_metadata ('sync_queue_error') so it is
     // visible instead of pending forever with no op behind it.
+    const SyncEngine = await loadSyncEngine();
     const queued = await SyncEngine.queueMutation('UPSERT_MATCH', scorecard, scorecard.id);
     if (!queued) {
       await SyncEngine.recordQueueFailure(scorecard.id, 'UPSERT_MATCH');
@@ -156,6 +157,7 @@ export class MatchRepository {
     });
 
     // P3-M4: surface a failed queue write (see saveMatch).
+    const SyncEngine = await loadSyncEngine();
     const queued = await SyncEngine.queueMutation('UPSERT_MATCH', scorecard, scorecard.id);
     if (!queued) {
       await SyncEngine.recordQueueFailure(scorecard.id, 'UPSERT_MATCH');
@@ -296,6 +298,7 @@ export class MatchRepository {
 
     // P3-M4: the record itself is gone, so the app_metadata
     // failure record is the only surface for a failed queue write.
+    const SyncEngine = await loadSyncEngine();
     const queued = await SyncEngine.queueMutation('DELETE_MATCH', { id }, id);
     if (!queued) {
       await SyncEngine.recordQueueFailure(id, 'DELETE_MATCH');
@@ -317,6 +320,7 @@ export class MatchRepository {
 
     for (const id of ids) {
       // P3-M4: record failed queue writes (see deleteMatch).
+      const SyncEngine = await loadSyncEngine();
       const queued = await SyncEngine.queueMutation('DELETE_MATCH', { id }, id);
       if (!queued) {
         await SyncEngine.recordQueueFailure(id, 'DELETE_MATCH');

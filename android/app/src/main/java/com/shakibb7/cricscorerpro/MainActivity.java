@@ -32,6 +32,20 @@ public class MainActivity extends BridgeActivity {
         if (webView == null) {
             return;
         }
+        // Phase 1.5: serve dynamic-route placeholder shells at the
+        // real URL (single document load, no 404.html redirector
+        // round-trip). Install point verified against the Capacitor
+        // 6.2.3 sources in node_modules: Bridge's constructor (run
+        // inside super.onCreate above, via BridgeActivity.load())
+        // sets its default BridgeWebViewClient exactly once in
+        // Bridge.loadWebView(), and nothing afterwards re-sets it -
+        // grep over com.getcapacitor/*.java shows the only
+        // setWebViewClient call sites are Bridge.loadWebView() and
+        // Bridge.setWebViewClient() itself; BridgeActivity/Bridge
+        // onStart/onResume/onPause/onStop never touch the client.
+        // So installing here, after super.onCreate, is final.
+        bridge.setWebViewClient(new ShellWebViewClient(bridge));
+
         ViewCompat.setOnApplyWindowInsetsListener(webView, (view, insets) -> {
             Insets bars = insets.getInsets(
                     WindowInsetsCompat.Type.systemBars()

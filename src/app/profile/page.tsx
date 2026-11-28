@@ -4,10 +4,11 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { useSyncStatusOptional } from '@/context/SyncContext';
-import { SyncEngine, SyncStatusSnapshot } from '@/infrastructure/sync/SyncEngine';
+import type { SyncStatusSnapshot } from '@/infrastructure/sync/SyncEngine';
+import { loadSyncEngine } from '@/infrastructure/sync/loadSyncEngine';
 import { db } from '@/infrastructure/database/dexie-db';
 import { UserProfileService } from '@/infrastructure/auth/UserProfileService';
-import { getFirebaseConfigDiagnostics } from '@/infrastructure/auth/firebase';
+import { getFirebaseConfigDiagnostics } from '@/infrastructure/auth/firebase-config';
 import { useRouter } from 'next/navigation';
 import { GoogleConnectionStatusBadge } from '@/components/profile/GoogleConnectionStatusBadge';
 import { GoogleDriveBackupSection } from '@/components/profile/GoogleDriveBackupSection';
@@ -203,23 +204,32 @@ export default function ProfilePage() {
     // depend on actually changed.
     let lastPendingCount = -1;
     let lastFailedCount = -1;
-    const unsubSync = SyncEngine.subscribe((snapshot) => {
-      setSyncSnapshot(snapshot);
-      if (
-        snapshot.pendingCount !== lastPendingCount ||
-        snapshot.failedCount !== lastFailedCount
-      ) {
-        lastPendingCount = snapshot.pendingCount;
-        lastFailedCount = snapshot.failedCount;
-        loadLocalStats();
-      }
-    });
+    let unsubSync: (() => void) | undefined;
+    void loadSyncEngine()
+      .then((SyncEngine) => {
+        if (cancelled) return;
+        unsubSync = SyncEngine.subscribe((snapshot) => {
+          setSyncSnapshot(snapshot);
+          if (
+            snapshot.pendingCount !== lastPendingCount ||
+            snapshot.failedCount !== lastFailedCount
+          ) {
+            lastPendingCount = snapshot.pendingCount;
+            lastFailedCount = snapshot.failedCount;
+            loadLocalStats();
+          }
+        });
+      })
+      .catch(() => {
+        // Engine chunk failed to load (offline first visit): the
+        // shared SyncContext snapshot still drives the status pill.
+      });
 
     return () => {
       cancelled = true;
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
-      unsubSync();
+      unsubSync?.();
     };
   }, []);
 
@@ -243,7 +253,14 @@ export default function ProfilePage() {
 
   async function loadLocalStats() {
     try {
-      await SyncEngine.pruneCompletedQueue();
+      // Best-effort prune via the lazy engine: a failed chunk load
+      // must not block the local counts below.
+      try {
+        const SyncEngine = await loadSyncEngine();
+        await SyncEngine.pruneCompletedQueue();
+      } catch {
+        // Engine unavailable this visit; prune happens next load.
+      }
       const [matchesCount, teamsCount, tournamentsCount, groundsCount, pendingSyncCount] = await Promise.all([
         db.matches.count(),
         db.teams.count(),
@@ -1310,7 +1327,7 @@ export default function ProfilePage() {
                   )}
                 </div>
                 <button
-                  onClick={() => { void SyncEngine.retryFailed(); }}
+                  onClick={() => { void loadSyncEngine().then((SyncEngine) => SyncEngine.retryFailed()).catch(() => {}); }}
                   className="shrink-0 inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-full text-caption font-semibold bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/30"
                 >
                   <RefreshCw className="w-3 h-3" />

@@ -1,6 +1,6 @@
 import { db } from '../database/dexie-db';
 import { CricketGround, MatchScorecard, LocationSource, NamingSource } from '@/domain/cricket/types';
-import { SyncEngine } from '../sync/SyncEngine';
+import { loadSyncEngine } from '../sync/loadSyncEngine';
 import { SmartGroundDetectionService } from '../maps/SmartGroundDetectionService';
 import { MatchRepository } from './MatchRepository';
 
@@ -259,6 +259,7 @@ export class GroundRepository {
         await db.grounds.put(updated);
         // P3-M4: record a failed queue write durably instead of
         // leaving the ground PENDING with no op behind it.
+        const SyncEngine = await loadSyncEngine();
         const queuedUpdate = await SyncEngine.queueMutation('UPSERT_GROUND', updated, updated.id);
         if (!queuedUpdate) {
           await SyncEngine.recordQueueFailure(updated.id, 'UPSERT_GROUND');
@@ -339,6 +340,7 @@ export class GroundRepository {
         duplicate.syncStatus = 'PENDING';
         await db.grounds.put(duplicate);
         // P3-M4: see the update path above.
+        const SyncEngine = await loadSyncEngine();
         const queuedDuplicate = await SyncEngine.queueMutation('UPSERT_GROUND', duplicate, duplicate.id);
         if (!queuedDuplicate) {
           await SyncEngine.recordQueueFailure(duplicate.id, 'UPSERT_GROUND');
@@ -379,6 +381,7 @@ export class GroundRepository {
 
     await db.grounds.put(newGround);
     // P3-M4: see the update path above.
+    const SyncEngine = await loadSyncEngine();
     const queuedCreate = await SyncEngine.queueMutation('UPSERT_GROUND', newGround, newGround.id);
     if (!queuedCreate) {
       await SyncEngine.recordQueueFailure(newGround.id, 'UPSERT_GROUND');
@@ -451,6 +454,7 @@ export class GroundRepository {
   static async deleteGround(id: string): Promise<void> {
     await db.grounds.delete(id);
     // P3-M4: the record is gone; app_metadata is the surface.
+    const SyncEngine = await loadSyncEngine();
     const queued = await SyncEngine.queueMutation('DELETE_GROUND', { id }, id);
     if (!queued) {
       await SyncEngine.recordQueueFailure(id, 'DELETE_GROUND');

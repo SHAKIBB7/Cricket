@@ -4,12 +4,12 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { GitBranch, Cloud, Smartphone } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { ConfirmationDialog } from '@/components/overlay/ConfirmationDialog';
-import {
-  SyncEngine,
-  type SyncConflictChoice,
-  type SyncConflictEntityType,
-  type SyncConflictItem,
+import type {
+  SyncConflictChoice,
+  SyncConflictEntityType,
+  SyncConflictItem,
 } from '@/infrastructure/sync/SyncEngine';
+import { loadSyncEngine } from '@/infrastructure/sync/loadSyncEngine';
 
 interface SyncConflictsSectionProps {
   /** Called after a successful resolution so the page can refresh its stats. */
@@ -44,6 +44,7 @@ export function SyncConflictsSection({ onRestoreComplete, onNotify }: SyncConfli
 
   const load = useCallback(async () => {
     try {
+      const SyncEngine = await loadSyncEngine();
       setConflicts(await SyncEngine.listConflicts());
     } catch {
       setConflicts([]);
@@ -52,7 +53,8 @@ export function SyncConflictsSection({ onRestoreComplete, onNotify }: SyncConfli
 
   useEffect(() => {
     let live = true;
-    SyncEngine.listConflicts()
+    loadSyncEngine()
+      .then((SyncEngine) => SyncEngine.listConflicts())
       .then((items) => {
         if (live) setConflicts(items);
       })
@@ -83,6 +85,7 @@ export function SyncConflictsSection({ onRestoreComplete, onNotify }: SyncConfli
     if (!pending || resolving) return;
     setResolving(true);
     try {
+      const SyncEngine = await loadSyncEngine();
       const ok = await SyncEngine.resolveConflict(
         pending.item.branchId,
         pending.item.entityType,

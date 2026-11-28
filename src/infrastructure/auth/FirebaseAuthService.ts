@@ -23,6 +23,7 @@ import { UserProfileService, UserProfileData } from './UserProfileService';
 import { FeatureHubRepository } from '../storage/FeatureHubRepository';
 import { GoogleDriveService } from '../storage/GoogleDriveService';
 import { isEmbeddedWebView } from '@/lib/platform';
+import { signInWithGoogleNative } from './nativeGoogleSignIn';
 
 export interface AuthActionResult {
   success: boolean;
@@ -183,6 +184,17 @@ export class FirebaseAuthService {
    * popup (auth/popup-blocked). On success of the redirect call
    * the page navigates away, so the returned result only
    * surfaces if navigation was somehow prevented.
+   *
+   * AF programme (2026-11-28): inside the native wrapper the
+   * redirect flow does not complete properly, so the wrapper
+   * branch now attempts NATIVE Google sign-in FIRST (system
+   * account picker via @capacitor-firebase/authentication,
+   * bridged into this same web Auth instance — see
+   * nativeGoogleSignIn.ts). A native failure surfaces a normal
+   * error result and NEVER falls through to the redirect flow
+   * inside the wrapper. The redirect path below only remains
+   * for the defensive 'not-native' case (an embedded WebView
+   * without the native bridge). Web behaviour is unchanged.
    */
   static async signInWithGoogle(): Promise<AuthActionResult> {
     if (!checkFirebaseConfigured()) {
@@ -193,6 +205,19 @@ export class FirebaseAuthService {
     }
 
     if (isEmbeddedWebView()) {
+      const native = await signInWithGoogleNative();
+      if (native.status === 'success') {
+        return await this.completeGoogleSignIn(native.userCredential);
+      }
+      if (native.status === 'error') {
+        if (native.cancelled) {
+          return { success: false, cancelled: true };
+        }
+        const { message } = this.formatAuthError({ code: native.code });
+        return { success: false, error: message, cancelled: false };
+      }
+      // native.status === 'not-native': embedded WebView without
+      // the native bridge — keep the P-1 redirect behaviour.
       try {
         await signInWithRedirect(auth, googleAuthProvider);
         return { success: false, cancelled: true };
