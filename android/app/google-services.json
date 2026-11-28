@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "687129620648",
+    "project_id": "cricket-proo",
+    "storage_bucket": "cricket-proo.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:687129620648:android:a1d735c378cfc23129529d",
+        "android_client_info": {
+          "package_name": "com.shakibb7.cricscorerpro"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "687129620648-64mo06thjif4v1rplnr2h0al7r3gno35.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAsVBNA-NdY8YOwVw4558Ov1QXA6DLfny8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "687129620648-64mo06thjif4v1rplnr2h0al7r3gno35.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
