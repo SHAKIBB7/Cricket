@@ -345,18 +345,36 @@ export class StorageManagerService {
     // 'CONFLICT'). Restoring one as a standalone match created a
     // phantom duplicate that then uploaded as a separate cloud
     // record. They are dropped here, with their events.
+    // Bug hunt 3 D3-2: branches exist for EVERY entity type
+    // (SyncEngine branches teams/tournaments/grounds the same
+    // way), but the D-L4 filter only covered matches — a team
+    // branch restored as a standalone "(Local Conflict)" record
+    // and was queued for upload. The drop now covers all four
+    // types (the Drive restore filters identically).
+    const conflictIdsOf = (records: any[]): Set<string> =>
+      new Set(
+        records
+          .filter(
+            (r: any) =>
+              r &&
+              typeof r.id === 'string' &&
+              (r.id.includes('_local_conflict_') || r.syncStatus === 'CONFLICT'),
+          )
+          .map((r: any) => r.id as string),
+      );
     const rawMatchesForImport = Array.isArray(data.matches) ? data.matches : [];
-    const conflictMatchIds = new Set(
-      rawMatchesForImport
-        .filter(
-          (r: any) =>
-            r &&
-            typeof r.id === 'string' &&
-            (r.id.includes('_local_conflict_') || r.syncStatus === 'CONFLICT'),
-        )
-        .map((r: any) => r.id as string),
-    );
-    droppedRecords += conflictMatchIds.size;
+    const rawTeamsForImport = Array.isArray(data.teams) ? data.teams : [];
+    const rawTournamentsForImport = Array.isArray(data.tournaments) ? data.tournaments : [];
+    const rawGroundsForImport = Array.isArray(data.grounds) ? data.grounds : [];
+    const conflictMatchIds = conflictIdsOf(rawMatchesForImport);
+    const conflictTeamIds = conflictIdsOf(rawTeamsForImport);
+    const conflictTournamentIds = conflictIdsOf(rawTournamentsForImport);
+    const conflictGroundIds = conflictIdsOf(rawGroundsForImport);
+    droppedRecords +=
+      conflictMatchIds.size +
+      conflictTeamIds.size +
+      conflictTournamentIds.size +
+      conflictGroundIds.size;
 
     return {
       matches: keepValid(rawMatchesForImport, (r) =>
@@ -371,12 +389,15 @@ export class StorageManagerService {
       matchEvents: keepValid(Array.isArray(data.matchEvents) ? data.matchEvents : [], (e) =>
         e && typeof e === 'object' && typeof e.eventId === 'string' && typeof e.matchId === 'string'
         && !conflictMatchIds.has(e.matchId)),
-      teams: keepValid(Array.isArray(data.teams) ? data.teams : [], (r) =>
-        this.hasUsableId(r) && this.isStringField(r, 'name')),
-      tournaments: keepValid(Array.isArray(data.tournaments) ? data.tournaments : [], (r) =>
-        this.hasUsableId(r) && this.isStringField(r, 'name') && Array.isArray(r.teams)),
-      grounds: keepValid(Array.isArray(data.grounds) ? data.grounds : [], (r) =>
-        this.hasUsableId(r) && this.isStringField(r, 'name')),
+      teams: keepValid(rawTeamsForImport, (r) =>
+        this.hasUsableId(r) && this.isStringField(r, 'name')
+        && !conflictTeamIds.has(r.id)),
+      tournaments: keepValid(rawTournamentsForImport, (r) =>
+        this.hasUsableId(r) && this.isStringField(r, 'name') && Array.isArray(r.teams)
+        && !conflictTournamentIds.has(r.id)),
+      grounds: keepValid(rawGroundsForImport, (r) =>
+        this.hasUsableId(r) && this.isStringField(r, 'name')
+        && !conflictGroundIds.has(r.id)),
       version: data.version,
       exportedAt: typeof data.exportedAt === 'string' ? data.exportedAt : undefined,
       droppedRecords,
@@ -468,9 +489,20 @@ export class StorageManagerService {
       // re-uploaded under B's session on the next sync. Mirror
       // the Drive rule when the caller knows the current uid.
       if (expectedUserUid) {
-        for (const m of data.matches) {
-          const mUid = (m as any)?.userId || (m as any)?.user_id;
-          if (mUid && mUid !== expectedUserUid) {
+        // Bug hunt 3 D3-3: the D-L3 check used to iterate matches
+        // only — a backup carrying another account's teams,
+        // tournaments or grounds (and no foreign matches) passed
+        // and those records were re-uploaded under the current
+        // account. Every entity type is checked now.
+        const allRestoredRecords = [
+          ...data.matches,
+          ...data.teams,
+          ...data.tournaments,
+          ...data.grounds,
+        ];
+        for (const record of allRestoredRecords) {
+          const recordUid = (record as any)?.userId || (record as any)?.user_id;
+          if (recordUid && recordUid !== expectedUserUid) {
             return {
               success: false,
               restored: zero,

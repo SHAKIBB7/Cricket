@@ -10,7 +10,9 @@ import com.getcapacitor.BridgeWebViewClient;
 
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Phase 1.5 native route interceptor for the Capacitor shell.
@@ -39,9 +41,11 @@ import java.util.List;
  *
  * The pattern table below MUST mirror DYNAMIC_ROUTE_PATTERNS in
  * src/lib/shellRoutes.ts exactly (same prefixes, same dynamic
- * segment indices, same placeholder paths). The probe rig
- * (~/workspace/rigs/shell-probe-intercept.cjs) extracts this table
- * and compares it against shellRoutes.ts as a drift guard.
+ * segment indices, same placeholder paths). The in-repo unit test
+ * src/__tests__/shell-webview-client-drift.test.ts parses both
+ * tables and fails CI on any drift (bug hunt 3, P3-5); the probe
+ * rig (~/workspace/rigs/shell-probe-intercept.cjs) checks the same
+ * parity behaviourally.
  */
 public class ShellWebViewClient extends BridgeWebViewClient {
 
@@ -146,9 +150,25 @@ public class ShellWebViewClient extends BridgeWebViewClient {
         // the real dynamic path plus a payload suffix (see below).
         // Strip a trailing payload suffix before pattern matching so
         // both cases share the exact-segment rule.
+        //
+        // P3-7 tightening: the suffix alone is not enough — a plain
+        // fetch() of a real .txt asset under a dynamic prefix would
+        // otherwise be served the placeholder flight payload. Flight
+        // requests are positively identified by the headers Next.js
+        // always sends (RSC / Next-Router-*); without one of them a
+        // non-main-frame request is not ours. Sub-frame DOCUMENT
+        // loads (no .txt suffix) also fall through to Capacitor
+        // here — deliberately: the app has no iframes under these
+        // prefixes today, and serving an app document into a frame
+        // is not a behaviour to grow by accident. Residual: if a
+        // future feature iframes a dynamic route, that frame takes
+        // the old 404-redirector path (functional, slower).
         String pathForMatch = rawPath;
         boolean payloadRequest = false;
         if (!mainFrame) {
+            if (!isFlightPayloadRequest(request)) {
+                return null;
+            }
             if (rawPath.endsWith("/index.txt")) {
                 pathForMatch = rawPath.substring(0, rawPath.length() - "/index.txt".length());
                 payloadRequest = true;
@@ -197,7 +217,29 @@ public class ShellWebViewClient extends BridgeWebViewClient {
             try {
                 InputStream input = view.getContext().getAssets().open(assetPath);
                 String mime = payloadRequest ? "text/plain" : "text/html";
-                return new WebResourceResponse(mime, "UTF-8", input);
+                WebResourceResponse response = new WebResourceResponse(mime, "UTF-8", input);
+                // P3-6: give the synthetic response an explicit
+                // status line and headers instead of a bare default
+                // 200. Cache-Control: no-store is the load-bearing
+                // one — this placeholder shell is served AT a real
+                // record URL, and no HTTP cache layer in the WebView
+                // may store it under that URL (a later visit would
+                // otherwise risk a stale shell for a live record).
+                // Content-Length is deliberately NOT set: the asset
+                // stream's length is not known without reading it
+                // fully here. Residual (documented, not fixable from
+                // shouldInterceptRequest): once this response is
+                // returned, a mid-stream asset read failure cannot
+                // fall back to Capacitor's errorPath — the stream is
+                // consumed on WebView threads after return. The
+                // assets are packaged in the APK and opened
+                // successfully above, so that window is minimal.
+                response.setStatusCodeAndReasonPhrase(200, "OK");
+                Map<String, String> headers = new HashMap<>();
+                headers.put("Cache-Control", "no-store");
+                headers.put("Content-Type", mime + "; charset=UTF-8");
+                response.setResponseHeaders(headers);
+                return response;
             } catch (Throwable assetMissing) {
                 // Placeholder asset absent (e.g. a payload file the
                 // export did not emit): fall through to Capacitor's
@@ -206,6 +248,31 @@ public class ShellWebViewClient extends BridgeWebViewClient {
             }
         }
         return null;
+    }
+
+    /**
+     * True when a non-main-frame request positively identifies as a
+     * Next.js RSC/flight payload request via its headers (P3-7).
+     * Header names from Chromium are matched case-insensitively.
+     */
+    private static boolean isFlightPayloadRequest(WebResourceRequest request) {
+        Map<String, String> headers = request.getRequestHeaders();
+        if (headers == null) {
+            return false;
+        }
+        for (String name : headers.keySet()) {
+            if (name == null) {
+                continue;
+            }
+            String lower = name.toLowerCase(java.util.Locale.ROOT);
+            if (lower.equals("rsc")
+                    || lower.equals("next-router-state-tree")
+                    || lower.equals("next-router-prefetch")
+                    || lower.equals("next-url")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Splits a raw URL path into its non-empty segments, undecoded. */

@@ -34,9 +34,30 @@ export type NativeGoogleSignInResult =
   | { status: 'success'; userCredential: UserCredential }
   | { status: 'error'; code: string; message: string; cancelled: boolean };
 
-/** Plugin / Google Sign-In cancellation surfaces as a "cancel"-flavoured code or message (e.g. ApiException 12501). */
+/**
+ * Was this failure the user cancelling the account picker?
+ *
+ * The plugin's REAL error shape (verified against the installed
+ * 6.3.1 Android sources): FirebaseAuthenticationHelper
+ * .createErrorCode() returns a code ONLY for FirebaseAuthException;
+ * for a Google ApiException it returns null, and
+ * handleFailedSignIn() rejects the call with
+ * call.reject(message, null). So a cancellation (ApiException
+ * status 12501, SIGN_IN_CANCELLED) reaches JS with NO usable code
+ * — the status survives only inside the message, which is the
+ * ApiException's string form: either the numeric form
+ * "12501: <statusMessage>" or the Status.toString() form
+ * containing "SIGN_IN_CANCELLED". Detection must therefore scan
+ * the message for those, not just look for a '12501' code (which
+ * the plugin never emits for this path; kept below only as a
+ * belt-and-braces check for other surfaces).
+ */
 function looksCancelled(code: string, message: string): boolean {
-  return /cancel/i.test(code) || /cancel/i.test(message) || code === '12501';
+  if (/cancel/i.test(code) || /cancel/i.test(message)) return true;
+  if (code === '12501') return true;
+  if (/(^|\D)12501(\D|$)/.test(message)) return true;
+  if (/SIGN_IN_CANCELLED/.test(message)) return true;
+  return false;
 }
 
 export async function signInWithGoogleNative(): Promise<NativeGoogleSignInResult> {

@@ -557,12 +557,21 @@ export class GoogleDriveService {
           `Unauthorized backup: This backup belongs to another user (${backupData.userUid}). Cannot restore to account (${options.expectedUserUid}).`
         );
       }
-      if (Array.isArray(backupData.matches)) {
-        for (const m of backupData.matches) {
-          const mUid = m?.userId || m?.user_id;
-          if (mUid && mUid !== options.expectedUserUid) {
-            throw new Error('Unauthorized backup: Payload contains records belonging to a different user.');
-          }
+      // Bug hunt 3 D3-3: the per-record check used to cover
+      // matches only — another account's teams/tournaments/
+      // grounds passed and were re-uploaded under the current
+      // account. Every entity type is checked now (the file
+      // import in StorageManagerService checks identically).
+      const ownershipChecked: any[] = [
+        ...(Array.isArray(backupData.matches) ? backupData.matches : []),
+        ...(Array.isArray(backupData.teams) ? backupData.teams : []),
+        ...(Array.isArray(backupData.tournaments) ? backupData.tournaments : []),
+        ...(Array.isArray(backupData.grounds) ? backupData.grounds : []),
+      ];
+      for (const record of ownershipChecked) {
+        const recordUid = record?.userId || record?.user_id;
+        if (recordUid && recordUid !== options.expectedUserUid) {
+          throw new Error('Unauthorized backup: Payload contains records belonging to a different user.');
         }
       }
     }
@@ -573,9 +582,25 @@ export class GoogleDriveService {
     const rawEvents = Array.isArray(backupData.matchEvents) ? backupData.matchEvents : [];
     const rawGrounds = Array.isArray(backupData.grounds) ? backupData.grounds : [];
 
+    // Bug hunt 3 D3-2: sync conflict branches
+    // (`<id>_local_conflict_<ts>`, syncStatus 'CONFLICT') are
+    // ordinary rows in the source tables, so backups contain
+    // them. The file import drops them (D-L4); this path had no
+    // filtering at all, so a branch restored as a standalone
+    // "(Local Conflict)" record and was queued for upload as a
+    // phantom duplicate cloud record. Drop branches of every
+    // entity type here too, with the branch matches' events.
+    const isConflictBranch = (r: any): boolean =>
+      !!r &&
+      typeof r.id === 'string' &&
+      (r.id.includes('_local_conflict_') || r.syncStatus === 'CONFLICT');
+    const conflictMatchIds = new Set(
+      rawMatches.filter(isConflictBranch).map((m: any) => m.id as string)
+    );
+
     // Structural integrity validation & v1 -> v2 -> v3 migration
     const validMatches = rawMatches.filter(
-      (m: any) => m && typeof m === 'object' && typeof m.id === 'string' && m.id.trim() !== ''
+      (m: any) => m && typeof m === 'object' && typeof m.id === 'string' && m.id.trim() !== '' && !isConflictBranch(m)
     );
     // P3-M2: capture each match's age BEFORE the updatedAt backfill
     // below — backfilling a missing updatedAt with "now" would make
@@ -592,7 +617,7 @@ export class GoogleDriveService {
     }
 
     const validTeams = rawTeams.filter(
-      (t: any) => t && typeof t === 'object' && typeof t.id === 'string' && t.id.trim() !== ''
+      (t: any) => t && typeof t === 'object' && typeof t.id === 'string' && t.id.trim() !== '' && !isConflictBranch(t)
     );
     for (const t of validTeams) {
       // F9-β2: storage is object-form — normalise restored players,
@@ -614,13 +639,13 @@ export class GoogleDriveService {
     for (const t of validTeams) t.syncStatus = 'PENDING';
 
     const validTournaments = rawTournaments.filter(
-      (tr: any) => tr && typeof tr === 'object' && typeof tr.id === 'string' && tr.id.trim() !== ''
+      (tr: any) => tr && typeof tr === 'object' && typeof tr.id === 'string' && tr.id.trim() !== '' && !isConflictBranch(tr)
     );
     const validMatchEvents = rawEvents.filter(
-      (e: any) => e && typeof e === 'object' && typeof e.eventId === 'string' && typeof e.matchId === 'string'
+      (e: any) => e && typeof e === 'object' && typeof e.eventId === 'string' && typeof e.matchId === 'string' && !conflictMatchIds.has(e.matchId)
     );
     const validGrounds = rawGrounds.filter(
-      (g: any) => g && typeof g === 'object' && typeof g.id === 'string' && g.id.trim() !== ''
+      (g: any) => g && typeof g === 'object' && typeof g.id === 'string' && g.id.trim() !== '' && !isConflictBranch(g)
     );
     // D-3 (continued from above): tournaments and grounds get
     // the same PENDING treatment once they exist.

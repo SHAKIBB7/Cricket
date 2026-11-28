@@ -151,9 +151,15 @@ function penaltyEventViews(events: DomainEvent[], inningsNumber: number): Penalt
     // next over would invent a phantom over row with runs but no
     // balls.
     const over = legalSoFar === 0 ? 1 : Math.floor((legalSoFar - 1) / 6) + 1;
+    // Bug hunt 3 C3-5: at an exact over boundary legalSoFar % 6 is 0,
+    // which stamped the award "0.0" / "1.0" — duplicating the
+    // innings-start label. The feed's own notation for the last ball
+    // of the completed over is ".6", so the ball part is the position
+    // of the most recent legal ball within its over.
+    const ballPart = legalSoFar === 0 ? 0 : ((legalSoFar - 1) % 6) + 1;
     views.push({
       ev,
-      overText: `${over - 1}.${legalSoFar % 6}`,
+      overText: `${over - 1}.${ballPart}`,
       over,
       runs,
       awardedToBattingTeam: ev.payload?.awardedToBattingTeam !== false,

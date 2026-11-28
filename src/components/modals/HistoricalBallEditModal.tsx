@@ -29,6 +29,11 @@ export function HistoricalBallEditModal({
   const [runsScored, setRunsScored] = useState(0);
   const [deliveryType, setDeliveryType] = useState<'legal' | 'wide' | 'no_ball' | 'byes' | 'leg_byes'>('legal');
   const [isWicket, setIsWicket] = useState(false);
+  // Bug hunt 3 C3-1: a retired-hurt ball is stored post-conversion
+  // (isWicket=false, flag on ballInput.isRetiredHurt), so pre-filling
+  // from isWicket alone dropped the retirement on save. Track it and
+  // re-send it so the replay re-applies the retirement.
+  const [isRetiredHurt, setIsRetiredHurt] = useState(false);
   const [dismissalType, setDismissalType] = useState<DismissalType>('Bowled');
   const [isStrikerOut, setIsStrikerOut] = useState(true);
   const [fielderName, setFielderName] = useState('');
@@ -47,6 +52,10 @@ export function HistoricalBallEditModal({
     else setDeliveryType('legal');
 
     setIsWicket(!!p.isWicket);
+    setIsRetiredHurt(
+      p.ballInput?.isRetiredHurt === true ||
+        (p.dismissalType === 'Retired Hurt' && !p.isWicket)
+    );
     setDismissalType(p.dismissalType || 'Bowled');
     setIsStrikerOut(p.isStrikerOut !== false);
     setFielderName(p.fielderName || '');
@@ -58,6 +67,11 @@ export function HistoricalBallEditModal({
   const ballNumber = p.ballNumber ?? (ballIndex + 1);
 
   const handleSave = () => {
+    // C3-1: when the ball being edited was a retirement and the user
+    // has not turned it into a genuine wicket, re-send the retirement
+    // (flag + 'Retired Hurt' type) so the engine's conversion re-fires
+    // on replay instead of un-retiring the batter.
+    const keepsRetirement = isRetiredHurt && !isWicket;
     const updatedInput: BallInput = {
       runsScored,
       isWide: deliveryType === 'wide',
@@ -65,10 +79,15 @@ export function HistoricalBallEditModal({
       isByes: deliveryType === 'byes',
       isLegByes: deliveryType === 'leg_byes',
       isWicket,
-      dismissalType: isWicket ? dismissalType : undefined,
+      dismissalType: isWicket
+        ? dismissalType
+        : keepsRetirement
+          ? 'Retired Hurt'
+          : undefined,
       fielderName: isWicket && fielderName.trim() ? fielderName.trim() : undefined,
       newBatsmanName: isWicket && newBatsmanName.trim() ? newBatsmanName.trim() : undefined,
       isStrikerOut,
+      ...(keepsRetirement ? { isRetiredHurt: true } : {}),
     };
 
     onSave(ballIndex, inningsNumber, updatedInput);

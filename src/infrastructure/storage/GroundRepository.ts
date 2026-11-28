@@ -1,6 +1,6 @@
 import { db } from '../database/dexie-db';
 import { CricketGround, MatchScorecard, LocationSource, NamingSource } from '@/domain/cricket/types';
-import { loadSyncEngine } from '../sync/loadSyncEngine';
+import { queueMutationSafely } from '../sync/queueMutationSafely';
 import { SmartGroundDetectionService } from '../maps/SmartGroundDetectionService';
 import { MatchRepository } from './MatchRepository';
 
@@ -136,17 +136,25 @@ export class GroundRepository {
     }
 
     const isConfirmed = Boolean(ground.isUserConfirmed || ground.isUserDefined);
+    // Bug hunt 3 D3-7: this is a READ-path helper (getGround /
+    // getAllGrounds / findNearbyGrounds) and must stay pure. It
+    // used to fire-and-forget a db.grounds.put of the healed
+    // record with a fresh updatedAt and the ORIGINAL syncStatus —
+    // a write that bypassed the outbox entirely, so the healed
+    // name diverged permanently from the cloud (local updatedAt
+    // newest + still SYNCED = no op ever queued, pulls never
+    // overwrite). The healed copy is now returned for display
+    // only, with the stored record's updatedAt untouched;
+    // PERSISTING a heal is healAllExistingGrounds' job, and it
+    // goes through the queued path (PENDING + UPSERT_GROUND).
     const healed: CricketGround = {
       ...ground,
       name: recoveredName,
       isProvisional: isConfirmed && !isCoord ? false : isProvisional,
       isUserConfirmed: isConfirmed,
       isUserDefined: isConfirmed,
-      updatedAt: new Date().toISOString(),
     };
 
-    // Asynchronously heal in background so future reads from Dexie are clean
-    db.grounds.put(healed).catch(() => {});
     return healed;
   }
 
@@ -257,15 +265,23 @@ export class GroundRepository {
           syncStatus: 'PENDING',
         };
         await db.grounds.put(updated);
-        // P3-M4: record a failed queue write durably instead of
-        // leaving the ground PENDING with no op behind it.
-        const SyncEngine = await loadSyncEngine();
-        const queuedUpdate = await SyncEngine.queueMutation('UPSERT_GROUND', updated, updated.id);
-        if (!queuedUpdate) {
-          await SyncEngine.recordQueueFailure(updated.id, 'UPSERT_GROUND');
-        }
+        // P3-M4 + D3-1: record a failed queue write durably
+        // instead of leaving the ground PENDING with no op behind
+        // it — including a failed SyncEngine chunk load
+        // (queueMutationSafely never throws; see its header).
+        await queueMutationSafely('UPSERT_GROUND', updated, updated.id);
 
-        // Update all matches linked to this ground so their venue name stays updated
+        // Update all matches linked to this ground so their venue name stays updated.
+        // Bug hunt 3 D3-6: this loop used to write the matches
+        // back with a raw db.matches.put of the toArray()
+        // snapshots — the venue rename was never marked PENDING
+        // or queued (the cloud kept the old name forever, and the
+        // bumped local updatedAt blocked the pull from ever
+        // correcting it), and the stale whole-record write-back
+        // could clobber a ball scored concurrently in another
+        // tab. Route through MatchRepository.updateMatchVenue —
+        // the same re-read + repository/sync path the C3 heal
+        // rework in healAllExistingGrounds uses.
         if (effectiveName && effectiveName.toLowerCase() !== 'unnamed ground') {
           try {
             const linkedMatches = await db.matches.where('groundId').equals(updated.id).toArray();
@@ -274,12 +290,7 @@ export class GroundRepository {
                 m.venue !== effectiveName ||
                 (m.advancedSettings && m.advancedSettings.venue !== effectiveName)
               ) {
-                m.venue = effectiveName;
-                if (m.advancedSettings) {
-                  m.advancedSettings.venue = effectiveName;
-                }
-                m.updatedAt = now;
-                await db.matches.put(m);
+                await MatchRepository.updateMatchVenue(m.id, effectiveName);
               }
             }
           } catch {
@@ -339,12 +350,8 @@ export class GroundRepository {
         duplicate.updatedAt = now;
         duplicate.syncStatus = 'PENDING';
         await db.grounds.put(duplicate);
-        // P3-M4: see the update path above.
-        const SyncEngine = await loadSyncEngine();
-        const queuedDuplicate = await SyncEngine.queueMutation('UPSERT_GROUND', duplicate, duplicate.id);
-        if (!queuedDuplicate) {
-          await SyncEngine.recordQueueFailure(duplicate.id, 'UPSERT_GROUND');
-        }
+        // P3-M4 + D3-1: see the update path above.
+        await queueMutationSafely('UPSERT_GROUND', duplicate, duplicate.id);
       }
       return duplicate;
     }
@@ -380,12 +387,8 @@ export class GroundRepository {
     };
 
     await db.grounds.put(newGround);
-    // P3-M4: see the update path above.
-    const SyncEngine = await loadSyncEngine();
-    const queuedCreate = await SyncEngine.queueMutation('UPSERT_GROUND', newGround, newGround.id);
-    if (!queuedCreate) {
-      await SyncEngine.recordQueueFailure(newGround.id, 'UPSERT_GROUND');
-    }
+    // P3-M4 + D3-1: see the update path above.
+    await queueMutationSafely('UPSERT_GROUND', newGround, newGround.id);
     return newGround;
   }
 
@@ -453,12 +456,8 @@ export class GroundRepository {
    */
   static async deleteGround(id: string): Promise<void> {
     await db.grounds.delete(id);
-    // P3-M4: the record is gone; app_metadata is the surface.
-    const SyncEngine = await loadSyncEngine();
-    const queued = await SyncEngine.queueMutation('DELETE_GROUND', { id }, id);
-    if (!queued) {
-      await SyncEngine.recordQueueFailure(id, 'DELETE_GROUND');
-    }
+    // P3-M4 + D3-1: the record is gone; app_metadata is the surface.
+    await queueMutationSafely('DELETE_GROUND', { id }, id);
   }
 
   /**
@@ -490,11 +489,16 @@ export class GroundRepository {
       (m) => m.status === 'COMPLETED' || m.status === 'ONGOING'
     );
 
-    // Clean any unreadable/numeric legacy venue names on played matches
+    // Clean any unreadable/numeric legacy venue names on played matches.
+    // D3-7: the in-memory copy is healed for display; the persist
+    // goes through MatchRepository.updateMatchVenue (re-read +
+    // queued path) instead of the old raw db.matches.put, which
+    // bypassed the outbox and could clobber a concurrent write.
     for (const m of playedMatches) {
       if (m.venue && !SmartGroundDetectionService.isReadableAlphabeticName(m.venue)) {
-        m.venue = ground ? ground.name : 'Local Cricket Ground';
-        db.matches.put(m).catch(() => {});
+        const healedVenue = ground ? ground.name : 'Local Cricket Ground';
+        m.venue = healedVenue;
+        void MatchRepository.updateMatchVenue(m.id, healedVenue).catch(() => {});
       }
     }
 
@@ -560,7 +564,16 @@ export class GroundRepository {
 
         if (isCoord || !isAlpha) {
           const sanitized = this.sanitizeGroundRecord(g);
+          // D3-7: healAllExistingGrounds is the explicit,
+          // user-triggered heal — unlike the read path it DOES
+          // persist, but through the queued path: the healed
+          // record is stored PENDING with a fresh updatedAt and
+          // an UPSERT_GROUND is queued, so the heal reaches the
+          // cloud instead of diverging from it.
+          sanitized.updatedAt = new Date().toISOString();
+          sanitized.syncStatus = 'PENDING';
           await db.grounds.put(sanitized);
+          await queueMutationSafely('UPSERT_GROUND', sanitized, sanitized.id);
           groundMap.set(sanitized.id, sanitized);
           groundsHealed++;
         } else {

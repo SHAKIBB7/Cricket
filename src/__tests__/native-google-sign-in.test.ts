@@ -102,10 +102,16 @@ describe('signInWithGoogleNative', () => {
     expect(mockSignInWithCredential).not.toHaveBeenCalled();
   });
 
-  it('marks user cancellation as cancelled, still without throwing', async () => {
+  it('marks user cancellation as cancelled, still without throwing (real plugin shape)', async () => {
     mockIsNativeWrapper = true;
-    const cancelErr: any = new Error('The user cancelled the sign-in flow.');
-    cancelErr.code = '12501';
+    // The REAL shape the installed plugin (6.3.1) produces for a
+    // picker cancel (bug hunt 3, P3-2): createErrorCode() returns
+    // null for a Google ApiException, so the rejection carries NO
+    // code at all — the 12501 (SIGN_IN_CANCELLED) status survives
+    // only in the message, the ApiException's "<code>: <msg>"
+    // string form. (The previous version of this test mocked
+    // code:'12501', a shape the plugin never emits.)
+    const cancelErr: any = new Error('12501: ');
     mockPluginSignInWithGoogle.mockRejectedValue(cancelErr);
 
     const result = await signInWithGoogleNative();
@@ -113,7 +119,37 @@ describe('signInWithGoogleNative', () => {
     expect(result.status).toBe('error');
     if (result.status === 'error') {
       expect(result.cancelled).toBe(true);
-      expect(result.code).toBe('12501');
+      expect(result.code).toBe('native/sign-in-failed');
+    }
+    expect(mockSignInWithCredential).not.toHaveBeenCalled();
+  });
+
+  it('also detects cancellation in the Status.toString() message form', async () => {
+    mockIsNativeWrapper = true;
+    // Newer Play Services builds stringify the ApiException status
+    // symbolically instead of numerically.
+    const cancelErr: any = new Error('Status{statusCode=SIGN_IN_CANCELLED, resolution=null}');
+    mockPluginSignInWithGoogle.mockRejectedValue(cancelErr);
+
+    const result = await signInWithGoogleNative();
+
+    expect(result.status).toBe('error');
+    if (result.status === 'error') {
+      expect(result.cancelled).toBe(true);
+    }
+    expect(mockSignInWithCredential).not.toHaveBeenCalled();
+  });
+
+  it('does not misclassify a non-cancel ApiException (e.g. DEVELOPER_ERROR 10) as cancelled', async () => {
+    mockIsNativeWrapper = true;
+    const devErr: any = new Error('10: ');
+    mockPluginSignInWithGoogle.mockRejectedValue(devErr);
+
+    const result = await signInWithGoogleNative();
+
+    expect(result.status).toBe('error');
+    if (result.status === 'error') {
+      expect(result.cancelled).toBe(false);
     }
     expect(mockSignInWithCredential).not.toHaveBeenCalled();
   });

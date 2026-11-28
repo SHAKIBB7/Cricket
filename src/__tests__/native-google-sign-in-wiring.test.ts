@@ -130,6 +130,34 @@ describe('FirebaseAuthService.signInWithGoogle — native wrapper wiring', () =>
     expect(mockSignInWithPopup).not.toHaveBeenCalled();
   });
 
+  it('surfaces a profile-sync failure after native success as an error result, not a throw (P3-4)', async () => {
+    mockNativeSignIn.mockResolvedValue({
+      status: 'success',
+      userCredential: {
+        user: {
+          uid: 'uid-native-1',
+          displayName: 'Native User',
+          email: 'native@example.com',
+          photoURL: null,
+        },
+      },
+    });
+    // The user IS signed in by now (signInWithCredential succeeded);
+    // only the Firestore profile sync fails (flaky connection).
+    mockSyncProfile.mockRejectedValue(new Error('Firestore unreachable'));
+
+    // Must RESOLVE with a formatted error result — on the old code
+    // this rejected and propagated as an unhandled rejection
+    // through AuthContext to the profile page.
+    const result = await FirebaseAuthService.signInWithGoogle();
+
+    expect(result.success).toBe(false);
+    expect(result.error).toBe('An unexpected authentication error occurred. Please try again later.');
+    expect(result.cancelled).toBe(false);
+    expect(mockSignInWithRedirect).not.toHaveBeenCalled();
+    expect(mockSignInWithPopup).not.toHaveBeenCalled();
+  });
+
   it('keeps the P-1 redirect path for an embedded WebView without the native bridge', async () => {
     mockNativeSignIn.mockResolvedValue({ status: 'not-native' });
     mockSignInWithRedirect.mockResolvedValue(undefined);

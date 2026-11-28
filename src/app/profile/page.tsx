@@ -189,13 +189,6 @@ export default function ProfilePage() {
       // Fallback
     }
 
-    const handleOnline = () => setIsOnline(true);
-    const handleOffline = () => setIsOnline(false);
-
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
-    setIsOnline(navigator.onLine);
-
     // Listen for SyncEngine background queue and status changes.
     // F6: snapshots fire on every sync state change while the
     // outbox drains; refreshing local stats (queue prune + five
@@ -205,25 +198,52 @@ export default function ProfilePage() {
     let lastPendingCount = -1;
     let lastFailedCount = -1;
     let unsubSync: (() => void) | undefined;
-    void loadSyncEngine()
-      .then((SyncEngine) => {
-        if (cancelled) return;
-        unsubSync = SyncEngine.subscribe((snapshot) => {
-          setSyncSnapshot(snapshot);
-          if (
-            snapshot.pendingCount !== lastPendingCount ||
-            snapshot.failedCount !== lastFailedCount
-          ) {
-            lastPendingCount = snapshot.pendingCount;
-            lastFailedCount = snapshot.failedCount;
-            loadLocalStats();
-          }
+    // Bug hunt 3 D3-8: a single failed chunk load used to kill
+    // this subscription for the whole page visit — the catch
+    // swallowed it and nothing ever retried, so the page's
+    // snapshot stayed at its initial value until the user left
+    // and re-entered. The attempt is now retryable: the loader
+    // clears its cache on rejection, and the 'online' handler
+    // below re-attempts the subscribe whenever a previous
+    // attempt failed (the same recovery loadLocalStats' prune
+    // path gets by simply being called again).
+    let syncSubscribeFailed = false;
+    const attemptSyncSubscribe = () => {
+      if (unsubSync || cancelled) return;
+      void loadSyncEngine()
+        .then((SyncEngine) => {
+          if (cancelled) return;
+          syncSubscribeFailed = false;
+          unsubSync = SyncEngine.subscribe((snapshot) => {
+            setSyncSnapshot(snapshot);
+            if (
+              snapshot.pendingCount !== lastPendingCount ||
+              snapshot.failedCount !== lastFailedCount
+            ) {
+              lastPendingCount = snapshot.pendingCount;
+              lastFailedCount = snapshot.failedCount;
+              loadLocalStats();
+            }
+          });
+        })
+        .catch(() => {
+          // Engine chunk failed to load (offline first visit):
+          // the shared SyncContext snapshot still drives the
+          // status pill, and the next 'online' event retries.
+          syncSubscribeFailed = true;
         });
-      })
-      .catch(() => {
-        // Engine chunk failed to load (offline first visit): the
-        // shared SyncContext snapshot still drives the status pill.
-      });
+    };
+    attemptSyncSubscribe();
+
+    const handleOnline = () => {
+      setIsOnline(true);
+      if (syncSubscribeFailed) attemptSyncSubscribe();
+    };
+    const handleOffline = () => setIsOnline(false);
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    setIsOnline(navigator.onLine);
 
     return () => {
       cancelled = true;
@@ -525,25 +545,12 @@ export default function ProfilePage() {
   async function handleClearDatabase() {
     setIsClearingDatabase(true);
     try {
-      // D-4: stamp the clear BEFORE wiping. The marker lives in
-      // localStorage (which this wipe does not touch) because it
-      // must survive the database it describes: SyncEngine's
-      // pull reads 'csp_db_cleared_at' and refuses to resurrect
-      // cloud records that predate the clear, queueing tombstone
-      // DELETEs for them instead — without it, the next sync
-      // silently restored everything the user just deleted.
-      try {
-        localStorage.setItem('csp_db_cleared_at', String(Date.now()));
-      } catch {
-        // Best effort — the wipe itself still proceeds.
-      }
-      // Bug hunt 2026-11-26 D-H3/D-M6: the wipe used to cover
-      // only five tables. It now also ends every public live
-      // broadcast (the docs would otherwise outlive the data),
-      // clears the broadcast flags, and wipes grounds, the local
-      // user profile and the last-active-match pointer — a
-      // "cleared" database that kept the profile, the grounds and
-      // a pointer to a deleted match was not cleared.
+      // Bug hunt 2026-11-26 D-H3/D-M6: the wipe also ends every
+      // public live broadcast (the docs would otherwise outlive
+      // the data), clears the broadcast flags, and wipes grounds,
+      // the local user profile and the last-active-match pointer
+      // — a "cleared" database that kept the profile, the grounds
+      // and a pointer to a deleted match was not cleared.
       try {
         const liveIds = await db.matches.toCollection().primaryKeys();
         const live = await import('@/infrastructure/live/LivePublishService');
@@ -555,18 +562,43 @@ export default function ProfilePage() {
       } catch {
         // Live modules unavailable: the docs age out via staleness.
       }
-      await db.matches.clear();
-      await db.match_events.clear();
-      await db.teams.clear();
-      await db.tournaments.clear();
-      await db.grounds.clear();
-      await db.user_profile.clear();
-      await db.sync_queue.clear();
+      // Bug hunt 3 D3-10: the wipe used to be a sequence of
+      // independent clears with sync_queue cleared LAST and the
+      // D-4 tombstone stamped FIRST — a mid-wipe failure left a
+      // half-cleared database whose surviving queued ops could
+      // still upload records the user believed wiped, under a
+      // tombstone that made pulls delete cloud copies of records
+      // still present locally. The clears now run in ONE Dexie
+      // transaction (all-or-nothing) with the outbox cleared
+      // FIRST inside it, and the tombstone is stamped only AFTER
+      // the wipe commits — a failed wipe changes nothing and
+      // arms nothing.
+      await db.transaction(
+        'rw',
+        [db.matches, db.match_events, db.teams, db.tournaments, db.grounds, db.user_profile, db.sync_queue, db.app_metadata],
+        async () => {
+          await db.sync_queue.clear();
+          await db.matches.clear();
+          await db.match_events.clear();
+          await db.teams.clear();
+          await db.tournaments.clear();
+          await db.grounds.clear();
+          await db.user_profile.clear();
+          await db.app_metadata.delete('last_active_match_id');
+        },
+      );
+      // D-4: stamp the clear AFTER the wipe commits. The marker
+      // lives in localStorage (which this wipe does not touch)
+      // because it must survive the database it describes:
+      // SyncEngine's pull reads 'csp_db_cleared_at' and refuses
+      // to resurrect cloud records that predate the clear,
+      // queueing tombstone DELETEs for them instead — without
+      // it, the next sync silently restored everything the user
+      // just deleted.
       try {
-        await db.app_metadata.delete('last_active_match_id');
+        localStorage.setItem('csp_db_cleared_at', String(Date.now()));
       } catch {
-        // Metadata table unavailable: the pointer is inert once
-        // the matches table is empty.
+        // Best effort — the wipe itself has already landed.
       }
       await loadLocalStats();
       handleNotify({

@@ -1,6 +1,6 @@
 import { db, SavedTeam, UserProfileRecord } from '../database/dexie-db';
 import { Tournament } from '@/domain/tournament/types';
-import { loadSyncEngine } from '../sync/loadSyncEngine';
+import { queueMutationSafely } from '../sync/queueMutationSafely';
 
 export class FeatureHubRepository {
   // ── Teams ──
@@ -16,13 +16,11 @@ export class FeatureHubRepository {
     team.syncStatus = 'PENDING';
     team.updatedAt = new Date().toISOString();
     await db.teams.put(team);
-    // P3-M4: record a failed queue write durably instead of
-    // leaving the team PENDING forever with no op behind it.
-    const SyncEngine = await loadSyncEngine();
-    const queued = await SyncEngine.queueMutation('UPSERT_TEAM', team, team.id);
-    if (!queued) {
-      await SyncEngine.recordQueueFailure(team.id, 'UPSERT_TEAM');
-    }
+    // P3-M4 + D3-1: record a failed queue write durably instead
+    // of leaving the team PENDING forever with no op behind it —
+    // including when the SyncEngine chunk itself fails to load
+    // (queueMutationSafely never throws; see its header).
+    await queueMutationSafely('UPSERT_TEAM', team, team.id);
   }
 
   static async saveTeams(teams: SavedTeam[]): Promise<void> {
@@ -33,23 +31,17 @@ export class FeatureHubRepository {
     }
     await db.teams.bulkPut(teams);
     for (const team of teams) {
-      // P3-M4: see saveTeam.
-      const SyncEngine = await loadSyncEngine();
-      const queued = await SyncEngine.queueMutation('UPSERT_TEAM', team, team.id);
-      if (!queued) {
-        await SyncEngine.recordQueueFailure(team.id, 'UPSERT_TEAM');
-      }
+      // P3-M4 + D3-1: see saveTeam. The helper never throws, so
+      // one team's chunk failure cannot abort the loop and leave
+      // the remaining teams unqueued after the bulkPut committed.
+      await queueMutationSafely('UPSERT_TEAM', team, team.id);
     }
   }
 
   static async deleteTeam(id: string): Promise<void> {
     await db.teams.delete(id);
-    // P3-M4: the record is gone; app_metadata is the surface.
-    const SyncEngine = await loadSyncEngine();
-    const queued = await SyncEngine.queueMutation('DELETE_TEAM', { id }, id);
-    if (!queued) {
-      await SyncEngine.recordQueueFailure(id, 'DELETE_TEAM');
-    }
+    // P3-M4 + D3-1: the record is gone; app_metadata is the surface.
+    await queueMutationSafely('DELETE_TEAM', { id }, id);
   }
 
   // ── Tournaments ──
@@ -67,22 +59,14 @@ export class FeatureHubRepository {
 
   static async saveTournament(tournament: Tournament): Promise<void> {
     await db.tournaments.put(tournament);
-    // P3-M4: record a failed queue write durably (see saveTeam).
-    const SyncEngine = await loadSyncEngine();
-    const queued = await SyncEngine.queueMutation('UPSERT_TOURNAMENT', tournament, tournament.id);
-    if (!queued) {
-      await SyncEngine.recordQueueFailure(tournament.id, 'UPSERT_TOURNAMENT');
-    }
+    // P3-M4 + D3-1: record a failed queue write durably (see saveTeam).
+    await queueMutationSafely('UPSERT_TOURNAMENT', tournament, tournament.id);
   }
 
   static async deleteTournament(id: string): Promise<void> {
     await db.tournaments.delete(id);
-    // P3-M4: the record is gone; app_metadata is the surface.
-    const SyncEngine = await loadSyncEngine();
-    const queued = await SyncEngine.queueMutation('DELETE_TOURNAMENT', { id }, id);
-    if (!queued) {
-      await SyncEngine.recordQueueFailure(id, 'DELETE_TOURNAMENT');
-    }
+    // P3-M4 + D3-1: the record is gone; app_metadata is the surface.
+    await queueMutationSafely('DELETE_TOURNAMENT', { id }, id);
   }
 
   // ── User Profile ──

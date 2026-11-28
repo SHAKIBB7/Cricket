@@ -104,6 +104,13 @@ export class DlsEngine {
    * Supports both cricket notation (.1 to .5) and decimal overs fractions (1/6, 2/6, etc.).
    * Idempotent: repeated calls on previously parsed decimal values do not drift or add phantom balls.
    * Integer values (e.g. 20) remain exact integers.
+   *
+   * Bug hunt 3 C3-2 caveat: ONE fraction is inherently ambiguous — a
+   * bare .5 can be notation (5 balls) or decimal (3 balls). This
+   * parser keeps the NOTATION reading for raw inputs, so a parsed
+   * decimal value ending in .5 (e.g. 10.5 from notation 10.3) must
+   * never be fed back through here; calculate() routes all such
+   * already-decimal values through getResourcePercentageDecimal.
    */
   public static parseOversBalls(inputOvers: number): number {
     if (!Number.isFinite(inputOvers) || inputOvers <= 0) return 0;
@@ -163,10 +170,27 @@ export class DlsEngine {
   /**
    * Retrieves strictly monotonic resource percentage for any overs remaining and wickets lost (0-9).
    * When wicketsLost >= 10 (all-out) or oversRemaining <= 0, returns 0.0.
+   * The input is cricket NOTATION (10.3 = 10 overs 3 balls) and is
+   * parsed via parseOversBalls before the table lookup.
    */
   public static getResourcePercentage(oversRemaining: number, wicketsLost: number): number {
     if (wicketsLost >= 10 || oversRemaining <= 0) return 0;
-    const clampedOvers = Math.max(0, Math.min(50, this.parseOversBalls(oversRemaining)));
+    return this.getResourcePercentageDecimal(this.parseOversBalls(oversRemaining), wicketsLost);
+  }
+
+  /**
+   * Bug hunt 3 C3-2: table lookup for an overs value that is ALREADY
+   * decimal overs (e.g. the difference of two parsed values inside
+   * calculate()). parseOversBalls cannot be idempotent for the
+   * 3-ball fraction — decimal 10.5 (3 balls) is indistinguishable
+   * from notation 10.5 (5 balls), and the notation reading wins in
+   * parseOversBalls — so re-parsing a decimal difference read the
+   * resource table at 2 extra balls whenever the remainder landed
+   * on a .5 fraction. Internal arithmetic must use this entry point.
+   */
+  private static getResourcePercentageDecimal(decimalOvers: number, wicketsLost: number): number {
+    if (wicketsLost >= 10 || decimalOvers <= 0) return 0;
+    const clampedOvers = Math.max(0, Math.min(50, decimalOvers));
     const clampedWickets = Math.max(0, Math.min(9, wicketsLost));
 
     // Fast path: Exact integer match on standard table grid points
@@ -223,9 +247,12 @@ export class DlsEngine {
       for (const inter of inn1Interruptions) {
         const bowled = this.parseOversBalls(inter.oversBowledAtInterruption);
         const wkts = Math.max(0, Math.min(10, inter.wicketsLostAtInterruption));
-        const remBefore = Math.max(0, inter.oversAvailableBefore - bowled);
-        const remAfter = inter.isPrematureTermination ? 0 : Math.max(0, inter.oversAvailableAfter - bowled);
-        const lost = Math.max(0, this.getResourcePercentage(remBefore, wkts) - this.getResourcePercentage(remAfter, wkts));
+        // C3-2: the remainders are differences of already-parsed
+        // decimal overs — look them up via the decimal entry point,
+        // never re-parse them as notation.
+        const remBefore = Math.max(0, this.parseOversBalls(inter.oversAvailableBefore) - bowled);
+        const remAfter = inter.isPrematureTermination ? 0 : Math.max(0, this.parseOversBalls(inter.oversAvailableAfter) - bowled);
+        const lost = Math.max(0, this.getResourcePercentageDecimal(remBefore, wkts) - this.getResourcePercentageDecimal(remAfter, wkts));
         r1 -= lost;
       }
     } else if (input.team1OversBowled !== undefined && input.team1OversBowled < originalOvers) {
@@ -235,7 +262,9 @@ export class DlsEngine {
       // pre-clamping to 9 charged it the 9-wicket resource instead.
       const wkts = Math.max(0, Math.min(10, input.team1WicketsLost ?? 0));
       const remOvers = Math.max(0, originalOvers - bowled);
-      const lost = this.getResourcePercentage(remOvers, wkts);
+      // C3-2: remOvers is a decimal difference (e.g. 20 − 10.5 = 9.5);
+      // re-parsing it as notation read 9.5 as 9 overs 5 balls.
+      const lost = this.getResourcePercentageDecimal(remOvers, wkts);
       r1 -= lost;
     }
 
@@ -254,9 +283,10 @@ export class DlsEngine {
       for (const inter of inn2Interruptions) {
         const bowled = this.parseOversBalls(inter.oversBowledAtInterruption);
         const wkts = Math.max(0, Math.min(10, inter.wicketsLostAtInterruption));
-        const remBefore = Math.max(0, inter.oversAvailableBefore - bowled);
-        const remAfter = inter.isPrematureTermination ? 0 : Math.max(0, inter.oversAvailableAfter - bowled);
-        const lost = Math.max(0, this.getResourcePercentage(remBefore, wkts) - this.getResourcePercentage(remAfter, wkts));
+        // C3-2: decimal differences — decimal entry point, as above.
+        const remBefore = Math.max(0, this.parseOversBalls(inter.oversAvailableBefore) - bowled);
+        const remAfter = inter.isPrematureTermination ? 0 : Math.max(0, this.parseOversBalls(inter.oversAvailableAfter) - bowled);
+        const lost = Math.max(0, this.getResourcePercentageDecimal(remBefore, wkts) - this.getResourcePercentageDecimal(remAfter, wkts));
         r2 -= lost;
       }
     } else if (team2Available < originalOvers) {
@@ -264,11 +294,14 @@ export class DlsEngine {
         // Mid-innings interruption during chase
         const remBefore = Math.max(0, originalOvers - t2Bowled);
         const remAfter = Math.max(0, team2Available - t2Bowled);
-        const lost = Math.max(0, this.getResourcePercentage(remBefore, team2WktsAtInterruption) - this.getResourcePercentage(remAfter, team2WktsAtInterruption));
+        // C3-2: decimal differences — decimal entry point, as above.
+        const lost = Math.max(0, this.getResourcePercentageDecimal(remBefore, team2WktsAtInterruption) - this.getResourcePercentageDecimal(remAfter, team2WktsAtInterruption));
         r2 = Math.max(0.5, this.getResourcePercentage(originalOvers, 0) - lost);
       } else {
         // Curtailed before Team 2 innings commenced
-        r2 = this.getResourcePercentage(team2Available, 0);
+        // C3-2: team2Available was already parsed to decimal above;
+        // re-parsing it would misread a .5 fraction as 5 balls.
+        r2 = this.getResourcePercentageDecimal(team2Available, 0);
       }
     } else {
       // Uninterrupted 2nd innings
@@ -302,7 +335,10 @@ export class DlsEngine {
     // 5. Par Score Calculation (At Current Stage of 2nd Innings)
     // Par Score is the score Team 2 must have reached right now for the match to be tied.
     const currentRemOvers = Math.max(0, team2Available - t2Bowled);
-    const remResourceNow = this.getResourcePercentage(currentRemOvers, team2WktsAtInterruption);
+    // C3-2: currentRemOvers is a decimal difference — the par score
+    // (and therefore a DLS verdict in concludeMatchWithDls) must use
+    // the same decimal lookup as the target calculation.
+    const remResourceNow = this.getResourcePercentageDecimal(currentRemOvers, team2WktsAtInterruption);
     const usedResourceT2 = Math.max(0, r2 - remResourceNow);
 
     let parScore: number;

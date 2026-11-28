@@ -207,7 +207,18 @@ export class FirebaseAuthService {
     if (isEmbeddedWebView()) {
       const native = await signInWithGoogleNative();
       if (native.status === 'success') {
-        return await this.completeGoogleSignIn(native.userCredential);
+        // P3-4: the credential has already signed the user in at
+        // this point — a profile-sync throw inside
+        // completeGoogleSignIn must surface as a normal error
+        // result (same handling as completeRedirectSignIn),
+        // never as an unhandled rejection that leaves a silent
+        // half-session with no toast.
+        try {
+          return await this.completeGoogleSignIn(native.userCredential);
+        } catch (err: any) {
+          const { message, cancelled } = this.formatAuthError(err);
+          return { success: false, error: message, cancelled };
+        }
       }
       if (native.status === 'error') {
         if (native.cancelled) {
