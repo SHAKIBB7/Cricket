@@ -501,12 +501,25 @@ describe('D-8/D-9 — migration default, rules caps, backup version set', () => 
     expect(rules).toContain("(!('longitude' in data) || data.longitude == null");
   });
 
-  it('D-9 (profile): Clear Database stamps the tombstone marker before wiping', () => {
+  it('D-9 (profile): Clear Database stamps the tombstone marker (ordering superseded by D3-10)', () => {
+    // Bug hunt 3 D3-10 supersedes the original D-9 ordering pin
+    // (marker stamped BEFORE the wipe): stamping first armed the
+    // tombstone over a wipe that was a sequence of independent
+    // clears, so a mid-wipe failure left surviving queued ops
+    // able to upload "wiped" records. The wipe is now ONE Dexie
+    // transaction with sync_queue cleared first inside it, and
+    // the marker is stamped only after the transaction commits —
+    // the D-4/D-9 guarantee (a completed clear is never
+    // resurrected by a pull) is unchanged.
     const page = fs.readFileSync(path.join(repoRoot, 'src/app/profile/page.tsx'), 'utf8');
     const markerAt = page.indexOf("localStorage.setItem('csp_db_cleared_at'");
+    const queueClearAt = page.indexOf('await db.sync_queue.clear()');
     const wipeAt = page.indexOf('await db.matches.clear()');
     expect(markerAt).toBeGreaterThan(-1);
-    expect(wipeAt).toBeGreaterThan(markerAt);
+    expect(queueClearAt).toBeGreaterThan(-1);
+    expect(wipeAt).toBeGreaterThan(queueClearAt);
+    expect(markerAt).toBeGreaterThan(wipeAt);
+    expect(page).toContain("await db.transaction(");
   });
 
   it('D-9 (backup versions): the export stamp is in the accepted set (round-trip works)', async () => {

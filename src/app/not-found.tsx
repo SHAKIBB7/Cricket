@@ -8,7 +8,7 @@
  * server 404s on any path it has no file for — which includes
  * every dynamic-route URL carrying a REAL id (only the '_'
  * placeholder shells exist as files). On mount, when the requested
- * pathname matches one of the five dynamic patterns with a real
+ * pathname matches one of the six dynamic patterns with a real
  * segment, this page stores the full path in sessionStorage
  * ('csp:redirect-path', consumed by useShellRouteParam) and
  * location.replace()s to the pattern's placeholder path, whose

@@ -21,6 +21,18 @@ const config: CapacitorConfig = {
     androidScheme: 'https',
     errorPath: '404.html',
   },
+  plugins: {
+    // Native Google sign-in bridge (AF programme, 2026-11-28):
+    // only the Google provider is loaded, and the plugin must
+    // never sign in on the native layer — it only returns the
+    // Google credential, which src/infrastructure/auth/
+    // nativeGoogleSignIn.ts bridges into the web Firebase Auth
+    // instance (the single session owner).
+    FirebaseAuthentication: {
+      skipNativeAuth: true,
+      providers: ['google.com'],
+    },
+  },
 };
 
 export default config;

@@ -60,6 +60,12 @@ export interface WebViewGlobalsLike {
   cordova?: unknown;
 }
 
+/** The slice of the Capacitor global this module relies on. */
+export interface CapacitorGlobalLike {
+  /** Capacitor's own platform check: the native bridge injects `() => true`; the web runtime's default returns false. */
+  isNativePlatform?: () => boolean;
+}
+
 /**
  * True when the app is running inside an embedded WebView — an
  * Android System WebView hosted by a native wrapper (Capacitor /
@@ -92,6 +98,57 @@ export function isEmbeddedWebView(
   if (/;\s*wv\)/i.test(ua) || /WebView/i.test(ua)) return true;
   if (/iPhone|iPad|iPod/i.test(ua) && /AppleWebKit/i.test(ua) && !/Safari/i.test(ua)) return true;
   return false;
+}
+
+/**
+ * True when running inside THIS app's native wrapper — the
+ * Capacitor shell — as opposed to a real browser tab, an installed
+ * PWA, or a GENERIC embedded WebView (a Gmail / Facebook in-app
+ * browser, a third-party Cordova app, …). This is the gate for
+ * native-only capabilities such as the native Google sign-in
+ * bridge (src/infrastructure/auth/nativeGoogleSignIn.ts).
+ *
+ * Bug hunt 3, P3-3: this used to be an exact alias of
+ * isEmbeddedWebView(), which made the "embedded WebView without
+ * the native bridge → redirect sign-in" fallback in
+ * FirebaseAuthService unreachable — every embedded WebView was
+ * sent down the native path, where the plugin's WEB implementation
+ * runs a popup Google blocks (disallowed_useragent). The two
+ * predicates are now deliberately different:
+ *  - isEmbeddedWebView() answers "is this any embedded WebView"
+ *    (UA heuristics included) — used for wrapper-aware UI/SW
+ *    behaviour and PlatformContext's `isNativeWrapper` field;
+ *  - isNativeWrapper() answers "is this the Capacitor native
+ *    runtime", using Capacitor's own detection: the native bridge
+ *    injects window.Capacitor with isNativePlatform() === true,
+ *    while the web runtime's global reports false and generic
+ *    WebViews have no Capacitor global at all. UA signals alone
+ *    NEVER make this true.
+ *
+ * A bare Capacitor global without isNativePlatform() is treated
+ * as native: the web runtime always provides that function, so a
+ * global lacking it can only have come from a native bridge
+ * injection.
+ *
+ * Hydration safety: like the rest of this module this is a pure
+ * function of its inputs; callers invoke it from handlers/effects
+ * only, never during first render.
+ */
+export function isNativeWrapper(
+  userAgent?: string,
+  globals: WebViewGlobalsLike = typeof window !== 'undefined' ? (window as unknown as WebViewGlobalsLike) : {},
+): boolean {
+  void userAgent; // UA heuristics are isEmbeddedWebView()'s job; native means the Capacitor runtime.
+  const cap = globals.Capacitor as CapacitorGlobalLike | undefined;
+  if (cap === undefined || cap === null) return false;
+  if (typeof cap.isNativePlatform === 'function') {
+    try {
+      return cap.isNativePlatform() === true;
+    } catch {
+      return false;
+    }
+  }
+  return true;
 }
 
 export interface NavigatorLike {

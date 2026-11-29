@@ -657,6 +657,15 @@ export class EventSourcedMatchEngine {
  public findLastActionableEventIndex(): number {
  for (let i = this.events.length - 1; i >= 0; i--) {
   const t = this.events[i].type;
+  // Bug hunt 3 C3-3: INNINGS_STARTED is actionable — startSecondInnings
+  // now takes a snapshot, so undo must prune its event too, otherwise
+  // the snapshot restore and the log diverge at the innings break.
+  // Chase-mode matches are the exception: their INNINGS_STARTED is
+  // emitted by createChaseMatch with NO snapshot (it is the match's
+  // founding event, not a transition), so it must never be pruned.
+  if (t === 'INNINGS_STARTED' && !this.events[i].payload?.isChaseMode) {
+   return i;
+  }
   if (
    t === 'BALL_SCORED' ||
    t === 'BOWLER_CHANGED' ||
@@ -1736,6 +1745,14 @@ export class EventSourcedMatchEngine {
 ): void {
  if (this.currentInningsNumber !== 1) return;
 
+ // Bug hunt 3 C3-3: snapshot before mutating (the audit fix L1
+ // pattern) so undo() can restore the completed first innings AND
+ // prune the INNINGS_STARTED event below — previously this took no
+ // snapshot and INNINGS_STARTED was not actionable, so an undo at
+ // the innings break restored the pre-last-ball snapshot live while
+ // INNINGS_STARTED stayed in the log, and any later rebuild
+ // resurrected innings 2 with a wrong target.
+ this.saveSnapshot();
  this.targetScore = this.firstInnings.totalRuns + 1;
  this.currentInningsNumber = 2;
 
@@ -2659,6 +2676,27 @@ export class EventSourcedMatchEngine {
   // count legitimately differs by design of the replay path.
   expectedCounts.delete('INNINGS_STARTED');
 
+  // Bug hunt 3 C3-1: a Retired Hurt ball's stored ballInput carries
+  // isRetiredHurt (the C-M6 conversion stamps it there), but the edit
+  // modal pre-fills isWicket=false for it — the engine stores the
+  // post-conversion value — so an edit payload rebuilt from the modal
+  // alone loses the retirement and the replay silently un-retires the
+  // batter, re-attributing the replacement's runs to him. Preserve the
+  // retirement here: when the stored ball was a retirement and the
+  // edit does not explicitly turn it into a genuine dismissal (a
+  // wicket with a non-'Retired Hurt' dismissal type), carry
+  // isRetiredHurt + the 'Retired Hurt' dismissal type into the
+  // normalized input so scoreBall's C-M6 conversion re-fires on
+  // replay and the stored ballInput keeps the flag.
+  const storedBallInput = (targetEvent.payload.ballInput ?? {}) as BallInput;
+  const editsToGenuineDismissal =
+   (updatedInput.isWicket ?? false) &&
+   !!updatedInput.dismissalType &&
+   updatedInput.dismissalType !== 'Retired Hurt';
+  const preserveRetiredHurt =
+   (storedBallInput.isRetiredHurt === true || updatedInput.isRetiredHurt === true) &&
+   !editsToGenuineDismissal;
+
   const normalizedInput: BallInput = {
    runsScored: updatedInput.runsScored,
    isWide: updatedInput.isWide ?? false,
@@ -2666,10 +2704,13 @@ export class EventSourcedMatchEngine {
    isByes: updatedInput.isByes ?? false,
    isLegByes: updatedInput.isLegByes ?? false,
    isWicket: updatedInput.isWicket ?? false,
-   dismissalType: updatedInput.dismissalType,
+   dismissalType: preserveRetiredHurt
+    ? updatedInput.dismissalType ?? 'Retired Hurt'
+    : updatedInput.dismissalType,
    fielderName: updatedInput.fielderName,
    newBatsmanName: updatedInput.newBatsmanName,
    isStrikerOut: updatedInput.isStrikerOut ?? true,
+   ...(preserveRetiredHurt ? { isRetiredHurt: true } : {}),
   };
 
   targetEvent.payload.ballInput = normalizedInput;

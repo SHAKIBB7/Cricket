@@ -125,6 +125,24 @@ function queuePendingDelete(matchId: string, notBefore: number): void {
   writePendingDeletes(list);
 }
 
+/**
+ * Bug hunt 3 D3-5: drop a queued pending delete for a match that
+ * is being (re-)published. A completed match arms its own
+ * self-delete for +30 min (D-L1); if the match then goes live
+ * again (e.g. resumed for a Super Over) the armed delete used to
+ * survive and fire mid-broadcast, removing the live doc while
+ * the scorer's screen still showed ON AIR. Publishing a match
+ * must cancel its pending delete; a later completed flush
+ * re-arms it.
+ */
+function cancelPendingDelete(matchId: string): void {
+  if (typeof window === 'undefined') return;
+  const list = readPendingDeletes();
+  if (list.some((d) => d.matchId === matchId)) {
+    writePendingDeletes(list.filter((d) => d.matchId !== matchId));
+  }
+}
+
 function drainPendingLiveDeletes(): void {
   if (typeof window === 'undefined' || !checkFirebaseConfigured() || isOffline()) return;
   const now = Date.now();
@@ -181,6 +199,10 @@ function scheduleTrailing(matchId: string, entry: PendingEntry): void {
 export function publishLiveMatch(ownerUid: string, snapshot: LiveMatchSnapshot): void {
   if (!checkFirebaseConfigured()) return;
   ensureOnlineHook();
+  // D3-5: cancel this match's armed self-delete BEFORE draining,
+  // so a resumed broadcast can neither be deleted by the drain
+  // below nor by the +30 min timer later.
+  cancelPendingDelete(snapshot.matchId);
   drainPendingLiveDeletes();
   const matchId = snapshot.matchId;
   let entry = pending.get(matchId);
@@ -210,8 +232,29 @@ export function publishLiveMatch(ownerUid: string, snapshot: LiveMatchSnapshot):
   }
 }
 
+/**
+ * In-flight flush promises by match (D3-4). flushLiveMatch
+ * registers its run here so unpublishLiveMatch can sequence its
+ * deleteDoc AFTER a mid-flight setDoc settles — otherwise the
+ * delete could land first and the in-flight write would then
+ * recreate the live doc with nothing left to remove it.
+ */
+const inFlightFlushes = new Map<string, Promise<void>>();
+
 /** Send the latest pending snapshot for a match immediately. */
 export async function flushLiveMatch(matchId: string): Promise<void> {
+  const run = flushLiveMatchInner(matchId);
+  inFlightFlushes.set(matchId, run);
+  try {
+    await run;
+  } finally {
+    if (inFlightFlushes.get(matchId) === run) {
+      inFlightFlushes.delete(matchId);
+    }
+  }
+}
+
+async function flushLiveMatchInner(matchId: string): Promise<void> {
   const entry = pending.get(matchId);
   if (!entry || entry.inFlight || !checkFirebaseConfigured()) return;
   if (isOffline()) {
@@ -260,6 +303,18 @@ export async function unpublishLiveMatch(matchId: string): Promise<void> {
   if (entry?.timer) clearTimeout(entry.timer);
   pending.delete(matchId);
   if (!checkFirebaseConfigured()) return;
+  // D3-4: if a publish flush is mid-setDoc for this match, wait
+  // for it to settle before deleting. The pending entry is
+  // already dropped above, so the flush cannot start a NEW
+  // write; awaiting its promise guarantees our deleteDoc is the
+  // last write to the document. (The flush's own post-write
+  // bookkeeping — e.g. arming the completed self-delete — also
+  // completes first, and the success path below clears any
+  // queued delete for this match.)
+  const inFlight = inFlightFlushes.get(matchId);
+  if (inFlight) {
+    await inFlight.catch(() => {});
+  }
   try {
     await deleteDoc(doc(firestore, COLLECTION, matchId));
     // A stale queued delete for this match (e.g. the completion

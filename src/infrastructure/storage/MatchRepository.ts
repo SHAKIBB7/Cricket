@@ -1,6 +1,6 @@
 import { db } from '../database/dexie-db';
 import { MatchScorecard, DomainEvent, MatchStatus, MatchResultType } from '@/domain/cricket/types';
-import { SyncEngine } from '../sync/SyncEngine';
+import { queueMutationSafely } from '../sync/queueMutationSafely';
 import { StorageManagerService } from './StorageManagerService';
 
 /**
@@ -109,10 +109,10 @@ export class MatchRepository {
     // already saved as PENDING, and the failure is recorded
     // durably in app_metadata ('sync_queue_error') so it is
     // visible instead of pending forever with no op behind it.
-    const queued = await SyncEngine.queueMutation('UPSERT_MATCH', scorecard, scorecard.id);
-    if (!queued) {
-      await SyncEngine.recordQueueFailure(scorecard.id, 'UPSERT_MATCH');
-    }
+    // D3-1: queueMutationSafely also covers the SyncEngine chunk
+    // itself failing to load — it records the failure in the
+    // same surface and never throws into this save.
+    await queueMutationSafely('UPSERT_MATCH', scorecard, scorecard.id);
     await this.requestPersistenceAfterFirstSave();
   }
 
@@ -155,11 +155,9 @@ export class MatchRepository {
       }
     });
 
-    // P3-M4: surface a failed queue write (see saveMatch).
-    const queued = await SyncEngine.queueMutation('UPSERT_MATCH', scorecard, scorecard.id);
-    if (!queued) {
-      await SyncEngine.recordQueueFailure(scorecard.id, 'UPSERT_MATCH');
-    }
+    // P3-M4 + D3-1: surface a failed queue write, never throw
+    // for a committed write (see saveMatch).
+    await queueMutationSafely('UPSERT_MATCH', scorecard, scorecard.id);
     await this.requestPersistenceAfterFirstSave();
   }
 
@@ -296,10 +294,11 @@ export class MatchRepository {
 
     // P3-M4: the record itself is gone, so the app_metadata
     // failure record is the only surface for a failed queue write.
-    const queued = await SyncEngine.queueMutation('DELETE_MATCH', { id }, id);
-    if (!queued) {
-      await SyncEngine.recordQueueFailure(id, 'DELETE_MATCH');
-    }
+    // D3-1: queueMutationSafely never throws, so the D-H3 live
+    // unpublish below ALWAYS runs — a failed chunk load used to
+    // skip it (and the DELETE op), resurrecting the match on the
+    // next pull.
+    await queueMutationSafely('DELETE_MATCH', { id }, id);
     unpublishDeletedMatch(id);
   }
 
@@ -316,11 +315,11 @@ export class MatchRepository {
     });
 
     for (const id of ids) {
-      // P3-M4: record failed queue writes (see deleteMatch).
-      const queued = await SyncEngine.queueMutation('DELETE_MATCH', { id }, id);
-      if (!queued) {
-        await SyncEngine.recordQueueFailure(id, 'DELETE_MATCH');
-      }
+      // P3-M4 + D3-1: record failed queue writes (see
+      // deleteMatch); the helper never throws, so one id's chunk
+      // failure can no longer abort the loop and leave the
+      // remaining ids unqueued and still broadcasting.
+      await queueMutationSafely('DELETE_MATCH', { id }, id);
       unpublishDeletedMatch(id);
     }
   }

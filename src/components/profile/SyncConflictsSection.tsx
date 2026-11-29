@@ -4,12 +4,12 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { GitBranch, Cloud, Smartphone } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { ConfirmationDialog } from '@/components/overlay/ConfirmationDialog';
-import {
-  SyncEngine,
-  type SyncConflictChoice,
-  type SyncConflictEntityType,
-  type SyncConflictItem,
+import type {
+  SyncConflictChoice,
+  SyncConflictEntityType,
+  SyncConflictItem,
 } from '@/infrastructure/sync/SyncEngine';
+import { loadSyncEngine } from '@/infrastructure/sync/loadSyncEngine';
 
 interface SyncConflictsSectionProps {
   /** Called after a successful resolution so the page can refresh its stats. */
@@ -36,6 +36,13 @@ interface SyncConflictsSectionProps {
 export function SyncConflictsSection({ onRestoreComplete, onNotify }: SyncConflictsSectionProps) {
   const { t } = useLanguage();
   const [conflicts, setConflicts] = useState<SyncConflictItem[] | null>(null);
+  // Bug hunt 3 D3-9: a failed SyncEngine chunk load is NOT the
+  // same state as "no conflicts". The load paths used to map any
+  // failure to setConflicts([]), rendering the section as absent
+  // and hiding real conflicts behind an engine-load failure. A
+  // failure now sets loadFailed, which renders a retry card
+  // instead of silently looking like an empty conflict list.
+  const [loadFailed, setLoadFailed] = useState(false);
   const [pending, setPending] = useState<{
     item: SyncConflictItem;
     choice: SyncConflictChoice;
@@ -44,25 +51,58 @@ export function SyncConflictsSection({ onRestoreComplete, onNotify }: SyncConfli
 
   const load = useCallback(async () => {
     try {
+      const SyncEngine = await loadSyncEngine();
       setConflicts(await SyncEngine.listConflicts());
+      setLoadFailed(false);
     } catch {
-      setConflicts([]);
+      setLoadFailed(true);
     }
   }, []);
 
   useEffect(() => {
     let live = true;
-    SyncEngine.listConflicts()
+    loadSyncEngine()
+      .then((SyncEngine) => SyncEngine.listConflicts())
       .then((items) => {
-        if (live) setConflicts(items);
+        if (live) {
+          setConflicts(items);
+          setLoadFailed(false);
+        }
       })
       .catch(() => {
-        if (live) setConflicts([]);
+        if (live) setLoadFailed(true);
       });
     return () => {
       live = false;
     };
   }, []);
+
+  if (loadFailed) {
+    return (
+      <div
+        className="bg-[var(--card)] rounded-2xl border border-amber-500/40 p-4 sm:p-5 shadow-elev1 space-y-3"
+        data-testid="sync-conflicts-load-error"
+      >
+        <h3 className="font-bold text-[var(--foreground)] text-body leading-tight">
+          {t('sync_conflicts_title', 'Sync Conflicts')}
+        </h3>
+        <p className="text-caption text-[var(--muted-foreground)]">
+          {t(
+            'sync_conflicts_load_error',
+            'Could not load your sync conflicts right now. They are still saved on this device — try again when you are back online.'
+          )}
+        </p>
+        <button
+          type="button"
+          onClick={() => void load()}
+          data-testid="sync-conflicts-retry"
+          className="bg-[var(--muted)] hover:bg-[var(--border)] text-[var(--foreground)] border border-[var(--border)] font-semibold py-1.5 px-3 rounded-lg text-caption active:scale-98 transition-all"
+        >
+          {t('sync_conflicts_retry', 'Retry')}
+        </button>
+      </div>
+    );
+  }
 
   if (!conflicts || conflicts.length === 0) return null;
 
@@ -83,6 +123,7 @@ export function SyncConflictsSection({ onRestoreComplete, onNotify }: SyncConfli
     if (!pending || resolving) return;
     setResolving(true);
     try {
+      const SyncEngine = await loadSyncEngine();
       const ok = await SyncEngine.resolveConflict(
         pending.item.branchId,
         pending.item.entityType,
@@ -115,6 +156,20 @@ export function SyncConflictsSection({ onRestoreComplete, onNotify }: SyncConfli
         });
         setPending(null);
       }
+    } catch {
+      // Bug hunt 3 D3-9: a failed lazy load (or a throwing
+      // resolve) used to escape as an unhandled rejection — no
+      // toast, and `pending` stayed set so the confirm dialog
+      // hung armed over a dead action. Surface it exactly like
+      // the ok === false path and disarm the dialog.
+      onNotify?.({
+        type: 'error',
+        text: t(
+          'sync_conflict_resolve_error',
+          'Could not resolve that conflict. Please try again.'
+        ),
+      });
+      setPending(null);
     } finally {
       setResolving(false);
     }

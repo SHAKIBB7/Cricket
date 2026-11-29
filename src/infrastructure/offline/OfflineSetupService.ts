@@ -12,7 +12,7 @@
 import { db } from '../database/dexie-db';
 import { ServiceWorkerManager } from '../pwa/ServiceWorkerManager';
 import { StorageManagerService } from '../storage/StorageManagerService';
-import { SyncEngine } from '../sync/SyncEngine';
+import { loadSyncEngine } from '../sync/loadSyncEngine';
 
 export interface OfflineSetupState {
   status: 'idle' | 'in_progress' | 'complete' | 'failed';
@@ -133,7 +133,7 @@ export class OfflineSetupService {
       // Record setup success in durable IndexedDB metadata
       await StorageManagerService.setMetadata('offline_setup_complete', {
         complete: true,
-        version: 'v2.2.14',
+        version: 'v2.2.16',
         timestamp: new Date().toISOString(),
       });
 
@@ -204,7 +204,11 @@ export class OfflineSetupService {
 
       // 3. If online and authenticated, trigger background sync pull
       if (typeof navigator !== 'undefined' && navigator.onLine) {
-        SyncEngine.syncNow().catch(() => {});
+        // Lazy: SyncEngine (Firebase + Supabase) must not be in
+        // this module's static graph — fire-and-forget as before.
+        void loadSyncEngine()
+          .then((SyncEngine) => SyncEngine.syncNow())
+          .catch(() => {});
       }
 
       return true;

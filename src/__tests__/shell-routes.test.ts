@@ -43,7 +43,7 @@ describe('shellRoutes.segmentFromPath', () => {
 });
 
 describe('shellRoutes.matchDynamicRoute', () => {
-  it('matches all five dynamic patterns', () => {
+  it('matches the five original dynamic patterns (the sixth, /live, is pinned below)', () => {
     expect(matchDynamicRoute('/matches/score/x/')?.paramName).toBe('matchId');
     expect(matchDynamicRoute('/matches/center/x/')?.paramName).toBe('matchId');
     expect(matchDynamicRoute('/matches/summary/x/')?.paramName).toBe('matchId');

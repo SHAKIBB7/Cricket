@@ -383,6 +383,15 @@ export function aggregateCareers(
   };
 
   for (const match of matches) {
+    // Bug hunt 3 C3-4: super-over records are separate 1-over
+    // scorecards (id `<parent>_super_over`) that inherit the parent
+    // match's teams — counting them here gave every involved player
+    // a phantom extra "match" plus the tiebreak's runs/wickets.
+    // Standings, tournament leaderboards and NRR all exclude them
+    // (ICC convention: super-over figures never count in records);
+    // career aggregation now does the same.
+    if (match.advancedSettings?.isSuperOver) continue;
+
     const inningsList = [match.firstInnings, match.secondInnings].filter(
       Boolean
     ) as NonNullable<MatchScorecard['firstInnings']>[];
