@@ -1453,49 +1453,8 @@ export default function LiveScoringPage() {
           re-rendered and re-animated both — the full-screen blinking. All
           state, handlers and modals live outside the trees (page scope and
           the sibling modals after them), so gating loses nothing. */}
-      {/* Live Spectating broadcast control (2026-11-25): one switch
-          above both scorer trees — broadcasting is a page-level state. */}
-      <div className="px-screen-x pt-3">
-        <div className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white/85 px-3.5 py-2.5 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-white/5">
-          <span
-            className={`h-2.5 w-2.5 shrink-0 rounded-full ${liveOn ? 'bg-red-500 shadow-[0_0_0_4px_rgba(239,68,68,0.18)]' : 'bg-slate-300 dark:bg-slate-600'}`}
-            aria-hidden="true"
-          />
-          <div className="min-w-0 flex-1">
-            <p className="text-[13px] font-extrabold leading-tight text-slate-800 dark:text-slate-100">
-              {liveOn
-                ? language === 'bn'
-                  ? 'লাইভ সম্প্রচার চলছে'
-                  : 'Broadcasting LIVE'
-                : language === 'bn'
-                  ? 'লাইভ সম্প্রচার'
-                  : 'Live broadcast'}
-            </p>
-            <p className="truncate text-[11px] font-semibold leading-tight text-[var(--muted-foreground)]">
-              {liveOn
-                ? language === 'bn'
-                  ? 'যে কেউ অ্যাপ থেকে এই ম্যাচটি লাইভ দেখতে পারছে'
-                  : 'Anyone with the app can watch this match live'
-                : language === 'bn'
-                  ? 'চালু করলে সবাই হোম স্ক্রিন থেকে ম্যাচটি লাইভ দেখতে পারবে'
-                  : "Turn on to show this match live on everyone's home screen"}
-            </p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={liveOn}
-            onClick={handleToggleLive}
-            className={`shrink-0 rounded-full px-3.5 py-2 text-[12px] font-extrabold tracking-wide transition-all active:scale-95 ${
-              liveOn
-                ? 'bg-red-500 text-white shadow-[0_6px_16px_rgba(239,68,68,0.35)]'
-                : 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-[0_6px_16px_rgba(5,150,105,0.3)]'
-            }`}
-          >
-            {liveOn ? 'ON AIR' : language === 'bn' ? 'লাইভ করুন' : 'Go Live'}
-          </button>
-        </div>
-      </div>
+      {/* Live Spectating broadcast control lives in the Match Info modal
+          (moved 2026-11-30 at TAIMUR's request — the score-screen top stays clean). */}
       <RevealGroup reveal={reveal}>
       <RevealItem>
       {!isDesktop && (
@@ -2504,6 +2463,52 @@ export default function LiveScoringPage() {
             </div>
 
             <div className="space-y-3 text-xs">
+              {/* Live broadcast (moved here 2026-11-30 at TAIMUR's request —
+                  the Go Live switch lives inside Info, at the top) */}
+              <div
+                className={`flex items-center gap-3 rounded-xl border p-3 ${
+                  liveOn ? 'border-red-500/40 bg-red-500/10' : 'border-[var(--border)] bg-muted/60'
+                }`}
+              >
+                <span
+                  className={`h-2.5 w-2.5 shrink-0 rounded-full ${liveOn ? 'bg-red-500 shadow-[0_0_0_4px_rgba(239,68,68,0.18)]' : 'bg-slate-300 dark:bg-slate-600'}`}
+                  aria-hidden="true"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13px] font-extrabold leading-tight text-[var(--foreground)]">
+                    {liveOn
+                      ? language === 'bn'
+                        ? 'লাইভ সম্প্রচার চলছে'
+                        : 'Broadcasting LIVE'
+                      : language === 'bn'
+                        ? 'লাইভ সম্প্রচার'
+                        : 'Live broadcast'}
+                  </p>
+                  <p className="text-[11px] font-semibold leading-tight text-[var(--muted-foreground)]">
+                    {liveOn
+                      ? language === 'bn'
+                        ? 'যে কেউ অ্যাপ থেকে এই ম্যাচটি লাইভ দেখতে পারছে'
+                        : 'Anyone with the app can watch this match live'
+                      : language === 'bn'
+                        ? 'চালু করলে সবাই হোম স্ক্রিন থেকে ম্যাচটি লাইভ দেখতে পারবে'
+                        : "Turn on to show this match live on everyone's home screen"}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={liveOn}
+                  onClick={handleToggleLive}
+                  className={`shrink-0 rounded-full px-3.5 py-2 text-[12px] font-extrabold tracking-wide transition-all active:scale-95 ${
+                    liveOn
+                      ? 'bg-red-500 text-white shadow-[0_6px_16px_rgba(239,68,68,0.35)]'
+                      : 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-[0_6px_16px_rgba(5,150,105,0.3)]'
+                  }`}
+                >
+                  {liveOn ? 'ON AIR' : language === 'bn' ? 'লাইভ করুন' : 'Go Live'}
+                </button>
+              </div>
+
               {/* Teams & Format */}
               <div className="bg-muted/60 rounded-xl space-y-1.5 p-3">
                 <div className="flex items-center justify-between gap-2">
