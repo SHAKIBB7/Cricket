@@ -208,6 +208,43 @@ describe('buildLiveSnapshot — chase', () => {
   });
 });
 
+describe('buildLiveSnapshot — Firestore-safe payload (2026-11-30)', () => {
+  const snap = buildLiveSnapshot(chaseScorecard(), chaseEvents, { tournamentName: 'NARSINGDI TOPY' });
+
+  function undefinedPaths(value: unknown, path = '$'): string[] {
+    if (value === undefined) return [path];
+    if (Array.isArray(value)) return value.flatMap((v, i) => undefinedPaths(v, `${path}[${i}]`));
+    if (value !== null && typeof value === 'object') {
+      return Object.entries(value as Record<string, unknown>).flatMap(([k, v]) =>
+        undefinedPaths(v, `${path}.${k}`),
+      );
+    }
+    return [];
+  }
+
+  it('contains no undefined value anywhere — Firestore rejects the whole write otherwise', () => {
+    // Regression pin for the 2026-11-30 live outage: not-out
+    // batters carried dismissalText: undefined, the SDK threw
+    // invalid-argument on every setDoc, and the publish service
+    // swallowed it — ON AIR on the scorer's phone, empty
+    // live_matches in Firestore, no LIVE NOW for viewers.
+    expect(undefinedPaths(snap)).toEqual([]);
+  });
+
+  it('omits dismissalText for not-out batters but keeps it for dismissed ones', () => {
+    const second = snap.innings[1];
+    const riyad = second.batting.find((b) => b.name === 'RIYAD');
+    const outman = second.batting.find((b) => b.name === 'OUTMAN');
+    expect(riyad).toBeDefined();
+    expect(outman).toBeDefined();
+    expect(riyad && 'dismissalText' in riyad).toBe(false);
+    expect(outman?.dismissalText).toBe('b ALAMIN');
+    const striker = snap.current?.striker;
+    expect(striker).not.toBeNull();
+    expect(striker && 'dismissalText' in striker).toBe(false);
+  });
+});
+
 describe('buildLiveSnapshot — first innings and completion', () => {
   it('first innings has no target/predictor and a CRR status line', () => {
     const sc = chaseScorecard();

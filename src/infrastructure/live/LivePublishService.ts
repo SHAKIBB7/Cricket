@@ -164,12 +164,37 @@ function drainPendingLiveDeletes(): void {
 // Publishing
 // ---------------------------------------------------------------------------
 
+/**
+ * Deep-remove `undefined` values before writing. Firestore rejects
+ * a document containing undefined ANYWHERE — the SDK throws
+ * invalid-argument client-side, before any network traffic — and
+ * this app's Firestore instance is created without
+ * ignoreUndefinedProperties. The snapshot builder omits absent
+ * optional fields itself; this boundary guard exists so no future
+ * snapshot field can silently kill publishing again (2026-11-30:
+ * an undefined dismissalText on the not-out batters blocked every
+ * live write while the scorer's screen showed ON AIR).
+ */
+function stripUndefined<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUndefined(item)) as T;
+  }
+  if (value !== null && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (v !== undefined) out[k] = stripUndefined(v);
+    }
+    return out as T;
+  }
+  return value;
+}
+
 async function writeNow(matchId: string, entry: PendingEntry): Promise<boolean> {
-  const document: LiveMatchDocument = {
+  const document = stripUndefined({
     ...entry.snapshot,
     ownerUid: entry.ownerUid,
     updatedAtMs: Date.now(),
-  };
+  }) as LiveMatchDocument;
   try {
     await setDoc(doc(firestore, COLLECTION, matchId), document);
     entry.lastSentAt = Date.now();

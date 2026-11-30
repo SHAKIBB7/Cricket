@@ -32,15 +32,24 @@ export function oversTextFromBalls(ballsBowled: number): string {
 }
 
 function batterLine(p: InningsData['players'][number]): LiveBatterLine {
-  return {
+  const line: LiveBatterLine = {
     name: p.name,
     runs: p.runs,
     balls: p.balls,
     fours: p.fours,
     sixes: p.sixes,
     out: !!p.isDismissed,
-    dismissalText: p.dismissalText ?? p.dismissal ?? p.dismissalInfo ?? undefined,
   };
+  // 2026-11-30 live-publish fix: a not-out batter has no dismissal
+  // text, and the key must be ABSENT — not `undefined`. Firestore
+  // rejects any document containing an undefined value (the SDK
+  // throws invalid-argument client-side), and the two not-out
+  // crease batters meant EVERY live snapshot was rejected before
+  // it left the phone: the scorer saw ON AIR while nothing ever
+  // reached live_matches and viewers saw an empty LIVE NOW.
+  const dismissalText = p.dismissalText ?? p.dismissal ?? p.dismissalInfo;
+  if (dismissalText) line.dismissalText = dismissalText;
+  return line;
 }
 
 function bowlerLine(b: InningsData['bowlers'][number]): LiveBowlerLine {

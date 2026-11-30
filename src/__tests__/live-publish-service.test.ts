@@ -122,6 +122,41 @@ describe('D-H2 — bounded backoff, then park', () => {
   });
 });
 
+describe('Firestore-safe writes (2026-11-30)', () => {
+  function undefinedPaths(value: unknown, path = '$'): string[] {
+    if (value === undefined) return [path];
+    if (Array.isArray(value)) return value.flatMap((v, i) => undefinedPaths(v, `${path}[${i}]`));
+    if (value !== null && typeof value === 'object') {
+      return Object.entries(value as Record<string, unknown>).flatMap(([k, v]) =>
+        undefinedPaths(v, `${path}.${k}`),
+      );
+    }
+    return [];
+  }
+
+  it('strips undefined values from the document handed to setDoc', async () => {
+    // The real SDK throws invalid-argument on ANY undefined field;
+    // the mocked setDoc in this suite cannot see that, so pin the
+    // boundary behaviour directly: even a contaminated snapshot
+    // must reach setDoc with no undefined anywhere.
+    vi.useFakeTimers();
+    fsMock.setDoc.mockResolvedValue(undefined);
+    const svc = await loadService();
+    const dirty = snapshot('m-safe') as any;
+    dirty.innings = [
+      { batting: [{ name: 'RIYAD', runs: 5, dismissalText: undefined }], bowling: [] },
+    ];
+    dirty.current = { striker: { name: 'RIYAD', dismissalText: undefined }, bowler: null };
+    svc.publishLiveMatch('uid-1', dirty);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fsMock.setDoc).toHaveBeenCalledTimes(1);
+    const written = fsMock.setDoc.mock.calls[0][1];
+    expect(undefinedPaths(written)).toEqual([]);
+    expect(written.ownerUid).toBe('uid-1');
+    expect(written.innings[0].batting[0].name).toBe('RIYAD');
+  });
+});
+
 describe('D-H3 — unpublish deletes are queued and retried', () => {
   it('a failed delete lands in the persistent queue and drains on the next publish', async () => {
     fsMock.setDoc.mockResolvedValue(undefined);
