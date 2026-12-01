@@ -19,8 +19,10 @@ import type {
   LiveOverSummary,
   LivePointsTableRow,
   LiveSquads,
+  LiveWagonBatter,
 } from './types';
 import { predictChaseWinPct } from './winPredictor';
+import { aggregateWagonByBatter } from '../cricket/wagonWheel';
 import { getBattedPlayers, getDidNotBatNames } from '../cricket/battingCard';
 import { teamPlayerNames } from '../teams/playerIdentity';
 
@@ -120,6 +122,9 @@ interface InningsDetail {
   winPctByOver: number[] | null;
   batterOvers: LiveBatterOvers[] | null;
   keyMoments: LiveKeyMoment[] | null;
+  /** Phase 4 (Wagon Wheel): per-batter shot-zone runs of the
+   * innings; null when no zoned shot was recorded. */
+  wagon: LiveWagonBatter[] | null;
 }
 
 function inningsDetail(
@@ -133,6 +138,7 @@ function inningsDetail(
     feed: mergedFeedItems(views, penalties).slice(-400),
     overs: overSummaries(views, penalties),
     ...replayDetail(views, penalties, ctx),
+    wagon: aggregateWagonByBatter(views.map((v) => ballScoredPayload(v.ev))),
   };
 }
 
@@ -407,6 +413,7 @@ function inningsSummary(
     winPctByOver: detail.winPctByOver,
     batterOvers: detail.batterOvers,
     keyMoments: detail.keyMoments,
+    wagon: detail.wagon,
   };
 }
 

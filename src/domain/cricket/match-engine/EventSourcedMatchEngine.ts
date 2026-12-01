@@ -52,6 +52,7 @@ import {
 } from './engine-metadata';
 import { DlsEngine, DlsCalculationResult } from '../dls/DlsEngine';
 import { normalizeSquadPlayers } from '../../teams/playerIdentity';
+import { normalizeShotZone } from '../wagonWheel';
 
 export class EventSourcedMatchEngine {
   /**
@@ -1289,6 +1290,12 @@ export class EventSourcedMatchEngine {
  isStrikerOut = true,
  } = input;
 
+ // Wagon Wheel Phase 4: an optional shot zone rides the ball like
+ // any other input field. Out-of-range values are dropped here at
+ // the boundary (never thrown on), so a bad caller or a hand-edited
+ // backup cannot poison the log.
+ const shotZone = normalizeShotZone(input.shotZone);
+
  // Normalization: Under MCC Laws 21 & 22, No-Ball supersedes Wide.
  // A delivery cannot be both Wide and No-Ball, preventing duplicate penalties.
  if (isNoBall) {
@@ -1627,6 +1634,7 @@ export class EventSourcedMatchEngine {
  score: inn.totalRuns,
  wickets: inn.totalWickets,
  overs: inn.oversString,
+ ...(shotZone !== undefined ? { shotZone } : {}),
  ballInput: {
   runsScored,
   isWide,
@@ -1639,6 +1647,7 @@ export class EventSourcedMatchEngine {
   newBatsmanName,
   isStrikerOut,
   ...(retireHurtTargetIdx >= 0 ? { isRetiredHurt: true } : {}),
+  ...(shotZone !== undefined ? { shotZone } : {}),
  },
  });
 
@@ -2637,6 +2646,48 @@ export class EventSourcedMatchEngine {
  }
 
  /**
+  * Wagon Wheel Phase 4: attach (or clear, with zone = undefined) a
+  * shot zone on an already-scored ball, identified by its index
+  * among the innings' BALL_SCORED events — the same addressing
+  * editHistoricalBall uses. The zone lives inside the ball event's
+  * payload (top-level stamp + ballInput), so undo removes it with
+  * the ball, replay reproduces it from ballInput, and no derived
+  * state changes: this is a pure payload annotation, done in place
+  * without emitting a new event (an extra event type in the log
+  * would have to be replay-proofed for zero benefit). Callers must
+  * persist the full event log after a successful attach (the delta
+  * saver cannot see an in-place change to an old event).
+  * Returns false for an out-of-range index or invalid zone.
+  */
+ public setBallShotZone(
+  inningsNumber: number,
+  ballIndex: number,
+  zone: number | undefined
+ ): boolean {
+  if (inningsNumber !== 1 && inningsNumber !== 2) return false;
+  const normalized = zone === undefined ? undefined : normalizeShotZone(zone);
+  if (zone !== undefined && normalized === undefined) return false;
+
+  const ballEvents = this.events.filter(
+   (e) => e.type === 'BALL_SCORED' && ((e.payload.inningsNumber ?? 1) === inningsNumber)
+  );
+  if (ballIndex < 0 || ballIndex >= ballEvents.length) return false;
+
+  const target = ballEvents[ballIndex];
+  const ballInput = { ...((target.payload.ballInput ?? {}) as BallInput) };
+  if (normalized === undefined) {
+   delete target.payload.shotZone;
+   delete ballInput.shotZone;
+  } else {
+   target.payload.shotZone = normalized;
+   ballInput.shotZone = normalized;
+  }
+  target.payload.ballInput = ballInput;
+  this.updatedAt = new Date().toISOString();
+  return true;
+ }
+
+ /**
   * Historical Ball Editing Engine:
   * Edits a historic delivery and completely replays the entire match deterministically,
   * recalculating totals, wickets, overs, batter/bowler figures, fall of wickets, and awards.
@@ -2697,6 +2748,13 @@ export class EventSourcedMatchEngine {
    (storedBallInput.isRetiredHurt === true || updatedInput.isRetiredHurt === true) &&
    !editsToGenuineDismissal;
 
+  // Wagon Wheel Phase 4: an edit that does not mention the shot
+  // zone keeps the stored one (the edit UI may not expose it);
+  // an explicitly supplied zone wins, validated as usual.
+  const preservedZone = normalizeShotZone(
+   updatedInput.shotZone ?? storedBallInput.shotZone
+  );
+
   const normalizedInput: BallInput = {
    runsScored: updatedInput.runsScored,
    isWide: updatedInput.isWide ?? false,
@@ -2711,6 +2769,7 @@ export class EventSourcedMatchEngine {
    newBatsmanName: updatedInput.newBatsmanName,
    isStrikerOut: updatedInput.isStrikerOut ?? true,
    ...(preserveRetiredHurt ? { isRetiredHurt: true } : {}),
+   ...(preservedZone !== undefined ? { shotZone: preservedZone } : {}),
   };
 
   targetEvent.payload.ballInput = normalizedInput;
@@ -2724,6 +2783,8 @@ export class EventSourcedMatchEngine {
   targetEvent.payload.fielderName = normalizedInput.fielderName;
   targetEvent.payload.newBatsmanName = normalizedInput.newBatsmanName;
   targetEvent.payload.isStrikerOut = normalizedInput.isStrikerOut;
+  if (preservedZone === undefined) delete targetEvent.payload.shotZone;
+  else targetEvent.payload.shotZone = preservedZone;
 
   // Deterministically replay the entire match from the modified event sequence
   let replayed: EventSourcedMatchEngine;

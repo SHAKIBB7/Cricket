@@ -69,6 +69,20 @@ export interface LiveBatterOvers {
   runsByOver: number[];
 }
 
+/** Phase 4 (Wagon Wheel): one batter's runs by semantic shot zone
+ * (domain/cricket/wagonWheel.ts) for an innings. Only batters with
+ * at least one zoned shot appear. */
+export interface LiveWagonBatter {
+  name: string;
+  /** Runs off the bat per zone, always length 8 (zone index =
+   * semantic zone: 0 Third Man … 7 Fine Leg). */
+  runsByZone: number[];
+  /** Zoned deliveries per zone, always length 8. */
+  shotsByZone: number[];
+  /** Number of zoned deliveries the batter faced. */
+  shots: number;
+}
+
 export type LiveKeyMomentKind =
   | 'wicket'
   | 'fifty'
@@ -128,6 +142,10 @@ export interface LiveInningsSummary {
    * innings, chronological. Null when nothing notable happened
    * yet; absent on pre-Phase-2 documents. */
   keyMoments: LiveKeyMoment[] | null;
+  /** Phase 4 (Wagon Wheel): per-batter shot-zone runs for the
+   * innings. Null when no zoned shot was recorded; absent entirely
+   * on documents published before Phase 4. */
+  wagon?: LiveWagonBatter[] | null;
 }
 
 /** One compact points-table row (schema v2). */

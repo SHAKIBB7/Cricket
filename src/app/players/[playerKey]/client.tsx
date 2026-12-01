@@ -14,6 +14,13 @@ import {
   type CareerMatchAppearance,
   type CareerPlayer,
 } from '@/features/players/careerStats';
+import { loadCareerWagon } from '@/features/players/wagonStats';
+import {
+  SHOT_ZONE_NAMES,
+  strongestZone,
+  type WagonAggregate,
+} from '@/domain/cricket/wagonWheel';
+import { WagonWheelFigure, WagonZoneBars } from '@/components/wagon/WagonWheel';
 
 function fmt2(n: number | null | undefined): string {
   if (n === null || n === undefined) return '—';
@@ -72,6 +79,9 @@ export default function PlayerProfilePage() {
   }, [shellKey]);
 
   const [player, setPlayer] = useState<CareerPlayer | null>(null);
+  // Wagon Wheel (Phase 4): loads after the career record, from the
+  // ball-event logs; null = no zoned shots, section stays hidden.
+  const [wagon, setWagon] = useState<WagonAggregate | null>(null);
   const [loading, setLoading] = useState(true);
   // Motion system (2026-11-11): skeleton only past the grace
   // window; the loaded profile reveals as ONE block (no per-row
@@ -101,6 +111,21 @@ export default function PlayerProfilePage() {
       cancelled = true;
     };
   }, [rawKey]);
+
+  useEffect(() => {
+    if (!player) return;
+    let cancelled = false;
+    loadCareerWagon(player)
+      .then((w) => {
+        if (!cancelled) setWagon(w);
+      })
+      .catch(() => {
+        // The wheel is an extra — a failed load just hides it.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [player]);
 
   const backLink = (
     <Link
@@ -153,6 +178,30 @@ export default function PlayerProfilePage() {
   const b = player.batting;
   const bw = player.bowling;
   const f = player.fielding;
+  // Wagon Wheel insight (mockup): strongest zone + quietest zone
+  // the player actually scored into.
+  const wagonStrongest = wagon ? strongestZone(wagon) : null;
+  let wagonWeakest: { name: string; pct: number } | null = null;
+  if (wagon && wagonStrongest && wagon.totalRuns > 0) {
+    let weakZone = -1;
+    for (let z = 0; z < wagon.runsByZone.length; z++) {
+      if (wagon.shotsByZone[z] <= 0 || z === wagonStrongest.zone) continue;
+      if (
+        weakZone < 0 ||
+        wagon.runsByZone[z] < wagon.runsByZone[weakZone] ||
+        (wagon.runsByZone[z] === wagon.runsByZone[weakZone] &&
+          wagon.shotsByZone[z] > wagon.shotsByZone[weakZone])
+      ) {
+        weakZone = z;
+      }
+    }
+    if (weakZone >= 0) {
+      wagonWeakest = {
+        name: SHOT_ZONE_NAMES[weakZone],
+        pct: Math.round((wagon.runsByZone[weakZone] / wagon.totalRuns) * 100),
+      };
+    }
+  }
   const otherNames = player.nameVariants.filter((v) => v !== player.name);
 
   return (
@@ -226,6 +275,36 @@ export default function PlayerProfilePage() {
           ]}
         />
       </div>
+
+      {/* Wagon Wheel — only when the player has zoned shots */}
+      {wagon && wagonStrongest && (
+        <>
+          <h2 className="text-body font-black text-[var(--foreground)] mb-2">
+            {t('player_wagon_wheel', 'Wagon Wheel')}
+          </h2>
+          <div className="mb-5 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 shadow-elev1">
+            <WagonWheelFigure
+              runsByZone={wagon.runsByZone}
+              label={t('player_wagon_wheel', 'Wagon Wheel')}
+            />
+            <div className="mt-3">
+              <WagonZoneBars runsByZone={wagon.runsByZone} shotsByZone={wagon.shotsByZone} />
+            </div>
+            <p className="mt-3 text-caption font-semibold text-[var(--foreground)] bg-amber-500/10 border border-amber-500/30 rounded-xl px-3 py-2">
+              💡 {t('wagon_insight_strongest', 'Strongest zone')}:{' '}
+              <span className="font-black">
+                {wagonStrongest.name} ({wagonStrongest.pct}%)
+              </span>
+              {wagonWeakest && (
+                <>
+                  {' · '}
+                  {t('wagon_insight_quietest', 'Quietest')}: {wagonWeakest.name} ({wagonWeakest.pct}%)
+                </>
+              )}
+            </p>
+          </div>
+        </>
+      )}
 
       {/* Bowling */}
       <h2 className="text-body font-black text-[var(--foreground)] mb-2">

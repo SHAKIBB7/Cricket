@@ -49,6 +49,11 @@ export interface BallInput {
    * delivery carried a Retired Hurt conversion, so replaying the log
    * reproduces it. Never set by UI callers directly. */
   isRetiredHurt?: boolean;
+  /** Wagon Wheel (Phase 4): semantic shot zone 0–7 (see
+   * domain/cricket/wagonWheel.ts), recorded only when the scorer
+   * picked a direction for a ball played off the bat. Absent =
+   * no zone recorded; every consumer must treat it that way. */
+  shotZone?: number;
 }
 
 export interface Player {
@@ -239,6 +244,9 @@ export interface BallPayload {
  totalRunsGained: number;
  penaltyAdded: number;
  isFreeHit: boolean;
+ /** Wagon Wheel (Phase 4): semantic shot zone 0–7 when the scorer
+  * recorded one for this delivery; absent otherwise. */
+ shotZone?: number;
 }
 
 export type DomainEventType =

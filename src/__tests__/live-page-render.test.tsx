@@ -401,6 +401,41 @@ describe('Live Pro viewer page render', () => {
     expect(graphText).not.toContain('Win %');
   });
 
+  it('Phase 4: renders the wagon wheel on the graphs tab when the snapshot carries zones', () => {
+    const doc = phase2Doc();
+    (doc.innings[1] as any).wagon = [
+      {
+        name: 'ROBIN',
+        runsByZone: [2, 6, 12, 4, 0, 6, 0, 0],
+        shotsByZone: [1, 2, 3, 1, 0, 2, 0, 0],
+        shots: 9,
+      },
+      {
+        name: 'RIYAD',
+        runsByZone: [0, 0, 0, 0, 4, 0, 6, 0],
+        shotsByZone: [0, 0, 0, 0, 1, 0, 2, 0],
+        shots: 3,
+      },
+    ];
+    mount(doc);
+    clickTab('Graphs');
+    const text = container.textContent ?? '';
+    expect(text).toContain('Wagon Wheel');
+    // Top zoned batter selected by default; his strongest zone is
+    // Cover with 12 of his 30 zoned runs = 40%.
+    expect(text).toContain('ROBIN · 30');
+    expect(text).toContain('Cover');
+    expect(text).toContain('40%');
+    // The wheel itself is an SVG on top of the bar charts.
+    expect(container.querySelectorAll('svg').length).toBeGreaterThanOrEqual(6);
+  });
+
+  it('Phase 4: a pre-Phase-4 document renders no wagon wheel', () => {
+    mount(phase2Doc());
+    clickTab('Graphs');
+    expect(container.textContent ?? '').not.toContain('Wagon Wheel');
+  });
+
   it('renders a v1 document without crashing and keeps the core experience', () => {
     mount(v1Doc());
     const text = container.textContent ?? '';

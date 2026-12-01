@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Edit3, AlertTriangle, CheckCircle2, RotateCcw } from 'lucide-react';
 import { DomainEvent, BallInput, DismissalType } from '@/domain/cricket/types';
 import { PRIMARY_DISMISSAL_TYPES } from '@/domain/cricket/dismissals';
+import { SHOT_ZONE_NAMES, isValidShotZone } from '@/domain/cricket/wagonWheel';
 import { CompactDropdown } from '@/components/common/CompactDropdown';
 import { UnifiedModal } from '@/components/overlay/UnifiedModal';
 import { useLanguage } from '@/context/LanguageContext';
@@ -38,6 +39,10 @@ export function HistoricalBallEditModal({
   const [isStrikerOut, setIsStrikerOut] = useState(true);
   const [fielderName, setFielderName] = useState('');
   const [newBatsmanName, setNewBatsmanName] = useState('');
+  // Wagon Wheel Phase 4: the ball's recorded shot zone, pre-filled
+  // from the stored payload. The engine keeps the stored zone when
+  // an edit sends none, so this only ever overrides on a new pick.
+  const [shotZone, setShotZone] = useState<number | null>(null);
 
   // Pre-fill state when ballEvent changes
   useEffect(() => {
@@ -60,6 +65,8 @@ export function HistoricalBallEditModal({
     setIsStrikerOut(p.isStrikerOut !== false);
     setFielderName(p.fielderName || '');
     setNewBatsmanName(p.newBatsmanName || '');
+    const storedZone = p.shotZone ?? p.ballInput?.shotZone;
+    setShotZone(isValidShotZone(storedZone) ? storedZone : null);
   }, [ballEvent]);
 
   const p = ballEvent?.payload || {};
@@ -88,6 +95,15 @@ export function HistoricalBallEditModal({
       newBatsmanName: isWicket && newBatsmanName.trim() ? newBatsmanName.trim() : undefined,
       isStrikerOut,
       ...(keepsRetirement ? { isRetiredHurt: true } : {}),
+      // Zones exist only for balls off the bat; when the edit turns
+      // the delivery into a wide/bye/leg-bye the pick is dropped
+      // here and the engine's attribution excludes it anyway.
+      ...(shotZone !== null &&
+      deliveryType !== 'wide' &&
+      deliveryType !== 'byes' &&
+      deliveryType !== 'leg_byes'
+        ? { shotZone }
+        : {}),
     };
 
     onSave(ballIndex, inningsNumber, updatedInput);
@@ -187,6 +203,33 @@ export function HistoricalBallEditModal({
               ))}
             </div>
           </div>
+
+          {/* Shot Zone Selector (Wagon Wheel) — only for balls off
+              the bat; hidden for wides / byes / leg-byes. */}
+          {deliveryType !== 'wide' && deliveryType !== 'byes' && deliveryType !== 'leg_byes' && (
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-[var(--foreground)] block">
+                {t('wagon_shot_zone', 'Shot Zone (Wagon Wheel)')}
+              </label>
+              <div className="flex flex-wrap gap-1">
+                {SHOT_ZONE_NAMES.map((name, zone) => (
+                  <button
+                    key={name}
+                    type="button"
+                    data-testid={`edit-zone-${zone}`}
+                    onClick={() => setShotZone(zone)}
+                    className={`py-1.5 px-2 rounded-lg font-bold text-[11px] transition-all active:scale-95 ${
+                      shotZone === zone
+                        ? 'bg-amber-500 text-slate-950 shadow-xs'
+                        : 'bg-[var(--muted)] text-[var(--foreground)] hover:bg-[var(--border)]'
+                    }`}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Wicket Section */}
           <div className="space-y-2 border-t border-[var(--border)] pt-3">

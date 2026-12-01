@@ -59,6 +59,7 @@ import { db } from '@/infrastructure/database/dexie-db';
 import { useLanguage } from '@/context/LanguageContext';
 import { ActiveBatsmenTable } from '@/components/scoring/ActiveBatsmenTable';
 import { ActiveBowlerTable } from '@/components/scoring/ActiveBowlerTable';
+import ShotZonePicker from '@/components/scoring/ShotZonePicker';
 import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { UnifiedModal } from '@/components/overlay/UnifiedModal';
 import { resolveEditTargetIndex } from '@/lib/overLogEdit';
@@ -235,6 +236,21 @@ export default function LiveScoringPage() {
   // Selected modifier flag: Wide, No Ball, Byes, Leg Byes, Wicket
   type ExtraFlag = 'none' | 'wide' | 'no_ball' | 'bye' | 'leg_bye' | 'wicket';
   const [extraFlag, setExtraFlag] = useState<ExtraFlag>('none');
+
+  // Wagon Wheel Phase 4: the optional shot-zone prompt for the ball
+  // JUST scored. The ball is already saved when this appears — the
+  // prompt only annotates it (engine.setBallShotZone) when the
+  // scorer confirms a zone; Skip, or scoring the next ball, leaves
+  // the ball exactly as scored. ballIndex counts the innings'
+  // BALL_SCORED events (editHistoricalBall's addressing).
+  const [zonePrompt, setZonePrompt] = useState<{
+    inningsNumber: number;
+    ballIndex: number;
+    runs: number;
+    strikerName: string;
+    leftHanded: boolean;
+  } | null>(null);
+  const [zoneSelected, setZoneSelected] = useState<number | null>(null);
 
   // Modals
   const [showWicketModal, setShowWicketModal] = useState(false);
@@ -910,6 +926,65 @@ export default function LiveScoringPage() {
   const neededRuns = engine.targetScore > 0 ? Math.max(0, engine.targetScore - inn.totalRuns) : 0;
   const rrr = requiredRunRate(neededRuns, remainingBalls);
 
+  // Wagon Wheel Phase 4: point the zone prompt at the ball just
+  // scored (the last BALL_SCORED in the cloned log). Wides, byes and
+  // leg-byes never prompt — no shot direction exists for them. The
+  // orientation defaults from the facer's recorded batting hand.
+  const armZonePrompt = (cloned: EventSourcedMatchEngine) => {
+    const counts = new Map<number, number>();
+    let last: { inningsNumber: number; index: number; payload: Record<string, unknown> } | null =
+      null;
+    for (const ev of cloned.events) {
+      if (ev.type !== 'BALL_SCORED') continue;
+      const n = typeof ev.payload.inningsNumber === 'number' ? ev.payload.inningsNumber : 1;
+      const idx = counts.get(n) ?? 0;
+      counts.set(n, idx + 1);
+      last = { inningsNumber: n, index: idx, payload: ev.payload as Record<string, unknown> };
+    }
+    if (!last) {
+      setZonePrompt(null);
+      return;
+    }
+    const p = last.payload;
+    if (p.isWide || p.isByes || p.isLegByes) {
+      setZonePrompt(null);
+      setZoneSelected(null);
+      return;
+    }
+    const innData = last.inningsNumber === 2 ? cloned.secondInnings : cloned.firstInnings;
+    const strikerName = typeof p.striker === 'string' ? p.striker : '';
+    const facer = innData?.players?.find((pl) => pl.name === strikerName);
+    setZoneSelected(null);
+    setZonePrompt({
+      inningsNumber: last.inningsNumber,
+      ballIndex: last.index,
+      runs: typeof p.runsScored === 'number' ? p.runsScored : 0,
+      strikerName,
+      leftHanded: /left/i.test(facer?.battingHand ?? ''),
+    });
+  };
+
+  const clearZonePrompt = () => {
+    setZonePrompt(null);
+    setZoneSelected(null);
+  };
+
+  const handleZoneSkip = () => clearZonePrompt();
+
+  const handleZoneConfirm = () => {
+    if (!engine || !zonePrompt || zoneSelected === null) return;
+    if (engine.setBallShotZone(zonePrompt.inningsNumber, zonePrompt.ballIndex, zoneSelected)) {
+      // The attach mutates an old event in place — the delta saver
+      // cannot see it, so force a full event save (the same reset
+      // the historical ball edit performs).
+      lastSavedEventIndexRef.current = 0;
+      const cloned = engine.clone();
+      setEngine(cloned);
+      persistState(cloned);
+    }
+    clearZonePrompt();
+  };
+
   // Scoring Handler
   // NOTE: there is deliberately NO time-based lockout here. A shared 200 ms
   // lockout across score/confirm-out/undo silently discarded legitimate
@@ -962,6 +1037,7 @@ export default function LiveScoringPage() {
     const cloned = engine.clone();
     setEngine(cloned);
     persistState(cloned);
+    armZonePrompt(cloned);
 
     // Check if innings concluded
     checkInningsCompletion(cloned);
@@ -1021,6 +1097,7 @@ export default function LiveScoringPage() {
     const cloned = engine.clone();
     setEngine(cloned);
     persistState(cloned);
+    armZonePrompt(cloned);
 
     // If incoming batter was not selected in OutModal, automatically open squad batter selector
     const isLastWkt = cloned.currentInnings.totalWickets >= cloned.maxWickets;
@@ -1034,6 +1111,8 @@ export default function LiveScoringPage() {
   const handleUndo = () => {
     const success = engine.undo();
     if (success) {
+      // The prompt's ball may be the one just removed — drop it.
+      clearZonePrompt();
       lastSavedEventIndexRef.current = 0;
       const cloned = engine.clone();
       setEngine(cloned);
@@ -1348,6 +1427,8 @@ export default function LiveScoringPage() {
     if (!engine) return;
     const success = engine.editHistoricalBall(ballIndex, inningsNumber, updatedInput);
     if (success) {
+      // A replay may have renumbered the prompt's ball — drop it.
+      clearZonePrompt();
       lastSavedEventIndexRef.current = 0;
       const cloned = engine.clone();
       setEngine(cloned);
@@ -1949,6 +2030,22 @@ export default function LiveScoringPage() {
           ))}
         </div>
 
+        {/* 5b. WAGON WHEEL ZONE PROMPT (optional annotation for the
+            ball just scored — in-flow, never blocks the keypad) */}
+        {zonePrompt && (
+          <ShotZonePicker
+            key={`zone-${zonePrompt.inningsNumber}-${zonePrompt.ballIndex}`}
+            runs={zonePrompt.runs}
+            strikerName={zonePrompt.strikerName}
+            leftHanded={zonePrompt.leftHanded}
+            selected={zoneSelected}
+            onSelect={setZoneSelected}
+            onConfirm={handleZoneConfirm}
+            onSkip={handleZoneSkip}
+            t={t}
+          />
+        )}
+
         {/* 6. BOTTOM UTILITY & ACTION SECTION (COMPACT & CLEAN, NO REDUNDANT SCOREBOARD BUTTON) */}
         <div className="shrink-0 mt-auto space-y-2 pb-2">
           <div className="grid gap-2 grid-cols-3">
@@ -2418,6 +2515,22 @@ export default function LiveScoringPage() {
                 ))}
               </div>
             </div>
+
+            {/* Wagon Wheel zone prompt (desktop tree — same
+                optional annotation as the mobile tree) */}
+            {zonePrompt && (
+              <ShotZonePicker
+                key={`zone-d-${zonePrompt.inningsNumber}-${zonePrompt.ballIndex}`}
+                runs={zonePrompt.runs}
+                strikerName={zonePrompt.strikerName}
+                leftHanded={zonePrompt.leftHanded}
+                selected={zoneSelected}
+                onSelect={setZoneSelected}
+                onConfirm={handleZoneConfirm}
+                onSkip={handleZoneSkip}
+                t={t}
+              />
+            )}
 
             {/* Quick Actions Row */}
             <div className="grid border-t border-[var(--border)] grid-cols-4 gap-3 pt-4">

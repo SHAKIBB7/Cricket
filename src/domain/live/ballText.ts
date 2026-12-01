@@ -26,6 +26,9 @@ export interface BallScoredPayload {
    * back to the striker stamp. */
   dismissedBatter?: string;
   bowler?: string;
+  /** Wagon Wheel Phase 4: semantic shot zone 0–7 when the scorer
+   * recorded one (top-level stamp, mirrored in ballInput). */
+  shotZone?: number;
 }
 
 export function ballScoredPayload(ev: DomainEvent): BallScoredPayload {

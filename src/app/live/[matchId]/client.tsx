@@ -32,6 +32,8 @@ import { LIVE_STALE_AFTER_MS, subscribeLiveMatch } from '@/infrastructure/live/L
 import { useLiveViewerCount } from '@/infrastructure/live/LivePresenceService';
 import { crrRrrSeries, dlsParSeries, manhattanSeries, wormSeries } from '@/domain/live/chartSeries';
 import { dlsParScore } from '@/domain/live/dlsPar';
+import { strongestZone } from '@/domain/cricket/wagonWheel';
+import { WagonWheelFigure, WagonZoneBars } from '@/components/wagon/WagonWheel';
 import type {
   LiveBatterLine,
   LiveBowlerLine,
@@ -711,6 +713,89 @@ function BatsmanManhattan({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
           </text>
         </svg>
       </div>
+    </div>
+  );
+}
+
+/** Phase 4: Wagon Wheel — one batter's shot-zone runs for the
+ * innings, with the same innings-pill + batter-chip selector
+ * pattern as the Batsman Manhattan above (each section keeps its
+ * own selection state; the two sections filter on different data).
+ * Defaults to the innings' most-zoned batter. Absent on documents
+ * published before Phase 4 and on innings with no zoned shot. */
+function LiveWagonWheel({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
+  const [innIdx, setInnIdx] = useState<number | null>(null);
+  const [batName, setBatName] = useState<string | null>(null);
+  const innings = inningsWithOvers(doc).filter((i) => i.wagon && i.wagon.length > 0);
+  if (innings.length === 0) return null;
+  const sel =
+    innIdx != null && innIdx >= 0 && innIdx < innings.length ? innIdx : innings.length - 1;
+  const inn = innings[sel];
+  const batters = inn.wagon ?? [];
+  const totalOf = (b: { runsByZone: number[] }) => b.runsByZone.reduce((s, r) => s + r, 0);
+  const topBatter = batters.reduce((a, b) => (totalOf(b) > totalOf(a) ? b : a), batters[0]);
+  const batter = batters.find((b) => b.name === batName) ?? topBatter;
+  if (!batter) return null;
+  const totalRuns = totalOf(batter);
+  const strongest = strongestZone({
+    runsByZone: batter.runsByZone,
+    shotsByZone: batter.shotsByZone,
+    totalRuns,
+  });
+  return (
+    <div className="pt-4">
+      <SheetLabel>
+        {t('live_wagon_wheel', 'Wagon Wheel')} · {inn.team}
+      </SheetLabel>
+      {innings.length > 1 && (
+        <div className="flex gap-2 pb-2">
+          {innings.map((innOption, i) => (
+            <button
+              key={innOption.inningsNumber}
+              type="button"
+              onClick={() => {
+                setInnIdx(i);
+                setBatName(null);
+              }}
+              className={`rounded-full border-[1.5px] px-3 py-1 text-[12px] font-bold transition-all active:scale-95 ${
+                i === sel
+                  ? 'border-[#1B7A4E] bg-[#1B7A4E] text-white'
+                  : 'border-slate-300 bg-transparent text-slate-600 dark:border-slate-600 dark:text-slate-300'
+              }`}
+            >
+              {innOption.team}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="flex flex-wrap gap-1.5 pb-2">
+        {batters.map((b) => (
+          <button
+            key={b.name}
+            type="button"
+            onClick={() => setBatName(b.name)}
+            className={`rounded-full border-[1.5px] px-2.5 py-1 text-[12px] font-bold transition-all active:scale-95 ${
+              b.name === batter.name
+                ? 'border-[#1B7A4E] bg-[#1B7A4E] text-white'
+                : 'border-slate-300 bg-transparent text-slate-600 dark:border-slate-600 dark:text-slate-300'
+            }`}
+          >
+            {b.name} · {totalOf(b)}
+          </button>
+        ))}
+      </div>
+      <WagonWheelFigure runsByZone={batter.runsByZone} label={t('live_wagon_wheel', 'Wagon Wheel')} />
+      <div className="pt-3">
+        <WagonZoneBars runsByZone={batter.runsByZone} shotsByZone={batter.shotsByZone} />
+      </div>
+      {strongest && (
+        <p className="pt-2 text-[12px] font-semibold text-slate-500 dark:text-slate-400">
+          {t('wagon_insight_strongest', 'Strongest zone')}:{' '}
+          <span className="font-extrabold text-[#1B7A4E]">
+            {strongest.name} — {strongest.pct}%
+          </span>
+        </p>
+      )}
     </div>
   );
 }
@@ -1554,6 +1639,7 @@ export default function LiveMatchPage() {
                 <WinPctSection doc={doc} t={t} />
                 <RatesSection doc={doc} t={t} />
                 <BatsmanManhattan doc={doc} t={t} />
+                <LiveWagonWheel doc={doc} t={t} />
               </>
             ) : (
               <p className="py-6 text-center text-sm font-semibold text-slate-400">
