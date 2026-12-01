@@ -29,6 +29,11 @@ export const DYNAMIC_ROUTE_PATTERNS: DynamicRoutePattern[] = [
   { prefixSegments: ['matches', 'summary'], segmentIndex: 2, paramName: 'matchId', placeholderPath: '/matches/summary/_/' },
   { prefixSegments: ['players'], segmentIndex: 1, paramName: 'playerKey', placeholderPath: '/players/_/' },
   { prefixSegments: ['tournaments'], segmentIndex: 1, paramName: 'id', placeholderPath: '/tournaments/_/' },
+  // The tournament hub (Phase 6, 2026-12-02) must precede the
+  // /live pattern: matchDynamicRoute returns the FIRST pattern
+  // whose prefix matches, and /live/tournament/<name> also
+  // satisfies the ['live'] prefix at segment 1.
+  { prefixSegments: ['live', 'tournament'], segmentIndex: 2, paramName: 'key', placeholderPath: '/live/tournament/_/' },
   { prefixSegments: ['live'], segmentIndex: 1, paramName: 'matchId', placeholderPath: '/live/_/' },
 ];
 

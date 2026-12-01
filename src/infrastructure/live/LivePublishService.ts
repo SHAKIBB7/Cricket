@@ -41,7 +41,7 @@
  *   snapshots cannot keep retrying under a dead session.
  */
 
-import { deleteDoc, doc, setDoc } from 'firebase/firestore';
+import { deleteDoc, doc, setDoc, updateDoc } from 'firebase/firestore';
 import { checkFirebaseConfigured, firestore } from '../auth/firebase';
 import { notifyPublishedSnapshot, resetLivePushNotifyState } from './LivePushService';
 import type { LiveMatchDocument, LiveMatchSnapshot } from '@/domain/live/types';
@@ -193,6 +193,67 @@ function stripUndefined<T>(value: T): T {
   return value;
 }
 
+/**
+ * Phase 6 (2026-12-02) — delta publish. The full snapshot runs to
+ * tens of KB (the ball-by-ball feed alone grows to its 400-entry
+ * cap), yet a typical ball changes only a handful of top-level
+ * fields. The service therefore remembers the last document it
+ * SUCCESSFULLY wrote per match and, on later publishes, sends only
+ * the changed top-level fields via updateDoc — always plus
+ * `updatedAtMs`, whose freshness several consumers depend on (the
+ * Phase-5 push route's 5-minute check, points-table freshness,
+ * viewer staleness). A publish whose only difference is the clock
+ * skips the Firestore write entirely and counts as a
+ * success-without-write for publish health; the Phase-5 trigger
+ * detector still receives the snapshot (a no-change snapshot
+ * carries no transitions by definition, so this is safe).
+ *
+ * Correctness rests on one builder invariant, pinned by test:
+ * buildLiveSnapshot always emits the SAME set of top-level keys
+ * (fields are null, never absent), so an updateDoc delta can never
+ * strand a stale removed field on the server. If updateDoc reports
+ * the document missing (first publish after all, or the doc was
+ * deleted behind the service's back — the completed-match
+ * self-delete drain can do exactly that), the write falls back to
+ * a full setDoc; the fallback is a success path, not an error.
+ */
+const lastWrittenByMatch = new Map<string, LiveMatchDocument>();
+
+function jsonEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/**
+ * The changed top-level fields of `next` relative to `prev`
+ * (deep JSON equality), EXCLUDING `updatedAtMs` — the caller adds
+ * it to every real write. Returns null when nothing else changed.
+ * Exported for the Phase-6 delta tests.
+ */
+export function computeLiveDelta(
+  prev: Record<string, unknown>,
+  next: Record<string, unknown>,
+): Record<string, unknown> | null {
+  let delta: Record<string, unknown> | null = null;
+  for (const key of Object.keys(next)) {
+    if (key === 'updatedAtMs') continue;
+    if (!jsonEqual(prev[key], next[key])) {
+      if (!delta) delta = {};
+      delta[key] = next[key];
+    }
+  }
+  return delta;
+}
+
+function isNotFoundError(error: unknown): boolean {
+  return (
+    error !== null &&
+    typeof error === 'object' &&
+    'code' in error &&
+    String((error as { code: unknown }).code) === 'not-found'
+  );
+}
+
 async function writeNow(
   matchId: string,
   entry: PendingEntry,
@@ -202,13 +263,58 @@ async function writeNow(
     ownerUid: entry.ownerUid,
     updatedAtMs: Date.now(),
   }) as LiveMatchDocument;
-  try {
-    await setDoc(doc(firestore, COLLECTION, matchId), document);
+  const ref = doc(firestore, COLLECTION, matchId);
+  const prev = lastWrittenByMatch.get(matchId);
+  // A different owner than the remembered document can never
+  // delta-write (the rules pin update to the existing owner), so
+  // ownership changes take the full-write path too.
+  const delta =
+    prev && prev.ownerUid === document.ownerUid
+      ? computeLiveDelta(
+          prev as unknown as Record<string, unknown>,
+          document as unknown as Record<string, unknown>,
+        )
+      : undefined;
+
+  const markSent = (): void => {
+    entry.lastSentAt = Date.now();
+    lastSentByMatch.set(matchId, entry.lastSentAt);
+    lastWrittenByMatch.set(matchId, document);
+  };
+
+  if (delta === null) {
+    // Nothing but the clock changed: no Firestore write at all.
+    // Bookkeeping still advances — health records a success and
+    // the throttle paces off this flush — but the remembered
+    // document keeps its original updatedAtMs, because that is
+    // what the server actually holds.
     entry.lastSentAt = Date.now();
     lastSentByMatch.set(matchId, entry.lastSentAt);
     return { ok: true };
+  }
+
+  try {
+    if (delta) {
+      try {
+        await updateDoc(
+          ref,
+          stripUndefined({ ...delta, updatedAtMs: document.updatedAtMs }),
+        );
+      } catch (error) {
+        if (!isNotFoundError(error)) throw error;
+        // The doc is gone (deleted behind our back): recreate it
+        // with the full snapshot — a success path, not an error.
+        await setDoc(ref, document);
+      }
+    } else {
+      await setDoc(ref, document);
+    }
+    markSent();
+    return { ok: true };
   } catch (error) {
     // Offline / rules / transient — stay pending for the next trigger.
+    // lastWrittenByMatch is deliberately NOT updated: the next
+    // attempt must diff against what the server actually holds.
     return { ok: false, error };
   }
 }
@@ -517,6 +623,9 @@ export async function unpublishLiveMatch(matchId: string): Promise<void> {
   // Phase 5: the push fan-out's notified state belongs to the
   // finished broadcast too — a later re-broadcast announces fresh.
   resetLivePushNotifyState(matchId);
+  // Phase 6: the document is being deleted — the delta baseline
+  // must go with it, so a later broadcast starts from a full write.
+  lastWrittenByMatch.delete(matchId);
   if (healthByMatch.delete(matchId)) notifyHealth(matchId);
   if (!checkFirebaseConfigured()) return;
   // D3-4: if a publish flush is mid-setDoc for this match, wait
@@ -557,6 +666,9 @@ export function clearLivePublishState(): void {
     if (entry.timer) clearTimeout(entry.timer);
   }
   pending.clear();
+  // Phase 6: delta baselines belong to the signed-out session too
+  // (they carry that owner's uid) — the next session full-writes.
+  lastWrittenByMatch.clear();
   // Phase 1 health: the recorded outcomes belong to the signed-out
   // session — drop them and every health retry with the rest.
   for (const matchId of [...healthRetryTimers.keys()]) {

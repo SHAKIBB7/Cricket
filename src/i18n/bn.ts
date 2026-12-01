@@ -1283,4 +1283,9 @@ export const bnDictionary: Record<string, string> = {
   live_following_team: 'ফলো করছেন',
   live_follow_hint: 'ফলো করা দল লাইভ হলে নোটিফিকেশন পাবেন',
   live_following_badge: 'ফলো করছেন',
+  // Live improvement programme Phase 6 (2026-12-02): tournament hub.
+  live_tournament_hub: 'টুর্নামেন্ট হাব',
+  live_recent_results: 'সাম্প্রতিক ফলাফল',
+  live_hub_no_live: 'এই টুর্নামেন্টে এখন কোনো লাইভ ম্যাচ নেই',
+  live_hub_no_live_hint: 'এই টুর্নামেন্টের লাইভ ম্যাচ, পয়েন্ট টেবিল ও ফলাফল এখানে দেখা যাবে।',
 };

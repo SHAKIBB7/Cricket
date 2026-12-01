@@ -61,10 +61,11 @@ public class ShellWebViewClient extends BridgeWebViewClient {
             {"matches", "summary"},
             {"players"},
             {"tournaments"},
+            {"live", "tournament"},
             {"live"},
     };
 
-    private static final int[] PATTERN_SEGMENT_INDICES = {2, 2, 2, 1, 1, 1};
+    private static final int[] PATTERN_SEGMENT_INDICES = {2, 2, 2, 1, 1, 2, 1};
 
     private static final String[] PATTERN_PLACEHOLDER_ASSETS = {
             "public/matches/score/_/index.html",
@@ -72,6 +73,7 @@ public class ShellWebViewClient extends BridgeWebViewClient {
             "public/matches/summary/_/index.html",
             "public/players/_/index.html",
             "public/tournaments/_/index.html",
+            "public/live/tournament/_/index.html",
             "public/live/_/index.html",
     };
 
@@ -86,6 +88,7 @@ public class ShellWebViewClient extends BridgeWebViewClient {
             "public/matches/summary/_/index.txt",
             "public/players/_/index.txt",
             "public/tournaments/_/index.txt",
+            "public/live/tournament/_/index.txt",
             "public/live/_/index.txt",
     };
 

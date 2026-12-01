@@ -50,6 +50,48 @@ export function subscribeLiveMatches(
   );
 }
 
+/**
+ * Phase 6 (2026-12-02) — every published doc of ONE tournament,
+ * for the tournament hub page. Snapshots carry no tournamentId;
+ * `tournamentName` is the only tournament key on the document, so
+ * the hub is keyed by the exact name string. The query filters on
+ * that single field only — no composite index — and returns live
+ * AND recently completed docs together; the hub splits them by
+ * status client-side (completed docs disappear on their own via
+ * the publisher's +30 min self-delete, which is exactly the
+ * "recent results" window).
+ */
+export function subscribeLiveMatchesByTournament(
+  tournamentName: string,
+  onData: (docs: LiveMatchDocument[]) => void,
+): () => void {
+  if (!checkFirebaseConfigured()) {
+    onData([]);
+    return () => {};
+  }
+  const q = query(
+    collection(firestore, COLLECTION),
+    where('tournamentName', '==', tournamentName),
+    limit(50),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      // Same future-timestamp clamp as the other subscriptions
+      // (D-M1): ordering and staleness must not be defeatable by a
+      // forged updatedAtMs.
+      const now = Date.now();
+      const docs = snap.docs.map((d) => {
+        const data = d.data() as LiveMatchDocument;
+        return { ...data, updatedAtMs: Math.min(data.updatedAtMs ?? 0, now) };
+      });
+      docs.sort((a, b) => (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0));
+      onData(docs);
+    },
+    () => onData([]),
+  );
+}
+
 export function subscribeLiveMatch(
   matchId: string,
   onData: (docData: LiveMatchDocument | null) => void,

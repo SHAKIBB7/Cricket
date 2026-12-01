@@ -15,12 +15,14 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const fsMock = vi.hoisted(() => ({
   setDoc: vi.fn(),
+  updateDoc: vi.fn(),
   deleteDoc: vi.fn(),
 }));
 
 vi.mock('firebase/firestore', () => ({
   doc: vi.fn((_db: any, col: string, id: string) => ({ col, id })),
   setDoc: fsMock.setDoc,
+  updateDoc: fsMock.updateDoc,
   deleteDoc: fsMock.deleteDoc,
 }));
 
@@ -75,6 +77,8 @@ async function loadService() {
 
 beforeEach(() => {
   fsMock.setDoc.mockReset();
+  fsMock.updateDoc.mockReset();
+  fsMock.updateDoc.mockResolvedValue(undefined);
   fsMock.deleteDoc.mockReset();
   stubWindow();
 });

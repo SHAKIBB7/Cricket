@@ -1283,4 +1283,9 @@ export const enDictionary: Record<string, string> = {
   live_following_team: 'Following',
   live_follow_hint: 'Get notified when a followed team goes live',
   live_following_badge: 'Following',
+  // Live improvement programme Phase 6 (2026-12-02): tournament hub.
+  live_tournament_hub: 'Tournament hub',
+  live_recent_results: 'Recent results',
+  live_hub_no_live: 'No live matches for this tournament right now',
+  live_hub_no_live_hint: 'Live matches, the points table and results from this tournament will appear here.',
 };

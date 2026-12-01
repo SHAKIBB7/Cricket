@@ -1776,6 +1776,21 @@ export default function LiveMatchPage() {
               ))}
             </div>
 
+            {/* Phase 6: the tournament hub collects every live
+                match, the points table and recent results of this
+                tournament on one public page. */}
+            {doc.tournamentName && (
+              <Link
+                href={`/live/tournament/${encodeURIComponent(doc.tournamentName)}`}
+                className="mt-1 flex items-center gap-2 rounded-[12px] border border-[#1B7A4E]/40 px-3 py-2.5 text-[13px] font-extrabold text-[#1B7A4E] transition-all active:scale-[0.99] dark:text-emerald-400"
+              >
+                <span className="min-w-0 flex-1 truncate">
+                  {t('live_tournament_hub', 'Tournament hub')} · {doc.tournamentName}
+                </span>
+                <span aria-hidden="true">›</span>
+              </Link>
+            )}
+
             {doc.squads && (
               <div className="pt-4">
                 <SheetLabel>{t('live_playing_xi', 'Playing XI')}</SheetLabel>

@@ -74,7 +74,7 @@ describe('ShellWebViewClient ↔ shellRoutes drift guard (P3-5)', () => {
     const body = initializerBody('PATTERN_PREFIXES');
     const rowCount = [...body.matchAll(/\{([^{}]*)\}/g)].length;
     expect(rowCount).toBe(DYNAMIC_ROUTE_PATTERNS.length);
-    expect(DYNAMIC_ROUTE_PATTERNS.length).toBe(6);
+    expect(DYNAMIC_ROUTE_PATTERNS.length).toBe(7);
   });
 });
 
