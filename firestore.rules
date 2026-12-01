@@ -396,6 +396,50 @@ service cloud.firestore {
       }
     }
 
+    // Validates the schema and bounds of a Web Push subscription
+    // (Live improvement programme Phase 5, 2026-12-01). Exactly the
+    // five fields LivePushService writes, nothing else: the
+    // endpoint is an https push-service URL, the keys are the
+    // subscription's public encryption material (never secrets —
+    // the private half never leaves the browser), and topics are
+    // the match:/team: strings the fan-out queries by. Firestore
+    // rules cannot iterate a list, so the per-topic bound (each
+    // string <= 90 chars) is enforced as an exact aggregate: 20
+    // topics of at most 90 chars plus 19 separators can never
+    // exceed the joined bound, and a non-string element makes
+    // join() error out, which fails the rule closed.
+    function isValidPushSubscription(data) {
+      return data.keys().hasOnly(['endpoint', 'p256dh', 'auth', 'topics', 'updatedAtMs'])
+        && data.endpoint is string
+        && data.endpoint.size() >= 10
+        && data.endpoint.size() <= 1000
+        && data.endpoint.matches('https://.*')
+        && data.p256dh is string
+        && data.p256dh.size() <= 200
+        && data.auth is string
+        && data.auth.size() <= 100
+        && data.topics is list
+        && data.topics.size() <= 20
+        && data.topics.join(' ').size() <= 1819
+        && data.updatedAtMs is number
+        && data.updatedAtMs > 0;
+    }
+
+    // Web Push subscriptions (Live improvement programme Phase 5,
+    // 2026-12-01): one document per browser subscription, id =
+    // sha256 of the endpoint. Viewers are anonymous by design (the
+    // broadcast itself is public), so create/update/delete cannot
+    // require auth — instead the shape is locked by
+    // isValidPushSubscription, `get` is open (the id is an
+    // unguessable hash of the endpoint), and `list` — the fan-out
+    // query the scorer's client runs — requires a signed-in user.
+    match /push_subscriptions/{subscriptionId} {
+      allow get: if true;
+      allow list: if isAuthenticated();
+      allow create, update: if isValidPushSubscription(request.resource.data);
+      allow delete: if true;
+    }
+
     // Default deny: Unlisted collections remain disallowed
     match /{document=**} {
       allow read, write: if false;

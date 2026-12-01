@@ -1,12 +1,12 @@
 /**
  * Cricket Scorer Pro — Enterprise Service Worker
- * Version: 2.2.25 (keep in step with CACHE_VERSION below)
+ * Version: 2.2.26 (keep in step with CACHE_VERSION below)
  *
  * Provides offline-first application shell caching, resilient runtime caching,
  * atomic cache migrations, safe update lifecycle, and background sync triggers.
  */
 
-const CACHE_VERSION = 'v2.2.25';
+const CACHE_VERSION = 'v2.2.26';
 const SHELL_CACHE = `cric-scorer-shell-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `cric-scorer-runtime-${CACHE_VERSION}`;
 const STATIC_ASSET_CACHE = `cric-scorer-static-${CACHE_VERSION}`;
@@ -457,4 +457,74 @@ self.addEventListener('sync', (event) => {
       })()
     );
   }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 6. WEB PUSH — LIVE MATCH NOTIFICATIONS (Phase 5, 2026-12-01)
+// ─────────────────────────────────────────────────────────────────────────────
+// Payloads are JSON { title, body, url, tag } built by
+// LivePushService and delivered by /api/push/send. The url is an
+// absolute /live/{matchId} URL constructed server-side; anything
+// that is not a same-origin path is dropped to '/' rather than
+// trusted. A malformed payload still shows a generic notification
+// (userVisibleOnly subscriptions must show SOMETHING per push).
+self.addEventListener('push', (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    try {
+      data = { body: event.data ? event.data.text() : '' };
+    } catch {
+      data = {};
+    }
+  }
+  const title =
+    typeof data.title === 'string' && data.title ? data.title : 'Cricket Scorer Pro';
+  const url =
+    typeof data.url === 'string' && data.url.startsWith('/') && !data.url.startsWith('//')
+      ? data.url
+      : '/';
+  const options = {
+    body: typeof data.body === 'string' ? data.body : '',
+    icon: '/assets/icon/cricket.png',
+    badge: '/apple-touch-icon.png',
+    tag: typeof data.tag === 'string' && data.tag ? data.tag : undefined,
+    data: { url },
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target =
+    event.notification.data && typeof event.notification.data.url === 'string'
+      ? event.notification.data.url
+      : '/';
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      // A tab already showing this exact page just needs focus.
+      for (const client of windows) {
+        try {
+          if (new URL(client.url).pathname === target) {
+            await client.focus();
+            return;
+          }
+        } catch {}
+      }
+      // Otherwise steer an existing app tab to the match…
+      for (const client of windows) {
+        if ('navigate' in client) {
+          try {
+            await client.navigate(target);
+            await client.focus();
+            return;
+          } catch {}
+        }
+      }
+      // …or open a fresh window.
+      if (self.clients.openWindow) await self.clients.openWindow(target);
+    })()
+  );
 });

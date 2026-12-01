@@ -15,6 +15,9 @@
  *  - live_matches/{id}: world-readable; create/update/delete are
  *    owner-only with shape validation, and update additionally
  *    requires the EXISTING owner (D-H1 hijack regression).
+ *  - push_subscriptions/{id}: anonymous create/update/delete with
+ *    a locked shape; get is open (unguessable hash id); list is
+ *    signed-in only (the scorer's fan-out query).
  *  - everything else: default deny.
  */
 import { readFileSync } from 'node:fs';
@@ -26,8 +29,10 @@ import {
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import {
+  collection,
   doc,
   getDoc,
+  getDocs,
   setDoc,
   deleteDoc,
   serverTimestamp,
@@ -296,6 +301,68 @@ describe('live_matches/{matchId} (Live Spectating)', () => {
       setDoc(doc(ownerDb, 'live_matches', 'lm1'), validLiveDoc('lm1', { status: 'completed' }))
     );
     await assertSucceeds(deleteDoc(doc(ownerDb, 'live_matches', 'lm1')));
+  });
+});
+
+function validPushSubscription(overrides: Record<string, unknown> = {}) {
+  return {
+    endpoint: 'https://fcm.googleapis.com/fcm/send/abc123',
+    p256dh: 'B'.repeat(87),
+    auth: 'a'.repeat(22),
+    topics: ['match:lm1', 'team:Lions'],
+    updatedAtMs: 1764115200000,
+    ...overrides,
+  };
+}
+
+describe('push_subscriptions/{id} (Web Push, Phase 5)', () => {
+  it('an anonymous viewer can create a valid subscription and read it back by id', async () => {
+    const anonDb = testEnv.unauthenticatedContext().firestore();
+    await assertSucceeds(
+      setDoc(doc(anonDb, 'push_subscriptions', 'sub1'), validPushSubscription())
+    );
+    await assertSucceeds(getDoc(doc(anonDb, 'push_subscriptions', 'sub1')));
+  });
+
+  it('create/update reject invalid shapes', async () => {
+    const anonDb = testEnv.unauthenticatedContext().firestore();
+    // Extra field, non-https endpoint, too many topics, oversized
+    // topic, non-positive timestamp.
+    await assertFails(
+      setDoc(doc(anonDb, 'push_subscriptions', 's1'), validPushSubscription({ junk: 'x' }))
+    );
+    await assertFails(
+      setDoc(
+        doc(anonDb, 'push_subscriptions', 's2'),
+        validPushSubscription({ endpoint: 'http://example.com/push' })
+      )
+    );
+    await assertFails(
+      setDoc(
+        doc(anonDb, 'push_subscriptions', 's3'),
+        validPushSubscription({ topics: Array.from({ length: 21 }, (_, i) => `match:m${i}`) })
+      )
+    );
+    await assertFails(
+      setDoc(
+        doc(anonDb, 'push_subscriptions', 's4'),
+        validPushSubscription({ topics: [`team:${'x'.repeat(91)}`] })
+      )
+    );
+    await assertFails(
+      setDoc(doc(anonDb, 'push_subscriptions', 's5'), validPushSubscription({ updatedAtMs: 0 }))
+    );
+  });
+
+  it('list requires a signed-in user (the scorer fan-out); delete is open', async () => {
+    const anonDb = testEnv.unauthenticatedContext().firestore();
+    await assertSucceeds(
+      setDoc(doc(anonDb, 'push_subscriptions', 'sub1'), validPushSubscription())
+    );
+    await assertFails(getDocs(collection(anonDb, 'push_subscriptions')));
+    const scorerDb = testEnv.authenticatedContext(OWNER).firestore();
+    await assertSucceeds(getDocs(collection(scorerDb, 'push_subscriptions')));
+    await assertSucceeds(deleteDoc(doc(anonDb, 'push_subscriptions', 'sub1')));
   });
 });
 

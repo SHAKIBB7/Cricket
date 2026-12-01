@@ -25,11 +25,12 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Eye, Share2 } from 'lucide-react';
+import { Bell, Eye, Share2 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { useShellRouteParam } from '@/lib/useShellRouteParam';
 import { LIVE_STALE_AFTER_MS, subscribeLiveMatch } from '@/infrastructure/live/LiveWatchService';
 import { useLiveViewerCount } from '@/infrastructure/live/LivePresenceService';
+import { useFollowedTeams, useMatchNotify } from '@/infrastructure/live/livePushHooks';
 import { crrRrrSeries, dlsParSeries, manhattanSeries, wormSeries } from '@/domain/live/chartSeries';
 import { dlsParScore } from '@/domain/live/dlsPar';
 import { strongestZone } from '@/domain/cricket/wagonWheel';
@@ -819,6 +820,66 @@ function momentDotClass(kind: LiveKeyMoment['kind']): string {
   }
 }
 
+/**
+ * Phase 5 (2026-12-01): the notification bell in the app bar.
+ * Hidden entirely when push is not configured in this build (no
+ * VAPID key — local dev / shell). On platforms without PushManager
+ * (an iOS Safari tab) it stays visible but tapping explains the
+ * installed-app requirement instead of dead-ending; where push
+ * works it toggles this match's wicket/result alerts.
+ */
+function PushBell({ matchId, t }: { matchId: string; t: TFn }) {
+  const notify = useMatchNotify(matchId);
+  const [hint, setHint] = useState<string | null>(null);
+
+  if (notify.support === 'unconfigured') return null;
+
+  const showHint = (text: string): void => {
+    setHint(text);
+    window.setTimeout(() => setHint(null), 4000);
+  };
+
+  const handleClick = (): void => {
+    if (notify.support === 'unsupported' || notify.support === 'pending') {
+      showHint(t('live_notify_unsupported_hint', 'Notifications need the installed app — add Cricket Scorer Pro to your Home Screen, then open it from there'));
+      return;
+    }
+    if (notify.permissionDenied) {
+      showHint(t('live_notify_permission_denied', 'Notification permission was denied'));
+      return;
+    }
+    notify.toggle();
+  };
+
+  const label = notify.subscribed
+    ? t('live_notify_on', 'Notifications on')
+    : t('live_notify_me', 'Notify me');
+
+  return (
+    <span className="relative flex shrink-0 items-center">
+      <button
+        type="button"
+        onClick={handleClick}
+        disabled={notify.busy}
+        aria-label={label}
+        title={label}
+        className="flex items-center justify-center rounded-full p-1 text-white transition-all active:scale-95 disabled:opacity-60"
+      >
+        <Bell
+          className="h-[18px] w-[18px]"
+          aria-hidden="true"
+          fill={notify.subscribed ? 'currentColor' : 'none'}
+        />
+      </button>
+      {hint && (
+        <span className="absolute right-0 top-full z-10 mt-1 w-56 whitespace-normal rounded-md bg-slate-900 px-2 py-1.5 text-[10.5px] font-bold leading-snug text-white shadow-lg">
+          {hint}
+        </span>
+      )}
+    </span>
+  );
+}
+
 export default function LiveMatchPage() {
   const { t } = useLanguage();
   const matchId = useShellRouteParam('matchId', 1);
@@ -855,6 +916,9 @@ export default function LiveMatchPage() {
   const docIsLive =
     !!doc && doc.status === 'live' && Date.now() - (doc.updatedAtMs ?? 0) < LIVE_STALE_AFTER_MS;
   const viewerCount = useLiveViewerCount(matchId ?? null, { register: docIsLive });
+  // Phase 5: followed teams (device-local; drives the Info tab
+  // toggles and, via LivePushService, team: push topics).
+  const { followedTeams, toggleFollow } = useFollowedTeams();
   const [linkCopied, setLinkCopied] = useState(false);
 
   if (!matchId || !resolved) {
@@ -1056,6 +1120,7 @@ export default function LiveMatchPage() {
               {t('live_result_badge', 'RESULT')}
             </span>
           )}
+          <PushBell matchId={doc.matchId} t={t} />
           <span className="relative flex shrink-0 items-center">
             <button
               type="button"
@@ -1651,6 +1716,42 @@ export default function LiveMatchPage() {
 
         {tab === 'info' && (
           <>
+            {/* Phase 5: follow a team on this device — local state
+                badges its matches on Home, and where Web Push is
+                available the follow also subscribes this browser
+                to the team's match-start notifications. */}
+            <div className="pt-3">
+              <SheetLabel>{t('live_follow_teams', 'Follow teams')}</SheetLabel>
+              {[doc.teamA, doc.teamB].map((team) => {
+                const following = followedTeams.includes(team);
+                return (
+                  <div
+                    key={team}
+                    className="flex items-center gap-3 border-b border-slate-100 py-2 last:border-none dark:border-white/5"
+                  >
+                    <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-[var(--foreground)]">
+                      {team}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => toggleFollow(team)}
+                      aria-pressed={following}
+                      className={`shrink-0 rounded-full px-3 py-1 text-[11.5px] font-extrabold transition-all active:scale-95 ${
+                        following
+                          ? 'bg-[#1B7A4E] text-white'
+                          : 'border border-[#1B7A4E] text-[#1B7A4E] dark:text-emerald-400 dark:border-emerald-500'
+                      }`}
+                    >
+                      {following ? t('live_following_team', 'Following') : t('live_follow', 'Follow')}
+                    </button>
+                  </div>
+                );
+              })}
+              <p className="pt-1.5 text-[11px] font-semibold text-slate-400">
+                {t('live_follow_hint', 'Get notified when a followed team goes live')}
+              </p>
+            </div>
+
             <div className="pt-2">
               {[
                 [t('live_info_teams', 'Teams'), `${doc.teamA} vs ${doc.teamB}`],

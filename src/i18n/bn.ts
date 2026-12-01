@@ -1272,4 +1272,15 @@ export const bnDictionary: Record<string, string> = {
   score_live_last_published: 'সর্বশেষ প্রকাশিত',
   score_live_publish_failing: 'লাইভ প্রকাশ ব্যর্থ হচ্ছে',
   score_live_publish_failed_banner: 'লাইভ প্রকাশ হচ্ছে না — দর্শকরা আপডেট পাচ্ছে না',
+  // Live improvement programme Phase 5 (2026-12-01): Web Push
+  // notifications (bell + send flow) and team following.
+  live_notify_me: 'নোটিফিকেশন পান',
+  live_notify_on: 'নোটিফিকেশন চালু',
+  live_notify_unsupported_hint: 'নোটিফিকেশনের জন্য ইনস্টল করা অ্যাপ দরকার — Cricket Scorer Pro হোম স্ক্রিনে যোগ করে সেখান থেকে খুলুন',
+  live_notify_permission_denied: 'নোটিফিকেশনের অনুমতি দেওয়া হয়নি',
+  live_follow_teams: 'দল ফলো করুন',
+  live_follow: 'ফলো',
+  live_following_team: 'ফলো করছেন',
+  live_follow_hint: 'ফলো করা দল লাইভ হলে নোটিফিকেশন পাবেন',
+  live_following_badge: 'ফলো করছেন',
 };

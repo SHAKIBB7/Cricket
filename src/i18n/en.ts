@@ -1272,4 +1272,15 @@ export const enDictionary: Record<string, string> = {
   score_live_last_published: 'Last published',
   score_live_publish_failing: 'Live publish is failing',
   score_live_publish_failed_banner: 'Live is not publishing — viewers are not getting updates',
+  // Live improvement programme Phase 5 (2026-12-01): Web Push
+  // notifications (bell + send flow) and team following.
+  live_notify_me: 'Notify me',
+  live_notify_on: 'Notifications on',
+  live_notify_unsupported_hint: 'Notifications need the installed app — add Cricket Scorer Pro to your Home Screen, then open it from there',
+  live_notify_permission_denied: 'Notification permission was denied',
+  live_follow_teams: 'Follow teams',
+  live_follow: 'Follow',
+  live_following_team: 'Following',
+  live_follow_hint: 'Get notified when a followed team goes live',
+  live_following_badge: 'Following',
 };

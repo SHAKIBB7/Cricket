@@ -43,6 +43,7 @@
 
 import { deleteDoc, doc, setDoc } from 'firebase/firestore';
 import { checkFirebaseConfigured, firestore } from '../auth/firebase';
+import { notifyPublishedSnapshot, resetLivePushNotifyState } from './LivePushService';
 import type { LiveMatchDocument, LiveMatchSnapshot } from '@/domain/live/types';
 
 const COLLECTION = 'live_matches';
@@ -483,6 +484,11 @@ async function flushLiveMatchInner(matchId: string): Promise<void> {
   }
   entry.failures = 0;
   recordHealthSuccess(matchId);
+  // Phase 5 (2026-12-01): the snapshot actually landed — fan out
+  // Web Push notifications for any transition it carries (broadcast
+  // start / wicket / result). Fire-and-forget by contract:
+  // LivePushService never throws and never blocks the flush.
+  void notifyPublishedSnapshot(matchId, sentSnapshot);
   if (entry.snapshot !== sentSnapshot) {
     // A newer snapshot arrived while writing — trail it.
     scheduleTrailing(matchId, entry);
@@ -508,6 +514,9 @@ export async function unpublishLiveMatch(matchId: string): Promise<void> {
   // recorded outcome belongs to the finished broadcast — drop it
   // so a later broadcast of the same match starts clean.
   stopHealthRetry(matchId);
+  // Phase 5: the push fan-out's notified state belongs to the
+  // finished broadcast too — a later re-broadcast announces fresh.
+  resetLivePushNotifyState(matchId);
   if (healthByMatch.delete(matchId)) notifyHealth(matchId);
   if (!checkFirebaseConfigured()) return;
   // D3-4: if a publish flush is mid-setDoc for this match, wait
@@ -556,4 +565,7 @@ export function clearLivePublishState(): void {
   const hadHealth = [...healthByMatch.keys()];
   healthByMatch.clear();
   for (const matchId of hadHealth) notifyHealth(matchId);
+  // Phase 5: notified state carries this session's snapshots —
+  // drop it with the rest of the publish state.
+  resetLivePushNotifyState();
 }

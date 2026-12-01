@@ -18,6 +18,7 @@ import { Eye } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { LIVE_STALE_AFTER_MS, subscribeLiveMatches } from '@/infrastructure/live/LiveWatchService';
 import { useLiveViewerCount } from '@/infrastructure/live/LivePresenceService';
+import { readFollowedTeams } from '@/infrastructure/live/LivePushService';
 import type { LiveMatchDocument } from '@/domain/live/types';
 
 /** Phase 1 (2026-12-01): live viewer count for one LIVE NOW card.
@@ -47,11 +48,20 @@ function teamScoreLine(doc: LiveMatchDocument, team: string): { text: string; ba
 export function LiveNowSection() {
   const { t } = useLanguage();
   const [docs, setDocs] = useState<LiveMatchDocument[]>([]);
+  // Phase 5 (2026-12-01): teams followed on this device (local
+  // state from the live page's Follow toggles) sort their matches
+  // first and carry a marker. Loaded in an effect — the first
+  // render stays the plain list (hydration-safe).
+  const [followedTeams, setFollowedTeams] = useState<string[]>([]);
 
   useEffect(() => {
     return subscribeLiveMatches((next) => {
       setDocs(next);
     });
+  }, []);
+
+  useEffect(() => {
+    setFollowedTeams(readFollowedTeams());
   }, []);
 
   // Bug hunt 2026-11-26 P-F3: the staleness filter used to run only
@@ -65,7 +75,13 @@ export function LiveNowSection() {
   }, []);
 
   const now = Date.now();
-  const visibleDocs = docs.filter((d) => now - (d.updatedAtMs ?? 0) < LIVE_STALE_AFTER_MS);
+  const isFollowedMatch = (d: LiveMatchDocument): boolean =>
+    followedTeams.includes(d.teamA) || followedTeams.includes(d.teamB);
+  // Stable sort: followed teams' matches first, the rest keep
+  // the subscription's order.
+  const visibleDocs = docs
+    .filter((d) => now - (d.updatedAtMs ?? 0) < LIVE_STALE_AFTER_MS)
+    .sort((x, y) => Number(isFollowedMatch(y)) - Number(isFollowedMatch(x)));
 
   if (visibleDocs.length === 0) return null;
 
@@ -103,6 +119,11 @@ export function LiveNowSection() {
               <span className="truncate text-[11.5px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
                 {[doc.tournamentName, doc.formatLabel].filter(Boolean).join(' · ')}
               </span>
+              {isFollowedMatch(doc) && (
+                <span className="shrink-0 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-extrabold tracking-[0.08em] text-white">
+                  {t('live_following_badge', 'Following')}
+                </span>
+              )}
               <CardViewerCount matchId={doc.matchId} />
               <span className="ml-auto shrink-0 text-xs font-bold text-emerald-600 dark:text-emerald-400">
                 {t('live_watch', 'Watch')} ›
