@@ -1,65 +1,137 @@
 /**
- * Chase win predictor for Live Spectating — a small deterministic model,
- * not an ML black box:
+ * Chase win predictor for Live Spectating — a resource-based model
+ * in the WASP / DLS family, not an ML black box and no longer the
+ * old par-run-rate logistic heuristic:
  *
- * - Par required-run-rate by wickets in hand (T20-style chase table):
- *   the RRR at which the chase is roughly 50/50.
- * - Logistic curve on (par − required rate): needing less than par
- *   favours the batting side, needing more favours the fielding side.
- * - Early in the chase the estimate is blended toward 50%, because a
- *   handful of balls says little; the blend reaches full weight once
- *   half the innings is bowled.
+ * - The chase is anchored on the first innings' scoring rate per
+ *   unit of DLS resource. With S = first-innings total and
+ *   R(balls, wickets) the Standard Edition resource % remaining
+ *   (the app's DlsEngine table — the same one dlsPar.ts adapts),
+ *   the expected additional runs from the current state are
+ *       S × R(ballsLeft, wicketsLost) / R(totalBalls, 0).
+ *   Dividing by R(totalBalls, 0) normalises the table (a 20-over
+ *   innings starts at 56.6% of the 50-over-anchored table, a
+ *   50-over innings at 100%).
+ * - Expected final score E = current score + expected additional.
+ *   The win margin M = E − (target − 0.5): the half-run continuity
+ *   correction means a side sitting exactly on the DLS par score
+ *   (E = S) lands just under 50%, because a tie is not a win.
+ * - The standard deviation of the remaining scoring grows with
+ *   the expected remaining runs: sd = max(6, 0.32 × expected
+ *   additional). Win probability = Φ(M / sd), returned on the
+ *   long-standing 2..98 integer scale.
  *
- * Returns the BATTING team's win percentage (2..98), or null when the
- * inputs cannot support a chase estimate (1st innings, no balls left,
- * target already reached is handled as 98+ by the caller contract —
- * here: runsNeeded <= 0 → 98).
+ * Because the anchor is the match's own first-innings total, two
+ * chases at the same required rate no longer score identically:
+ * needing 100 off 30 in a 320 game (a high-scoring environment,
+ * where the resource table expects steep late scoring) is a
+ * genuinely different proposition from needing 100 off 30 in a
+ * 160 game, and the model says so. The old RRR-vs-par table could
+ * not express that at all.
+ *
+ * Terminal states are exact, not modelled: target reached → 98;
+ * innings over (no balls left or all out) with the scores level
+ * (runsNeeded == 1) → 50, a tie; innings over further short → 2.
+ *
+ * Returns the BATTING team's win percentage (2..98), or null when
+ * the inputs cannot support a chase estimate (no valid target /
+ * first-innings total to anchor on, no balls in the innings).
  */
 
-const PAR_RRR_BY_WICKETS_LEFT: Record<number, number> = {
-  10: 13.0,
-  9: 12.5,
-  8: 12.0,
-  7: 11.4,
-  6: 10.8,
-  5: 10.2,
-  4: 9.6,
-  3: 9.0,
-  2: 8.4,
-  1: 7.8,
-  0: 7.0,
-};
+import { DlsEngine } from '../cricket/dls/DlsEngine';
 
 export interface WinPredictorInput {
   runsNeeded: number;
   ballsLeft: number;
   ballsBowled: number;
   wicketsLeft: number;
-  /** Bug hunt 2026-11-26 C-L5: the par table is T20-calibrated.
-   * Longer formats chase at lower par rates and shorter ones at
-   * higher; scale par by sqrt(20/overs), clamped, so a 50-over
-   * chase is not scored against T20 par. 20 overs = no change. */
+  /** Retained for call-site compatibility. The resource model
+   * derives the allocation from ballsLeft + ballsBowled, so this
+   * no longer feeds the calculation (the old heuristic used it to
+   * rescale its T20 par table by format). */
   totalOvers?: number;
+  /** The score the chasing side needs to WIN (first-innings total
+   * + 1). The resource model's anchor — without it there is no
+   * scoring-rate reference and the predictor returns null for any
+   * live (non-terminal) state. Both builder call sites pass it. */
+  target?: number;
+  /** Wickets the chasing side has LOST (the resource table is
+   * indexed by wickets lost). The builder passes the true figure,
+   * which also keeps Super Overs (2-wicket limit) honest; when
+   * omitted it is derived as 10 − wicketsLeft, the standard
+   * 11-a-side reading. */
+  wicketsLost?: number;
+}
+
+/** DLS resource % remaining with `balls` balls left and
+ * `wicketsLost` wickets down, from the app's Standard Edition
+ * engine — the same table dlsPar.ts adapts. Ball counts go
+ * through ballsToOversNotation: the engine's parser reads a bare
+ * .5 fraction as notation, so raw decimal overs must never be
+ * passed (the audit M1 trap). */
+function resourcePct(balls: number, wicketsLost: number): number {
+  return DlsEngine.getResourcePercentage(
+    DlsEngine.ballsToOversNotation(Math.max(0, Math.floor(balls))),
+    Math.max(0, Math.min(10, Math.floor(wicketsLost))),
+  );
+}
+
+/** Standard normal CDF (Abramowitz & Stegun 26.2.17 polynomial,
+ * absolute error < 7.5e-8) — precise enough that the rounded
+ * integer output never differs from an erf-based evaluation. */
+function normalCdf(z: number): number {
+  const t = 1 / (1 + 0.2316419 * Math.abs(z));
+  const poly =
+    t *
+    (0.31938153 +
+      t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+  const upperTail = 1 - (Math.exp(-(z * z) / 2) / Math.sqrt(2 * Math.PI)) * poly;
+  return z >= 0 ? upperTail : 1 - upperTail;
 }
 
 export function predictChaseWinPct(input: WinPredictorInput): number | null {
   const { runsNeeded, ballsLeft, ballsBowled, wicketsLeft } = input;
-  if (ballsLeft <= 0) return null;
-  if (runsNeeded <= 0) return 98;
-  if (wicketsLeft <= 0) return null;
+  if (
+    !Number.isFinite(runsNeeded) ||
+    !Number.isFinite(ballsLeft) ||
+    !Number.isFinite(ballsBowled) ||
+    !Number.isFinite(wicketsLeft)
+  ) {
+    return null;
+  }
 
-  const reqRate = (runsNeeded / ballsLeft) * 6;
-  const basePar = PAR_RRR_BY_WICKETS_LEFT[Math.max(0, Math.min(10, wicketsLeft))] ?? 10;
-  const formatScale = input.totalOvers
-    ? Math.min(1.5, Math.max(0.6, Math.sqrt(20 / input.totalOvers)))
-    : 1;
-  const par = basePar * formatScale;
-  const logistic = 100 / (1 + Math.exp(-(par - reqRate) * 0.55));
+  // Terminal states first — they need no model and no anchor.
+  if (runsNeeded <= 0) return 98;
+  if (ballsLeft <= 0 || wicketsLeft <= 0) {
+    // Innings over: scores level is a tie, anything further
+    // short is a loss.
+    return runsNeeded === 1 ? 50 : 2;
+  }
+
+  const target = input.target;
+  if (target == null || !Number.isFinite(target)) return null;
+  const firstInningsTotal = target - 1;
+  if (firstInningsTotal <= 0) return null;
 
   const totalBalls = ballsLeft + ballsBowled;
-  const progress = totalBalls > 0 ? ballsBowled / totalBalls : 0;
-  const weight = Math.min(1, progress * 2);
-  const blended = 50 + (logistic - 50) * weight;
+  if (totalBalls <= 0) return null;
 
-  return Math.max(2, Math.min(98, Math.round(blended)));
+  const wicketsLost =
+    input.wicketsLost != null && Number.isFinite(input.wicketsLost)
+      ? input.wicketsLost
+      : 10 - wicketsLeft;
+
+  const resourceAtStart = resourcePct(totalBalls, 0);
+  if (resourceAtStart <= 0) return null;
+  const resourceRemaining = resourcePct(ballsLeft, wicketsLost);
+
+  const expectedAdditional =
+    (firstInningsTotal * resourceRemaining) / resourceAtStart;
+  const currentScore = target - runsNeeded;
+  const expectedFinal = currentScore + expectedAdditional;
+  const margin = expectedFinal - (target - 0.5);
+  const sd = Math.max(6, 0.32 * expectedAdditional);
+
+  const pct = Math.round(normalCdf(margin / sd) * 100);
+  return Math.max(2, Math.min(98, pct));
 }

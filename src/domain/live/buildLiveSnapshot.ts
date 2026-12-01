@@ -222,6 +222,10 @@ function replayDetail(
         ballsBowled: legalBalls,
         wicketsLeft: Math.max(0, ctx.maxWickets - teamWickets),
         totalOvers: ctx.totalOvers,
+        // Phase 3: the resource model anchors on the target and
+        // the true wickets lost (ctx.target is non-null here).
+        target: ctx.target,
+        wicketsLost: teamWickets,
       });
       if (pct != null) winSeries.push(pct);
     }
@@ -662,6 +666,9 @@ export function buildLiveSnapshot(
               // for a Super Over) — not a hard-coded 10.
               wicketsLeft: Math.max(0, maxWicketsFor(scorecard) - currentInn.totalWickets),
               totalOvers: scorecard.totalOvers,
+              // Phase 3: resource-model anchor + true wickets lost.
+              target: target ?? undefined,
+              wicketsLost: currentInn.totalWickets,
             })
           : null,
     };

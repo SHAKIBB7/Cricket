@@ -330,6 +330,10 @@ describe('Phase 2 — winPctByOver (chase replay)', () => {
       ballsBowled: 30,
       wicketsLeft: 10,
       totalOvers: 10,
+      // Phase 3: the resource model needs the same anchor the
+      // builder passes (target + wickets lost).
+      target: 101,
+      wicketsLost: 0,
     });
     expect(series![series!.length - 1]).toBe(expected);
     expect(snap.innings[0].winPctByOver).toBeNull();
@@ -345,6 +349,42 @@ describe('Phase 2 — winPctByOver (chase replay)', () => {
     expect(series).not.toBeNull();
     expect(series).toHaveLength(5);
     expect(series![series!.length - 1]).toBeLessThan(series![0]);
+  });
+
+  it('a won chase ends the series at the top of the scale', () => {
+    const events = chaseEvents([20, 20, 20, 20, 21], [0, 0, 0, 0, 0]);
+    const card = chaseCard({
+      totalRuns: 101,
+      totalWickets: 0,
+      totalBalls: 30,
+      oversString: '5.0',
+      players: [player('CHASER', { runs: 101, balls: 30 })],
+    });
+    card.status = 'COMPLETED';
+    card.result = 'BETA won by 10 wickets';
+    const snap = buildLiveSnapshot(card, events);
+    const series = snap.innings[1].winPctByOver;
+    expect(series).not.toBeNull();
+    expect(series).toHaveLength(5);
+    expect(series![series!.length - 1]).toBe(98);
+  });
+
+  it('a lost chase (all out, well short) ends the series at the bottom', () => {
+    const events = chaseEvents([10, 10, 10, 10, 10], [2, 2, 2, 2, 2]);
+    const card = chaseCard({
+      totalRuns: 50,
+      totalWickets: 10,
+      totalBalls: 30,
+      oversString: '5.0',
+      players: [player('CHASER', { runs: 20, balls: 12 })],
+    });
+    card.status = 'COMPLETED';
+    card.result = 'ALPHA won by 50 runs';
+    const snap = buildLiveSnapshot(card, events);
+    const series = snap.innings[1].winPctByOver;
+    expect(series).not.toBeNull();
+    expect(series).toHaveLength(5);
+    expect(series![series!.length - 1]).toBe(2);
   });
 
   it('a chase with no completed over publishes null, not an empty series', () => {

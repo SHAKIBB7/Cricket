@@ -450,22 +450,146 @@ describe('shell wiring for the live route', () => {
 });
 
 describe('predictChaseWinPct', () => {
-  it('target reached is 98, no balls left is null', () => {
+  // Phase 3: the predictor is now a DLS-resource model (WASP
+  // family) anchored on the first-innings total. `pos` builds an
+  // input from a match position: target, current score, wickets
+  // lost, balls left, innings length in balls.
+  const pos = (
+    target: number,
+    score: number,
+    wicketsLost: number,
+    ballsLeft: number,
+    totalBalls: number,
+  ) =>
+    predictChaseWinPct({
+      runsNeeded: target - score,
+      ballsLeft,
+      ballsBowled: totalBalls - ballsLeft,
+      wicketsLeft: 10 - wicketsLost,
+      totalOvers: totalBalls / 6,
+      target,
+      wicketsLost,
+    });
+
+  it('terminal states are exact: won 98, lost 2, level at the end 50', () => {
+    // Target reached needs no anchor and stays 98 (unchanged).
     expect(predictChaseWinPct({ runsNeeded: 0, ballsLeft: 10, ballsBowled: 100, wicketsLeft: 5 })).toBe(98);
-    expect(predictChaseWinPct({ runsNeeded: 5, ballsLeft: 0, ballsBowled: 120, wicketsLeft: 5 })).toBeNull();
+    // CHANGED in Phase 3: no balls left, 5 short used to return
+    // null. The resource model resolves terminal states exactly —
+    // the innings is over and lost, which is the bottom of the
+    // scale (this also gives winPctByOver its true endpoint).
+    expect(
+      predictChaseWinPct({ runsNeeded: 5, ballsLeft: 0, ballsBowled: 120, wicketsLeft: 5, target: 180, wicketsLost: 4 }),
+    ).toBe(2);
+    // Scores level when the innings ends is a tie, not a loss.
+    expect(
+      predictChaseWinPct({ runsNeeded: 1, ballsLeft: 0, ballsBowled: 120, wicketsLeft: 5, target: 180, wicketsLost: 4 }),
+    ).toBe(50);
+    expect(
+      predictChaseWinPct({ runsNeeded: 1, ballsLeft: 30, ballsBowled: 90, wicketsLeft: 0, target: 180, wicketsLost: 10 }),
+    ).toBe(50);
+  });
+
+  it('a live state with no target anchor cannot be estimated', () => {
+    expect(predictChaseWinPct({ runsNeeded: 40, ballsLeft: 30, ballsBowled: 90, wicketsLeft: 5 })).toBeNull();
   });
 
   it('easy chase scores high, impossible chase scores low', () => {
-    const easy = predictChaseWinPct({ runsNeeded: 10, ballsLeft: 30, ballsBowled: 90, wicketsLeft: 8 });
-    const hard = predictChaseWinPct({ runsNeeded: 60, ballsLeft: 6, ballsBowled: 114, wicketsLeft: 3 });
+    // Same positions as the old heuristic's test; the inputs now
+    // carry the resource anchor (target 160, true wickets lost).
+    // The range assertions are unchanged.
+    const easy = pos(160, 150, 2, 30, 120);
+    const hard = pos(160, 100, 7, 6, 120);
     expect(easy!).toBeGreaterThan(70);
     expect(hard!).toBeLessThan(10);
   });
 
   it('very early chase stays near 50', () => {
-    const early = predictChaseWinPct({ runsNeeded: 180, ballsLeft: 114, ballsBowled: 6, wicketsLeft: 10 });
+    // 6/0 after one over chasing 186 — same assertion range as
+    // before, now evaluated by the resource model at that state.
+    const early = pos(186, 6, 0, 114, 120);
     expect(early!).toBeGreaterThanOrEqual(40);
     expect(early!).toBeLessThanOrEqual(60);
+  });
+
+  describe('resource-model scenario battery', () => {
+    it('30 needed off 60 with 8 wickets in hand is a near-certain chase', () => {
+      expect(pos(180, 150, 2, 60, 120)!).toBeGreaterThan(85);
+    });
+
+    it('60 needed off 12 with 3 wickets in hand is all but dead', () => {
+      expect(pos(180, 120, 7, 12, 120)!).toBeLessThan(10);
+    });
+
+    it('a side exactly on the DLS par score sits at ~50', () => {
+      // T20, 150 posted; the Standard Edition par after 10 overs
+      // with 2 down is 68 (see the dlsPar tests). The old RRR
+      // heuristic called this position 88 — it never accounted
+      // for the resource already used.
+      const pct = pos(151, 68, 2, 60, 120)!;
+      expect(pct).toBeGreaterThanOrEqual(45);
+      expect(pct).toBeLessThanOrEqual(55);
+    });
+
+    it('1 needed off 1 with 9 down is a genuine coin flip band', () => {
+      // Any run wins, a wicket or a dot leaves the scores level —
+      // the model must land in a sane middle band, not a point.
+      const pct = pos(180, 179, 9, 1, 120)!;
+      expect(pct).toBeGreaterThanOrEqual(40);
+      expect(pct).toBeLessThanOrEqual(65);
+    });
+
+    it('equal required rates separate by scoring environment (resource scaling)', () => {
+      // Both chases need 100 off 30, 2 down — identical RRR, so
+      // the old formula returned the same number (2) for both.
+      // The resource model anchors on the first innings: in the
+      // 320 game the resource table expects steep late scoring
+      // at that rate environment, so the chase stays alive (44);
+      // in the 160 game the same ask is hopeless (2).
+      const big = pos(320, 220, 2, 30, 120)!;
+      const small = pos(160, 60, 2, 30, 120)!;
+      expect(small).toBeLessThanOrEqual(5);
+      expect(big).toBeGreaterThanOrEqual(35);
+      expect(big).toBeLessThanOrEqual(55);
+      expect(big).toBeGreaterThan(small);
+    });
+
+    it('the start state is model-evaluated, not a flat 50', () => {
+      // No balls bowled: expected final = the first-innings total
+      // itself, so the half-run tie correction pulls the number
+      // just under 50 by an amount that shrinks as the target (and
+      // with it the scoring variance) grows.
+      const smallTarget = pos(41, 0, 0, 120, 120)!;
+      const bigTarget = pos(401, 0, 0, 300, 300)!;
+      expect(smallTarget).toBeGreaterThanOrEqual(44);
+      expect(smallTarget).toBeLessThan(50);
+      expect(bigTarget).toBeGreaterThan(smallTarget);
+      expect(bigTarget).toBeLessThanOrEqual(50);
+    });
+  });
+
+  describe('monotonicity sweeps', () => {
+    const strictlyDecreasing = (values: (number | null)[]) => {
+      for (const v of values) expect(v).not.toBeNull();
+      for (let i = 1; i < values.length; i++) {
+        expect(values[i]!).toBeLessThan(values[i - 1]!);
+      }
+    };
+
+    it('falls strictly as runs needed rises (balls/wickets fixed)', () => {
+      const values = [35, 50, 65, 80, 95, 110].map((needed) => pos(181, 181 - needed, 3, 60, 120));
+      strictlyDecreasing(values);
+    });
+
+    it('falls strictly as balls left falls (runs/wickets fixed)', () => {
+      const values = [90, 72, 54, 36, 18].map((ballsLeft) => pos(181, 111, 3, ballsLeft, 120));
+      strictlyDecreasing(values);
+    });
+
+    it('falls strictly as wickets fall (runs/balls fixed)', () => {
+      const values = [1, 2, 3, 4, 5, 6, 7, 8].map((lost) => pos(181, 121, lost, 60, 120));
+      strictlyDecreasing(values);
+    });
   });
 });
 
