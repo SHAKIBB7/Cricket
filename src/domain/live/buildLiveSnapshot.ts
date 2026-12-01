@@ -15,9 +15,12 @@ import type {
   LiveInningsSummary,
   LiveMatchSnapshot,
   LiveOverSummary,
+  LivePointsTableRow,
+  LiveSquads,
 } from './types';
 import { predictChaseWinPct } from './winPredictor';
-import { getBattedPlayers } from '../cricket/battingCard';
+import { getBattedPlayers, getDidNotBatNames } from '../cricket/battingCard';
+import { teamPlayerNames } from '../teams/playerIdentity';
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 
@@ -38,6 +41,7 @@ function batterLine(p: InningsData['players'][number]): LiveBatterLine {
     balls: p.balls,
     fours: p.fours,
     sixes: p.sixes,
+    sr: p.balls > 0 ? round2((p.runs * 100) / p.balls) : 0,
     out: !!p.isDismissed,
   };
   // 2026-11-30 live-publish fix: a not-out batter has no dismissal
@@ -60,10 +64,54 @@ function bowlerLine(b: InningsData['bowlers'][number]): LiveBowlerLine {
     maidens: b.maidens,
     runs: b.runs,
     wickets: b.wickets,
+    econ: b.ballsBowled > 0 ? round2((b.runs * 6) / b.ballsBowled) : 0,
   };
 }
 
-function inningsSummary(inn: InningsData): LiveInningsSummary {
+/** Ball + penalty events of one innings merged into display feed
+ * items, chronological (the construction `current.feed` has always
+ * sliced its last-30 window from). */
+function mergedFeedItems(views: BallEventView[], penalties: PenaltyEventView[]): LiveFeedItem[] {
+  // C-L6: penalty entries merge into the feed in log order so an
+  // award explains the score jump it caused.
+  return [
+    ...views.map((v) => {
+      const { text, kind } = ballFeedText(ballScoredPayload(v.ev));
+      return { overText: v.overText, text, kind, ts: v.ev.timestamp };
+    }),
+    ...penalties.map((pv) => ({
+      overText: pv.overText,
+      text: pv.awardedToBattingTeam
+        ? `Penalty runs — ${pv.runs} awarded to the batting side`
+        : `Penalty runs — ${pv.runs} awarded against the batting side`,
+      kind: 'normal' as const,
+      ts: pv.ev.timestamp,
+    })),
+  ].sort((a, b) => a.ts - b.ts);
+}
+
+interface InningsDetail {
+  /** Full ball-by-ball of the innings, chronological, capped at
+   * the most recent 400 items (schema v2). */
+  feed: LiveFeedItem[];
+  overs: LiveOverSummary[];
+}
+
+function inningsDetail(events: DomainEvent[], inningsNumber: number): InningsDetail {
+  const views = ballEventViews(events, inningsNumber);
+  const penalties = penaltyEventViews(events, inningsNumber);
+  return {
+    feed: mergedFeedItems(views, penalties).slice(-400),
+    overs: overSummaries(views, penalties),
+  };
+}
+
+function inningsSummary(
+  inn: InningsData,
+  events: DomainEvent[],
+  isCurrentInnings: boolean,
+  matchCompleted: boolean,
+): LiveInningsSummary {
   // Bug hunt 2026-11-26 C-L3: the old hand-rolled predicate dropped a
   // not-out batter who had faced only wides once the match completed
   // (the crease-pair clause was disabled by `!completed`). The domain
@@ -74,6 +122,21 @@ function inningsSummary(inn: InningsData): LiveInningsSummary {
   const bowling = inn.bowlers
     .filter((b) => b.ballsBowled > 0 || b.wickets > 0 || b.runs > 0)
     .map(bowlerLine);
+  const detail = inningsDetail(events, inn.inningsNumber);
+  // Schema v2 partnerships: completed stands are never active; the
+  // current partnership is appended (active) only for the innings
+  // actually in progress, and only once both batters are named.
+  const partnerships = inn.pastPartnerships.map((p) => ({
+    batter1: p.batter1,
+    batter2: p.batter2,
+    runs: p.runs,
+    balls: p.balls,
+    active: false,
+  }));
+  const cp = inn.currentPartnership;
+  if (isCurrentInnings && !matchCompleted && cp && cp.batter1.trim() !== '' && cp.batter2.trim() !== '') {
+    partnerships.push({ batter1: cp.batter1, batter2: cp.batter2, runs: cp.runs, balls: cp.balls, active: true });
+  }
   return {
     inningsNumber: inn.inningsNumber,
     team: inn.team,
@@ -84,6 +147,24 @@ function inningsSummary(inn: InningsData): LiveInningsSummary {
     ballsBowled: inn.totalBalls,
     batting,
     bowling,
+    extras: {
+      total: inn.wideRuns + inn.nbRuns + inn.byeRuns + inn.lbRuns + inn.penaltyRuns,
+      wides: inn.wideRuns,
+      noBalls: inn.nbRuns,
+      byes: inn.byeRuns,
+      legByes: inn.lbRuns,
+      penalties: inn.penaltyRuns,
+    },
+    fallOfWickets: inn.fallOfWickets.map((f) => ({
+      score: f.score,
+      wicket: f.wicket,
+      overText: f.over,
+      player: f.player,
+    })),
+    partnerships,
+    yetToBat: getDidNotBatNames(inn),
+    feed: detail.feed,
+    overs: detail.overs,
   };
 }
 
@@ -205,6 +286,21 @@ function overSummaries(views: BallEventView[], penalties: PenaltyEventView[]): L
 
 export interface BuildLiveSnapshotOptions {
   tournamentName?: string | null;
+  /** Schema v2: tournament points table computed at the publish
+   * call site (standings need the local archive, which the pure
+   * builder must not reach into). Null for non-tournament matches
+   * and whenever the call site could not compute it. */
+  pointsTable?: LivePointsTableRow[] | null;
+}
+
+/** Both squads' names for the viewer's Info tab; null when either
+ * squad is missing or empty (an XI list with a hole in it would
+ * mislead more than its absence). */
+function buildSquads(scorecard: MatchScorecard): LiveSquads | null {
+  const teamA = teamPlayerNames(scorecard.teamASquad ?? []);
+  const teamB = teamPlayerNames(scorecard.teamBSquad ?? []);
+  if (teamA.length === 0 || teamB.length === 0) return null;
+  return { teamA, teamB };
 }
 
 export function buildLiveSnapshot(
@@ -225,13 +321,17 @@ export function buildLiveSnapshot(
       ? scorecard.secondInnings
       : scorecard.firstInnings ?? null;
 
-  const innings: LiveInningsSummary[] = inningsList.map((inn) => inningsSummary(inn));
+  const innings: LiveInningsSummary[] = inningsList.map((inn) =>
+    inningsSummary(inn, events, inn === currentInn, completed),
+  );
+  const currentSummary = currentInn
+    ? innings.find((s) => s.inningsNumber === currentInn.inningsNumber)
+    : undefined;
 
   let current: LiveCurrentState | null = null;
   let statusLine = `${scorecard.teamA} vs ${scorecard.teamB}`;
 
   if (currentInn) {
-    const views = ballEventViews(events, currentInn.inningsNumber);
     const isChase = currentInn.inningsNumber === 2;
     const target = isChase
       ? scorecard.targetScore > 0
@@ -256,24 +356,14 @@ export function buildLiveSnapshot(
     const nonStrikerP = currentInn.players[currentInn.nonStrikerIdx];
     const bowlerB = currentInn.bowlers[currentInn.currentBowlerIdx];
 
-    const penalties = penaltyEventViews(events, currentInn.inningsNumber);
-    // C-L6 (cont.): merge penalty entries into the feed in log order
-    // so an award explains the score jump it caused.
-    const feedItems: LiveFeedItem[] = [
-      ...views.map((v) => {
-        const { text, kind } = ballFeedText(ballScoredPayload(v.ev));
-        return { overText: v.overText, text, kind, ts: v.ev.timestamp };
-      }),
-      ...penalties.map((pv) => ({
-        overText: pv.overText,
-        text: pv.awardedToBattingTeam
-          ? `Penalty runs — ${pv.runs} awarded to the batting side`
-          : `Penalty runs — ${pv.runs} awarded against the batting side`,
-        kind: 'normal' as const,
-        ts: pv.ev.timestamp,
-      })),
-    ].sort((a, b) => a.ts - b.ts);
-    const feed: LiveFeedItem[] = feedItems.slice(-30).reverse();
+    // Schema v2: the per-innings detail (full feed + overs) is
+    // computed once in the innings summary; `current` keeps its
+    // original windows over the same data — the last-30 feed slice
+    // (newest first) and the summary's over rows.
+    const feed: LiveFeedItem[] = currentSummary ? currentSummary.feed.slice(-30).reverse() : [];
+    const recentBalls: string[] = currentSummary
+      ? currentSummary.overs.flatMap((o) => o.balls).slice(-10)
+      : [];
 
     current = {
       battingTeam: currentInn.team,
@@ -290,9 +380,9 @@ export function buildLiveSnapshot(
       striker: strikerP ? batterLine(strikerP) : null,
       nonStriker: nonStrikerP ? batterLine(nonStrikerP) : null,
       bowler: bowlerB && bowlerB.ballsBowled >= 0 ? bowlerLine(bowlerB) : null,
-      recentBalls: views.slice(-10).map((v) => v.token),
+      recentBalls,
       feed,
-      overs: overSummaries(views, penalties),
+      overs: currentSummary ? currentSummary.overs : [],
       winPct:
         isChase && !completed && runsNeeded != null && ballsLeft != null
           ? predictChaseWinPct({
@@ -334,12 +424,14 @@ export function buildLiveSnapshot(
           : `${scorecard.totalOvers} overs`;
 
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     matchId: scorecard.id,
     status: completed ? 'completed' : 'live',
     teamA: scorecard.teamA,
     teamB: scorecard.teamB,
     tournamentName: options.tournamentName ?? null,
+    squads: buildSquads(scorecard),
+    pointsTable: options.pointsTable ?? null,
     venue: scorecard.venue ?? null,
     formatLabel,
     tossText: scorecard.tossWinner

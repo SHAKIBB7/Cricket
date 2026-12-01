@@ -328,8 +328,10 @@ service cloud.firestore {
     // updatedAtMs to pin a fake match atop every LIVE NOW list, or
     // flood the limit(50) list with junk docs).
     function isValidLiveMatch(data) {
-      return data.keys().hasOnly(['schemaVersion', 'matchId', 'status', 'teamA', 'teamB', 'tournamentName', 'venue', 'formatLabel', 'tossText', 'innings', 'current', 'statusLine', 'resultText', 'startedAt', 'ownerUid', 'updatedAtMs'])
-        && data.schemaVersion == 1
+      return data.keys().hasOnly(['schemaVersion', 'matchId', 'status', 'teamA', 'teamB', 'tournamentName', 'venue', 'formatLabel', 'tossText', 'innings', 'current', 'statusLine', 'resultText', 'startedAt', 'ownerUid', 'updatedAtMs', 'squads', 'pointsTable'])
+        && data.schemaVersion in [1, 2]
+        && (!('squads' in data) || data.squads == null || data.squads is map)
+        && (!('pointsTable' in data) || data.pointsTable == null || (data.pointsTable is list && data.pointsTable.size() <= 20))
         && data.status in ['live', 'completed']
         && data.teamA is string && data.teamA.size() >= 1 && data.teamA.size() <= 80
         && data.teamB is string && data.teamB.size() >= 1 && data.teamB.size() <= 80

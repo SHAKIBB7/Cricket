@@ -1,0 +1,265 @@
+// @vitest-environment jsdom
+/**
+ * Live Pro viewer page — render smoke test (2026-12-01).
+ *
+ * The rebuilt /live/[matchId] page is a client component subscribed to
+ * Firestore. This test mounts it with the watch service stubbed and
+ * proves the two hard requirements of the rebuild:
+ *  1. a v2 (Live Pro) document renders every new section — full feed,
+ *     scorecard detail (extras / FoW / partnerships / yet-to-bat),
+ *     graphs (SVG), squads and the points table;
+ *  2. a v1 document (schemaVersion 1, none of the v2 fields) still
+ *     renders the previous experience without crashing.
+ */
+import React, { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { LiveMatchDocument } from '@/domain/live/types';
+
+(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+
+const watch = vi.hoisted(() => ({
+  cb: null as null | ((doc: LiveMatchDocument | null) => void),
+}));
+
+vi.mock('@/infrastructure/live/LiveWatchService', () => ({
+  LIVE_STALE_AFTER_MS: 6 * 60 * 60 * 1000,
+  subscribeLiveMatch: (_id: string, cb: (doc: LiveMatchDocument | null) => void) => {
+    watch.cb = cb;
+    return () => undefined;
+  },
+}));
+
+vi.mock('@/lib/useShellRouteParam', () => ({
+  useShellRouteParam: () => 'm-live-1',
+}));
+
+vi.mock('@/context/LanguageContext', () => ({
+  useLanguage: () => ({
+    t: (_key: string, fallback: string) => fallback,
+    language: 'en' as const,
+  }),
+}));
+
+vi.mock('next/link', () => ({
+  default: ({ href, children, ...rest }: any) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+
+import LiveMatchPage from '@/app/live/[matchId]/client';
+
+function v2Doc(): LiveMatchDocument {
+  return {
+    schemaVersion: 2,
+    matchId: 'm-live-1',
+    status: 'live',
+    teamA: 'SULTANPUR',
+    teamB: 'HUNGRY XI',
+    tournamentName: 'NARSINGDI TOPY',
+    venue: 'SULTANPUR HIGH SCHOOL Ground',
+    formatLabel: '6 overs',
+    tossText: 'SULTANPUR won the toss & elected to bat',
+    innings: [
+      {
+        inningsNumber: 1,
+        team: 'SULTANPUR',
+        bowlingTeam: 'HUNGRY XI',
+        runs: 87,
+        wickets: 3,
+        oversText: '4.3',
+        ballsBowled: 27,
+        batting: [
+          { name: 'RAKIB', runs: 14, balls: 8, fours: 2, sixes: 0, out: true, dismissalText: 'c FAHAD b ALAMIN', sr: 175 },
+          { name: 'TAMIM', runs: 11, balls: 5, fours: 1, sixes: 1, out: true, dismissalText: 'b HIMO', sr: 220 },
+          { name: 'SAKIB', runs: 9, balls: 7, fours: 1, sixes: 0, out: true, dismissalText: 'c SHAKIB b HIMO', sr: 128.57 },
+          { name: 'ROBIN', runs: 41, balls: 19, fours: 5, sixes: 1, out: false, sr: 215.79 },
+          { name: 'RIYAD', runs: 12, balls: 6, fours: 0, sixes: 1, out: false, sr: 200 },
+        ],
+        bowling: [
+          { name: 'ALAMIN', oversText: '2.3', ballsBowled: 15, maidens: 0, runs: 31, wickets: 2, econ: 12.4 },
+          { name: 'HIMO', oversText: '2', ballsBowled: 12, maidens: 0, runs: 26, wickets: 1, econ: 13 },
+        ],
+        extras: { total: 0, wides: 0, noBalls: 0, byes: 0, legByes: 0, penalties: 0 },
+        fallOfWickets: [
+          { score: 18, wicket: 1, overText: '1.2', player: 'RAKIB' },
+          { score: 41, wicket: 2, overText: '2.5', player: 'TAMIM' },
+          { score: 62, wicket: 3, overText: '3.4', player: 'SAKIB' },
+        ],
+        partnerships: [
+          { batter1: 'RAKIB', batter2: 'ROBIN', runs: 18, balls: 8, active: false },
+          { batter1: 'ROBIN', batter2: 'RIYAD', runs: 25, balls: 17, active: true },
+        ],
+        yetToBat: ['ARIF', 'NAHID', 'SUMON'],
+        feed: [
+          { overText: '3.4', text: 'HIMO to SAKIB, OUT', kind: 'wicket', ts: 3000 },
+          { overText: '4.1', text: 'ALAMIN to ROBIN, 1 run', kind: 'normal', ts: 4000 },
+          { overText: '4.3', text: 'ALAMIN to ROBIN, SIX', kind: 'six', ts: 5000 },
+        ],
+        overs: [
+          { over: 4, runs: 14, wickets: 1, balls: ['1', '0', '4', 'W', '2', '1'] },
+          { over: 5, runs: 11, wickets: 0, balls: ['1', '6', '4'] },
+        ],
+      },
+    ],
+    current: {
+      battingTeam: 'SULTANPUR',
+      bowlingTeam: 'HUNGRY XI',
+      runs: 87,
+      wickets: 3,
+      oversText: '4.3',
+      ballsBowled: 27,
+      target: null,
+      crr: 19.33,
+      reqRate: null,
+      runsNeeded: null,
+      ballsLeft: null,
+      striker: { name: 'ROBIN', runs: 41, balls: 19, fours: 5, sixes: 1, out: false, sr: 215.79 },
+      nonStriker: { name: 'RIYAD', runs: 12, balls: 6, fours: 0, sixes: 1, out: false, sr: 200 },
+      bowler: { name: 'ALAMIN', oversText: '2.3', ballsBowled: 15, maidens: 0, runs: 31, wickets: 2, econ: 12.4 },
+      recentBalls: ['1', '6', '4'],
+      feed: [
+        { overText: '4.3', text: 'ALAMIN to ROBIN, SIX', kind: 'six', ts: 5000 },
+        { overText: '4.1', text: 'ALAMIN to ROBIN, 1 run', kind: 'normal', ts: 4000 },
+      ],
+      overs: [
+        { over: 4, runs: 14, wickets: 1, balls: ['1', '0', '4', 'W', '2', '1'] },
+        { over: 5, runs: 11, wickets: 0, balls: ['1', '6', '4'] },
+      ],
+      winPct: null,
+    },
+    statusLine: 'SULTANPUR 87/3 (4.3 ov)',
+    resultText: null,
+    startedAt: '2026-12-01T13:00:00.000Z',
+    ownerUid: 'uid-1',
+    updatedAtMs: Date.now(),
+    squads: {
+      teamA: ['ROBIN', 'RAKIB', 'SAKIB', 'TAMIM', 'RIYAD', 'ARIF', 'NAHID', 'SUMON', 'JEWEL', 'RANA', 'BIPLOB'],
+      teamB: ['ALAMIN', 'HIMO', 'FAHAD', 'SHAKIB', 'KARIM', 'RAFI', 'EMON', 'SAJIB', 'TANIM', 'RUBEL', 'NAIM'],
+    },
+    pointsTable: [
+      { team: 'SULTANPUR', played: 3, won: 3, lost: 0, tied: 0, points: 6, nrr: 1.245 },
+      { team: 'HUNGRY XI', played: 3, won: 1, lost: 2, tied: 0, points: 2, nrr: -0.512 },
+    ],
+  } as LiveMatchDocument;
+}
+
+function v1Doc(): any {
+  const doc: any = v2Doc();
+  doc.schemaVersion = 1;
+  for (const inn of doc.innings) {
+    delete inn.extras;
+    delete inn.fallOfWickets;
+    delete inn.partnerships;
+    delete inn.yetToBat;
+    delete inn.feed;
+    delete inn.overs;
+    for (const b of inn.batting) delete b.sr;
+    for (const b of inn.bowling) delete b.econ;
+  }
+  delete doc.squads;
+  delete doc.pointsTable;
+  return doc;
+}
+
+describe('Live Pro viewer page render', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    watch.cb = null;
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  function mount(doc: LiveMatchDocument) {
+    act(() => {
+      root.render(<LiveMatchPage />);
+    });
+    expect(watch.cb).toBeTypeOf('function');
+    act(() => {
+      watch.cb!(doc);
+    });
+  }
+
+  function clickTab(label: string) {
+    const btn = Array.from(container.querySelectorAll('button')).find((b) =>
+      (b.textContent ?? '').includes(label),
+    );
+    expect(btn, `tab button "${label}"`).toBeTruthy();
+    act(() => {
+      (btn as HTMLButtonElement).click();
+    });
+  }
+
+  it('renders the v2 hero and live tab with pair, bowler and full feed', () => {
+    mount(v2Doc());
+    const text = container.textContent ?? '';
+    expect(text).toContain('SULTANPUR');
+    expect(text).toContain('87/3');
+    expect(text).toContain('NARSINGDI TOPY');
+    expect(text).toContain('ROBIN');
+    expect(text).toContain('215.8'); // striker strike rate (1dp display)
+    expect(text).toContain('ALAMIN to ROBIN, SIX'); // full innings feed
+    // Completed overs render as collapsed strips; expanding one
+    // reveals its balls.
+    const strip = Array.from(container.querySelectorAll('button')).find((b) =>
+      (b.textContent ?? '').includes('Over 4'),
+    );
+    expect(strip).toBeTruthy();
+    act(() => {
+      (strip as HTMLButtonElement).click();
+    });
+    expect(container.textContent ?? '').toContain('HIMO to SAKIB, OUT');
+  });
+
+  it('renders scorecard detail: dismissals, fall of wickets, partnerships, yet to bat', () => {
+    mount(v2Doc());
+    clickTab('Scorecard');
+    const text = container.textContent ?? '';
+    expect(text).toContain('c FAHAD b ALAMIN');
+    expect(text).toContain('ARIF'); // yet to bat
+    expect(text).toContain('NAHID');
+    expect(text).toContain('1-18'); // fall of wickets, wicket-score
+    expect(text).toContain('3-62');
+  });
+
+  it('renders overs and graphs tabs (SVG charts)', () => {
+    mount(v2Doc());
+    clickTab('Overs');
+    expect(container.textContent ?? '').toContain('Over 5');
+    clickTab('Graphs');
+    expect(container.querySelectorAll('svg').length).toBeGreaterThan(0);
+  });
+
+  it('renders info tab with playing XI and points table', () => {
+    mount(v2Doc());
+    clickTab('Info');
+    const text = container.textContent ?? '';
+    expect(text).toContain('JEWEL'); // squad-only name
+    expect(text).toContain('KARIM'); // team B squad
+    expect(text).toContain('1.245'); // NRR
+  });
+
+  it('renders a v1 document without crashing and keeps the core experience', () => {
+    mount(v1Doc());
+    const text = container.textContent ?? '';
+    expect(text).toContain('SULTANPUR');
+    expect(text).toContain('87/3');
+    expect(text).toContain('ROBIN');
+    clickTab('Scorecard');
+    expect(container.textContent ?? '').toContain('c FAHAD b ALAMIN');
+    clickTab('Graphs');
+    expect(container.querySelectorAll('svg').length).toBeGreaterThan(0);
+    clickTab('Info');
+    expect(container.textContent ?? '').toContain('SULTANPUR HIGH SCHOOL');
+  });
+});

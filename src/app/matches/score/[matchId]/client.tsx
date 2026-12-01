@@ -46,6 +46,8 @@ import { NumericInput } from '@/components/common/NumericInput';
 import { useScoringView } from '@/context/ScoringViewContext';
 import { useAuth } from '@/context/AuthContext';
 import { buildLiveSnapshot } from '@/domain/live/buildLiveSnapshot';
+import type { LivePointsTableRow } from '@/domain/live/types';
+import { TournamentEngine } from '@/domain/tournament/TournamentEngine';
 import { publishLiveMatch, unpublishLiveMatch } from '@/infrastructure/live/LivePublishService';
 import { getLiveBroadcastFlag, setLiveBroadcastFlag } from '@/infrastructure/live/liveBroadcastFlag';
 import { db } from '@/infrastructure/database/dexie-db';
@@ -346,6 +348,54 @@ export default function LiveScoringPage() {
   const liveUidRef = useRef<string | null>(null);
   const liveTournamentNameRef = useRef<string | null>(null);
   const liveSessionPublishedRef = useRef<string | null>(null);
+  // Live Pro (schema v2): the points table the viewer page's Info
+  // tab renders. Computed off the scoring path and cached in a ref;
+  // maybePublishLive stays synchronous and reads whatever is here.
+  const livePointsTableRef = useRef<LivePointsTableRow[] | null>(null);
+  const livePointsTableKeyRef = useRef<string | null>(null);
+  const livePointsTableAttemptRef = useRef(0);
+
+  // Recompute the tournament standings for the live snapshot.
+  // Re-runs the (archive-wide) computation only when the count of
+  // completed matches in the tournament changes; every failure
+  // path leaves the table null and is swallowed — standings are
+  // decorative for the broadcast and must never break or delay
+  // publishing or scoring.
+  const refreshLivePointsTable = useCallback(async (sc: MatchScorecard): Promise<void> => {
+    const tournamentId = sc.advancedSettings?.tournamentId;
+    if (!tournamentId) {
+      livePointsTableRef.current = null;
+      return;
+    }
+    try {
+      const [tournament, matches] = await Promise.all([
+        FeatureHubRepository.getTournament(tournamentId),
+        MatchRepository.getAllMatches(),
+      ]);
+      if (!tournament) {
+        livePointsTableRef.current = null;
+        return;
+      }
+      const completedCount = matches.filter(
+        (m) => m.status === 'COMPLETED' && m.advancedSettings?.tournamentId === tournamentId,
+      ).length;
+      const cacheKey = `${tournamentId}:${completedCount}`;
+      if (livePointsTableKeyRef.current === cacheKey && livePointsTableRef.current) return;
+      const rows = TournamentEngine.standings(tournament, matches).map((row) => ({
+        team: row.team,
+        played: row.played,
+        won: row.wins,
+        lost: row.losses,
+        tied: row.ties,
+        points: row.points,
+        nrr: Math.round((row.netRunRate ?? 0) * 1000) / 1000,
+      }));
+      livePointsTableRef.current = rows.length > 0 ? rows : null;
+      livePointsTableKeyRef.current = cacheKey;
+    } catch {
+      // Leave whatever the ref already holds (null on first run).
+    }
+  }, []);
 
   useEffect(() => {
     liveUidRef.current = user?.uid ?? null;
@@ -364,15 +414,26 @@ export default function LiveScoringPage() {
   const maybePublishLive = useCallback((sc: MatchScorecard, evts: DomainEvent[]): void => {
     const uid = liveUidRef.current;
     if (!liveOnRef.current || !uid) return;
+    // Throttled standings refresh: fire-and-forget, at most one
+    // attempt a minute; the publish below reads the cached ref and
+    // never waits for it.
+    const attemptNow = Date.now();
+    if (attemptNow - livePointsTableAttemptRef.current > 60_000) {
+      livePointsTableAttemptRef.current = attemptNow;
+      void refreshLivePointsTable(sc);
+    }
     try {
       publishLiveMatch(
         uid,
-        buildLiveSnapshot(sc, evts, { tournamentName: liveTournamentNameRef.current }),
+        buildLiveSnapshot(sc, evts, {
+          tournamentName: liveTournamentNameRef.current,
+          pointsTable: livePointsTableRef.current,
+        }),
       );
     } catch (err) {
       console.error('Live publish failed:', err);
     }
-  }, []);
+  }, [refreshLivePointsTable]);
 
   // Publish once when a broadcast session becomes ready (page reopened
   // or sign-in completed mid-match) so viewers are not stuck on a
@@ -515,6 +576,9 @@ export default function LiveScoringPage() {
             if (t?.name) liveTournamentNameRef.current = t.name;
           })
           .catch(() => {});
+        // Live Pro: warm the points-table cache so the first
+        // publish of the session already carries it.
+        void refreshLivePointsTable(scorecard);
       }
 
       // Asynchronously fetch saved squads for modal dropdowns without blocking initial paint

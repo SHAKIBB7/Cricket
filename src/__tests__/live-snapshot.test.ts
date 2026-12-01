@@ -92,8 +92,21 @@ function chaseScorecard(): MatchScorecard {
     totalWickets: 6,
     totalBalls: 120,
     oversString: '20.0',
-    players: [player('TAMIM', { runs: 62, balls: 40, fours: 7, sixes: 2, isDismissed: true, dismissalText: 'c ROBIN b ALAMIN' })],
+    wideRuns: 2,
+    nbRuns: 1,
+    byeRuns: 0,
+    lbRuns: 3,
+    penaltyRuns: 0,
+    players: [
+      player('TAMIM', { runs: 62, balls: 40, fours: 7, sixes: 2, isDismissed: true, dismissalText: 'c ROBIN b ALAMIN' }),
+      player('HABIB', { runs: 30, balls: 22, fours: 3, sixes: 0 }),
+      player('SUMON', {}),
+    ],
     bowlers: [bowler('ALAMIN', { ballsBowled: 24, runs: 38, wickets: 1 })],
+    fallOfWickets: [{ score: 88, wicket: 1, over: '9.4', player: 'TAMIM' }],
+    pastPartnerships: [{ batter1: 'TAMIM', batter2: 'HABIB', runs: 118, balls: 62 }],
+    strikerIdx: 0,
+    nonStrikerIdx: 1,
   });
   const second = innings({
     inningsNumber: 2,
@@ -103,12 +116,22 @@ function chaseScorecard(): MatchScorecard {
     totalWickets: 4,
     totalBalls: 99,
     oversString: '16.3',
+    wideRuns: 3,
+    nbRuns: 2,
+    byeRuns: 1,
+    lbRuns: 4,
+    penaltyRuns: 5,
     players: [
       player('RIYAD', { runs: 48, balls: 29, fours: 4, sixes: 2 }),
       player('SABBIR', { runs: 23, balls: 14, fours: 2, sixes: 1 }),
       player('OUTMAN', { runs: 10, balls: 8, isDismissed: true, dismissalText: 'b ALAMIN' }),
+      player('ARIF', {}),
+      player('NAHID', {}),
     ],
     bowlers: [bowler('ALAMIN', { ballsBowled: 21, runs: 31, wickets: 2 })],
+    fallOfWickets: [{ score: 145, wicket: 4, over: '15.2', player: 'OUTMAN' }],
+    pastPartnerships: [{ batter1: 'RIYAD', batter2: 'OUTMAN', runs: 38, balls: 24 }],
+    currentPartnership: { batter1: 'RIYAD', batter2: 'SABBIR', runs: 71, balls: 43 },
     strikerIdx: 0,
     nonStrikerIdx: 1,
     currentBowlerIdx: 0,
@@ -117,6 +140,15 @@ function chaseScorecard(): MatchScorecard {
     id: 'm1',
     teamA: 'HUNGRY XI',
     teamB: 'PASASH',
+    teamASquad: [
+      { id: 'pl_t1', name: 'TAMIM' },
+      { id: 'pl_h1', name: 'HABIB' },
+      { id: 'pl_s1', name: 'SUMON' },
+    ],
+    teamBSquad: [
+      { id: 'pl_a1', name: 'ALAMIN' },
+      { id: 'pl_r1', name: 'ROBIN' },
+    ],
     tossWinner: 'PASASH',
     tossDecision: 'Bowling',
     totalOvers: 20,
@@ -242,6 +274,115 @@ describe('buildLiveSnapshot — Firestore-safe payload (2026-11-30)', () => {
     const striker = snap.current?.striker;
     expect(striker).not.toBeNull();
     expect(striker && 'dismissalText' in striker).toBe(false);
+  });
+});
+
+describe('buildLiveSnapshot — schema v2 (Live Pro)', () => {
+  const snap = buildLiveSnapshot(chaseScorecard(), chaseEvents, { tournamentName: 'NARSINGDI TOPY' });
+
+  it('is schemaVersion 2 and carries squads from teamASquad/teamBSquad', () => {
+    expect(snap.schemaVersion).toBe(2);
+    expect(snap.squads).toEqual({
+      teamA: ['TAMIM', 'HABIB', 'SUMON'],
+      teamB: ['ALAMIN', 'ROBIN'],
+    });
+  });
+
+  it('squads are null when either squad is missing', () => {
+    const sc = chaseScorecard();
+    sc.teamASquad = undefined;
+    expect(buildLiveSnapshot(sc, chaseEvents).squads).toBeNull();
+    const sc2 = chaseScorecard();
+    sc2.teamBSquad = [];
+    expect(buildLiveSnapshot(sc2, chaseEvents).squads).toBeNull();
+  });
+
+  it('pointsTable defaults to null and passes through when supplied', () => {
+    expect(snap.pointsTable).toBeNull();
+    const rows = [
+      { team: 'HUNGRY XI', played: 3, won: 2, lost: 1, tied: 0, points: 4, nrr: 0.512 },
+      { team: 'PASASH', played: 3, won: 1, lost: 2, tied: 0, points: 2, nrr: -0.512 },
+    ];
+    const withTable = buildLiveSnapshot(chaseScorecard(), chaseEvents, { pointsTable: rows });
+    expect(withTable.pointsTable).toEqual(rows);
+  });
+
+  it('extras breakdown sums the innings extras fields', () => {
+    expect(snap.innings[1].extras).toEqual({
+      total: 15,
+      wides: 3,
+      noBalls: 2,
+      byes: 1,
+      legByes: 4,
+      penalties: 5,
+    });
+    expect(snap.innings[0].extras).toEqual({
+      total: 6,
+      wides: 2,
+      noBalls: 1,
+      byes: 0,
+      legByes: 3,
+      penalties: 0,
+    });
+  });
+
+  it('maps fallOfWickets with over → overText', () => {
+    expect(snap.innings[1].fallOfWickets).toEqual([
+      { score: 145, wicket: 4, overText: '15.2', player: 'OUTMAN' },
+    ]);
+    expect(snap.innings[0].fallOfWickets).toEqual([
+      { score: 88, wicket: 1, overText: '9.4', player: 'TAMIM' },
+    ]);
+  });
+
+  it('partnerships: past stands inactive, the live stand appended active', () => {
+    expect(snap.innings[1].partnerships).toEqual([
+      { batter1: 'RIYAD', batter2: 'OUTMAN', runs: 38, balls: 24, active: false },
+      { batter1: 'RIYAD', batter2: 'SABBIR', runs: 71, balls: 43, active: true },
+    ]);
+    // Innings 1 is not the live innings: no active append.
+    expect(snap.innings[0].partnerships).toEqual([
+      { batter1: 'TAMIM', batter2: 'HABIB', runs: 118, balls: 62, active: false },
+    ]);
+  });
+
+  it('a completed match has no active partnership', () => {
+    const sc = chaseScorecard();
+    sc.status = 'COMPLETED';
+    sc.result = 'PASASH won by 6 wickets';
+    const done = buildLiveSnapshot(sc, chaseEvents);
+    for (const inn of done.innings) {
+      expect(inn.partnerships.every((p) => !p.active)).toBe(true);
+    }
+    expect(done.innings[1].partnerships).toHaveLength(1);
+  });
+
+  it('yetToBat lists named players who have not batted, in order', () => {
+    expect(snap.innings[1].yetToBat).toEqual(['ARIF', 'NAHID']);
+    expect(snap.innings[0].yetToBat).toEqual(['SUMON']);
+  });
+
+  it('batter lines carry strike rate and bowler lines economy', () => {
+    const riyad = snap.innings[1].batting.find((b) => b.name === 'RIYAD');
+    expect(riyad?.sr).toBe(165.52);
+    const tamim = snap.innings[0].batting.find((b) => b.name === 'TAMIM');
+    expect(tamim?.sr).toBe(155);
+    expect(snap.current?.striker?.sr).toBe(165.52);
+    const alamin2 = snap.innings[1].bowling.find((b) => b.name === 'ALAMIN');
+    expect(alamin2?.econ).toBe(8.86);
+    const alamin1 = snap.innings[0].bowling.find((b) => b.name === 'ALAMIN');
+    expect(alamin1?.econ).toBe(9.5);
+    expect(snap.current?.bowler?.econ).toBe(8.86);
+  });
+
+  it('per-innings overs and the FULL feed ride on each innings summary', () => {
+    expect(snap.innings[1].overs).toEqual([{ over: 17, runs: 11, wickets: 0, balls: ['1', '4', '6'] }]);
+    expect(snap.innings[0].overs).toEqual([]);
+    // Chronological (oldest first), unlike current.feed's newest-first window.
+    expect(snap.innings[1].feed.map((f) => f.overText)).toEqual(['16.1', '16.2', '16.3']);
+    expect(snap.innings[0].feed).toEqual([]);
+    // current.feed remains the last-30 slice, newest first.
+    expect(snap.current?.feed.map((f) => f.overText)).toEqual(['16.3', '16.2', '16.1']);
   });
 });
 

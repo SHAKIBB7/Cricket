@@ -15,6 +15,8 @@ export interface LiveBatterLine {
   balls: number;
   fours: number;
   sixes: number;
+  /** Strike rate (runs × 100 / balls); 0 when no balls faced. */
+  sr: number;
   out: boolean;
   dismissalText?: string;
 }
@@ -26,6 +28,37 @@ export interface LiveBowlerLine {
   maidens: number;
   runs: number;
   wickets: number;
+  /** Economy rate (runs per over); 0 when no balls bowled. */
+  econ: number;
+}
+
+/** Extras breakdown for one innings (schema v2). */
+export interface LiveExtrasBreakdown {
+  total: number;
+  wides: number;
+  noBalls: number;
+  byes: number;
+  legByes: number;
+  penalties: number;
+}
+
+export interface LiveFallOfWicket {
+  /** Team score at which the wicket fell. */
+  score: number;
+  /** Wicket number (1-based). */
+  wicket: number;
+  /** Broadcast over notation, e.g. "3.4". */
+  overText: string;
+  player: string;
+}
+
+export interface LivePartnership {
+  batter1: string;
+  batter2: string;
+  runs: number;
+  balls: number;
+  /** True for the unbroken partnership of the innings in progress. */
+  active: boolean;
 }
 
 export interface LiveInningsSummary {
@@ -38,6 +71,40 @@ export interface LiveInningsSummary {
   ballsBowled: number;
   batting: LiveBatterLine[];
   bowling: LiveBowlerLine[];
+  /** Schema v2: extras breakdown (absent on v1 documents). */
+  extras: LiveExtrasBreakdown;
+  /** Schema v2: fall of wickets in order (absent on v1 documents). */
+  fallOfWickets: LiveFallOfWicket[];
+  /** Schema v2: partnerships, the live one last with active=true
+   * (absent on v1 documents). */
+  partnerships: LivePartnership[];
+  /** Schema v2: named players who have not batted, in batting
+   * order (absent on v1 documents). */
+  yetToBat: string[];
+  /** Schema v2: the FULL ball-by-ball feed of this innings,
+   * chronological, capped at the most recent 400 items (absent on
+   * v1 documents). */
+  feed: LiveFeedItem[];
+  /** Schema v2: per-over summaries of this innings (absent on v1
+   * documents). */
+  overs: LiveOverSummary[];
+}
+
+/** One compact points-table row (schema v2). */
+export interface LivePointsTableRow {
+  team: string;
+  played: number;
+  won: number;
+  lost: number;
+  tied: number;
+  points: number;
+  /** Net run rate, rounded to 3 decimals by the publisher. */
+  nrr: number;
+}
+
+export interface LiveSquads {
+  teamA: string[];
+  teamB: string[];
 }
 
 export type LiveFeedKind = 'wicket' | 'six' | 'four' | 'normal';
@@ -86,13 +153,19 @@ export interface LiveCurrentState {
 }
 
 export interface LiveMatchSnapshot {
-  schemaVersion: 1;
+  schemaVersion: 2;
   matchId: string;
   status: 'live' | 'completed';
   teamA: string;
   teamB: string;
   tournamentName: string | null;
   venue: string | null;
+  /** Schema v2: both squads' player names, null when either squad
+   * is unknown (absent entirely on v1 documents). */
+  squads: LiveSquads | null;
+  /** Schema v2: tournament points table at publish time, null for
+   * non-tournament matches (absent entirely on v1 documents). */
+  pointsTable: LivePointsTableRow[] | null;
   /** "T20" for 20 overs, "ODI · 50 overs" for 50, else "N overs". */
   formatLabel: string;
   tossText: string | null;
