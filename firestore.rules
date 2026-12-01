@@ -374,6 +374,26 @@ service cloud.firestore {
         && isValidLiveMatch(request.resource.data);
       allow delete: if isAuthenticated()
         && request.auth.uid == resource.data.ownerUid;
+
+      // Viewer presence (Live improvement programme Phase 1,
+      // 2026-12-01): each viewer of the broadcast page heartbeats
+      // a tiny document here so the page can show "N watching".
+      // Viewers are anonymous by design (the broadcast itself is
+      // public-read), so writes cannot require auth — instead the
+      // document shape is locked to exactly { ts: number }: a
+      // positive epoch-ms heartbeat, no more than 5 minutes ahead
+      // of the server clock (a forged far-future ts would otherwise
+      // pin a phantom viewer in the count). The documents are
+      // ephemeral — anyone may delete them, and clients age them
+      // out by staleness (90s) regardless.
+      match /viewers/{viewerId} {
+        allow read: if true;
+        allow create, update: if request.resource.data.keys().hasOnly(['ts'])
+          && request.resource.data.ts is number
+          && request.resource.data.ts > 0
+          && request.resource.data.ts <= request.time.toMillis() + 300000;
+        allow delete: if true;
+      }
     }
 
     // Default deny: Unlisted collections remain disallowed

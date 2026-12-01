@@ -85,7 +85,13 @@ afterEach(() => {
 });
 
 describe('D-H2 — bounded backoff, then park', () => {
-  it('a persistently rejected write stops retrying after MAX_FAILURES', async () => {
+  it('a persistently rejected write retries bounded-ly, then stops entirely', async () => {
+    // Contract updated by Phase 1 publish health (2026-12-01): the
+    // D-H2 backoff ladder still parks on its own, but while the
+    // broadcast is failing the health layer re-arms the pending
+    // snapshot every ~10s — bounded per failure episode — so an
+    // idle scorer still recovers when the backend heals. The pin's
+    // intent is unchanged: no tight spin loop, and retries DO end.
     vi.useFakeTimers();
     fsMock.setDoc.mockRejectedValue(new Error('permission-denied'));
     const svc = await loadService();
@@ -94,20 +100,22 @@ describe('D-H2 — bounded backoff, then park', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(fsMock.setDoc).toHaveBeenCalledTimes(1);
 
-    // Backoff ladder: 2s, 4s, 8s, 16s, 32s → attempts 2..6.
-    for (const step of [2000, 4000, 8000, 16000, 32000]) {
-      await vi.advanceTimersByTimeAsync(step);
-    }
-    expect(fsMock.setDoc).toHaveBeenCalledTimes(6);
-
-    // Parked: ten more minutes produce no further attempts.
+    // Ten minutes of failure: the backoff ladder plus the health
+    // retries produced more attempts than the old park-at-6 —
+    // but spaced out, never a spin loop.
     await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
-    expect(fsMock.setDoc).toHaveBeenCalledTimes(6);
+    const afterTenMinutes = fsMock.setDoc.mock.calls.length;
+    expect(afterTenMinutes).toBeGreaterThan(6);
 
-    // A fresh publish call re-arms the loop.
+    // The health bound (30 re-arms ≈ 5 min) is exhausted and the
+    // backoff ladder has parked: ten further minutes add nothing.
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+    expect(fsMock.setDoc).toHaveBeenCalledTimes(afterTenMinutes);
+
+    // A fresh publish call re-arms the normal publish path.
     svc.publishLiveMatch('uid-1', snapshot('m1'));
     await vi.advanceTimersByTimeAsync(0);
-    expect(fsMock.setDoc).toHaveBeenCalledTimes(7);
+    expect(fsMock.setDoc).toHaveBeenCalledTimes(afterTenMinutes + 1);
   });
 
   it('a successful write is not re-sent by later timer activity', async () => {

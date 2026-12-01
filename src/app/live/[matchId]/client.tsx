@@ -25,9 +25,11 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { Eye, Share2 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { useShellRouteParam } from '@/lib/useShellRouteParam';
 import { LIVE_STALE_AFTER_MS, subscribeLiveMatch } from '@/infrastructure/live/LiveWatchService';
+import { useLiveViewerCount } from '@/infrastructure/live/LivePresenceService';
 import { manhattanSeries, wormSeries } from '@/domain/live/chartSeries';
 import type {
   LiveBatterLine,
@@ -488,6 +490,16 @@ export default function LiveMatchPage() {
     return () => clearInterval(id);
   }, []);
 
+  // Phase 1 (2026-12-01): viewer presence — this tab heartbeats
+  // into live_matches/{id}/viewers while the broadcast is actually
+  // live, and the header shows how many are watching. Presence is
+  // failure-silent by design (LivePresenceService); the count is
+  // null whenever it is unavailable and the chip hides.
+  const docIsLive =
+    !!doc && doc.status === 'live' && Date.now() - (doc.updatedAtMs ?? 0) < LIVE_STALE_AFTER_MS;
+  const viewerCount = useLiveViewerCount(matchId ?? null, { register: docIsLive });
+  const [linkCopied, setLinkCopied] = useState(false);
+
   if (!matchId || !resolved) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center">
@@ -593,6 +605,35 @@ export default function LiveMatchPage() {
 
   const stripScore = (inn: LiveInningsSummary) => `${inn.runs}-${inn.wickets} (${inn.oversText})`;
 
+  // Phase 1: share this broadcast — native share sheet where the
+  // platform offers one, clipboard otherwise. The shared link's
+  // preview is the dynamic OG card (opengraph-image.tsx).
+  const handleShare = async (): Promise<void> => {
+    const url = window.location.href;
+    const nav = navigator as Navigator & {
+      share?: (data: { title: string; text: string; url: string }) => Promise<void>;
+    };
+    if (typeof nav.share === 'function') {
+      try {
+        await nav.share({
+          title: `${doc.teamA} vs ${doc.teamB}`,
+          text: headline,
+          url,
+        });
+      } catch {
+        // User dismissed the share sheet — nothing to fall back to.
+      }
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setLinkCopied(true);
+      window.setTimeout(() => setLinkCopied(false), 2000);
+    } catch {
+      // Clipboard unavailable (permissions / insecure context).
+    }
+  };
+
   return (
     <div className="mx-auto w-full max-w-xl px-4 pb-28">
       {/* ===== Green header zone ===== */}
@@ -612,6 +653,15 @@ export default function LiveMatchPage() {
           <h1 className="min-w-0 flex-1 truncate text-[15.5px] font-bold text-white">
             {doc.teamA} vs {doc.teamB}
           </h1>
+          {isLive && viewerCount != null && viewerCount > 0 && (
+            <span
+              className="flex shrink-0 items-center gap-1 text-[11px] font-bold tabular-nums text-[#C4DCCD]"
+              aria-label={`${viewerCount} ${t('live_watching', 'watching')}`}
+            >
+              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+              {viewerCount}
+            </span>
+          )}
           {isLive ? (
             <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-rose-600 px-2.5 py-1 text-[10.5px] font-extrabold tracking-[0.08em] text-white">
               <span className="relative flex h-1.5 w-1.5">
@@ -625,6 +675,21 @@ export default function LiveMatchPage() {
               {t('live_result_badge', 'RESULT')}
             </span>
           )}
+          <span className="relative flex shrink-0 items-center">
+            <button
+              type="button"
+              onClick={() => void handleShare()}
+              aria-label={t('live_share', 'Share')}
+              className="flex items-center justify-center rounded-full p-1 text-white transition-all active:scale-95"
+            >
+              <Share2 className="h-[18px] w-[18px]" aria-hidden="true" />
+            </button>
+            {linkCopied && (
+              <span className="absolute right-0 top-full z-10 mt-1 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[10.5px] font-bold text-white shadow-lg">
+                {t('live_link_copied', 'Link copied')}
+              </span>
+            )}
+          </span>
         </div>
         {(doc.tournamentName || doc.venue) && (
           <p className="truncate pb-1 pl-[30px] text-[11.5px] font-medium text-[#9DB8A9]">

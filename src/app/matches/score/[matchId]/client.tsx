@@ -48,7 +48,12 @@ import { useAuth } from '@/context/AuthContext';
 import { buildLiveSnapshot } from '@/domain/live/buildLiveSnapshot';
 import type { LivePointsTableRow } from '@/domain/live/types';
 import { TournamentEngine } from '@/domain/tournament/TournamentEngine';
-import { publishLiveMatch, unpublishLiveMatch } from '@/infrastructure/live/LivePublishService';
+import {
+  publishLiveMatch,
+  subscribeLivePublishHealth,
+  unpublishLiveMatch,
+  type LivePublishHealth,
+} from '@/infrastructure/live/LivePublishService';
 import { getLiveBroadcastFlag, setLiveBroadcastFlag } from '@/infrastructure/live/liveBroadcastFlag';
 import { db } from '@/infrastructure/database/dexie-db';
 import { useLanguage } from '@/context/LanguageContext';
@@ -462,6 +467,17 @@ export default function LiveScoringPage() {
     liveSessionPublishedRef.current = key;
     maybePublishLive(engine.toScorecard(), engine.events);
   }, [liveOn, user, engine, matchId, maybePublishLive]);
+
+  // Publish health (Phase 1, 2026-12-01): publishing errors are
+  // swallowed inside LivePublishService by design, so the recorded
+  // health is the ONLY way the scorer can see a dead broadcast —
+  // it drives the Match Info status line and the on-screen warning
+  // bar below. Read-only: the Go Live switch stays in the modal.
+  const [liveHealth, setLiveHealth] = useState<LivePublishHealth | null>(null);
+  useEffect(() => {
+    if (!matchId) return;
+    return subscribeLivePublishHealth(matchId, setLiveHealth);
+  }, [matchId]);
 
   const handleToggleLive = useCallback((): void => {
     if (!matchId) return;
@@ -1545,6 +1561,25 @@ export default function LiveScoringPage() {
           the sibling modals after them), so gating loses nothing. */}
       {/* Live Spectating broadcast control lives in the Match Info modal
           (moved 2026-11-30 at TAIMUR's request — the score-screen top stays clean). */}
+      {/* Publish-health warning (Phase 1): a read-only status strip,
+          NOT a broadcast control — it exists only while ON AIR and
+          the last publish is failing, so a silently dead broadcast
+          (Nov 2026) can never look like a healthy one again. */}
+      {liveOn && liveHealth?.state === 'failing' && (
+        <div
+          role="alert"
+          className="mx-4 mt-3 flex items-center gap-2.5 rounded-xl border border-red-500/40 bg-red-500/10 px-3.5 py-2.5"
+        >
+          <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-red-500" aria-hidden="true" />
+          <p className="min-w-0 flex-1 text-xs font-bold leading-snug text-red-600 dark:text-red-400">
+            {t(
+              'score_live_publish_failed_banner',
+              'Live is not publishing — viewers are not getting updates',
+            )}
+            {liveHealth.errorCode ? ` (${liveHealth.errorCode})` : ''}
+          </p>
+        </div>
+      )}
       <RevealGroup reveal={reveal}>
       <RevealItem>
       {!isDesktop && (
@@ -2583,6 +2618,24 @@ export default function LiveScoringPage() {
                         ? 'চালু করলে সবাই হোম স্ক্রিন থেকে ম্যাচটি লাইভ দেখতে পারবে'
                         : "Turn on to show this match live on everyone's home screen"}
                   </p>
+                  {/* Publish health (Phase 1): the recorded outcome of
+                      the last live write — last success time while
+                      healthy, the failure + error code while not.
+                      Publishing errors are swallowed in the service,
+                      so this line is the scorer's only window into
+                      a dead broadcast. */}
+                  {liveOn && liveHealth?.state === 'ok' && liveHealth.lastSuccessAt != null && (
+                    <p className="pt-1 text-[11px] font-bold leading-tight text-emerald-600 dark:text-emerald-400">
+                      ✓ {t('score_live_last_published', 'Last published')}{' '}
+                      {new Date(liveHealth.lastSuccessAt).toLocaleTimeString()}
+                    </p>
+                  )}
+                  {liveOn && liveHealth?.state === 'failing' && (
+                    <p className="pt-1 text-[11px] font-bold leading-tight text-red-600 dark:text-red-400">
+                      ⚠ {t('score_live_publish_failing', 'Live publish is failing')}
+                      {liveHealth.errorCode ? ` (${liveHealth.errorCode})` : ''}
+                    </p>
+                  )}
                 </div>
                 <button
                   type="button"

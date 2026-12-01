@@ -30,6 +30,12 @@ vi.mock('@/infrastructure/live/LiveWatchService', () => ({
   },
 }));
 
+const presence = vi.hoisted(() => ({ count: null as number | null }));
+
+vi.mock('@/infrastructure/live/LivePresenceService', () => ({
+  useLiveViewerCount: () => presence.count,
+}));
+
 vi.mock('@/lib/useShellRouteParam', () => ({
   useShellRouteParam: () => 'm-live-1',
 }));
@@ -173,6 +179,7 @@ describe('Live Pro viewer page render', () => {
     document.body.appendChild(container);
     root = createRoot(container);
     watch.cb = null;
+    presence.count = null;
   });
 
   afterEach(() => {
@@ -266,6 +273,23 @@ describe('Live Pro viewer page render', () => {
     expect(text).toContain('JEWEL'); // squad-only name
     expect(text).toContain('KARIM'); // team B squad
     expect(text).toContain('1.245'); // NRR
+  });
+
+  it('shows the watching count and a share button while live (Phase 1 presence)', () => {
+    presence.count = 7;
+    mount(v2Doc());
+    const chip = container.querySelector('[aria-label="7 watching"]');
+    expect(chip).toBeTruthy();
+    expect(chip?.textContent).toContain('7');
+    expect(container.querySelector('[aria-label="Share"]')).toBeTruthy();
+  });
+
+  it('hides the watching chip when the count is unavailable', () => {
+    presence.count = null;
+    mount(v2Doc());
+    expect(container.querySelector('[aria-label$="watching"]')).toBeNull();
+    // The share affordance is independent of presence.
+    expect(container.querySelector('[aria-label="Share"]')).toBeTruthy();
   });
 
   it('renders a v1 document without crashing and keeps the core experience', () => {

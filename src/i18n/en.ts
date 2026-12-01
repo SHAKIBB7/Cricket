@@ -1254,4 +1254,12 @@ export const enDictionary: Record<string, string> = {
   out_mankad: 'Non-Striker\'s end run out (covers backing-up / Mankad).',
   psm_empty_hint: 'Enter the player\'s name manually below.',
   awt_bowler_header: 'BOWLER',
+  // Live improvement programme Phase 1 (2026-12-01): viewer
+  // presence, share, and publish health.
+  live_watching: 'watching',
+  live_share: 'Share',
+  live_link_copied: 'Link copied',
+  score_live_last_published: 'Last published',
+  score_live_publish_failing: 'Live publish is failing',
+  score_live_publish_failed_banner: 'Live is not publishing — viewers are not getting updates',
 };

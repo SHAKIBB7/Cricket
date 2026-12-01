@@ -22,7 +22,10 @@
  *   event re-arms them. The old code derived the wait from a
  *   lastSentAt that only advanced on success, so any persistent
  *   rejection (e.g. rules not yet deployed) spun a tight loop for the
- *   whole session.
+ *   whole session. (Phase 1, 2026-12-01: the publish-health layer
+ *   below additionally re-arms a parked entry every ~10s while the
+ *   broadcast is failing — bounded per failure episode — and
+ *   records every outcome for the scorer-facing health UI.)
  * - A cleanly-sent entry is evicted from the pending map; the 'online'
  *   hook only re-flushes entries that actually hold unsent changes.
  * - Unpublish deletes are no longer best-effort: a failed delete is
@@ -189,7 +192,10 @@ function stripUndefined<T>(value: T): T {
   return value;
 }
 
-async function writeNow(matchId: string, entry: PendingEntry): Promise<boolean> {
+async function writeNow(
+  matchId: string,
+  entry: PendingEntry,
+): Promise<{ ok: boolean; error?: unknown }> {
   const document = stripUndefined({
     ...entry.snapshot,
     ownerUid: entry.ownerUid,
@@ -199,10 +205,10 @@ async function writeNow(matchId: string, entry: PendingEntry): Promise<boolean> 
     await setDoc(doc(firestore, COLLECTION, matchId), document);
     entry.lastSentAt = Date.now();
     lastSentByMatch.set(matchId, entry.lastSentAt);
-    return true;
-  } catch {
+    return { ok: true };
+  } catch (error) {
     // Offline / rules / transient — stay pending for the next trigger.
-    return false;
+    return { ok: false, error };
   }
 }
 
@@ -218,6 +224,175 @@ function scheduleTrailing(matchId: string, entry: PendingEntry): void {
   if (entry.timer) return;
   const last = Math.max(entry.lastSentAt, lastSentByMatch.get(matchId) ?? 0);
   scheduleTimer(matchId, entry, MIN_INTERVAL_MS - (Date.now() - last));
+}
+
+// ---------------------------------------------------------------------------
+// Publish health (Live improvement programme Phase 1, 2026-12-01)
+// ---------------------------------------------------------------------------
+//
+// Publishing still swallows every error — scoring must never break
+// because the broadcast failed — but the outcome is no longer
+// invisible. The November 2026 incident (an undefined field made
+// Firestore reject EVERY write for days while the scorer's screen
+// showed ON AIR) is exactly what this exists to prevent: the last
+// write outcome per match is recorded here and surfaced to the
+// score screen, and while a broadcast is failing a bounded health
+// retry keeps re-attempting the pending snapshot every
+// HEALTH_RETRY_INTERVAL_MS — even when the scorer is not actively
+// scoring (innings break, idle phone) and the D-H2 backoff has
+// parked — until a write lands or the bound is reached.
+
+export interface LivePublishHealth {
+  state: 'ok' | 'failing';
+  /** Epoch ms of the last successful write; null if none yet. */
+  lastSuccessAt: number | null;
+  /** Epoch ms of the last failed write; null if none yet. */
+  lastFailureAt: number | null;
+  /** Firebase error code of the last failure (e.g.
+   * 'permission-denied'); null when the last write succeeded or
+   * the error carried no code. */
+  errorCode: string | null;
+  /** Human-readable message of the last failure. */
+  errorMessage: string | null;
+  /** Consecutive failed write attempts in the current episode. */
+  consecutiveFailures: number;
+}
+
+const HEALTH_RETRY_INTERVAL_MS = 10_000;
+/** Health-driven re-arms per failure episode (~5 minutes of
+ * retries after the backoff ladder parks). A fresh publish call
+ * that fails starts a new episode with a fresh bound. */
+const HEALTH_RETRY_MAX_ATTEMPTS = 30;
+
+const healthByMatch = new Map<string, LivePublishHealth>();
+const healthListeners = new Map<string, Set<(health: LivePublishHealth | null) => void>>();
+const healthRetryTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const healthRetryAttempts = new Map<string, number>();
+
+/** The last recorded publish outcome for a match (null = no write
+ * attempted yet this session, or state was cleared). */
+export function getLivePublishHealth(matchId: string): LivePublishHealth | null {
+  return healthByMatch.get(matchId) ?? null;
+}
+
+/** Subscribe to publish-health changes for a match. The listener
+ * fires immediately with the current value. Returns unsubscribe. */
+export function subscribeLivePublishHealth(
+  matchId: string,
+  listener: (health: LivePublishHealth | null) => void,
+): () => void {
+  let set = healthListeners.get(matchId);
+  if (!set) {
+    set = new Set();
+    healthListeners.set(matchId, set);
+  }
+  set.add(listener);
+  listener(getLivePublishHealth(matchId));
+  return () => {
+    set.delete(listener);
+    if (set.size === 0) healthListeners.delete(matchId);
+  };
+}
+
+function notifyHealth(matchId: string): void {
+  const set = healthListeners.get(matchId);
+  if (!set) return;
+  const health = getLivePublishHealth(matchId);
+  for (const listener of [...set]) {
+    try {
+      listener(health);
+    } catch {
+      // A broken listener must never break publishing.
+    }
+  }
+}
+
+function stopHealthRetry(matchId: string): void {
+  const timer = healthRetryTimers.get(matchId);
+  if (timer) clearTimeout(timer);
+  healthRetryTimers.delete(matchId);
+  healthRetryAttempts.delete(matchId);
+}
+
+function scheduleHealthRetry(matchId: string): void {
+  if (healthRetryTimers.has(matchId)) return;
+  // Episode bound already exhausted: stay stopped until the
+  // episode ends (success / off air / sign-out resets the counter).
+  // Without this check every later backoff failure would quietly
+  // re-schedule a health tick and the bound would never hold.
+  if ((healthRetryAttempts.get(matchId) ?? 0) > HEALTH_RETRY_MAX_ATTEMPTS) return;
+  const timer = setTimeout(() => {
+    healthRetryTimers.delete(matchId);
+    const health = healthByMatch.get(matchId);
+    if (!health || health.state !== 'failing') return;
+    const attempts = (healthRetryAttempts.get(matchId) ?? 0) + 1;
+    healthRetryAttempts.set(matchId, attempts);
+    if (attempts > HEALTH_RETRY_MAX_ATTEMPTS) {
+      // Bounded: stop the health-driven (idle-time) retries for
+      // this episode. The normal publish path is unaffected — the
+      // next ball still attempts a write through publishLiveMatch,
+      // and any success ends the episode and resets the counter.
+      return;
+    }
+    const entry = pending.get(matchId);
+    if (entry && entry.dirty && !entry.inFlight) {
+      // Re-arm a parked entry and retry the pending snapshot now.
+      entry.failures = 0;
+      if (entry.timer) {
+        clearTimeout(entry.timer);
+        entry.timer = null;
+      }
+      void flushLiveMatch(matchId);
+    }
+    // flushLiveMatch records the new outcome synchronously-ish;
+    // if it is still failing its record call re-schedules, and if
+    // the flush was a no-op (offline / no entry) keep the cadence
+    // going from here.
+    if (healthByMatch.get(matchId)?.state === 'failing' && !healthRetryTimers.has(matchId)) {
+      scheduleHealthRetry(matchId);
+    }
+  }, HEALTH_RETRY_INTERVAL_MS);
+  healthRetryTimers.set(matchId, timer);
+}
+
+function recordHealthSuccess(matchId: string): void {
+  const prev = healthByMatch.get(matchId);
+  healthByMatch.set(matchId, {
+    state: 'ok',
+    lastSuccessAt: Date.now(),
+    lastFailureAt: prev?.lastFailureAt ?? null,
+    errorCode: null,
+    errorMessage: null,
+    consecutiveFailures: 0,
+  });
+  stopHealthRetry(matchId);
+  notifyHealth(matchId);
+}
+
+function recordHealthFailure(matchId: string, error: unknown): void {
+  const prev = healthByMatch.get(matchId);
+  const code =
+    error !== null && typeof error === 'object' && 'code' in error
+      ? String((error as { code: unknown }).code)
+      : null;
+  const message =
+    error instanceof Error ? error.message : error != null ? String(error) : null;
+  // A failure recorded while already failing continues the same
+  // episode (retry bound keeps counting); a failure after a
+  // success starts a fresh episode with a fresh bound.
+  if (!prev || prev.state !== 'failing') {
+    healthRetryAttempts.delete(matchId);
+  }
+  healthByMatch.set(matchId, {
+    state: 'failing',
+    lastSuccessAt: prev?.lastSuccessAt ?? null,
+    lastFailureAt: Date.now(),
+    errorCode: code,
+    errorMessage: message,
+    consecutiveFailures: (prev?.state === 'failing' ? prev.consecutiveFailures : 0) + 1,
+  });
+  notifyHealth(matchId);
+  scheduleHealthRetry(matchId);
 }
 
 /** Queue a snapshot for publishing (throttled). Never throws. */
@@ -289,9 +464,10 @@ async function flushLiveMatchInner(matchId: string): Promise<void> {
   }
   entry.inFlight = true;
   const sentSnapshot = entry.snapshot;
-  const ok = await writeNow(matchId, entry);
+  const result = await writeNow(matchId, entry);
   entry.inFlight = false;
-  if (!ok) {
+  if (!result.ok) {
+    recordHealthFailure(matchId, result.error);
     entry.failures += 1;
     if (entry.failures >= MAX_FAILURES) {
       // Park: wait for the next publish call or 'online' event
@@ -306,6 +482,7 @@ async function flushLiveMatchInner(matchId: string): Promise<void> {
     return;
   }
   entry.failures = 0;
+  recordHealthSuccess(matchId);
   if (entry.snapshot !== sentSnapshot) {
     // A newer snapshot arrived while writing — trail it.
     scheduleTrailing(matchId, entry);
@@ -327,6 +504,11 @@ export async function unpublishLiveMatch(matchId: string): Promise<void> {
   const entry = pending.get(matchId);
   if (entry?.timer) clearTimeout(entry.timer);
   pending.delete(matchId);
+  // Phase 1 health: off air means no more health retries, and the
+  // recorded outcome belongs to the finished broadcast — drop it
+  // so a later broadcast of the same match starts clean.
+  stopHealthRetry(matchId);
+  if (healthByMatch.delete(matchId)) notifyHealth(matchId);
   if (!checkFirebaseConfigured()) return;
   // D3-4: if a publish flush is mid-setDoc for this match, wait
   // for it to settle before deleting. The pending entry is
@@ -366,4 +548,12 @@ export function clearLivePublishState(): void {
     if (entry.timer) clearTimeout(entry.timer);
   }
   pending.clear();
+  // Phase 1 health: the recorded outcomes belong to the signed-out
+  // session — drop them and every health retry with the rest.
+  for (const matchId of [...healthRetryTimers.keys()]) {
+    stopHealthRetry(matchId);
+  }
+  const hadHealth = [...healthByMatch.keys()];
+  healthByMatch.clear();
+  for (const matchId of hadHealth) notifyHealth(matchId);
 }

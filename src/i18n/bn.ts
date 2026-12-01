@@ -1254,4 +1254,12 @@ export const bnDictionary: Record<string, string> = {
   out_mankad: 'নন-স্ট্রাইকারের প্রান্তে রান আউট (ব্যাকিং-আপ / মানকাডসহ)।',
   psm_empty_hint: 'নিচে খেলোয়াড়ের নাম ম্যানুয়ালি লিখুন।',
   awt_bowler_header: 'বোলার',
+  // Live improvement programme Phase 1 (2026-12-01): viewer
+  // presence, share, and publish health.
+  live_watching: 'দেখছেন',
+  live_share: 'শেয়ার',
+  live_link_copied: 'লিংক কপি হয়েছে',
+  score_live_last_published: 'সর্বশেষ প্রকাশিত',
+  score_live_publish_failing: 'লাইভ প্রকাশ ব্যর্থ হচ্ছে',
+  score_live_publish_failed_banner: 'লাইভ প্রকাশ হচ্ছে না — দর্শকরা আপডেট পাচ্ছে না',
 };

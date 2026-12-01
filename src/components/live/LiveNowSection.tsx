@@ -14,9 +14,26 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { Eye } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { LIVE_STALE_AFTER_MS, subscribeLiveMatches } from '@/infrastructure/live/LiveWatchService';
+import { useLiveViewerCount } from '@/infrastructure/live/LivePresenceService';
 import type { LiveMatchDocument } from '@/domain/live/types';
+
+/** Phase 1 (2026-12-01): live viewer count for one LIVE NOW card.
+ * Count-only presence subscription (no heartbeat from Home); the
+ * card list itself is already capped by subscribeLiveMatches'
+ * limit(50). Renders nothing while the count is unknown or zero. */
+function CardViewerCount({ matchId }: { matchId: string }) {
+  const count = useLiveViewerCount(matchId, { register: false });
+  if (count == null || count <= 0) return null;
+  return (
+    <span className="flex shrink-0 items-center gap-1 text-[11px] font-bold tabular-nums text-[var(--muted-foreground)]">
+      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+      {count}
+    </span>
+  );
+}
 
 function teamScoreLine(doc: LiveMatchDocument, team: string): { text: string; batting: boolean } {
   const inn = doc.innings.find((i) => i.team === team);
@@ -86,6 +103,7 @@ export function LiveNowSection() {
               <span className="truncate text-[11.5px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
                 {[doc.tournamentName, doc.formatLabel].filter(Boolean).join(' · ')}
               </span>
+              <CardViewerCount matchId={doc.matchId} />
               <span className="ml-auto shrink-0 text-xs font-bold text-emerald-600 dark:text-emerald-400">
                 {t('live_watch', 'Watch')} ›
               </span>
