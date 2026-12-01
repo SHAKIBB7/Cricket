@@ -9,10 +9,12 @@ import type { DomainEvent, InningsData, MatchScorecard } from '../cricket/types'
 import { ballFeedText, ballScoredPayload, ballToken, isBallScored } from './ballText';
 import type {
   LiveBatterLine,
+  LiveBatterOvers,
   LiveBowlerLine,
   LiveCurrentState,
   LiveFeedItem,
   LiveInningsSummary,
+  LiveKeyMoment,
   LiveMatchSnapshot,
   LiveOverSummary,
   LivePointsTableRow,
@@ -114,14 +116,205 @@ interface InningsDetail {
    * the most recent 400 items (schema v2). */
   feed: LiveFeedItem[];
   overs: LiveOverSummary[];
+  /** Phase 2 additions, all from the same single replay walk. */
+  winPctByOver: number[] | null;
+  batterOvers: LiveBatterOvers[] | null;
+  keyMoments: LiveKeyMoment[] | null;
 }
 
-function inningsDetail(events: DomainEvent[], inningsNumber: number): InningsDetail {
+function inningsDetail(
+  events: DomainEvent[],
+  inningsNumber: number,
+  ctx: ReplayContext,
+): InningsDetail {
   const views = ballEventViews(events, inningsNumber);
   const penalties = penaltyEventViews(events, inningsNumber);
   return {
     feed: mergedFeedItems(views, penalties).slice(-400),
     overs: overSummaries(views, penalties),
+    ...replayDetail(views, penalties, ctx),
+  };
+}
+
+interface ReplayContext {
+  /** Batting team name (team-landmark moment text). */
+  team: string;
+  /** Chase target for the win% series — innings 2 only, else null. */
+  target: number | null;
+  totalOvers: number;
+  maxWickets: number;
+  /** True when the innings can have no more balls (match completed
+   * or a later state superseded it), so a final partial over still
+   * earns its win% point. */
+  inningsConcluded: boolean;
+}
+
+interface ReplayResult {
+  winPctByOver: number[] | null;
+  batterOvers: LiveBatterOvers[] | null;
+  keyMoments: LiveKeyMoment[] | null;
+}
+
+/** Phase 2: one walk over an innings' ball events deriving the
+ * per-batter runs-by-over (batsman Manhattan), the key-moments
+ * timeline, and — for a chase — the win% at each completed over
+ * end. Run attribution mirrors the scoring engine exactly
+ * (EventSourcedMatchEngine): the striker is credited runsScored
+ * unless the ball was a wide, byes or leg-byes (a no-ball's bat
+ * runs count; its penalty run lives only in totalRunsGained), and
+ * a ball faced is any non-wide the engine counts (legal balls and
+ * no-balls). Summing a batter's runsByOver therefore equals their
+ * batting-card runs — the tests pin that invariant. */
+function replayDetail(
+  views: BallEventView[],
+  penalties: PenaltyEventView[],
+  ctx: ReplayContext,
+): ReplayResult {
+  const batterByOver = new Map<string, Map<number, number>>();
+  const batterCumRuns = new Map<string, number>();
+  const batterCumBalls = new Map<string, number>();
+  const bowlerWickets = new Map<string, number>();
+  const fiftyDone = new Set<string>();
+  const hundredDone = new Set<string>();
+  const moments: LiveKeyMoment[] = [];
+  const winSeries: number[] = [];
+
+  let teamRuns = 0;
+  let teamWickets = 0;
+  let legalBalls = 0;
+  let maxOver = 0;
+  let team100Done = false;
+  let team200Done = false;
+
+  const checkTeamLandmarks = (overText: string) => {
+    if (!team100Done && teamRuns >= 100) {
+      team100Done = true;
+      moments.push({ overText, kind: 'team100', text: `${ctx.team} pass 100` });
+    }
+    if (!team200Done && teamRuns >= 200) {
+      team200Done = true;
+      moments.push({ overText, kind: 'team200', text: `${ctx.team} pass 200` });
+    }
+  };
+
+  // Batting-side penalty awards land in the over in progress; fold
+  // each over's awards into its end-of-over state (overSummaries
+  // reconciles the innings total the same way).
+  const penByOver = new Map<number, PenaltyEventView[]>();
+  for (const pv of penalties) {
+    if (!pv.awardedToBattingTeam) continue;
+    const arr = penByOver.get(pv.over);
+    if (arr) arr.push(pv);
+    else penByOver.set(pv.over, [pv]);
+  }
+
+  let curOver = 0;
+  let legalInCurOver = 0;
+  const endOver = () => {
+    for (const pv of penByOver.get(curOver) ?? []) {
+      teamRuns += pv.runs;
+      checkTeamLandmarks(pv.overText);
+    }
+    if (ctx.target != null) {
+      const pct = predictChaseWinPct({
+        runsNeeded: ctx.target - teamRuns,
+        ballsLeft: ctx.totalOvers * 6 - legalBalls,
+        ballsBowled: legalBalls,
+        wicketsLeft: Math.max(0, ctx.maxWickets - teamWickets),
+        totalOvers: ctx.totalOvers,
+      });
+      if (pct != null) winSeries.push(pct);
+    }
+  };
+
+  for (const v of views) {
+    const p = ballScoredPayload(v.ev);
+    const over = p.overNumber ?? 1;
+    if (curOver === 0) {
+      curOver = over;
+    } else if (over !== curOver) {
+      endOver();
+      curOver = over;
+      legalInCurOver = 0;
+    }
+    if (over > maxOver) maxOver = over;
+
+    teamRuns += p.totalRunsGained ?? p.runsScored ?? 0;
+    if (p.isLegalBall) {
+      legalBalls += 1;
+      legalInCurOver += 1;
+    }
+
+    const striker = p.striker;
+    if (striker) {
+      const faced = (p.isLegalBall || p.isNoBall) && !p.isWide;
+      const credited = !p.isWide && !p.isByes && !p.isLegByes ? (p.runsScored ?? 0) : 0;
+      const dismissedHere = p.isWicket && (p.dismissedBatter ?? striker) === striker;
+      if (faced || credited > 0 || dismissedHere) {
+        let byOver = batterByOver.get(striker);
+        if (!byOver) {
+          byOver = new Map();
+          batterByOver.set(striker, byOver);
+        }
+        if (credited > 0) byOver.set(over, (byOver.get(over) ?? 0) + credited);
+      }
+      if (faced) batterCumBalls.set(striker, (batterCumBalls.get(striker) ?? 0) + 1);
+      const prev = batterCumRuns.get(striker) ?? 0;
+      const next = prev + credited;
+      batterCumRuns.set(striker, next);
+      if (!hundredDone.has(striker) && prev < 100 && next >= 100) {
+        hundredDone.add(striker);
+        fiftyDone.add(striker);
+        moments.push({
+          overText: v.overText,
+          kind: 'hundred',
+          text: `${striker} reaches 100 (${batterCumBalls.get(striker) ?? 0}b)`,
+        });
+      } else if (!fiftyDone.has(striker) && prev < 50 && next >= 50) {
+        fiftyDone.add(striker);
+        moments.push({
+          overText: v.overText,
+          kind: 'fifty',
+          text: `${striker} reaches 50 (${batterCumBalls.get(striker) ?? 0}b)`,
+        });
+      }
+    }
+
+    if (p.isWicket) {
+      teamWickets += 1;
+      moments.push({ overText: v.overText, kind: 'wicket', text: ballFeedText(p).text });
+      if (p.bowler) {
+        const n = (bowlerWickets.get(p.bowler) ?? 0) + 1;
+        bowlerWickets.set(p.bowler, n);
+        if (n === 5) {
+          moments.push({
+            overText: v.overText,
+            kind: 'fivefer',
+            text: `Five wickets for ${p.bowler}`,
+          });
+        }
+      }
+    }
+
+    checkTeamLandmarks(v.overText);
+  }
+
+  // The last over earns its win% point when it completed, or when
+  // the innings itself is over (target reached / all out mid-over:
+  // the predictor maps runsNeeded <= 0 to 98 and returns null when
+  // nothing is left, so a dead state simply adds no point).
+  if (curOver > 0 && (legalInCurOver === 6 || ctx.inningsConcluded)) endOver();
+
+  return {
+    winPctByOver: ctx.target != null && winSeries.length > 0 ? winSeries : null,
+    batterOvers:
+      batterByOver.size === 0
+        ? null
+        : [...batterByOver.entries()].map(([name, byOver]) => ({
+            name,
+            runsByOver: Array.from({ length: maxOver }, (_, i) => byOver.get(i + 1) ?? 0),
+          })),
+    keyMoments: moments.length > 0 ? moments : null,
   };
 }
 
@@ -130,6 +323,7 @@ function inningsSummary(
   events: DomainEvent[],
   isCurrentInnings: boolean,
   matchCompleted: boolean,
+  chase: { target: number | null; totalOvers: number; maxWickets: number },
 ): LiveInningsSummary {
   // Bug hunt 2026-11-26 C-L3: the old hand-rolled predicate dropped a
   // not-out batter who had faced only wides once the match completed
@@ -146,7 +340,13 @@ function inningsSummary(
   const bowling = (inn.bowlers ?? [])
     .filter((b) => b.ballsBowled > 0 || b.wickets > 0 || b.runs > 0)
     .map(bowlerLine);
-  const detail = inningsDetail(events, inn.inningsNumber);
+  const detail = inningsDetail(events, inn.inningsNumber, {
+    team: inn.team,
+    target: inn.inningsNumber === 2 ? chase.target : null,
+    totalOvers: chase.totalOvers,
+    maxWickets: chase.maxWickets,
+    inningsConcluded: matchCompleted || !isCurrentInnings,
+  });
   // Schema v2 partnerships: completed stands are never active; the
   // current partnership is appended (active) only for the innings
   // actually in progress, and only once both batters are named.
@@ -200,6 +400,9 @@ function inningsSummary(
     yetToBat: getDidNotBatNames(safeInn),
     feed: detail.feed,
     overs: detail.overs,
+    winPctByOver: detail.winPctByOver,
+    batterOvers: detail.batterOvers,
+    keyMoments: detail.keyMoments,
   };
 }
 
@@ -369,8 +572,25 @@ export function buildLiveSnapshot(
       ? scorecard.secondInnings
       : scorecard.firstInnings ?? null;
 
+  // Phase 2: the chase target is needed while building the
+  // innings summaries (the win%-by-over replay), not only in the
+  // current-state block below — computed once here with the same
+  // formula that block has always used, and reused there.
+  const chaseTarget =
+    currentInn && currentInn.inningsNumber === 2
+      ? scorecard.targetScore > 0
+        ? scorecard.targetScore
+        : scorecard.firstInnings
+          ? scorecard.firstInnings.totalRuns + 1
+          : null
+      : null;
+
   const innings: LiveInningsSummary[] = inningsList.map((inn) =>
-    inningsSummary(inn, events, inn === currentInn, completed),
+    inningsSummary(inn, events, inn === currentInn, completed, {
+      target: chaseTarget,
+      totalOvers: scorecard.totalOvers,
+      maxWickets: maxWicketsFor(scorecard),
+    }),
   );
   const currentSummary = currentInn
     ? innings.find((s) => s.inningsNumber === currentInn.inningsNumber)
@@ -381,13 +601,8 @@ export function buildLiveSnapshot(
 
   if (currentInn) {
     const isChase = currentInn.inningsNumber === 2;
-    const target = isChase
-      ? scorecard.targetScore > 0
-        ? scorecard.targetScore
-        : scorecard.firstInnings
-          ? scorecard.firstInnings.totalRuns + 1
-          : null
-      : null;
+    // Hoisted above (Phase 2) — identical formula, single source.
+    const target = chaseTarget;
     const totalBallsInMatch = scorecard.totalOvers * 6;
     const ballsLeft = isChase ? Math.max(0, totalBallsInMatch - currentInn.totalBalls) : null;
     // Bug hunt 2026-11-26 C-M2: never publish negative chase figures

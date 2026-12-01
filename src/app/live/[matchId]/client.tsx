@@ -30,12 +30,14 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useShellRouteParam } from '@/lib/useShellRouteParam';
 import { LIVE_STALE_AFTER_MS, subscribeLiveMatch } from '@/infrastructure/live/LiveWatchService';
 import { useLiveViewerCount } from '@/infrastructure/live/LivePresenceService';
-import { manhattanSeries, wormSeries } from '@/domain/live/chartSeries';
+import { crrRrrSeries, dlsParSeries, manhattanSeries, wormSeries } from '@/domain/live/chartSeries';
+import { dlsParScore } from '@/domain/live/dlsPar';
 import type {
   LiveBatterLine,
   LiveBowlerLine,
   LiveFeedItem,
   LiveInningsSummary,
+  LiveKeyMoment,
   LiveMatchDocument,
   LiveOverSummary,
 } from '@/domain/live/types';
@@ -403,22 +405,50 @@ function ManhattanChart({ doc }: { doc: LiveMatchDocument }) {
   );
 }
 
-/** Worm: cumulative runs lines, one per innings. */
+/** Phase 2: DLS par points for the chase innings of a document
+ * (empty when the target, allocation or first-innings total is
+ * unknown, and on pre-Phase-2 documents without over detail). */
+function chaseParPoints(doc: LiveMatchDocument): { over: number; par: number }[] {
+  const innings = inningsWithOvers(doc);
+  const chaseInn = innings.find((i) => i.inningsNumber === 2);
+  const firstInn = doc.innings.find((i) => i.inningsNumber === 1);
+  const totalOvers = totalOversFromFormat(doc.formatLabel);
+  if (!chaseInn || !firstInn || totalOvers == null) return [];
+  return dlsParSeries(chaseInn, firstInn.runs, totalOvers);
+}
+
+/** Worm: cumulative runs lines, one per innings. Phase 2 overlays
+ * the DLS par of the chase as a dashed amber line. */
 function WormChart({ doc }: { doc: LiveMatchDocument }) {
   const series = wormSeries(inningsWithOvers(doc));
   if (series.length === 0) return null;
+  const parPoints = chaseParPoints(doc);
   const W = 340;
   const H = 132;
   const padB = 16;
   const padT = 10;
   const padR = 6;
   const maxOver = Math.max(...series.flatMap((s) => s.points.map((p) => p.over)));
-  const maxRuns = Math.max(10, ...series.flatMap((s) => s.points.map((p) => p.cumulative)));
+  const maxRuns = Math.max(
+    10,
+    ...series.flatMap((s) => s.points.map((p) => p.cumulative)),
+    ...parPoints.map((p) => p.par),
+  );
   const x = (over: number) => (over / Math.max(1, maxOver)) * (W - padR);
   const y = (runs: number) => H - padB - (runs / maxRuns) * (H - padT - padB);
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Worm">
       <line x1={0} y1={H - padB} x2={W} y2={H - padB} stroke="currentColor" strokeOpacity={0.15} />
+      {parPoints.length > 0 && (
+        <polyline
+          points={parPoints.map((p) => `${x(p.over)},${y(p.par)}`).join(' ')}
+          fill="none"
+          stroke="#F59E0B"
+          strokeWidth={1.5}
+          strokeDasharray="4 3"
+          strokeLinejoin="round"
+        />
+      )}
       {series.map((s, si) => {
         const color = CHART_COLORS[si % CHART_COLORS.length];
         const pts = s.points.map((p) => `${x(p.over)},${y(p.cumulative)}`).join(' ');
@@ -460,6 +490,248 @@ function ChartLegend({ doc }: { doc: LiveMatchDocument }) {
       ))}
     </div>
   );
+}
+
+/** Phase 2: Win % worm — the chasing team's win probability at
+ * each completed over end (builder-published series; the section
+ * is absent on pre-Phase-2 documents). */
+function WinPctSection({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
+  const chaseInn = inningsWithOvers(doc).find((i) => i.inningsNumber === 2);
+  const values = chaseInn?.winPctByOver ?? null;
+  if (!chaseInn || !values || values.length === 0) return null;
+  const W = 340;
+  const H = 132;
+  const padB = 16;
+  const padT = 10;
+  const padR = 6;
+  const maxOver = Math.max(1, values.length);
+  const x = (over: number) => (over / maxOver) * (W - padR);
+  const y = (pct: number) => H - padB - (pct / 100) * (H - padT - padB);
+  const line = values.map((v, i) => `${x(i + 1)},${y(v)}`).join(' ');
+  const area = `${x(0)},${y(values[0])} ${line} ${x(values.length)},${y(0)} ${x(0)},${y(0)}`;
+  const last = values[values.length - 1];
+  return (
+    <div className="pt-4">
+      <SheetLabel>
+        {t('live_win_worm', 'Win %')} · {chaseInn.team}
+      </SheetLabel>
+      <div className="text-slate-500 dark:text-slate-400">
+        <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Win probability">
+          <line x1={0} y1={H - padB} x2={W} y2={H - padB} stroke="currentColor" strokeOpacity={0.15} />
+          <line
+            x1={0}
+            y1={y(50)}
+            x2={W - padR}
+            y2={y(50)}
+            stroke="currentColor"
+            strokeOpacity={0.35}
+            strokeDasharray="3 3"
+          />
+          <text x={2} y={y(50) - 3} fontSize={8} fill="currentColor" opacity={0.45}>
+            50
+          </text>
+          <polygon points={area} fill="#1B7A4E" opacity={0.12} />
+          <polyline points={line} fill="none" stroke="#1B7A4E" strokeWidth={2} strokeLinejoin="round" />
+          {values.map((v, i) => (
+            <circle key={i} cx={x(i + 1)} cy={y(v)} r={2} fill="#1B7A4E" />
+          ))}
+          <text
+            x={Math.min(x(values.length) + 4, W - 30)}
+            y={y(last) - 3}
+            fontSize={8.5}
+            fontWeight={700}
+            fill="#1B7A4E"
+          >
+            {last}%
+          </text>
+          <text x={2} y={9} fontSize={8} fill="currentColor" opacity={0.45}>
+            100
+          </text>
+        </svg>
+      </div>
+    </div>
+  );
+}
+
+/** Phase 2: CRR vs RRR across the chase (viewer-derived from the
+ * over summaries + target; innings 1 has no required rate). */
+function RatesSection({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
+  const innings = inningsWithOvers(doc);
+  const chaseInn = innings.find((i) => i.inningsNumber === 2);
+  const firstInn = doc.innings.find((i) => i.inningsNumber === 1);
+  const totalOvers = totalOversFromFormat(doc.formatLabel);
+  const target = doc.current?.target ?? (firstInn ? firstInn.runs + 1 : null);
+  if (!chaseInn || target == null || totalOvers == null) return null;
+  const points = crrRrrSeries(chaseInn, target, totalOvers);
+  if (points.length === 0) return null;
+  const W = 340;
+  const H = 132;
+  const padB = 16;
+  const padT = 10;
+  const padR = 6;
+  const maxOver = Math.max(1, ...points.map((p) => p.over));
+  const maxRate = Math.max(10, ...points.flatMap((p) => [p.crr, p.rrr ?? 0]));
+  const x = (over: number) => (over / maxOver) * (W - padR);
+  const y = (rate: number) => H - padB - (rate / maxRate) * (H - padT - padB);
+  const crrLine = points.map((p) => `${x(p.over)},${y(p.crr)}`).join(' ');
+  const rrrPoints = points.filter((p) => p.rrr != null);
+  const rrrLine = rrrPoints.map((p) => `${x(p.over)},${y(p.rrr as number)}`).join(' ');
+  return (
+    <div className="pt-4">
+      <SheetLabel>{t('live_crr_rrr', 'CRR vs RRR')}</SheetLabel>
+      <div className="mb-1.5 flex flex-wrap gap-x-4 gap-y-1">
+        <span className="flex items-center gap-1.5 text-[11.5px] font-bold text-[var(--foreground)]">
+          <span className="h-2.5 w-2.5 rounded-[3px] bg-[#059669]" />
+          CRR
+        </span>
+        <span className="flex items-center gap-1.5 text-[11.5px] font-bold text-[var(--foreground)]">
+          <span className="h-2.5 w-2.5 rounded-[3px] bg-[#F59E0B]" />
+          RRR
+        </span>
+      </div>
+      <div className="text-slate-500 dark:text-slate-400">
+        <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Run rates">
+          <line x1={0} y1={H - padB} x2={W} y2={H - padB} stroke="currentColor" strokeOpacity={0.15} />
+          {rrrLine && (
+            <polyline points={rrrLine} fill="none" stroke="#F59E0B" strokeWidth={2} strokeLinejoin="round" />
+          )}
+          <polyline points={crrLine} fill="none" stroke="#059669" strokeWidth={2} strokeLinejoin="round" />
+          {points.map((p) => (
+            <circle key={`c-${p.over}`} cx={x(p.over)} cy={y(p.crr)} r={2} fill="#059669" />
+          ))}
+          {rrrPoints.map((p) => (
+            <circle key={`r-${p.over}`} cx={x(p.over)} cy={y(p.rrr as number)} r={2} fill="#F59E0B" />
+          ))}
+          <text x={2} y={9} fontSize={8} fill="currentColor" opacity={0.45}>
+            {maxRate.toFixed(0)}
+          </text>
+        </svg>
+      </div>
+    </div>
+  );
+}
+
+/** Phase 2: Batsman Manhattan — one batter's runs per over, with
+ * innings pills (when both innings carry the data) and batter
+ * chips. Defaults to the innings' top scorer. Absent on
+ * pre-Phase-2 documents. */
+function BatsmanManhattan({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
+  const [innIdx, setInnIdx] = useState<number | null>(null);
+  const [batName, setBatName] = useState<string | null>(null);
+  const innings = inningsWithOvers(doc).filter((i) => i.batterOvers && i.batterOvers.length > 0);
+  if (innings.length === 0) return null;
+  const sel =
+    innIdx != null && innIdx >= 0 && innIdx < innings.length ? innIdx : innings.length - 1;
+  const inn = innings[sel];
+  const batters = inn.batterOvers ?? [];
+  const totalOf = (b: { runsByOver: number[] }) => b.runsByOver.reduce((s, r) => s + r, 0);
+  const topScorer = batters.reduce((a, b) => (totalOf(b) > totalOf(a) ? b : a), batters[0]);
+  const batter = batters.find((b) => b.name === batName) ?? topScorer;
+  if (!batter) return null;
+  const W = 340;
+  const H = 132;
+  const padB = 16;
+  const padT = 10;
+  const maxRuns = Math.max(6, ...batter.runsByOver);
+  const groupW = W / Math.max(1, batter.runsByOver.length);
+  const barW = Math.max(3, groupW - 6);
+  const y = (runs: number) => H - padB - (runs / maxRuns) * (H - padT - padB);
+  return (
+    <div className="pt-4">
+      <SheetLabel>
+        {t('live_batsman_manhattan', 'Batsman Manhattan')} · {inn.team}
+      </SheetLabel>
+      {innings.length > 1 && (
+        <div className="flex gap-2 pb-2">
+          {innings.map((innOption, i) => (
+            <button
+              key={innOption.inningsNumber}
+              type="button"
+              onClick={() => {
+                setInnIdx(i);
+                setBatName(null);
+              }}
+              className={`rounded-full border-[1.5px] px-3 py-1 text-[12px] font-bold transition-all active:scale-95 ${
+                i === sel
+                  ? 'border-[#1B7A4E] bg-[#1B7A4E] text-white'
+                  : 'border-slate-300 bg-transparent text-slate-600 dark:border-slate-600 dark:text-slate-300'
+              }`}
+            >
+              {innOption.team}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="flex flex-wrap gap-1.5 pb-2">
+        {batters.map((b) => (
+          <button
+            key={b.name}
+            type="button"
+            onClick={() => setBatName(b.name)}
+            className={`rounded-full border-[1.5px] px-2.5 py-1 text-[12px] font-bold transition-all active:scale-95 ${
+              b.name === batter.name
+                ? 'border-[#1B7A4E] bg-[#1B7A4E] text-white'
+                : 'border-slate-300 bg-transparent text-slate-600 dark:border-slate-600 dark:text-slate-300'
+            }`}
+          >
+            {b.name} · {totalOf(b)}
+          </button>
+        ))}
+      </div>
+      <div className="text-slate-500 dark:text-slate-400">
+        <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Batsman Manhattan">
+          <line x1={0} y1={H - padB} x2={W} y2={H - padB} stroke="currentColor" strokeOpacity={0.15} />
+          {batter.runsByOver.map((runs, i) => (
+            <rect
+              key={i}
+              x={i * groupW + 3}
+              y={y(runs)}
+              width={barW}
+              height={H - padB - y(runs)}
+              rx={1.5}
+              fill="#1B7A4E"
+              opacity={runs > 0 ? 0.9 : 0.25}
+            />
+          ))}
+          {batter.runsByOver.map((_, i) => (
+            <text
+              key={i}
+              x={i * groupW + groupW / 2}
+              y={H - 4}
+              textAnchor="middle"
+              fontSize={8}
+              fill="currentColor"
+              opacity={0.45}
+            >
+              {i + 1}
+            </text>
+          ))}
+          <text x={2} y={9} fontSize={8} fill="currentColor" opacity={0.45}>
+            {maxRuns}
+          </text>
+        </svg>
+      </div>
+    </div>
+  );
+}
+
+/** Dot colour per key-moment kind (Live tab timeline). */
+function momentDotClass(kind: LiveKeyMoment['kind']): string {
+  switch (kind) {
+    case 'wicket':
+      return 'bg-[#DC2626]';
+    case 'fifty':
+      return 'bg-[#34D399]';
+    case 'hundred':
+      return 'bg-[#047857]';
+    case 'team100':
+    case 'team200':
+      return 'bg-[#F59E0B]';
+    case 'fivefer':
+      return 'bg-[#7C3AED]';
+    default:
+      return 'bg-slate-400';
+  }
 }
 
 export default function LiveMatchPage() {
@@ -564,6 +836,30 @@ export default function LiveMatchPage() {
     if (ballsLeft > 0 && cur.ballsBowled > 0 && cur.crr > 0) {
       projected = Math.round(cur.runs + (cur.crr * ballsLeft) / 6);
     }
+  }
+
+  // Phase 2: DLS par at the current chase position (broadcast
+  // par — the innings began with the full allocation and was
+  // never interrupted). Hidden whenever the target, the match
+  // allocation or the first-innings total is unknown.
+  const firstInn = doc.innings.find((i) => i.inningsNumber === 1);
+  let dlsPar: { par: number; delta: number } | null = null;
+  if (
+    cur &&
+    cur.target != null &&
+    curInn &&
+    curInn.inningsNumber === 2 &&
+    cur.ballsBowled > 0 &&
+    firstInn &&
+    totalOvers != null
+  ) {
+    const par = dlsParScore({
+      team1Runs: firstInn.runs,
+      totalOvers,
+      ballsBowled: cur.ballsBowled,
+      wicketsLost: cur.wickets,
+    });
+    if (par != null) dlsPar = { par, delta: cur.runs - par };
   }
 
   const thisOver: LiveOverSummary | undefined =
@@ -935,6 +1231,33 @@ export default function LiveMatchPage() {
               </div>
             )}
 
+            {/* DLS par at the current chase position (Phase 2) */}
+            {dlsPar && (
+              <div className="flex items-baseline justify-between border-b border-slate-100 py-2.5 dark:border-white/5">
+                <span className="text-[12.5px] font-semibold text-slate-400">
+                  {t('live_dls_par', 'DLS Par')}
+                </span>
+                <span className="text-[13.5px] font-extrabold tabular-nums text-[var(--foreground)]">
+                  {dlsPar.par}
+                  {dlsPar.delta > 0 && (
+                    <span className="ml-2 text-emerald-600 dark:text-emerald-400">
+                      +{dlsPar.delta} {t('live_ahead', 'ahead')}
+                    </span>
+                  )}
+                  {dlsPar.delta < 0 && (
+                    <span className="ml-2 text-rose-600 dark:text-rose-400">
+                      {dlsPar.delta} {t('live_behind', 'behind')}
+                    </span>
+                  )}
+                  {dlsPar.delta === 0 && (
+                    <span className="ml-2 font-semibold text-slate-400">
+                      {t('live_level_par', 'Level with par')}
+                    </span>
+                  )}
+                </span>
+              </div>
+            )}
+
             {/* Batting pair + partnership / last wicket */}
             <div className="pt-2.5">
               <CreaseTable
@@ -1003,6 +1326,32 @@ export default function LiveMatchPage() {
                     {t('live_auto_update', 'Auto-updates after every ball · no refresh needed')}
                   </p>
                 )}
+              </div>
+            )}
+
+            {/* Key moments of the current innings (Phase 2;
+                absent on pre-Phase-2 documents) */}
+            {curInn?.keyMoments && curInn.keyMoments.length > 0 && (
+              <div className="pt-2">
+                <h3 className="pb-1 pt-2 text-[15px] font-extrabold text-[var(--foreground)]">
+                  {t('live_key_moments', 'Key moments')}
+                </h3>
+                {curInn.keyMoments.map((moment, i) => (
+                  <div
+                    key={`${moment.overText}-${i}`}
+                    className="flex items-start gap-2.5 border-b border-slate-100 py-2 last:border-none dark:border-white/5"
+                  >
+                    <span className="w-[30px] flex-none pt-[3px] text-[13.5px] font-extrabold tabular-nums text-[var(--foreground)]">
+                      {moment.overText}
+                    </span>
+                    <span
+                      className={`mt-[7px] h-2.5 w-2.5 flex-none rounded-full ${momentDotClass(moment.kind)}`}
+                    />
+                    <span className="min-w-0 flex-1 pt-[3px] text-[13.5px] font-medium leading-snug text-slate-600 dark:text-slate-300">
+                      {moment.text}
+                    </span>
+                  </div>
+                ))}
               </div>
             )}
           </>
@@ -1195,7 +1544,16 @@ export default function LiveMatchPage() {
                   <div className="text-slate-500 dark:text-slate-400">
                     <WormChart doc={doc} />
                   </div>
+                  {chaseParPoints(doc).length > 0 && (
+                    <p className="pt-1 text-[11px] font-semibold text-slate-400">
+                      <span className="mr-1.5 inline-block h-0 w-4 border-t-2 border-dashed border-[#F59E0B] align-middle" />
+                      {t('live_dls_par', 'DLS Par')}
+                    </p>
+                  )}
                 </div>
+                <WinPctSection doc={doc} t={t} />
+                <RatesSection doc={doc} t={t} />
+                <BatsmanManhattan doc={doc} t={t} />
               </>
             ) : (
               <p className="py-6 text-center text-sm font-semibold text-slate-400">

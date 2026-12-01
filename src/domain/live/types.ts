@@ -61,6 +61,32 @@ export interface LivePartnership {
   active: boolean;
 }
 
+/** Phase 2: one batter's runs split by over (Manhattan source). */
+export interface LiveBatterOvers {
+  name: string;
+  /** Runs credited to the batter in each over of the innings,
+   * index 0 = over 1; length = overs the innings lasted. */
+  runsByOver: number[];
+}
+
+export type LiveKeyMomentKind =
+  | 'wicket'
+  | 'fifty'
+  | 'hundred'
+  | 'team100'
+  | 'team200'
+  | 'fivefer'
+  | 'other';
+
+/** Phase 2: one highlight of an innings (wicket, milestone, team
+ * landmark), in chronological order. */
+export interface LiveKeyMoment {
+  /** Broadcast over notation of the ball it happened on, e.g. "16.3". */
+  overText: string;
+  kind: LiveKeyMomentKind;
+  text: string;
+}
+
 export interface LiveInningsSummary {
   inningsNumber: number;
   team: string;
@@ -88,6 +114,20 @@ export interface LiveInningsSummary {
   /** Schema v2: per-over summaries of this innings (absent on v1
    * documents). */
   overs: LiveOverSummary[];
+  /** Phase 2: batting team's win probability (the shared
+   * predictor's 2..98 scale) at each COMPLETED over end of a chase
+   * innings — index 0 = after over 1. Null for innings 1, for a
+   * chase with no completed over yet, and absent entirely on
+   * documents published before Phase 2. */
+  winPctByOver: number[] | null;
+  /** Phase 2: per-batter runs by over for the batsman Manhattan;
+   * only batters who faced a ball. Null when no ball was bowled in
+   * the innings; absent on pre-Phase-2 documents. */
+  batterOvers: LiveBatterOvers[] | null;
+  /** Phase 2: wickets, milestones and team landmarks of the
+   * innings, chronological. Null when nothing notable happened
+   * yet; absent on pre-Phase-2 documents. */
+  keyMoments: LiveKeyMoment[] | null;
 }
 
 /** One compact points-table row (schema v2). */

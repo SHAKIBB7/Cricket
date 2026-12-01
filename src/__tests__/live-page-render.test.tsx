@@ -152,6 +152,78 @@ function v2Doc(): LiveMatchDocument {
   } as LiveMatchDocument;
 }
 
+/** Phase 2 chase document: HUNGRY XI 40/1 after 3 overs chasing
+ * 88 in a 6-over match, with the win% series, per-batter overs,
+ * key moments and everything the DLS par row needs. */
+function phase2Doc(): LiveMatchDocument {
+  const doc = v2Doc();
+  doc.innings.push({
+    inningsNumber: 2,
+    team: 'HUNGRY XI',
+    bowlingTeam: 'SULTANPUR',
+    runs: 40,
+    wickets: 1,
+    oversText: '3.0',
+    ballsBowled: 18,
+    batting: [
+      { name: 'RAKIB', runs: 0, balls: 1, fours: 0, sixes: 0, out: true, dismissalText: 'b ALAMIN', sr: 0 },
+      { name: 'ROBIN', runs: 30, balls: 15, fours: 3, sixes: 1, out: false, sr: 200 },
+      { name: 'RIYAD', runs: 10, balls: 8, fours: 1, sixes: 0, out: false, sr: 125 },
+    ],
+    bowling: [
+      { name: 'ALAMIN', oversText: '2', ballsBowled: 12, maidens: 0, runs: 26, wickets: 1, econ: 13 },
+      { name: 'HIMO', oversText: '1', ballsBowled: 6, maidens: 0, runs: 14, wickets: 0, econ: 14 },
+    ],
+    extras: { total: 0, wides: 0, noBalls: 0, byes: 0, legByes: 0, penalties: 0 },
+    fallOfWickets: [{ score: 5, wicket: 1, overText: '0.3', player: 'RAKIB' }],
+    partnerships: [{ batter1: 'ROBIN', batter2: 'RIYAD', runs: 35, balls: 17, active: true }],
+    yetToBat: ['SHAKIB', 'KARIM'],
+    feed: [
+      { overText: '0.3', text: 'WICKET! ALAMIN removes RAKIB (Bowled)', kind: 'wicket', ts: 3000 },
+      { overText: '2.1', text: 'SIX! HIMO to ROBIN — maximum!', kind: 'six', ts: 9000 },
+    ],
+    overs: [
+      { over: 1, runs: 14, wickets: 1, balls: ['4', '1', 'W', '2', '6', '1'], bowler: 'ALAMIN' },
+      { over: 2, runs: 12, wickets: 0, balls: ['1', '4', '1', '2', '4', '0'], bowler: 'HIMO' },
+      { over: 3, runs: 14, wickets: 0, balls: ['6', '1', '2', '1', '4', '0'], bowler: 'ALAMIN' },
+    ],
+    winPctByOver: [42, 50, 55],
+    batterOvers: [
+      { name: 'RAKIB', runsByOver: [0, 0, 0] },
+      { name: 'ROBIN', runsByOver: [10, 12, 8] },
+      { name: 'RIYAD', runsByOver: [4, 0, 6] },
+    ],
+    keyMoments: [
+      { overText: '0.3', kind: 'wicket', text: 'WICKET! ALAMIN removes RAKIB (Bowled)' },
+    ],
+  } as any);
+  doc.current = {
+    battingTeam: 'HUNGRY XI',
+    bowlingTeam: 'SULTANPUR',
+    runs: 40,
+    wickets: 1,
+    oversText: '3.0',
+    ballsBowled: 18,
+    target: 88,
+    crr: 13.33,
+    reqRate: 16,
+    runsNeeded: 48,
+    ballsLeft: 18,
+    striker: { name: 'ROBIN', runs: 30, balls: 15, fours: 3, sixes: 1, out: false, sr: 200 },
+    nonStriker: { name: 'RIYAD', runs: 10, balls: 8, fours: 1, sixes: 0, out: false, sr: 125 },
+    bowler: { name: 'ALAMIN', oversText: '2', ballsBowled: 12, maidens: 0, runs: 26, wickets: 1, econ: 13 },
+    recentBalls: ['6', '1', '2', '1', '4', '0'],
+    feed: [
+      { overText: '2.1', text: 'SIX! HIMO to ROBIN — maximum!', kind: 'six', ts: 9000 },
+      { overText: '0.3', text: 'WICKET! ALAMIN removes RAKIB (Bowled)', kind: 'wicket', ts: 3000 },
+    ],
+    overs: doc.innings[1].overs,
+    winPct: 55,
+  };
+  doc.statusLine = 'HUNGRY XI need 48 off 18 balls';
+  return doc;
+}
+
 function v1Doc(): any {
   const doc: any = v2Doc();
   doc.schemaVersion = 1;
@@ -290,6 +362,43 @@ describe('Live Pro viewer page render', () => {
     expect(container.querySelector('[aria-label$="watching"]')).toBeNull();
     // The share affordance is independent of presence.
     expect(container.querySelector('[aria-label="Share"]')).toBeTruthy();
+  });
+
+  it('Phase 2: renders the DLS par row and key moments on the live tab of a chase', () => {
+    mount(phase2Doc());
+    const text = container.textContent ?? '';
+    // Par for 87 in 6 overs at 3 overs / 1 down is 43; the chase
+    // is 40 — three behind (exact par math is pinned in the
+    // dlsPar unit tests; here we pin the row renders truthfully).
+    expect(text).toContain('DLS Par');
+    expect(text).toContain('43');
+    expect(text).toContain('behind');
+    expect(text).toContain('Key moments');
+    expect(text).toContain('WICKET! ALAMIN removes RAKIB (Bowled)');
+  });
+
+  it('Phase 2: renders win% worm, CRR vs RRR and batsman Manhattan on the graphs tab', () => {
+    mount(phase2Doc());
+    clickTab('Graphs');
+    const text = container.textContent ?? '';
+    expect(text).toContain('Win %');
+    expect(text).toContain('CRR vs RRR');
+    expect(text).toContain('Batsman Manhattan');
+    expect(text).toContain('ROBIN · 30'); // top-scorer chip, selected by default
+    // Manhattan, Worm, Win worm, Rates, Batsman Manhattan.
+    expect(container.querySelectorAll('svg').length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('Phase 2: a pre-Phase-2 document renders none of the new sections', () => {
+    mount(v2Doc());
+    const liveText = container.textContent ?? '';
+    expect(liveText).not.toContain('Key moments');
+    expect(liveText).not.toContain('DLS Par');
+    clickTab('Graphs');
+    const graphText = container.textContent ?? '';
+    expect(graphText).not.toContain('Batsman Manhattan');
+    expect(graphText).not.toContain('CRR vs RRR');
+    expect(graphText).not.toContain('Win %');
   });
 
   it('renders a v1 document without crashing and keeps the core experience', () => {

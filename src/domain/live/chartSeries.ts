@@ -7,7 +7,8 @@
  * documents, or an innings that has not faced a ball) are skipped.
  */
 
-import type { LiveInningsSummary } from './types';
+import type { LiveInningsSummary, LiveOverSummary } from './types';
+import { dlsParScore } from './dlsPar';
 
 export interface LiveOverPoint {
   /** 1-based over number within the innings. */
@@ -68,4 +69,82 @@ export function wormSeries(innings: LiveInningsSummary[]): LiveWormSeries[] {
       ...s.points.map((p) => ({ over: p.over, cumulative: p.cumulative })),
     ],
   }));
+}
+
+const round2 = (n: number): number => Math.round(n * 100) / 100;
+
+/** Legal balls in one over row, counted from its ball tokens —
+ * the same heuristic the viewer's chip rows use (any token
+ * carrying a wide/no-ball marker is not a legal delivery). */
+function legalBallsIn(over: LiveOverSummary): number {
+  return (over.balls ?? []).filter((tok) => !tok.includes('wd') && !tok.includes('nb')).length;
+}
+
+export interface LiveRatePoint {
+  /** 1-based over number within the chase innings. */
+  over: number;
+  /** Cumulative run rate at the end of this over. */
+  crr: number;
+  /** Required run rate from this point; 0 once the target is
+   * reached, null when no balls remain to compute it from. */
+  rrr: number | null;
+}
+
+/** Phase 2: CRR vs RRR across a chase, one point per over row.
+ * CRR uses balls actually bowled (a partial final over rates on
+ * its legal balls so far); RRR is what is still needed from what
+ * remains. Overs with no legal ball yet (a row created only by a
+ * penalty award) are skipped — there is no rate to draw. */
+export function crrRrrSeries(
+  inn: LiveInningsSummary,
+  target: number,
+  totalOvers: number,
+): LiveRatePoint[] {
+  const overs = [...(inn.overs ?? [])].sort((a, b) => a.over - b.over);
+  const points: LiveRatePoint[] = [];
+  let cumRuns = 0;
+  let cumBalls = 0;
+  for (const o of overs) {
+    cumRuns += o.runs;
+    cumBalls += legalBallsIn(o);
+    if (cumBalls === 0) continue;
+    const needed = target - cumRuns;
+    const ballsLeft = totalOvers * 6 - cumBalls;
+    points.push({
+      over: o.over,
+      crr: round2((cumRuns * 6) / cumBalls),
+      rrr: needed <= 0 ? 0 : ballsLeft > 0 ? round2((needed * 6) / ballsLeft) : null,
+    });
+  }
+  return points;
+}
+
+export interface LiveParPoint {
+  /** 1-based over number within the chase innings. */
+  over: number;
+  /** DLS par score at the end of this over. */
+  par: number;
+}
+
+/** Phase 2: DLS par at each over end of a chase, for the worm
+ * overlay. The final point uses the balls actually bowled when
+ * the last over is still in progress, so the dashed line tracks
+ * the live position rather than jumping a full over ahead. */
+export function dlsParSeries(
+  inn: LiveInningsSummary,
+  team1Runs: number,
+  totalOvers: number,
+): LiveParPoint[] {
+  const overs = [...(inn.overs ?? [])].sort((a, b) => a.over - b.over);
+  const points: LiveParPoint[] = [];
+  let cumBalls = 0;
+  let cumWickets = 0;
+  for (const o of overs) {
+    cumBalls += legalBallsIn(o);
+    cumWickets += o.wickets;
+    if (cumBalls === 0) continue;
+    const par = dlsParScore({ team1Runs, totalOvers, ballsBowled: cumBalls, wicketsLost: cumWickets });
+    if (par != null) points.push({ over: o.over, par });
+  }
+  return points;
 }

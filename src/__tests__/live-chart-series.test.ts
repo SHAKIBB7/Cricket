@@ -3,7 +3,7 @@
  * the viewer page's Graphs tab).
  */
 import { describe, expect, it } from 'vitest';
-import { manhattanSeries, wormSeries } from '../domain/live/chartSeries';
+import { crrRrrSeries, dlsParSeries, manhattanSeries, wormSeries } from '../domain/live/chartSeries';
 import type { LiveInningsSummary, LiveOverSummary } from '../domain/live/types';
 
 function summary(over: Partial<LiveInningsSummary> = {}): LiveInningsSummary {
@@ -23,6 +23,9 @@ function summary(over: Partial<LiveInningsSummary> = {}): LiveInningsSummary {
     yetToBat: [],
     feed: [],
     overs: [],
+    winPctByOver: null,
+    batterOvers: null,
+    keyMoments: null,
     ...over,
   };
 }
@@ -73,6 +76,90 @@ describe('manhattanSeries', () => {
     delete (v1Shaped as Partial<LiveInningsSummary>).overs;
     expect(manhattanSeries([v1Shaped, summary({ overs: [] })])).toEqual([]);
     expect(manhattanSeries([])).toEqual([]);
+  });
+});
+
+describe('crrRrrSeries (Phase 2)', () => {
+  const sixSingles = ['1', '1', '1', '1', '1', '1'];
+  const ovBalls = (over: number, runs: number, wickets: number, balls: string[]): LiveOverSummary => ({
+    over,
+    runs,
+    wickets,
+    balls,
+    bowler: null,
+  });
+
+  it('rates each over end from cumulative runs and balls actually bowled', () => {
+    const inn = summary({
+      inningsNumber: 2,
+      overs: [
+        ovBalls(1, 12, 0, sixSingles),
+        ovBalls(2, 6, 1, sixSingles),
+        // A wide in over 3: 7 tokens, 6 legal balls, 7 runs.
+        ovBalls(3, 7, 0, ['wd', '1', '1', '1', '1', '1', '1']),
+      ],
+    });
+    const points = crrRrrSeries(inn, 101, 10);
+    expect(points).toEqual([
+      { over: 1, crr: 12, rrr: 9.89 },
+      { over: 2, crr: 9, rrr: 10.38 },
+      { over: 3, crr: 8.33, rrr: 10.86 },
+    ]);
+  });
+
+  it('drops the required rate to 0 once the target is reached', () => {
+    const inn = summary({
+      inningsNumber: 2,
+      overs: [ovBalls(1, 30, 0, sixSingles), ovBalls(2, 25, 0, sixSingles)],
+    });
+    const points = crrRrrSeries(inn, 50, 10);
+    expect(points[points.length - 1].rrr).toBe(0);
+  });
+
+  it('skips a penalty-only over with no legal ball and tolerates missing overs', () => {
+    const inn = summary({
+      inningsNumber: 2,
+      overs: [ovBalls(1, 5, 0, []), ovBalls(2, 10, 0, sixSingles)],
+    });
+    const points = crrRrrSeries(inn, 101, 10);
+    expect(points.map((p) => p.over)).toEqual([2]);
+    expect(crrRrrSeries(summary({ inningsNumber: 2 }), 101, 10)).toEqual([]);
+  });
+});
+
+describe('dlsParSeries (Phase 2)', () => {
+  const ovRow = (over: number, wickets: number): LiveOverSummary => ({
+    over,
+    runs: 8,
+    wickets,
+    balls: ['1', '1', '1', '1', '1', '1'],
+    bowler: null,
+  });
+
+  it('ends at the known par for 150 in a T20 after 10 overs, 2 down', () => {
+    const wickets = [0, 0, 1, 0, 0, 1, 0, 0, 0, 0];
+    const inn = summary({
+      inningsNumber: 2,
+      overs: wickets.map((w, i) => ovRow(i + 1, w)),
+    });
+    const points = dlsParSeries(inn, 150, 20);
+    expect(points).toHaveLength(10);
+    expect(points[points.length - 1]).toEqual({ over: 10, par: 68 });
+  });
+
+  it('never decreases as the chase progresses', () => {
+    const inn = summary({
+      inningsNumber: 2,
+      overs: [0, 1, 0, 2, 0, 0, 1, 0, 0, 0].map((w, i) => ovRow(i + 1, w)),
+    });
+    const points = dlsParSeries(inn, 180, 20);
+    for (let i = 1; i < points.length; i++) {
+      expect(points[i].par).toBeGreaterThanOrEqual(points[i - 1].par);
+    }
+  });
+
+  it('is empty without over data', () => {
+    expect(dlsParSeries(summary({ inningsNumber: 2 }), 150, 20)).toEqual([]);
   });
 });
 
