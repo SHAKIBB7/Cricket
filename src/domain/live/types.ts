@@ -125,6 +125,12 @@ export interface LiveOverSummary {
   wickets: number;
   /** Ball tokens in delivery order, e.g. ["1","wd","4","W"]. */
   balls: string[];
+  /** Name of the bowler who bowled this over, stamped from the
+   * first ball event of the over; null when the over has no ball
+   * events (a row created only by a penalty award). Absent entirely
+   * on documents published before this field shipped — the viewer
+   * must render the row without a name then. */
+  bowler: string | null;
 }
 
 export interface LiveCurrentState {

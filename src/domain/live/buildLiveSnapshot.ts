@@ -304,7 +304,7 @@ function overSummaries(views: BallEventView[], penalties: PenaltyEventView[]): L
   const rowFor = (over: number): LiveOverSummary => {
     let row = byOver.get(over);
     if (!row) {
-      row = { over, runs: 0, wickets: 0, balls: [] };
+      row = { over, runs: 0, wickets: 0, balls: [], bowler: null };
       byOver.set(over, row);
     }
     return row;
@@ -315,6 +315,13 @@ function overSummaries(views: BallEventView[], penalties: PenaltyEventView[]): L
     row.runs += p.totalRunsGained ?? p.runsScored ?? 0;
     if (p.isWicket) row.wickets += 1;
     row.balls.push(v.token);
+    // The Overs tab names who bowled each over: stamp the bowler of
+    // the over's FIRST ball event (views arrive in log order). A
+    // mid-over bowler change keeps the first name — the row names
+    // the over's bowler, not every spell within it. A row created
+    // only by a penalty award never passes through here, so its
+    // bowler stays null (never undefined — Firestore-safe).
+    if (row.bowler === null && p.bowler) row.bowler = p.bowler;
   }
   // C-L6: penalties AGAINST the batting side never touch this
   // innings' total (they credit the other innings), so only

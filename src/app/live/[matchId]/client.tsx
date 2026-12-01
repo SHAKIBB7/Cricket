@@ -926,6 +926,7 @@ export default function LiveMatchPage() {
                               {t('live_runs', 'runs')} · {group.summary.wickets}{' '}
                               {group.summary.wickets === 1 ? 'wicket' : 'wickets'} · {curInn?.team}{' '}
                               {cumRuns}/{cumWkts}
+                              {group.summary.bowler ? ` · ${group.summary.bowler}` : ''}
                             </p>
                           )}
                         </div>
@@ -1083,8 +1084,13 @@ export default function LiveMatchPage() {
                       key={over.over}
                       className="flex items-center gap-3 border-b border-slate-100 py-2 last:border-none dark:border-white/5"
                     >
-                      <span className="min-w-[52px] text-[12.5px] font-extrabold text-[var(--foreground)]">
+                      <span className="min-w-[52px] max-w-[180px] truncate text-[12.5px] font-extrabold text-[var(--foreground)]">
                         {t('live_over', 'Over')} {over.over}
+                        {/* Bowler of the over (snapshot field added
+                            2026-12-01); absent/null on documents
+                            published before it shipped — render the
+                            row without a name then. */}
+                        {over.bowler ? ` · ${over.bowler}` : ''}
                       </span>
                       <span className="flex flex-1 flex-wrap gap-1">
                         <BallTokens tokens={over.balls} />

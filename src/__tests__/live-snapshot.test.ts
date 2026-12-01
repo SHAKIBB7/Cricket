@@ -222,7 +222,7 @@ describe('buildLiveSnapshot — chase', () => {
     expect(c.feed[0].text).toContain('SIX');
     expect(c.feed[0].kind).toBe('six');
     expect(c.overs).toHaveLength(1);
-    expect(c.overs[0]).toMatchObject({ over: 17, runs: 11, wickets: 0 });
+    expect(c.overs[0]).toMatchObject({ over: 17, runs: 11, wickets: 0, bowler: 'ALAMIN' });
   });
 
   it('includes both innings summaries with batting/bowling cards', () => {
@@ -376,7 +376,9 @@ describe('buildLiveSnapshot — schema v2 (Live Pro)', () => {
   });
 
   it('per-innings overs and the FULL feed ride on each innings summary', () => {
-    expect(snap.innings[1].overs).toEqual([{ over: 17, runs: 11, wickets: 0, balls: ['1', '4', '6'] }]);
+    expect(snap.innings[1].overs).toEqual([
+      { over: 17, runs: 11, wickets: 0, balls: ['1', '4', '6'], bowler: 'ALAMIN' },
+    ]);
     expect(snap.innings[0].overs).toEqual([]);
     // Chronological (oldest first), unlike current.feed's newest-first window.
     expect(snap.innings[1].feed.map((f) => f.overText)).toEqual(['16.1', '16.2', '16.3']);
@@ -585,5 +587,89 @@ describe('buildLiveSnapshot — Live Pro bug hunt fixes (M1/M2/L1/L5/L6)', () =>
     first.bowlers[0].runs = 9;
     const snap2 = buildLiveSnapshot(sc, []);
     expect(snap2.current?.bowler?.name).toBe('ALAMIN');
+  });
+});
+
+describe('buildLiveSnapshot — over-summary bowler (Overs tab, 2026-12-01)', () => {
+  function firstInningsOnlyScorecard(): MatchScorecard {
+    const sc = chaseScorecard();
+    sc.currentInnings = 1;
+    sc.secondInnings = undefined;
+    sc.firstInnings = innings({
+      inningsNumber: 1,
+      team: 'HUNGRY XI',
+      bowlingTeam: 'PASASH',
+      players: [player('TAMIM', {}), player('HABIB', {})],
+      bowlers: [
+        bowler('ALAMIN', { ballsBowled: 6, runs: 8, wickets: 0 }),
+        bowler('HIMO', { ballsBowled: 3, runs: 7, wickets: 1 }),
+      ],
+      strikerIdx: 0,
+      nonStrikerIdx: 1,
+      currentBowlerIdx: 1,
+    });
+    return sc;
+  }
+
+  it('stamps each over with its own bowler, in current.overs too', () => {
+    const ball = (
+      overNumber: number,
+      runsScored: number,
+      bowlerName: string,
+      ts: number,
+      extra: Record<string, unknown> = {},
+    ): DomainEvent =>
+      ballEvent(
+        {
+          inningsNumber: 1,
+          overNumber,
+          runsScored,
+          totalRunsGained: runsScored,
+          isLegalBall: true,
+          striker: 'TAMIM',
+          bowler: bowlerName,
+          ...extra,
+        },
+        ts,
+      );
+    const events: DomainEvent[] = [
+      // Over 1 — ALAMIN: 1,0,4,1,2,0 = 8 runs.
+      ball(1, 1, 'ALAMIN', 1000),
+      ball(1, 0, 'ALAMIN', 2000),
+      ball(1, 4, 'ALAMIN', 3000),
+      ball(1, 1, 'ALAMIN', 4000),
+      ball(1, 2, 'ALAMIN', 5000),
+      ball(1, 0, 'ALAMIN', 6000),
+      // Over 2 — HIMO: 6, W, 1 = 7 runs, 1 wicket. The third ball is
+      // (incorrectly / injury-substitute) stamped ROBIN: the row
+      // keeps the FIRST bowler of the over.
+      ball(2, 6, 'HIMO', 7000),
+      ball(2, 0, 'HIMO', 8000, { isWicket: true }),
+      ball(2, 1, 'ROBIN', 9000),
+    ];
+    const snap = buildLiveSnapshot(firstInningsOnlyScorecard(), events);
+    expect(snap.innings[0].overs).toEqual([
+      { over: 1, runs: 8, wickets: 0, balls: ['1', '0', '4', '1', '2', '0'], bowler: 'ALAMIN' },
+      { over: 2, runs: 7, wickets: 1, balls: ['6', 'W', '1'], bowler: 'HIMO' },
+    ]);
+    // current.overs is built by the same overSummaries() and
+    // inherits the field.
+    expect(snap.current?.overs.map((o) => o.bowler)).toEqual(['ALAMIN', 'HIMO']);
+  });
+
+  it('a penalty-only over publishes bowler: null (never undefined)', () => {
+    const penalty: DomainEvent = {
+      eventId: 'ev-penalty-only',
+      matchId: 'm1',
+      version: 1,
+      timestamp: 5000,
+      type: 'PENALTY_AWARDED',
+      payload: { runs: 5, awardedToBattingTeam: true },
+    };
+    const snap = buildLiveSnapshot(firstInningsOnlyScorecard(), [penalty]);
+    expect(snap.innings[0].overs).toEqual([
+      { over: 1, runs: 5, wickets: 0, balls: [], bowler: null },
+    ]);
+    expect(snap.innings[0].overs[0].bowler).toBeNull();
   });
 });

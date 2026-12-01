@@ -234,9 +234,29 @@ describe('Live Pro viewer page render', () => {
   it('renders overs and graphs tabs (SVG charts)', () => {
     mount(v2Doc());
     clickTab('Overs');
-    expect(container.textContent ?? '').toContain('Over 5');
+    const oversText = container.textContent ?? '';
+    expect(oversText).toContain('Over 5');
+    // This fixture's over rows predate the bowler field (published
+    // documents carry no `bowler` key): the rows render cleanly
+    // without a name — no "undefined", no "null".
+    expect(oversText).not.toContain('undefined');
+    expect(oversText).not.toContain('null');
     clickTab('Graphs');
     expect(container.querySelectorAll('svg').length).toBeGreaterThan(0);
+  });
+
+  it('names the bowler on overs-tab rows and the end-of-over bar when the snapshot carries it', () => {
+    const doc = v2Doc();
+    for (const o of doc.innings[0].overs ?? []) o.bowler = o.over === 4 ? 'HIMO' : 'ALAMIN';
+    for (const o of doc.current?.overs ?? []) o.bowler = o.over === 4 ? 'HIMO' : 'ALAMIN';
+    mount(doc);
+    // Live tab: the completed over 4 closes with a bar naming its bowler.
+    expect(container.textContent ?? '').toContain('End of over 4');
+    expect(container.textContent ?? '').toContain('· HIMO');
+    clickTab('Overs');
+    const oversText = container.textContent ?? '';
+    expect(oversText).toContain('Over 4 · HIMO');
+    expect(oversText).toContain('Over 5 · ALAMIN');
   });
 
   it('renders info tab with playing XI and points table', () => {

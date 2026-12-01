@@ -32,6 +32,7 @@ const ov = (over: number, runs: number, wickets = 0): LiveOverSummary => ({
   runs,
   wickets,
   balls: [],
+  bowler: null,
 });
 
 describe('manhattanSeries', () => {
