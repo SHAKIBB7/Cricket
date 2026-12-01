@@ -209,16 +209,15 @@ describe('Live Pro viewer page render', () => {
     expect(text).toContain('ROBIN');
     expect(text).toContain('215.8'); // striker strike rate (1dp display)
     expect(text).toContain('ALAMIN to ROBIN, SIX'); // full innings feed
-    // Completed overs render as collapsed strips; expanding one
-    // reveals its balls.
-    const strip = Array.from(container.querySelectorAll('button')).find((b) =>
-      (b.textContent ?? '').includes('Over 4'),
-    );
-    expect(strip).toBeTruthy();
-    act(() => {
-      (strip as HTMLButtonElement).click();
-    });
-    expect(container.textContent ?? '').toContain('HIMO to SAKIB, OUT');
+    // CREX layout (2026-12-01): the feed is ONE continuous list —
+    // no collapsing — and each completed over closes with an
+    // "End of over" summary bar.
+    expect(text).toContain('HIMO to SAKIB, OUT');
+    expect(text).toContain('End of over 4');
+    // CREX formats: combined R (B) column for the pair at the
+    // crease, W-R figures for the bowler.
+    expect(text).toContain('41 (19)');
+    expect(text).toContain('2-31');
   });
 
   it('renders scorecard detail: dismissals, fall of wickets, partnerships, yet to bat', () => {

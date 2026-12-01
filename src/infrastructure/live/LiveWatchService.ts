@@ -60,7 +60,19 @@ export function subscribeLiveMatch(
   }
   return onSnapshot(
     doc(firestore, COLLECTION, matchId),
-    (snap) => onData(snap.exists() ? (snap.data() as LiveMatchDocument) : null),
+    (snap) => {
+      if (!snap.exists()) {
+        onData(null);
+        return;
+      }
+      // Bug hunt 2026-11-26 D-M1, extended to the single-doc
+      // subscription (Live Pro bug hunt L2): the same future-
+      // timestamp clamp the list query applies — an updatedAtMs
+      // ahead of the viewer's clock would otherwise defeat the
+      // broadcast page's staleness age-out (now - future < 0).
+      const data = snap.data() as LiveMatchDocument;
+      onData({ ...data, updatedAtMs: Math.min(data.updatedAtMs ?? 0, Date.now()) });
+    },
     () => onData(null),
   );
 }

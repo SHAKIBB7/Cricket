@@ -351,36 +351,52 @@ export default function LiveScoringPage() {
   // Live Pro (schema v2): the points table the viewer page's Info
   // tab renders. Computed off the scoring path and cached in a ref;
   // maybePublishLive stays synchronous and reads whatever is here.
-  const livePointsTableRef = useRef<LivePointsTableRow[] | null>(null);
-  const livePointsTableKeyRef = useRef<string | null>(null);
+  // Live Pro bug hunt M3: the cache is tagged with the match it was
+  // computed for — a table must never ride on another match's
+  // snapshot after a match switch.
+  const livePointsTableRef = useRef<{ matchId: string; rows: LivePointsTableRow[] } | null>(null);
+  const livePointsTableTournamentRef = useRef<string | null>(null);
   const livePointsTableAttemptRef = useRef(0);
+  // The match currently loaded on this page; async completions
+  // check it before storing anything match-scoped (M3).
+  const liveMatchIdRef = useRef<string | null>(null);
 
   // Recompute the tournament standings for the live snapshot.
-  // Re-runs the (archive-wide) computation only when the count of
-  // completed matches in the tournament changes; every failure
-  // path leaves the table null and is swallowed — standings are
-  // decorative for the broadcast and must never break or delay
-  // publishing or scoring.
+  // Freshness (Live Pro bug hunt L7): keyed by tournament only —
+  // the cached table is recomputed at most once per 60s (the
+  // attempt throttle), however the completed-match count moves
+  // underneath it. Every failure path leaves the table alone and
+  // is swallowed — standings are decorative for the broadcast and
+  // must never break or delay publishing or scoring.
   const refreshLivePointsTable = useCallback(async (sc: MatchScorecard): Promise<void> => {
+    const forMatchId = sc.id;
     const tournamentId = sc.advancedSettings?.tournamentId;
     if (!tournamentId) {
-      livePointsTableRef.current = null;
+      if (livePointsTableRef.current?.matchId === forMatchId) livePointsTableRef.current = null;
+      livePointsTableTournamentRef.current = null;
       return;
     }
+    if (
+      livePointsTableTournamentRef.current === tournamentId &&
+      Date.now() - livePointsTableAttemptRef.current < 60_000
+    ) {
+      return; // cache still fresh for this tournament
+    }
+    livePointsTableAttemptRef.current = Date.now();
     try {
       const [tournament, matches] = await Promise.all([
         FeatureHubRepository.getTournament(tournamentId),
         MatchRepository.getAllMatches(),
       ]);
+      // M3: the page may have moved to a different match while the
+      // archive was being read — never store a table computed for
+      // a match that is no longer the one on screen.
+      if (liveMatchIdRef.current !== forMatchId) return;
       if (!tournament) {
         livePointsTableRef.current = null;
+        livePointsTableTournamentRef.current = null;
         return;
       }
-      const completedCount = matches.filter(
-        (m) => m.status === 'COMPLETED' && m.advancedSettings?.tournamentId === tournamentId,
-      ).length;
-      const cacheKey = `${tournamentId}:${completedCount}`;
-      if (livePointsTableKeyRef.current === cacheKey && livePointsTableRef.current) return;
       const rows = TournamentEngine.standings(tournament, matches).map((row) => ({
         team: row.team,
         played: row.played,
@@ -390,8 +406,8 @@ export default function LiveScoringPage() {
         points: row.points,
         nrr: Math.round((row.netRunRate ?? 0) * 1000) / 1000,
       }));
-      livePointsTableRef.current = rows.length > 0 ? rows : null;
-      livePointsTableKeyRef.current = cacheKey;
+      livePointsTableRef.current = rows.length > 0 ? { matchId: forMatchId, rows } : null;
+      livePointsTableTournamentRef.current = tournamentId;
     } catch {
       // Leave whatever the ref already holds (null on first run).
     }
@@ -414,20 +430,21 @@ export default function LiveScoringPage() {
   const maybePublishLive = useCallback((sc: MatchScorecard, evts: DomainEvent[]): void => {
     const uid = liveUidRef.current;
     if (!liveOnRef.current || !uid) return;
-    // Throttled standings refresh: fire-and-forget, at most one
-    // attempt a minute; the publish below reads the cached ref and
+    // Standings refresh: fire-and-forget on every publish;
+    // refreshLivePointsTable self-throttles to one recompute per
+    // 60s (L7), and the publish below reads the cached ref and
     // never waits for it.
-    const attemptNow = Date.now();
-    if (attemptNow - livePointsTableAttemptRef.current > 60_000) {
-      livePointsTableAttemptRef.current = attemptNow;
-      void refreshLivePointsTable(sc);
-    }
+    void refreshLivePointsTable(sc);
     try {
       publishLiveMatch(
         uid,
         buildLiveSnapshot(sc, evts, {
           tournamentName: liveTournamentNameRef.current,
-          pointsTable: livePointsTableRef.current,
+          // M3: only this match's own table may ride on its
+          // snapshot — a cached table tagged with a different
+          // match id is dropped, never leaked into this publish.
+          pointsTable:
+            livePointsTableRef.current?.matchId === sc.id ? livePointsTableRef.current.rows : null,
         }),
       );
     } catch (err) {
@@ -532,6 +549,15 @@ export default function LiveScoringPage() {
   useEffect(() => {
     async function loadMatch() {
       if (!matchId) return;
+
+      // Live Pro bug hunt M3: a new match starts with no cached
+      // points table — and any standings refresh still in flight
+      // for the previous match will see liveMatchIdRef has moved
+      // on and refuse to store its result.
+      liveMatchIdRef.current = matchId;
+      livePointsTableRef.current = null;
+      livePointsTableTournamentRef.current = null;
+      livePointsTableAttemptRef.current = 0;
 
       // F4-04: a rejected load must end the loading state and surface
       // an error — never a perpetual skeleton with an unhandled

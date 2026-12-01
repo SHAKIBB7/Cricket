@@ -466,3 +466,124 @@ describe('predictChaseWinPct', () => {
     expect(early!).toBeLessThanOrEqual(60);
   });
 });
+
+describe('buildLiveSnapshot — Live Pro bug hunt fixes (M1/M2/L1/L5/L6)', () => {
+  function undefinedPaths(value: unknown, path = '$'): string[] {
+    if (value === undefined) return [path];
+    if (Array.isArray(value)) return value.flatMap((v, i) => undefinedPaths(v, `${path}[${i}]`));
+    if (value !== null && typeof value === 'object') {
+      return Object.entries(value as Record<string, unknown>).flatMap(([k, v]) =>
+        undefinedPaths(v, `${path}.${k}`),
+      );
+    }
+    return [];
+  }
+
+  it('M1: caps the points table at the 20 rows firestore.rules allows', () => {
+    const rows = Array.from({ length: 25 }, (_, i) => ({
+      team: `TEAM ${i + 1}`,
+      played: 3,
+      won: 1,
+      lost: 2,
+      tied: 0,
+      points: 2,
+      nrr: 0,
+    }));
+    const snap = buildLiveSnapshot(chaseScorecard(), chaseEvents, { pointsTable: rows });
+    expect(snap.pointsTable).toHaveLength(20);
+    expect(snap.pointsTable?.[0].team).toBe('TEAM 1');
+    expect(snap.pointsTable?.[19].team).toBe('TEAM 20');
+    // A table within the cap passes through untouched.
+    const small = buildLiveSnapshot(chaseScorecard(), chaseEvents, { pointsTable: rows.slice(0, 3) });
+    expect(small.pointsTable).toHaveLength(3);
+  });
+
+  it('M2: clamps rules-capped strings (venue 120, tournamentName 120, teams 80, status/result 300, startedAt 40)', () => {
+    const sc = chaseScorecard();
+    sc.venue = 'V'.repeat(200);
+    sc.teamA = 'A'.repeat(100);
+    sc.status = 'COMPLETED';
+    sc.result = 'R'.repeat(400);
+    sc.createdAt = `2026-11-25T10:00:00.000Z${'x'.repeat(40)}`;
+    const snap = buildLiveSnapshot(sc, chaseEvents, { tournamentName: 'T'.repeat(150) });
+    expect(snap.venue).toHaveLength(120);
+    expect(snap.tournamentName).toHaveLength(120);
+    expect(snap.teamA).toHaveLength(80);
+    expect(snap.teamB).toBe('PASASH');
+    expect(snap.resultText).toHaveLength(300);
+    expect(snap.statusLine).toHaveLength(300);
+    expect(snap.startedAt).toHaveLength(40);
+    expect(snap.formatLabel.length).toBeLessThanOrEqual(40);
+    expect(snap.tossText!.length).toBeLessThanOrEqual(200);
+    expect(undefinedPaths(snap)).toEqual([]);
+  });
+
+  it('L1: feed items sharing a millisecond keep their source log order', () => {
+    const sc = chaseScorecard();
+    sc.currentInnings = 1;
+    sc.secondInnings = undefined;
+    const penalty: DomainEvent = {
+      eventId: 'ev-penalty',
+      matchId: 'm1',
+      version: 1,
+      timestamp: 5000,
+      type: 'PENALTY_AWARDED',
+      payload: { runs: 5, awardedToBattingTeam: true },
+    };
+    const ball = ballEvent(
+      { inningsNumber: 1, overNumber: 1, runsScored: 1, totalRunsGained: 1, isLegalBall: true, striker: 'TAMIM', bowler: 'ALAMIN' },
+      5000,
+    );
+    // Penalty logged BEFORE the ball, same timestamp: log order wins.
+    const snap = buildLiveSnapshot(sc, [penalty, ball]);
+    expect(snap.innings[0].feed).toHaveLength(2);
+    expect(snap.innings[0].feed[0].text).toContain('Penalty runs');
+    expect(snap.innings[0].feed[1].text).not.toContain('Penalty runs');
+    // And the reverse log order is honoured too.
+    const snap2 = buildLiveSnapshot(sc, [ball, penalty]);
+    expect(snap2.innings[0].feed[0].text).not.toContain('Penalty runs');
+    expect(snap2.innings[0].feed[1].text).toContain('Penalty runs');
+  });
+
+  it('L5: an innings missing fallOfWickets/pastPartnerships still builds without throwing', () => {
+    const sc = chaseScorecard();
+    const inn2 = sc.secondInnings as unknown as Record<string, unknown>;
+    delete inn2.fallOfWickets;
+    delete inn2.pastPartnerships;
+    let snap: ReturnType<typeof buildLiveSnapshot> | undefined;
+    expect(() => {
+      snap = buildLiveSnapshot(sc, chaseEvents);
+    }).not.toThrow();
+    expect(snap!.innings[1].fallOfWickets).toEqual([]);
+    // Only the live current partnership remains.
+    expect(snap!.innings[1].partnerships).toEqual([
+      { batter1: 'RIYAD', batter2: 'SABBIR', runs: 71, balls: 43, active: true },
+    ]);
+    expect(undefinedPaths(snap)).toEqual([]);
+  });
+
+  it('L6: a selected bowler who has not bowled yet publishes bowler: null', () => {
+    const sc = chaseScorecard();
+    sc.currentInnings = 1;
+    sc.secondInnings = undefined;
+    const first = innings({
+      inningsNumber: 1,
+      team: 'HUNGRY XI',
+      bowlingTeam: 'PASASH',
+      players: [player('TAMIM', {}), player('HABIB', {})],
+      bowlers: [bowler('ALAMIN', { ballsBowled: 0, runs: 0, wickets: 0 })],
+      strikerIdx: 0,
+      nonStrikerIdx: 1,
+      currentBowlerIdx: 0,
+    });
+    sc.firstInnings = first;
+    const snap = buildLiveSnapshot(sc, []);
+    expect(snap.current).not.toBeNull();
+    expect(snap.current?.bowler).toBeNull();
+    // Once he has bowled, the line appears.
+    first.bowlers[0].ballsBowled = 6;
+    first.bowlers[0].runs = 9;
+    const snap2 = buildLiveSnapshot(sc, []);
+    expect(snap2.current?.bowler?.name).toBe('ALAMIN');
+  });
+});

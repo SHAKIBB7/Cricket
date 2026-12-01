@@ -24,6 +24,18 @@ import { teamPlayerNames } from '../teams/playerIdentity';
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 
+/** firestore.rules caps the snapshot's string fields (teamA/B 80,
+ * venue/tournamentName 120, tossText 200, formatLabel 40,
+ * statusLine/resultText 300, startedAt 40). One over-cap string
+ * makes the rules reject the ENTIRE publish, so every capped field
+ * is clamped where the snapshot is assembled (Live Pro bug hunt M2). */
+const clampText = (value: string, max: number): string => {
+  const s = value ?? '';
+  return s.length > max ? s.slice(0, max) : s;
+};
+const clampOptText = (value: string | null, max: number): string | null =>
+  value == null ? null : clampText(value, max);
+
 /** Mirrors EventSourcedMatchEngine.maxWickets. */
 function maxWicketsFor(scorecard: MatchScorecard): number {
   if (scorecard.advancedSettings?.isSuperOver) return 2;
@@ -74,10 +86,14 @@ function bowlerLine(b: InningsData['bowlers'][number]): LiveBowlerLine {
 function mergedFeedItems(views: BallEventView[], penalties: PenaltyEventView[]): LiveFeedItem[] {
   // C-L6: penalty entries merge into the feed in log order so an
   // award explains the score jump it caused.
-  return [
+  // Live Pro bug hunt L1: sort by (ts, seq) — seq is the event's
+  // position in the source log, so items sharing a millisecond
+  // keep their true log order across the two merged lists instead
+  // of depending on concatenation order / sort stability.
+  const merged: (LiveFeedItem & { seq: number })[] = [
     ...views.map((v) => {
       const { text, kind } = ballFeedText(ballScoredPayload(v.ev));
-      return { overText: v.overText, text, kind, ts: v.ev.timestamp };
+      return { overText: v.overText, text, kind, ts: v.ev.timestamp, seq: v.seq };
     }),
     ...penalties.map((pv) => ({
       overText: pv.overText,
@@ -86,8 +102,11 @@ function mergedFeedItems(views: BallEventView[], penalties: PenaltyEventView[]):
         : `Penalty runs — ${pv.runs} awarded against the batting side`,
       kind: 'normal' as const,
       ts: pv.ev.timestamp,
+      seq: pv.seq,
     })),
-  ].sort((a, b) => a.ts - b.ts);
+  ];
+  merged.sort((a, b) => a.ts - b.ts || a.seq - b.seq);
+  return merged.map((m) => ({ overText: m.overText, text: m.text, kind: m.kind, ts: m.ts }));
 }
 
 interface InningsDetail {
@@ -116,25 +135,36 @@ function inningsSummary(
   // not-out batter who had faced only wides once the match completed
   // (the crease-pair clause was disabled by `!completed`). The domain
   // batting card already classifies this correctly — reuse it.
-  const batting = getBattedPlayers(inn).map(batterLine);
+  // Live Pro bug hunt L5: legacy/imported innings states can omit
+  // whole arrays (fallOfWickets, pastPartnerships, players,
+  // bowlers). The builder must degrade to empty lists, never throw
+  // — a throw here silently kills every publish of the match.
+  const safeInn: InningsData = inn.players ? inn : { ...inn, players: [] };
+  const batting = getBattedPlayers(safeInn).map(batterLine);
   // C-L2: a bowler whose only deliveries are wides still belongs on
   // the card (runs conceded, possibly a stumping wicket).
-  const bowling = inn.bowlers
+  const bowling = (inn.bowlers ?? [])
     .filter((b) => b.ballsBowled > 0 || b.wickets > 0 || b.runs > 0)
     .map(bowlerLine);
   const detail = inningsDetail(events, inn.inningsNumber);
   // Schema v2 partnerships: completed stands are never active; the
   // current partnership is appended (active) only for the innings
   // actually in progress, and only once both batters are named.
-  const partnerships = inn.pastPartnerships.map((p) => ({
-    batter1: p.batter1,
-    batter2: p.batter2,
+  const partnerships = (inn.pastPartnerships ?? []).map((p) => ({
+    batter1: p.batter1 ?? '',
+    batter2: p.batter2 ?? '',
     runs: p.runs,
     balls: p.balls,
     active: false,
   }));
   const cp = inn.currentPartnership;
-  if (isCurrentInnings && !matchCompleted && cp && cp.batter1.trim() !== '' && cp.batter2.trim() !== '') {
+  if (
+    isCurrentInnings &&
+    !matchCompleted &&
+    cp &&
+    (cp.batter1 ?? '').trim() !== '' &&
+    (cp.batter2 ?? '').trim() !== ''
+  ) {
     partnerships.push({ batter1: cp.batter1, batter2: cp.batter2, runs: cp.runs, balls: cp.balls, active: true });
   }
   return {
@@ -148,21 +178,26 @@ function inningsSummary(
     batting,
     bowling,
     extras: {
-      total: inn.wideRuns + inn.nbRuns + inn.byeRuns + inn.lbRuns + inn.penaltyRuns,
-      wides: inn.wideRuns,
-      noBalls: inn.nbRuns,
-      byes: inn.byeRuns,
-      legByes: inn.lbRuns,
-      penalties: inn.penaltyRuns,
+      total:
+        (inn.wideRuns ?? 0) +
+        (inn.nbRuns ?? 0) +
+        (inn.byeRuns ?? 0) +
+        (inn.lbRuns ?? 0) +
+        (inn.penaltyRuns ?? 0),
+      wides: inn.wideRuns ?? 0,
+      noBalls: inn.nbRuns ?? 0,
+      byes: inn.byeRuns ?? 0,
+      legByes: inn.lbRuns ?? 0,
+      penalties: inn.penaltyRuns ?? 0,
     },
-    fallOfWickets: inn.fallOfWickets.map((f) => ({
+    fallOfWickets: (inn.fallOfWickets ?? []).map((f) => ({
       score: f.score,
       wicket: f.wicket,
       overText: f.over,
       player: f.player,
     })),
     partnerships,
-    yetToBat: getDidNotBatNames(inn),
+    yetToBat: getDidNotBatNames(safeInn),
     feed: detail.feed,
     overs: detail.overs,
   };
@@ -170,12 +205,16 @@ function inningsSummary(
 
 interface BallEventView {
   ev: DomainEvent;
+  /** Position of the event in the source log (feed ordering, L1). */
+  seq: number;
   overText: string;
   token: string;
 }
 
 interface PenaltyEventView {
   ev: DomainEvent;
+  /** Position of the event in the source log (feed ordering, L1). */
+  seq: number;
   overText: string;
   /** Over (1-based) the award lands in — the over in progress. */
   over: number;
@@ -199,7 +238,8 @@ function secondInningsStartIndex(events: DomainEvent[]): number {
 function ballEventViews(events: DomainEvent[], inningsNumber: number): BallEventView[] {
   const views: BallEventView[] = [];
   const legalInOver = new Map<number, number>();
-  for (const ev of events) {
+  for (let i = 0; i < events.length; i++) {
+    const ev = events[i];
     if (!isBallScored(ev)) continue;
     const p = ballScoredPayload(ev);
     if ((p.inningsNumber ?? 1) !== inningsNumber) continue;
@@ -211,7 +251,7 @@ function ballEventViews(events: DomainEvent[], inningsNumber: number): BallEvent
     // NEXT legal ball's number (two wides opening an over are both
     // "0.1", not a duplicated "0.0").
     const ballPart = p.isLegalBall ? after : Math.min(6, after + 1);
-    views.push({ ev, overText: `${over - 1}.${ballPart}`, token: ballToken(p) });
+    views.push({ ev, seq: i, overText: `${over - 1}.${ballPart}`, token: ballToken(p) });
   }
   return views;
 }
@@ -249,6 +289,7 @@ function penaltyEventViews(events: DomainEvent[], inningsNumber: number): Penalt
     const ballPart = legalSoFar === 0 ? 0 : ((legalSoFar - 1) % 6) + 1;
     views.push({
       ev,
+      seq: i,
       overText: `${over - 1}.${ballPart}`,
       over,
       runs,
@@ -352,9 +393,11 @@ export function buildLiveSnapshot(
         ? round2((runsNeeded * 6) / ballsLeft)
         : null;
 
-    const strikerP = currentInn.players[currentInn.strikerIdx];
-    const nonStrikerP = currentInn.players[currentInn.nonStrikerIdx];
-    const bowlerB = currentInn.bowlers[currentInn.currentBowlerIdx];
+    const curPlayers = currentInn.players ?? [];
+    const curBowlers = currentInn.bowlers ?? [];
+    const strikerP = curPlayers[currentInn.strikerIdx];
+    const nonStrikerP = curPlayers[currentInn.nonStrikerIdx];
+    const bowlerB = curBowlers[currentInn.currentBowlerIdx];
 
     // Schema v2: the per-innings detail (full feed + overs) is
     // computed once in the innings summary; `current` keeps its
@@ -379,7 +422,10 @@ export function buildLiveSnapshot(
       ballsLeft,
       striker: strikerP ? batterLine(strikerP) : null,
       nonStriker: nonStrikerP ? batterLine(nonStrikerP) : null,
-      bowler: bowlerB && bowlerB.ballsBowled >= 0 ? bowlerLine(bowlerB) : null,
+      // Live Pro bug hunt L6: a bowler selected but yet to bowl a
+      // ball is not "the bowler" yet — publish null, not a 0-ball
+      // line (>= 0 was always true).
+      bowler: bowlerB && bowlerB.ballsBowled > 0 ? bowlerLine(bowlerB) : null,
       recentBalls,
       feed,
       overs: currentSummary ? currentSummary.overs : [],
@@ -427,20 +473,26 @@ export function buildLiveSnapshot(
     schemaVersion: 2,
     matchId: scorecard.id,
     status: completed ? 'completed' : 'live',
-    teamA: scorecard.teamA,
-    teamB: scorecard.teamB,
-    tournamentName: options.tournamentName ?? null,
+    teamA: clampText(scorecard.teamA, 80),
+    teamB: clampText(scorecard.teamB, 80),
+    tournamentName: clampOptText(options.tournamentName ?? null, 120),
     squads: buildSquads(scorecard),
-    pointsTable: options.pointsTable ?? null,
-    venue: scorecard.venue ?? null,
-    formatLabel,
-    tossText: scorecard.tossWinner
-      ? `${scorecard.tossWinner} won the toss & elected to ${scorecard.tossDecision === 'Batting' ? 'bat' : 'bowl'}`
-      : null,
+    // Live Pro bug hunt M1: firestore.rules caps pointsTable at 20
+    // rows — a larger table would make the rules reject EVERY
+    // publish of this match, so cap here at the builder.
+    pointsTable: options.pointsTable ? options.pointsTable.slice(0, 20) : null,
+    venue: clampOptText(scorecard.venue ?? null, 120),
+    formatLabel: clampText(formatLabel, 40),
+    tossText: clampOptText(
+      scorecard.tossWinner
+        ? `${scorecard.tossWinner} won the toss & elected to ${scorecard.tossDecision === 'Batting' ? 'bat' : 'bowl'}`
+        : null,
+      200,
+    ),
     innings,
     current,
-    statusLine,
-    resultText: scorecard.result ?? null,
-    startedAt: scorecard.createdAt,
+    statusLine: clampText(statusLine, 300),
+    resultText: clampOptText(scorecard.result ?? null, 300),
+    startedAt: clampText(scorecard.createdAt, 40),
   };
 }
