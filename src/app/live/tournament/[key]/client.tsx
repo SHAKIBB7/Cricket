@@ -193,7 +193,17 @@ export default function LiveTournamentHubPage() {
   );
   // The freshest doc carrying a table wins — docs arrive sorted by
   // updatedAtMs descending, so the first hit is the freshest.
-  const tableDoc = docs.find((d) => d.pointsTable && d.pointsTable.length > 0) ?? null;
+  // Bug hunt 4 D-LOW-3: the table obeys the SAME staleness window
+  // as the live cards — a broadcast abandoned mid-match must not
+  // keep the hub populated with a hours-old table after every
+  // other surface has aged the match out.
+  const tableDoc =
+    docs.find(
+      (d) =>
+        now - (d.updatedAtMs ?? 0) < LIVE_STALE_AFTER_MS &&
+        d.pointsTable &&
+        d.pointsTable.length > 0,
+    ) ?? null;
   const results = docs
     .filter((d) => d.status === 'completed')
     .sort((a, b) => (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0))

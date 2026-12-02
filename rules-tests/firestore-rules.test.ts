@@ -15,9 +15,14 @@
  *  - live_matches/{id}: world-readable; create/update/delete are
  *    owner-only with shape validation, and update additionally
  *    requires the EXISTING owner (D-H1 hijack regression).
- *  - push_subscriptions/{id}: anonymous create/update/delete with
- *    a locked shape; get is open (unguessable hash id); list is
- *    signed-in only (the scorer's fan-out query).
+ *  - push_subscriptions/{id}: topics ONLY (split model, Bug Hunt 4
+ *    D-MED-1); anonymous create/update with a locked shape; get is
+ *    open (unguessable hash id); list AND delete are signed-in
+ *    only (list is the scorer's fan-out query).
+ *  - push_endpoints/{id}: the endpoint + keys half of a push
+ *    subscription; anonymous create/update with a locked shape;
+ *    get is open (unguessable hash id); list is denied for
+ *    everyone; delete is open (naming the doc requires the id).
  *  - everything else: default deny.
  */
 import { readFileSync } from 'node:fs';
@@ -306,17 +311,24 @@ describe('live_matches/{matchId} (Live Spectating)', () => {
 
 function validPushSubscription(overrides: Record<string, unknown> = {}) {
   return {
-    endpoint: 'https://fcm.googleapis.com/fcm/send/abc123',
-    p256dh: 'B'.repeat(87),
-    auth: 'a'.repeat(22),
     topics: ['match:lm1', 'team:Lions'],
     updatedAtMs: 1764115200000,
     ...overrides,
   };
 }
 
-describe('push_subscriptions/{id} (Web Push, Phase 5)', () => {
-  it('an anonymous viewer can create a valid subscription and read it back by id', async () => {
+function validPushEndpoint(overrides: Record<string, unknown> = {}) {
+  return {
+    endpoint: 'https://fcm.googleapis.com/fcm/send/abc123',
+    p256dh: 'B'.repeat(87),
+    auth: 'a'.repeat(22),
+    updatedAtMs: 1764115200000,
+    ...overrides,
+  };
+}
+
+describe('push_subscriptions/{id} (Web Push topics, Phase 5 + Bug Hunt 4 split)', () => {
+  it('an anonymous viewer can create a valid topics doc and read it back by id', async () => {
     const anonDb = testEnv.unauthenticatedContext().firestore();
     await assertSucceeds(
       setDoc(doc(anonDb, 'push_subscriptions', 'sub1'), validPushSubscription())
@@ -326,15 +338,20 @@ describe('push_subscriptions/{id} (Web Push, Phase 5)', () => {
 
   it('create/update reject invalid shapes', async () => {
     const anonDb = testEnv.unauthenticatedContext().firestore();
-    // Extra field, non-https endpoint, too many topics, oversized
-    // topic, non-positive timestamp.
+    // Extra field, the pre-split single-document shape (endpoint
+    // material inline — the exact leak the split removes), too
+    // many topics, oversized topic, non-positive timestamp.
     await assertFails(
       setDoc(doc(anonDb, 'push_subscriptions', 's1'), validPushSubscription({ junk: 'x' }))
     );
     await assertFails(
       setDoc(
         doc(anonDb, 'push_subscriptions', 's2'),
-        validPushSubscription({ endpoint: 'http://example.com/push' })
+        validPushSubscription({
+          endpoint: 'https://fcm.googleapis.com/fcm/send/abc123',
+          p256dh: 'B'.repeat(87),
+          auth: 'a'.repeat(22),
+        })
       )
     );
     await assertFails(
@@ -354,15 +371,59 @@ describe('push_subscriptions/{id} (Web Push, Phase 5)', () => {
     );
   });
 
-  it('list requires a signed-in user (the scorer fan-out); delete is open', async () => {
+  it('list and delete require a signed-in user (the scorer fan-out / cleanup)', async () => {
     const anonDb = testEnv.unauthenticatedContext().firestore();
     await assertSucceeds(
       setDoc(doc(anonDb, 'push_subscriptions', 'sub1'), validPushSubscription())
     );
     await assertFails(getDocs(collection(anonDb, 'push_subscriptions')));
+    await assertFails(deleteDoc(doc(anonDb, 'push_subscriptions', 'sub1')));
     const scorerDb = testEnv.authenticatedContext(OWNER).firestore();
     await assertSucceeds(getDocs(collection(scorerDb, 'push_subscriptions')));
-    await assertSucceeds(deleteDoc(doc(anonDb, 'push_subscriptions', 'sub1')));
+    await assertSucceeds(deleteDoc(doc(scorerDb, 'push_subscriptions', 'sub1')));
+  });
+});
+
+describe('push_endpoints/{id} (Web Push capability, Bug Hunt 4 split)', () => {
+  it('an anonymous viewer can create a valid endpoint doc and read it back by id', async () => {
+    const anonDb = testEnv.unauthenticatedContext().firestore();
+    await assertSucceeds(setDoc(doc(anonDb, 'push_endpoints', 'sub1'), validPushEndpoint()));
+    await assertSucceeds(getDoc(doc(anonDb, 'push_endpoints', 'sub1')));
+  });
+
+  it('list is denied for everyone — no bulk harvest of push capability', async () => {
+    const anonDb = testEnv.unauthenticatedContext().firestore();
+    await assertSucceeds(setDoc(doc(anonDb, 'push_endpoints', 'sub1'), validPushEndpoint()));
+    await assertFails(getDocs(collection(anonDb, 'push_endpoints')));
+    const scorerDb = testEnv.authenticatedContext(OWNER).firestore();
+    await assertFails(getDocs(collection(scorerDb, 'push_endpoints')));
+  });
+
+  it('create/update reject invalid shapes', async () => {
+    const anonDb = testEnv.unauthenticatedContext().firestore();
+    // Extra field, non-https endpoint, topics smuggled into the
+    // endpoint document, non-positive timestamp.
+    await assertFails(
+      setDoc(doc(anonDb, 'push_endpoints', 'e1'), validPushEndpoint({ junk: 'x' }))
+    );
+    await assertFails(
+      setDoc(
+        doc(anonDb, 'push_endpoints', 'e2'),
+        validPushEndpoint({ endpoint: 'http://example.com/push' })
+      )
+    );
+    await assertFails(
+      setDoc(doc(anonDb, 'push_endpoints', 'e3'), validPushEndpoint({ topics: ['match:lm1'] }))
+    );
+    await assertFails(
+      setDoc(doc(anonDb, 'push_endpoints', 'e4'), validPushEndpoint({ updatedAtMs: 0 }))
+    );
+  });
+
+  it('delete is open (naming the doc requires the unguessable id)', async () => {
+    const anonDb = testEnv.unauthenticatedContext().firestore();
+    await assertSucceeds(setDoc(doc(anonDb, 'push_endpoints', 'sub1'), validPushEndpoint()));
+    await assertSucceeds(deleteDoc(doc(anonDb, 'push_endpoints', 'sub1')));
   });
 });
 

@@ -6,9 +6,15 @@
  * fan-out lives in the clients):
  * - A viewer who taps the bell on /live/{matchId} (or follows a
  *   team) creates a PushSubscription in their browser and stores it
- *   in the public `push_subscriptions` collection, keyed by the
- *   sha256 of the endpoint, tagged with topics: `match:<matchId>`
- *   and/or `team:<TEAM NAME>`.
+ *   under the sha256 of the endpoint in TWO collections (split
+ *   model, Bug Hunt 4 D-MED-1): `push_subscriptions/{id}` holds
+ *   ONLY the topics (`match:<matchId>`, `team:<TEAM NAME>`) — the
+ *   document the fan-out can list by query — while
+ *   `push_endpoints/{id}` holds the endpoint + keys, the actual
+ *   push capability, which is never listable and is resolved one
+ *   document at a time during fan-out. (Before the split, one
+ *   listable document held both, so any signed-in user could
+ *   harvest every subscriber's push capability in bulk.)
  * - Only the SCORER's client knows when something happened. After
  *   each successful live publish, LivePublishService calls
  *   notifyPublishedSnapshot(); this module diffs the snapshot
@@ -43,10 +49,15 @@ import { checkFirebaseConfigured, firestore } from '../auth/firebase';
 import type { LiveMatchSnapshot } from '@/domain/live/types';
 
 export const PUSH_SUBSCRIPTIONS_COLLECTION = 'push_subscriptions';
+export const PUSH_ENDPOINTS_COLLECTION = 'push_endpoints';
 /** Rules cap: a subscription may carry at most 20 topics. */
 export const MAX_PUSH_TOPICS = 20;
 const FOLLOWED_TEAMS_KEY = 'csp:followedTeams';
+const NOTIFIED_STATE_KEY = 'csp:livePushNotified';
 const SEND_ROUTE = '/api/push/send';
+/** Subscribers per /api/push/send batch POST (Bug Hunt 4 A-F6) —
+ * mirrors MAX_PUSH_BATCH_SIZE in pushSendCore. */
+const SEND_BATCH_SIZE = 50;
 
 // ---------------------------------------------------------------------------
 // Topics + support detection (pure, unit-tested)
@@ -212,18 +223,32 @@ export interface LiveNotifyEvent {
 /**
  * Which notifications (if any) the move from `prev` to `next`
  * should produce. `prev` is the last snapshot this client actually
- * published (and notified for); null means this is the first
- * publish of the session — a match already in progress announces
- * as 'start' when its broadcast begins, which is the moment team
- * followers care about. A wicket on the final ball is superseded
- * by the result (one push, not two). An ordinary ball produces no
- * event.
+ * published (and notified for); null means this match has never
+ * been notified from this device — a match already in progress
+ * announces as 'start' when its broadcast begins, which is the
+ * moment team followers care about, and a match first SEEN
+ * already completed announces its result once (Bug Hunt 4 A-F8:
+ * the scorer's app was closed when the match ended and reopened
+ * onto the completed snapshot — the old code dropped that result
+ * on the floor). The persisted notified state (A-F1) is what
+ * makes both one-shot announcements survive reloads without ever
+ * repeating. A wicket on the final ball is superseded by the
+ * result (one push, not two). An ordinary ball produces no event.
  */
 export function detectNotifyEvents(
   prev: LiveMatchSnapshot | null,
   next: LiveMatchSnapshot,
 ): LiveNotifyEvent[] {
   if (!prev) {
+    if (next.status === 'completed') {
+      return [
+        {
+          kind: 'result',
+          topics: [matchTopic(next.matchId)],
+          payload: buildResultPayload(next),
+        },
+      ];
+    }
     if (next.status !== 'live') return [];
     return [
       {
@@ -285,12 +310,23 @@ function writeFollowedTeams(teams: string[]): void {
 // Browser subscription plumbing
 // ---------------------------------------------------------------------------
 
-interface PushSubscriptionRecord {
+/** push_subscriptions/{id} — the listable half (topics only). */
+interface PushTopicsRecord {
+  topics: string[];
+  updatedAtMs: number;
+}
+
+/** push_endpoints/{id} — the capability half (never listable). */
+interface PushEndpointRecord {
   endpoint: string;
   p256dh: string;
   auth: string;
-  topics: string[];
   updatedAtMs: number;
+}
+
+function topicsOf(data: unknown): string[] {
+  const topics = (data as Partial<PushTopicsRecord> | null)?.topics;
+  return Array.isArray(topics) ? topics.filter((x): x is string => typeof x === 'string') : [];
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
@@ -326,17 +362,27 @@ async function getBrowserSubscription(): Promise<PushSubscription | null> {
   }
 }
 
-/** Topics this browser's subscription doc currently carries. */
+/** Topics this browser's subscription currently carries. */
 export async function getOwnTopics(): Promise<string[]> {
   try {
     if (!checkFirebaseConfigured()) return [];
     const sub = await getBrowserSubscription();
     if (!sub) return [];
     const id = await subscriptionDocId(sub.endpoint);
-    const snap = await getDoc(doc(firestore, PUSH_SUBSCRIPTIONS_COLLECTION, id));
-    if (!snap.exists()) return [];
-    const topics = (snap.data() as PushSubscriptionRecord).topics;
-    return Array.isArray(topics) ? topics.filter((x): x is string => typeof x === 'string') : [];
+    const topicsSnap = await getDoc(doc(firestore, PUSH_SUBSCRIPTIONS_COLLECTION, id));
+    if (!topicsSnap.exists()) return [];
+    // Split model (Bug Hunt 4 D-MED-1): a topics document on its
+    // own is not a working subscription — the fan-out resolves
+    // the endpoint document separately, and a legacy pre-split
+    // subscription (topics written in the old single-document
+    // shape, endpoint material inline, no push_endpoints doc)
+    // cannot be reached. Report NOT subscribed so the bell
+    // invites a fresh subscribe; addTopics then rewrites both
+    // documents in the split shape (keeping the legacy topics)
+    // and the subscription heals itself.
+    const endpointSnap = await getDoc(doc(firestore, PUSH_ENDPOINTS_COLLECTION, id));
+    if (!endpointSnap.exists()) return [];
+    return topicsOf(topicsSnap.data());
   } catch {
     return [];
   }
@@ -383,22 +429,19 @@ export async function addTopics(topics: string[]): Promise<AddTopicsResult> {
     const id = await subscriptionDocId(endpoint);
     const ref = doc(firestore, PUSH_SUBSCRIPTIONS_COLLECTION, id);
     const existing = await getDoc(ref);
-    const existingTopics = existing.exists()
-      ? ((existing.data() as PushSubscriptionRecord).topics ?? []).filter(
-          (x): x is string => typeof x === 'string',
-        )
-      : [];
+    const existingTopics = existing.exists() ? topicsOf(existing.data()) : [];
     // New topics first so the cap keeps what the user just asked
     // for; older topics fall off the end past the rules cap.
     const merged = [...new Set([...topics, ...existingTopics])].slice(0, MAX_PUSH_TOPICS);
-    const record: PushSubscriptionRecord = {
-      endpoint,
-      p256dh,
-      auth,
-      topics: merged,
-      updatedAtMs: Date.now(),
-    };
-    await setDoc(ref, record);
+    // Split model (Bug Hunt 4 D-MED-1): topics and endpoint
+    // material live in separate documents under the same id. The
+    // topics write REPLACES the document, so a legacy single-doc
+    // subscription is rewritten into the split shape here.
+    const now = Date.now();
+    const topicsRecord: PushTopicsRecord = { topics: merged, updatedAtMs: now };
+    await setDoc(ref, topicsRecord);
+    const endpointRecord: PushEndpointRecord = { endpoint, p256dh, auth, updatedAtMs: now };
+    await setDoc(doc(firestore, PUSH_ENDPOINTS_COLLECTION, id), endpointRecord);
     return 'ok';
   } catch {
     return 'unavailable';
@@ -419,17 +462,18 @@ export async function removeTopics(topics: string[]): Promise<void> {
     const ref = doc(firestore, PUSH_SUBSCRIPTIONS_COLLECTION, id);
     const snap = await getDoc(ref);
     if (!snap.exists()) return;
-    const current = ((snap.data() as PushSubscriptionRecord).topics ?? []).filter(
-      (x): x is string => typeof x === 'string',
-    );
+    const current = topicsOf(snap.data());
     const remaining = current.filter((topic) => !topics.includes(topic));
     if (remaining.length === 0) {
+      // Full unsubscribe: BOTH split documents go (Bug Hunt 4
+      // D-MED-1), then the browser subscription itself.
       await deleteDoc(ref);
+      await deleteDoc(doc(firestore, PUSH_ENDPOINTS_COLLECTION, id)).catch(() => undefined);
       await sub.unsubscribe().catch(() => undefined);
       return;
     }
-    const data = snap.data() as PushSubscriptionRecord;
-    await setDoc(ref, { ...data, topics: remaining, updatedAtMs: Date.now() });
+    const topicsRecord: PushTopicsRecord = { topics: remaining, updatedAtMs: Date.now() };
+    await setDoc(ref, topicsRecord);
   } catch {
     // Best-effort: a stale topic costs one unwanted notification,
     // never a broken page.
@@ -467,37 +511,181 @@ export async function setTeamFollowed(team: string, followed: boolean): Promise<
 // successful write — see flushLiveMatchInner)
 // ---------------------------------------------------------------------------
 
+/**
+ * What this device has already announced for a match. The last
+ * notified snapshot is kept in memory for exact in-session
+ * diffing; a compact form is ALSO persisted in localStorage
+ * (Bug Hunt 4 A-F1): the pre-fix state was memory-only, and the
+ * score page republishes when a broadcast session becomes ready,
+ * so every scorer page reload / app restart / sign-in cycle
+ * re-announced "match started" to both teams' followers. The
+ * persisted form is what detectNotifyEvents actually needs from
+ * `prev` — its status and its total wicket count.
+ */
+interface NotifiedState {
+  started: boolean;
+  wickets: number;
+  completed: boolean;
+}
+
 const lastNotifiedByMatch = new Map<string, LiveMatchSnapshot>();
+let notifiedStoreCache: Map<string, NotifiedState> | null = null;
+/** Bound the persisted map (finished broadcasts are cleared on
+ * unpublish; this only guards abandoned ones). */
+const NOTIFIED_STORE_MAX = 50;
+
+function loadNotifiedStore(): Map<string, NotifiedState> {
+  if (notifiedStoreCache) return notifiedStoreCache;
+  const store = new Map<string, NotifiedState>();
+  try {
+    if (typeof window !== 'undefined') {
+      const raw = window.localStorage.getItem(NOTIFIED_STATE_KEY);
+      if (raw) {
+        const parsed: unknown = JSON.parse(raw);
+        if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          for (const [matchId, value] of Object.entries(parsed)) {
+            if (value === null || typeof value !== 'object') continue;
+            const v = value as Partial<NotifiedState>;
+            store.set(matchId, {
+              started: v.started === true,
+              wickets:
+                typeof v.wickets === 'number' && Number.isFinite(v.wickets) ? v.wickets : 0,
+              completed: v.completed === true,
+            });
+          }
+        }
+      }
+    }
+  } catch {
+    // Storage unavailable/corrupt: dedupe degrades to this session.
+  }
+  notifiedStoreCache = store;
+  return store;
+}
+
+function persistNotifiedStore(): void {
+  if (!notifiedStoreCache) return;
+  try {
+    if (typeof window === 'undefined') return;
+    if (notifiedStoreCache.size === 0) {
+      window.localStorage.removeItem(NOTIFIED_STATE_KEY);
+    } else {
+      window.localStorage.setItem(
+        NOTIFIED_STATE_KEY,
+        JSON.stringify(Object.fromEntries(notifiedStoreCache)),
+      );
+    }
+  } catch {
+    // Best-effort: a failed persist costs at most one repeated
+    // announcement after a reload, never a broken publish.
+  }
+}
+
+/**
+ * The previously notified snapshot to diff against: the in-memory
+ * one when this session has one, else a synthetic reconstruction
+ * from the persisted compact state (detectNotifyEvents reads only
+ * `status` and the total wicket count from `prev`), else null —
+ * this device has never notified for the match.
+ */
+function previousNotifiedSnapshot(
+  matchId: string,
+  next: LiveMatchSnapshot,
+): LiveMatchSnapshot | null {
+  const inMemory = lastNotifiedByMatch.get(matchId);
+  if (inMemory) return inMemory;
+  const persisted = loadNotifiedStore().get(matchId);
+  if (!persisted) return null;
+  return {
+    ...next,
+    status: persisted.completed ? 'completed' : 'live',
+    innings: [],
+    current: {
+      ...(next.current ?? ({} as NonNullable<LiveMatchSnapshot['current']>)),
+      wickets: persisted.wickets,
+    },
+  } as LiveMatchSnapshot;
+}
+
+function advanceNotifiedState(matchId: string, snapshot: LiveMatchSnapshot): void {
+  lastNotifiedByMatch.set(matchId, snapshot);
+  const store = loadNotifiedStore();
+  // Re-insert so the cap evicts the least recently notified.
+  store.delete(matchId);
+  store.set(matchId, {
+    started: true,
+    wickets: totalWicketsOf(snapshot),
+    completed: snapshot.status === 'completed',
+  });
+  while (store.size > NOTIFIED_STORE_MAX) {
+    const oldest = store.keys().next().value;
+    if (oldest === undefined) break;
+    store.delete(oldest);
+  }
+  persistNotifiedStore();
+}
 
 /** Forget notified state (broadcast stopped / signed out). */
 export function resetLivePushNotifyState(matchId?: string): void {
-  if (matchId) lastNotifiedByMatch.delete(matchId);
-  else lastNotifiedByMatch.clear();
+  if (matchId) {
+    lastNotifiedByMatch.delete(matchId);
+    if (loadNotifiedStore().delete(matchId)) persistNotifiedStore();
+  } else {
+    lastNotifiedByMatch.clear();
+    loadNotifiedStore().clear();
+    persistNotifiedStore();
+  }
 }
 
-interface SubscriberDoc extends PushSubscriptionRecord {
+interface SubscriberDoc {
   id: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
 }
 
 async function collectSubscribers(topics: string[]): Promise<SubscriberDoc[]> {
-  const byId = new Map<string, SubscriberDoc>();
+  const ids = new Set<string>();
   for (const topic of topics) {
     const q = query(
       collection(firestore, PUSH_SUBSCRIPTIONS_COLLECTION),
       where('topics', 'array-contains', topic),
     );
     const snap = await getDocs(q);
-    snap.forEach((d) => {
-      if (!byId.has(d.id)) {
-        byId.set(d.id, { ...(d.data() as PushSubscriptionRecord), id: d.id });
-      }
-    });
+    snap.forEach((d) => ids.add(d.id));
   }
-  return [...byId.values()];
+  // Split model (Bug Hunt 4 D-MED-1): the topics documents carry
+  // no endpoint material any more — resolve each id's endpoint
+  // document one by one (`get` is open; `list` on push_endpoints
+  // is denied for everyone). Ids without a valid endpoint
+  // document — legacy pre-split subscriptions, half-written
+  // pairs — are skipped; their owners heal on their next visit.
+  const subscribers: SubscriberDoc[] = [];
+  for (const id of ids) {
+    const snap = await getDoc(doc(firestore, PUSH_ENDPOINTS_COLLECTION, id));
+    if (!snap.exists()) continue;
+    const data = snap.data() as Partial<PushEndpointRecord>;
+    if (
+      typeof data.endpoint === 'string' &&
+      typeof data.p256dh === 'string' &&
+      typeof data.auth === 'string'
+    ) {
+      subscribers.push({ id, endpoint: data.endpoint, p256dh: data.p256dh, auth: data.auth });
+    }
+  }
+  return subscribers;
 }
 
-async function sendToSubscriber(
-  sub: SubscriberDoc,
+/** Remove BOTH split documents of a subscription. */
+async function deleteSubscriptionDocs(id: string): Promise<void> {
+  await Promise.all([
+    deleteDoc(doc(firestore, PUSH_SUBSCRIPTIONS_COLLECTION, id)).catch(() => undefined),
+    deleteDoc(doc(firestore, PUSH_ENDPOINTS_COLLECTION, id)).catch(() => undefined),
+  ]);
+}
+
+async function sendBatch(
+  chunk: SubscriberDoc[],
   payload: LivePushPayload,
   matchId: string,
 ): Promise<void> {
@@ -506,30 +694,47 @@ async function sendToSubscriber(
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        subscription: {
-          endpoint: sub.endpoint,
-          keys: { p256dh: sub.p256dh, auth: sub.auth },
-        },
-        payload,
+        requests: chunk.map((sub) => ({
+          subscription: {
+            endpoint: sub.endpoint,
+            keys: { p256dh: sub.p256dh, auth: sub.auth },
+          },
+          payload,
+        })),
         matchId,
       }),
     });
-    if (res.status === 410) {
-      // The push service says this subscription is gone for good —
-      // remove the stale document so it stops costing queries.
-      await deleteDoc(doc(firestore, PUSH_SUBSCRIPTIONS_COLLECTION, sub.id)).catch(
-        () => undefined,
-      );
-    }
+    if (!res.ok) return;
+    const data = (await res.json().catch(() => null)) as { results?: unknown } | null;
+    const results = Array.isArray(data?.results) ? data.results : null;
+    if (!results) return;
+    await Promise.all(
+      chunk.map(async (sub, i) => {
+        const result = results[i] as { status?: unknown } | undefined;
+        if (result && result.status === 410) {
+          // The push service says this subscription is gone for
+          // good — remove both of its documents so it stops
+          // costing queries.
+          await deleteSubscriptionDocs(sub.id);
+        }
+      }),
+    );
   } catch {
-    // Per-subscriber isolation: one bad endpoint never blocks the
-    // rest of the fan-out.
+    // Per-batch isolation: one failed batch never blocks the rest
+    // of the fan-out, and never reaches the publisher.
   }
 }
 
 async function fanOutEvent(event: LiveNotifyEvent, matchId: string): Promise<void> {
   const subscribers = await collectSubscribers(event.topics);
-  await Promise.all(subscribers.map((sub) => sendToSubscriber(sub, event.payload, matchId)));
+  // Batched sends (Bug Hunt 4 A-F6): one POST per ≤50 subscribers,
+  // each with a single match-freshness check server-side. The
+  // pre-fix one-POST-per-subscriber fan-out ran into the send
+  // route's 120-requests/min/IP limit on any well-followed team
+  // and silently dropped every subscriber past the limit.
+  for (let i = 0; i < subscribers.length; i += SEND_BATCH_SIZE) {
+    await sendBatch(subscribers.slice(i, i + SEND_BATCH_SIZE), event.payload, matchId);
+  }
 }
 
 /**
@@ -543,15 +748,37 @@ export async function notifyPublishedSnapshot(
   snapshot: LiveMatchSnapshot,
 ): Promise<void> {
   try {
-    const prev = lastNotifiedByMatch.get(matchId) ?? null;
+    const prev = previousNotifiedSnapshot(matchId, snapshot);
     const events = detectNotifyEvents(prev, snapshot);
-    // Advance state BEFORE the fan-out so a slow or failing
-    // fan-out can never re-notify the same transition twice.
-    lastNotifiedByMatch.set(matchId, snapshot);
-    if (events.length === 0 || !checkFirebaseConfigured()) return;
-    for (const event of events) {
-      await fanOutEvent(event, matchId);
+    if (events.length === 0 || !checkFirebaseConfigured()) {
+      advanceNotifiedState(matchId, snapshot);
+      return;
     }
+    // Claim the transition in memory up front: flushes are
+    // fire-and-forget, so a second notify for the same match can
+    // start while this fan-out is still in flight — it must diff
+    // against the claimed snapshot, not re-detect (and re-send)
+    // the same transition.
+    lastNotifiedByMatch.set(matchId, snapshot);
+    try {
+      for (const event of events) {
+        await fanOutEvent(event, matchId);
+      }
+    } catch {
+      // Bug Hunt 4 A-F7: the subscriber query failed (expired
+      // scorer auth, transient Firestore error) — the transition
+      // was never attempted, so roll the claim back and leave the
+      // persisted state untouched: the next publish re-detects
+      // the transition and retries it. The pre-fix code advanced
+      // the state before the fan-out and lost such transitions
+      // forever. (Sends themselves stay fire-and-forget per
+      // subscriber — sendBatch never throws — so a fanOutEvent
+      // that resolves means every subscriber was attempted.)
+      if (prev) lastNotifiedByMatch.set(matchId, prev);
+      else lastNotifiedByMatch.delete(matchId);
+      return;
+    }
+    advanceNotifiedState(matchId, snapshot);
   } catch {
     // Notifications are decorative for the broadcast: scoring and
     // publishing must never feel this fail.

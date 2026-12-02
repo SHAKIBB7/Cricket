@@ -81,15 +81,26 @@ function arrayValues(field: RestField): RestField[] {
   return av && Array.isArray(av.values) ? av.values : [];
 }
 
-function teamScore(fields: Record<string, RestField>, team: string): string | null {
-  for (const innField of arrayValues(fields.innings)) {
-    const inn = mapFields(innField);
+function formatInningsScore(inn: Record<string, RestField>): string | null {
+  const runs = num(inn.runs);
+  const wickets = num(inn.wickets);
+  const oversText = str(inn.oversText);
+  if (runs == null || wickets == null) return null;
+  return oversText ? `${runs}-${wickets} (${oversText})` : `${runs}-${wickets}`;
+}
+
+function teamScore(
+  fields: Record<string, RestField>,
+  team: string,
+  used: Set<number>,
+): string | null {
+  const innings = arrayValues(fields.innings);
+  for (let idx = 0; idx < innings.length; idx += 1) {
+    if (used.has(idx)) continue;
+    const inn = mapFields(innings[idx]);
     if (!inn || str(inn.team) !== team) continue;
-    const runs = num(inn.runs);
-    const wickets = num(inn.wickets);
-    const oversText = str(inn.oversText);
-    if (runs == null || wickets == null) return null;
-    return oversText ? `${runs}-${wickets} (${oversText})` : `${runs}-${wickets}`;
+    used.add(idx);
+    return formatInningsScore(inn);
   }
   return null;
 }
@@ -111,13 +122,21 @@ export function parseFirestoreLiveDoc(json: unknown): LiveOgCardModel | null {
   const isLive = status === 'live';
   const resultText = str(fields.resultText);
   const statusLine = str(fields.statusLine);
+  // Bug Hunt 4 (C-LOW-4): two user teams can share one display
+  // name. A name-only lookup would return the FIRST innings for
+  // both card rows when teamA === teamB; claiming innings as they
+  // are matched makes the second row fall through to the next
+  // innings with that name (positional fallback), so the share
+  // card shows both real scores. With distinct names nothing
+  // changes — the other row's innings never matches this name.
+  const usedInnings = new Set<number>();
   return {
     found: true,
     isLive,
     teamA,
     teamB,
-    scoreA: teamScore(fields, teamA),
-    scoreB: teamScore(fields, teamB),
+    scoreA: teamScore(fields, teamA, usedInnings),
+    scoreB: teamScore(fields, teamB, usedInnings),
     headline: isLive ? statusLine : (resultText ?? statusLine),
     tournamentName: str(fields.tournamentName),
   };

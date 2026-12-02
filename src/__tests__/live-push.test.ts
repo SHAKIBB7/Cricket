@@ -5,10 +5,11 @@
  * Pins:
  *  - the pure helpers of LivePushService (topics, support matrix,
  *    sha256 doc id, payload builders, transition detection);
- *  - addTopics' Firestore write shape (exactly the five rules
- *    fields, doc id = sha256 of the endpoint);
+ *  - addTopics' Firestore write shape (Bug Hunt 4 split model:
+ *    topics-only doc + endpoint doc, same sha256 doc id);
  *  - the scorer-side fan-out (start → team topics deduped, wicket
- *    on a wicket increase only, 410 → stale doc deleted);
+ *    on a wicket increase only, batched sends, per-item 410 →
+ *    both stale docs deleted);
  *  - pushSendCore (the /api/push/send brain): strict validation,
  *    VAPID-absent 503, stale/missing match 422, success passes the
  *    subscription + absolutised payload to the sender, a push
@@ -47,6 +48,7 @@ vi.mock('../infrastructure/auth/firebase', () => ({
 import * as push from '../infrastructure/live/LivePushService';
 import {
   handlePushSend,
+  handlePushSendBatch,
   validatePushSendBody,
   parseLiveDocUpdatedAtMs,
   type PushSendDeps,
@@ -209,10 +211,19 @@ describe('detectNotifyEvents', () => {
     expect(events[0].payload.url).toBe('/live/m-push-1');
   });
 
-  it('first publish already completed → nothing', () => {
-    expect(
-      push.detectNotifyEvents(null, snapshot({ status: 'completed', resultText: 'SULTANPUR won' })),
-    ).toEqual([]);
+  it('Bug Hunt 4 A-F8: first publish already completed → the result event', () => {
+    // Pre-fix this returned [] — a session whose first observed
+    // publish was already the completed snapshot (scorer reload
+    // on the result screen) never announced the result. The
+    // persisted notified state (A-F1) keeps it to exactly once.
+    const events = push.detectNotifyEvents(
+      null,
+      snapshot({ status: 'completed', resultText: 'SULTANPUR won' }),
+    );
+    expect(events).toHaveLength(1);
+    expect(events[0].kind).toBe('result');
+    expect(events[0].topics).toEqual(['match:m-push-1']);
+    expect(events[0].payload.body).toBe('SULTANPUR won');
   });
 
   it('an ordinary ball → nothing', () => {
@@ -258,15 +269,25 @@ describe('detectNotifyEvents', () => {
 // ---------------------------------------------------------------------------
 
 function subDoc(id: string, topics: string[]) {
+  // Split model (Bug Hunt 4 D-MED-1): the listable topics
+  // document carries ONLY topics; the endpoint material lives in
+  // push_endpoints/{id} and is resolved via getDoc (mocked in the
+  // fan-out describe below).
   return {
     id,
     data: () => ({
-      endpoint: `https://push.example/${id}`,
-      p256dh: 'p256dh-key',
-      auth: 'auth-key',
       topics,
       updatedAtMs: 1,
     }),
+  };
+}
+
+function endpointDocData(id: string) {
+  return {
+    endpoint: `https://push.example/${id}`,
+    p256dh: 'p256dh-key',
+    auth: 'auth-key',
+    updatedAtMs: 1,
   };
 }
 
@@ -280,8 +301,18 @@ describe('notifyPublishedSnapshot — fan-out', () => {
   beforeEach(() => {
     push.resetLivePushNotifyState();
     fsMock.getDocs.mockReset();
+    fsMock.getDoc
+      .mockReset()
+      .mockImplementation(async (ref: { path: string[] }) => ({
+        exists: () => true,
+        data: () => endpointDocData(ref.path[1]),
+      }));
     fsMock.deleteDoc.mockReset().mockResolvedValue(undefined);
-    fetchMock = vi.fn().mockResolvedValue({ status: 200 });
+    fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ results: [] }),
+    });
     vi.stubGlobal('fetch', fetchMock);
   });
 
@@ -289,7 +320,7 @@ describe('notifyPublishedSnapshot — fan-out', () => {
     vi.unstubAllGlobals();
   });
 
-  it('start: queries both team topics, dedupes a subscriber of both teams, posts once', async () => {
+  it('start: queries both team topics, dedupes a subscriber of both teams, posts one batch', async () => {
     fsMock.getDocs.mockResolvedValue(querySnapshotOf([subDoc('s1', ['team:SULTANPUR', 'team:HUNGRY XI'])]));
     await push.notifyPublishedSnapshot('m-fan-1', snapshot({ matchId: 'm-fan-1' }));
     expect(fsMock.getDocs).toHaveBeenCalledTimes(2); // one query per team topic
@@ -298,8 +329,9 @@ describe('notifyPublishedSnapshot — fan-out', () => {
     expect(url).toBe('/api/push/send');
     const body = JSON.parse((init as { body: string }).body);
     expect(body.matchId).toBe('m-fan-1');
-    expect(body.subscription.endpoint).toBe('https://push.example/s1');
-    expect(body.payload.title).toContain('🔴 LIVE');
+    expect(body.requests).toHaveLength(1);
+    expect(body.requests[0].subscription.endpoint).toBe('https://push.example/s1');
+    expect(body.requests[0].payload.title).toContain('🔴 LIVE');
   });
 
   it('wicket: fires on the increase, not again on the next ordinary publish', async () => {
@@ -316,7 +348,7 @@ describe('notifyPublishedSnapshot — fan-out', () => {
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const body = JSON.parse((fetchMock.mock.calls[0][1] as { body: string }).body);
-    expect(body.payload.title).toBe('WICKET');
+    expect(body.requests[0].payload.title).toBe('WICKET');
     fetchMock.mockClear();
     await push.notifyPublishedSnapshot(
       'm-fan-2',
@@ -329,13 +361,18 @@ describe('notifyPublishedSnapshot — fan-out', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('a 410 from the send route deletes the stale subscription doc', async () => {
+  it('a per-item 410 in the batch results deletes BOTH split docs of the stale subscription', async () => {
     fsMock.getDocs.mockResolvedValue(querySnapshotOf([subDoc('stale1', ['team:SULTANPUR'])]));
-    fetchMock.mockResolvedValue({ status: 410 });
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ results: [{ status: 410 }] }),
+    });
     await push.notifyPublishedSnapshot('m-fan-3', snapshot({ matchId: 'm-fan-3' }));
-    expect(fsMock.deleteDoc).toHaveBeenCalledTimes(1);
-    const [ref] = fsMock.deleteDoc.mock.calls[0];
-    expect(ref).toEqual({ path: ['push_subscriptions', 'stale1'] });
+    expect(fsMock.deleteDoc).toHaveBeenCalledTimes(2);
+    const paths = fsMock.deleteDoc.mock.calls.map((c) => c[0]);
+    expect(paths).toContainEqual({ path: ['push_subscriptions', 'stale1'] });
+    expect(paths).toContainEqual({ path: ['push_endpoints', 'stale1'] });
   });
 
   it('fan-out failures are swallowed (publishing never feels them)', async () => {
@@ -343,6 +380,179 @@ describe('notifyPublishedSnapshot — fan-out', () => {
     await expect(
       push.notifyPublishedSnapshot('m-fan-4', snapshot({ matchId: 'm-fan-4' })),
     ).resolves.toBeUndefined();
+  });
+
+  it('Bug Hunt 4 A-F6: 130 subscribers fan out in 3 batched POSTs and every one is attempted', async () => {
+    const ids = Array.from({ length: 130 }, (_, i) => `bulk${i}`);
+    fsMock.getDocs.mockResolvedValue(
+      querySnapshotOf(ids.map((id) => subDoc(id, ['team:SULTANPUR', 'team:HUNGRY XI']))),
+    );
+    await push.notifyPublishedSnapshot('m-fan-6', snapshot({ matchId: 'm-fan-6' }));
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    const sizes = fetchMock.mock.calls.map(
+      (c) => JSON.parse((c[1] as { body: string }).body).requests.length,
+    );
+    expect(sizes).toEqual([50, 50, 30]);
+  });
+
+  it('a topics doc whose endpoint doc is gone is skipped by the fan-out', async () => {
+    fsMock.getDoc.mockImplementation(async (ref: { path: string[] }) =>
+      ref.path[1] === 'ghost'
+        ? { exists: () => false, data: () => undefined }
+        : { exists: () => true, data: () => endpointDocData(ref.path[1]) },
+    );
+    fsMock.getDocs.mockResolvedValue(
+      querySnapshotOf([subDoc('ghost', ['team:SULTANPUR']), subDoc('s1', ['team:SULTANPUR'])]),
+    );
+    await push.notifyPublishedSnapshot('m-fan-7', snapshot({ matchId: 'm-fan-7' }));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const body = JSON.parse((fetchMock.mock.calls[0][1] as { body: string }).body);
+    expect(body.requests).toHaveLength(1);
+    expect(body.requests[0].subscription.endpoint).toBe('https://push.example/s1');
+  });
+
+  it('Bug Hunt 4 A-F7: a rejected subscriber query does not consume the transition', async () => {
+    // Start observed with an empty room (state advances).
+    fsMock.getDocs.mockResolvedValue(querySnapshotOf([]));
+    await push.notifyPublishedSnapshot('m-fan-8', snapshot({ matchId: 'm-fan-8' }));
+    // The wicket publish's subscriber query rejects (expired
+    // scorer auth): no send, and the transition must NOT be
+    // marked notified…
+    fsMock.getDocs.mockRejectedValue(new Error('permission-denied'));
+    const wicketSnap = snapshot({
+      matchId: 'm-fan-8',
+      innings: [innings(2, 62)],
+      current: { ...(snapshot().current as object), runs: 62, wickets: 2 } as never,
+    });
+    await push.notifyPublishedSnapshot('m-fan-8', wicketSnap);
+    expect(fetchMock).not.toHaveBeenCalled();
+    // …so the NEXT publish re-attempts the wicket event.
+    fsMock.getDocs.mockResolvedValue(querySnapshotOf([subDoc('s1', ['match:m-fan-8'])]));
+    await push.notifyPublishedSnapshot('m-fan-8', wicketSnap);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const body = JSON.parse((fetchMock.mock.calls[0][1] as { body: string }).body);
+    expect(body.requests[0].payload.title).toBe('WICKET');
+  });
+
+  it('Bug Hunt 4 A-F8: a cold-start completed publish fans out the result exactly once', async () => {
+    fsMock.getDocs.mockResolvedValue(querySnapshotOf([subDoc('s1', ['match:m-fan-5'])]));
+    const done = snapshot({
+      matchId: 'm-fan-5',
+      status: 'completed',
+      resultText: 'HUNGRY XI won by 3 wickets',
+    });
+    await push.notifyPublishedSnapshot('m-fan-5', done);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const body = JSON.parse((fetchMock.mock.calls[0][1] as { body: string }).body);
+    expect(body.requests[0].payload.body).toBe('HUNGRY XI won by 3 wickets');
+    await push.notifyPublishedSnapshot('m-fan-5', done);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Bug Hunt 4 A-F1 — notified state persists across reloads
+// ---------------------------------------------------------------------------
+
+describe('Bug Hunt 4 A-F1 — notified state survives a reload', () => {
+  // One Map-backed localStorage shared by every "page load" in
+  // this describe: a reload is simulated by resetting the module
+  // registry (fresh in-memory state) over the SAME storage.
+  const store = new Map<string, string>();
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  function installStorage() {
+    const shim = {
+      getItem: (k: string) => (store.has(k) ? store.get(k)! : null),
+      setItem: (k: string, v: string) => {
+        store.set(k, String(v));
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+      clear: () => store.clear(),
+      key: (i: number) => [...store.keys()][i] ?? null,
+      get length() {
+        return store.size;
+      },
+    };
+    vi.stubGlobal('window', { localStorage: shim });
+    vi.stubGlobal('localStorage', shim);
+  }
+
+  async function freshService() {
+    vi.resetModules();
+    installStorage();
+    return import('../infrastructure/live/LivePushService');
+  }
+
+  beforeEach(() => {
+    store.clear();
+    fsMock.getDocs
+      .mockReset()
+      .mockResolvedValue(
+        querySnapshotOf([subDoc('s1', ['team:SULTANPUR', 'team:HUNGRY XI', 'match:m-push-1'])]),
+      );
+    fsMock.getDoc
+      .mockReset()
+      .mockImplementation(async (ref: { path: string[] }) => ({
+        exists: () => true,
+        data: () => endpointDocData(ref.path[1]),
+      }));
+    fsMock.deleteDoc.mockReset().mockResolvedValue(undefined);
+    fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ results: [] }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('no second start after a reload; wicket and result dedupe survive reloads too', async () => {
+    const svc1 = await freshService();
+    await svc1.notifyPublishedSnapshot('m-push-1', snapshot());
+    expect(fetchMock).toHaveBeenCalledTimes(1); // start fanned out
+
+    const svc2 = await freshService(); // simulated reload
+    await svc2.notifyPublishedSnapshot('m-push-1', snapshot());
+    expect(fetchMock).toHaveBeenCalledTimes(1); // NO second start
+
+    const wicketSnap = snapshot({
+      innings: [innings(2, 62)],
+      current: { ...(snapshot().current as object), runs: 62, wickets: 2 } as never,
+    });
+    await svc2.notifyPublishedSnapshot('m-push-1', wicketSnap);
+    expect(fetchMock).toHaveBeenCalledTimes(2); // the wicket still fires
+
+    const svc3 = await freshService(); // another reload
+    await svc3.notifyPublishedSnapshot('m-push-1', wicketSnap);
+    expect(fetchMock).toHaveBeenCalledTimes(2); // wicket dedupe survived
+
+    const done = snapshot({ status: 'completed', resultText: 'HUNGRY XI won by 3 wickets' });
+    await svc3.notifyPublishedSnapshot('m-push-1', done);
+    expect(fetchMock).toHaveBeenCalledTimes(3); // result fires once
+    await svc3.notifyPublishedSnapshot('m-push-1', done);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('a genuinely new match still fires start after a reload; unpublish clears the record', async () => {
+    const svc1 = await freshService();
+    await svc1.notifyPublishedSnapshot('m-push-1', snapshot());
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    const svc2 = await freshService();
+    await svc2.notifyPublishedSnapshot('m-other', snapshot({ matchId: 'm-other' }));
+    expect(fetchMock).toHaveBeenCalledTimes(2); // new match → start fires
+
+    // resetLivePushNotifyState (what unpublish calls) forgets the
+    // match: a fresh broadcast of it announces again.
+    svc2.resetLivePushNotifyState('m-other');
+    await svc2.notifyPublishedSnapshot('m-other', snapshot({ matchId: 'm-other' }));
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });
 
@@ -387,24 +597,30 @@ describe('addTopics', () => {
     vi.unstubAllGlobals();
   });
 
-  it('writes exactly the five rules fields under the sha256 doc id', async () => {
+  it('writes the two split documents under the sha256 doc id, each with exactly its rules fields', async () => {
     fsMock.getDoc.mockResolvedValue({ exists: () => false });
     await expect(push.addTopics(['match:m-add-1'])).resolves.toBe('ok');
-    expect(fsMock.setDoc).toHaveBeenCalledTimes(1);
-    const [ref, record] = fsMock.setDoc.mock.calls[0];
+    expect(fsMock.setDoc).toHaveBeenCalledTimes(2);
     const expectedId = createHash('sha256').update(ENDPOINT).digest('hex');
-    expect(ref).toEqual({ path: ['push_subscriptions', expectedId] });
-    expect(Object.keys(record).sort()).toEqual(
-      ['auth', 'endpoint', 'p256dh', 'topics', 'updatedAtMs'].sort(),
+    const topicsCall = fsMock.setDoc.mock.calls.find((c) => c[0].path[0] === 'push_subscriptions');
+    const endpointCall = fsMock.setDoc.mock.calls.find((c) => c[0].path[0] === 'push_endpoints');
+    expect(topicsCall?.[0]).toEqual({ path: ['push_subscriptions', expectedId] });
+    expect(Object.keys(topicsCall?.[1] ?? {}).sort()).toEqual(['topics', 'updatedAtMs']);
+    expect(topicsCall?.[1].topics).toEqual(['match:m-add-1']);
+    expect(typeof topicsCall?.[1].updatedAtMs).toBe('number');
+    expect(endpointCall?.[0]).toEqual({ path: ['push_endpoints', expectedId] });
+    expect(Object.keys(endpointCall?.[1] ?? {}).sort()).toEqual(
+      ['auth', 'endpoint', 'p256dh', 'updatedAtMs'].sort(),
     );
-    expect(record.endpoint).toBe(ENDPOINT);
-    expect(record.p256dh).toBe(P256DH);
-    expect(record.auth).toBe(AUTH);
-    expect(record.topics).toEqual(['match:m-add-1']);
-    expect(typeof record.updatedAtMs).toBe('number');
+    expect(endpointCall?.[1].endpoint).toBe(ENDPOINT);
+    expect(endpointCall?.[1].p256dh).toBe(P256DH);
+    expect(endpointCall?.[1].auth).toBe(AUTH);
   });
 
-  it('merges with existing topics, new ones first', async () => {
+  it('merges with existing topics, new ones first (and heals a legacy single-doc shape)', async () => {
+    // The existing document is in the pre-split shape (endpoint
+    // material inline); its topics still merge, and the writes
+    // above rewrite it into the split shape.
     fsMock.getDoc.mockResolvedValue({
       exists: () => true,
       data: () => ({
@@ -416,8 +632,57 @@ describe('addTopics', () => {
       }),
     });
     await expect(push.addTopics(['match:m-add-2'])).resolves.toBe('ok');
-    const [, record] = fsMock.setDoc.mock.calls[0];
-    expect(record.topics).toEqual(['match:m-add-2', 'team:OLD']);
+    const topicsCall = fsMock.setDoc.mock.calls.find((c) => c[0].path[0] === 'push_subscriptions');
+    expect(topicsCall?.[1].topics).toEqual(['match:m-add-2', 'team:OLD']);
+    expect(Object.keys(topicsCall?.[1] ?? {}).sort()).toEqual(['topics', 'updatedAtMs']);
+  });
+
+  it('getOwnTopics returns the topics only when BOTH split documents exist', async () => {
+    fsMock.getDoc.mockImplementation(async (ref: { path: string[] }) =>
+      ref.path[0] === 'push_subscriptions'
+        ? { exists: () => true, data: () => ({ topics: ['match:m-add-1'], updatedAtMs: 1 }) }
+        : {
+            exists: () => true,
+            data: () => ({ endpoint: ENDPOINT, p256dh: P256DH, auth: AUTH, updatedAtMs: 1 }),
+          },
+    );
+    await expect(push.getOwnTopics()).resolves.toEqual(['match:m-add-1']);
+  });
+
+  it('getOwnTopics treats a topics doc without its endpoint doc as NOT subscribed', async () => {
+    // A legacy pre-split subscription looks exactly like this:
+    // topics readable, no push_endpoints counterpart. Reporting
+    // [] makes the bell invite a fresh subscribe, which rewrites
+    // both documents (self-heal).
+    fsMock.getDoc.mockImplementation(async (ref: { path: string[] }) =>
+      ref.path[0] === 'push_subscriptions'
+        ? {
+            exists: () => true,
+            data: () => ({
+              endpoint: ENDPOINT,
+              p256dh: P256DH,
+              auth: AUTH,
+              topics: ['match:m-add-1'],
+              updatedAtMs: 1,
+            }),
+          }
+        : { exists: () => false, data: () => undefined },
+    );
+    await expect(push.getOwnTopics()).resolves.toEqual([]);
+  });
+
+  it('removeTopics down to empty deletes BOTH split documents', async () => {
+    fsMock.deleteDoc.mockReset().mockResolvedValue(undefined);
+    fsMock.getDoc.mockResolvedValue({
+      exists: () => true,
+      data: () => ({ topics: ['match:m-add-1'], updatedAtMs: 1 }),
+    });
+    await push.removeTopics(['match:m-add-1']);
+    const paths = fsMock.deleteDoc.mock.calls.map((c) => c[0].path);
+    expect(paths).toHaveLength(2);
+    expect(paths[0][0]).toBe('push_subscriptions');
+    expect(paths[1][0]).toBe('push_endpoints');
+    expect(paths[0][1]).toBe(paths[1][1]); // same sha256 id
   });
 });
 
@@ -581,28 +846,127 @@ describe('handlePushSend', () => {
   });
 });
 
+describe('handlePushSendBatch (Bug Hunt 4 A-F6)', () => {
+  function batchBody(count = 2) {
+    return {
+      matchId: 'm-push-1',
+      requests: Array.from({ length: count }, (_, i) => {
+        const item = validBody();
+        return {
+          subscription: {
+            endpoint: `https://fcm.googleapis.com/fcm/send/sub${i}`,
+            keys: item.subscription.keys,
+          },
+          payload: item.payload,
+        };
+      }),
+    };
+  }
+
+  it('delivers every item under ONE freshness check', async () => {
+    const deps = makeDeps();
+    const result = await handlePushSendBatch(batchBody(3), deps);
+    expect(result.status).toBe(200);
+    expect(result.body.results).toEqual([{ status: 200 }, { status: 200 }, { status: 200 }]);
+    expect(deps.fetcher).toHaveBeenCalledTimes(1);
+    expect(deps.sender).toHaveBeenCalledTimes(3);
+  });
+
+  it('reports a per-item 410 so the client can clean up exactly that subscription', async () => {
+    const deps = makeDeps({
+      sender: vi.fn(async (sub: { endpoint: string }) => {
+        if (sub.endpoint.endsWith('sub1')) {
+          throw Object.assign(new Error('gone'), { statusCode: 410 });
+        }
+      }),
+    });
+    const result = await handlePushSendBatch(batchBody(2), deps);
+    expect(result.status).toBe(200);
+    expect(result.body.results).toEqual([
+      { status: 200 },
+      { status: 410, error: 'subscription-gone' },
+    ]);
+  });
+
+  it('an invalid item fails only itself; the valid items still deliver', async () => {
+    const deps = makeDeps();
+    const body = batchBody(2);
+    (body.requests[0] as { subscription: { endpoint: string } }).subscription.endpoint =
+      'http://example.com/push';
+    const result = await handlePushSendBatch(body, deps);
+    expect(result.status).toBe(200);
+    expect(result.body.results).toEqual([{ status: 400, error: 'bad-endpoint' }, { status: 200 }]);
+    expect(deps.sender).toHaveBeenCalledTimes(1);
+  });
+
+  it('envelope problems fail the whole request before any network work', async () => {
+    const deps = makeDeps();
+    expect(await handlePushSendBatch({ matchId: 'm-push-1' }, deps)).toEqual({
+      status: 400,
+      body: { error: 'bad-requests' },
+    });
+    expect(await handlePushSendBatch({ matchId: 'm-push-1', requests: [] }, deps)).toEqual({
+      status: 400,
+      body: { error: 'bad-requests' },
+    });
+    expect((await handlePushSendBatch(batchBody(51), deps)).status).toBe(400);
+    expect(await handlePushSendBatch({ matchId: 'a/b', requests: [{}] }, deps)).toEqual({
+      status: 400,
+      body: { error: 'bad-match-id' },
+    });
+    expect(deps.fetcher).not.toHaveBeenCalled();
+    expect(deps.sender).not.toHaveBeenCalled();
+  });
+
+  it('503 when VAPID is not configured; 422 when the match is not live', async () => {
+    const unconfigured = makeDeps({ vapid: null });
+    expect(await handlePushSendBatch(batchBody(), unconfigured)).toEqual({
+      status: 503,
+      body: { error: 'push-not-configured' },
+    });
+    const stale = makeDeps({
+      fetcher: vi.fn(async () => ({ ok: true, json: async () => restDoc(NOW - 10 * 60 * 1000) })),
+    });
+    expect((await handlePushSendBatch(batchBody(), stale)).status).toBe(422);
+    expect(stale.sender).not.toHaveBeenCalled();
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Repo file pins: rules + service worker
 // ---------------------------------------------------------------------------
 
-describe('firestore.rules — push_subscriptions (repo file pin)', () => {
+describe('firestore.rules — push split (repo file pin)', () => {
   const rules = fs.readFileSync(path.join(process.cwd(), 'firestore.rules'), 'utf8');
 
-  it('locks the subscription shape to exactly the five fields', () => {
+  it('locks the topics document to exactly the topics fields (Bug Hunt 4 D-MED-1)', () => {
     expect(rules).toContain('match /push_subscriptions/{subscriptionId}');
-    expect(rules).toContain(
-      "data.keys().hasOnly(['endpoint', 'p256dh', 'auth', 'topics', 'updatedAtMs'])",
-    );
+    expect(rules).toContain("data.keys().hasOnly(['topics', 'updatedAtMs'])");
     expect(rules).toContain('data.topics.size() <= 20');
-    expect(rules).toContain('data.endpoint.size() <= 1000');
+    expect(rules).toContain("data.topics.join(' ').size() <= 1819");
     expect(rules).toContain('data.updatedAtMs > 0');
   });
 
-  it('get is open, list requires sign-in, delete is open', () => {
-    const block = rules.slice(rules.indexOf('match /push_subscriptions'));
+  it('locks the endpoint document shape and keeps the collection unlistable', () => {
+    expect(rules).toContain('match /push_endpoints/{endpointId}');
+    expect(rules).toContain(
+      "data.keys().hasOnly(['endpoint', 'p256dh', 'auth', 'updatedAtMs'])",
+    );
+    expect(rules).toContain('data.endpoint.size() <= 1000');
+    const block = rules.slice(rules.indexOf('match /push_endpoints'));
+    expect(block).toContain('allow get: if true;');
+    expect(block).toContain('allow list: if false;');
+    expect(block).toContain('allow delete: if true;');
+  });
+
+  it('topics: get is open; list AND delete require sign-in', () => {
+    const block = rules.slice(
+      rules.indexOf('match /push_subscriptions'),
+      rules.indexOf('match /push_endpoints'),
+    );
     expect(block).toContain('allow get: if true;');
     expect(block).toContain('allow list: if isAuthenticated();');
-    expect(block).toContain('allow delete: if true;');
+    expect(block).toContain('allow delete: if isAuthenticated();');
   });
 });
 
@@ -614,5 +978,16 @@ describe('public/sw.js — push handlers (repo file pin)', () => {
     expect(sw).toContain('showNotification');
     expect(sw).toContain("self.addEventListener('notificationclick'");
     expect(sw).toContain('clients.openWindow');
+  });
+
+  it('Bug Hunt 4 A-F9: tag replacements re-alert (renotify)', () => {
+    expect(sw).toContain('renotify');
+  });
+
+  it("Bug Hunt 4 A-F5: only same-origin /live/ paths survive as the click-through url", () => {
+    expect(sw).toContain("startsWith('/live/')");
+    // Backslash rejection — in the sw.js source the check is
+    // written with an escaped backslash.
+    expect(sw).toContain("includes('\\\\')");
   });
 });

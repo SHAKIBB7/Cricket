@@ -20,7 +20,16 @@
  */
 
 import { useEffect, useState } from 'react';
-import { collection, deleteDoc, doc, onSnapshot, setDoc } from 'firebase/firestore';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  setDoc,
+} from 'firebase/firestore';
 import { checkFirebaseConfigured, firestore } from '../auth/firebase';
 
 const COLLECTION = 'live_matches';
@@ -35,6 +44,16 @@ export const VIEWER_STALE_MS = 90_000;
  * snapshot event arrives (a departed viewer's doc never changes
  * again, so onSnapshot alone would freeze the count). */
 const RECOUNT_MS = 15_000;
+/** Bug Hunt 4 (D-MED-2, client half): the count listener is
+ * bounded to the newest MAX_COUNTED_VIEWERS heartbeat docs. The
+ * viewers subcollection is public-write by design, so a flood of
+ * forged viewer docs would otherwise be delivered in full to
+ * every watching client on every change, amplifying Firestore
+ * read cost without bound. The displayed count therefore caps at
+ * this many simultaneous viewers — far above any real audience
+ * for a local broadcast. (The write-flood vector itself is a
+ * rules / platform matter, handled outside this service.) */
+export const MAX_COUNTED_VIEWERS = 200;
 
 /**
  * Pure staleness count (unit-tested): how many heartbeat docs are
@@ -132,7 +151,8 @@ export function registerViewerPresence(matchId: string): () => void {
  * Subscribe to the live viewer count for a match. The callback
  * receives null when presence is unavailable (Firebase
  * unconfigured / subscription error) so the UI can hide the chip
- * instead of showing a wrong zero.
+ * instead of showing a wrong zero. A listener error is terminal:
+ * null is reported once and the local re-count stops with it.
  */
 export function subscribeViewerCount(
   matchId: string,
@@ -144,19 +164,39 @@ export function subscribeViewerCount(
   }
   let lastDocs: { ts?: unknown }[] = [];
   let stopped = false;
-  const unsub = onSnapshot(
+  // Bug Hunt 4 (C-LOW-1): a Firestore onSnapshot error is terminal
+  // — the listener never delivers again. Once errored, the local
+  // re-count must stop too: it would otherwise keep recomputing
+  // from the frozen lastDocs and overwrite the reported null with
+  // a stale count on the next tick, resurrecting a chip the error
+  // had correctly hidden.
+  let errored = false;
+  const recount = setInterval(() => {
+    if (!stopped && !errored) onCount(countActiveViewers(lastDocs, Date.now()));
+  }, RECOUNT_MS);
+  const viewersQuery = query(
     collection(firestore, COLLECTION, matchId, VIEWERS_SUBCOLLECTION),
+    orderBy('ts', 'desc'),
+    limit(MAX_COUNTED_VIEWERS),
+  );
+  const unsub = onSnapshot(
+    viewersQuery,
     (snap) => {
-      lastDocs = snap.docs.map((d) => d.data() as { ts?: unknown });
-      if (!stopped) onCount(countActiveViewers(lastDocs, Date.now()));
+      if (stopped || errored) return;
+      // Newest-first from the bounded query; the slice keeps the
+      // cap a local invariant even if a backend ever returned
+      // more docs than the limit asked for.
+      lastDocs = snap.docs
+        .slice(0, MAX_COUNTED_VIEWERS)
+        .map((d) => d.data() as { ts?: unknown });
+      onCount(countActiveViewers(lastDocs, Date.now()));
     },
     () => {
+      errored = true;
+      clearInterval(recount);
       if (!stopped) onCount(null);
     },
   );
-  const recount = setInterval(() => {
-    if (!stopped) onCount(countActiveViewers(lastDocs, Date.now()));
-  }, RECOUNT_MS);
   return () => {
     stopped = true;
     clearInterval(recount);

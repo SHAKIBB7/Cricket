@@ -75,9 +75,40 @@ const round2 = (n: number): number => Math.round(n * 100) / 100;
 
 /** Legal balls in one over row, counted from its ball tokens —
  * the same heuristic the viewer's chip rows use (any token
- * carrying a wide/no-ball marker is not a legal delivery). */
+ * carrying a wide/no-ball marker is not a legal delivery).
+ * Fallback only: see legalBallsPerOver for why token counting
+ * cannot be the primary source. */
 function legalBallsIn(over: LiveOverSummary): number {
   return (over.balls ?? []).filter((tok) => !tok.includes('wd') && !tok.includes('nb')).length;
+}
+
+/** Per-over legal-ball counts aligned with `overs`.
+ *
+ * Bug Hunt 4: token counting miscounts any over where a wicket
+ * fell on a wide or a no-ball. ballToken checks the wicket
+ * before the extra, so a stumping off a wide (or a run-out off
+ * a no-ball) emits a bare "W" that the token heuristic reads as
+ * a legal delivery — the over counts 7 balls and every CRR/RRR
+ * and DLS-par point from it on is computed on the wrong ball
+ * count. The display tokens cannot change (the viewer's chips
+ * render them verbatim), so when the innings' true legal-ball
+ * total is known, derive the counts structurally instead:
+ * every over row before the last is a completed over — exactly
+ * 6 legal balls, or 0 for a penalty-only row with no ball
+ * tokens — and the last row takes whatever of the total
+ * remains, which also keeps a partial final over exact. */
+function legalBallsPerOver(inn: LiveInningsSummary, overs: LiveOverSummary[]): number[] {
+  const total = inn.ballsBowled;
+  if (!(total > 0)) return overs.map(legalBallsIn);
+  let used = 0;
+  return overs.map((o, i) => {
+    if ((o.balls ?? []).length === 0) return 0;
+    if (i < overs.length - 1) {
+      used += 6;
+      return 6;
+    }
+    return Math.max(0, Math.min(6, total - used));
+  });
 }
 
 export interface LiveRatePoint {
@@ -101,12 +132,14 @@ export function crrRrrSeries(
   totalOvers: number,
 ): LiveRatePoint[] {
   const overs = [...(inn.overs ?? [])].sort((a, b) => a.over - b.over);
+  const legal = legalBallsPerOver(inn, overs);
   const points: LiveRatePoint[] = [];
   let cumRuns = 0;
   let cumBalls = 0;
-  for (const o of overs) {
+  for (let idx = 0; idx < overs.length; idx++) {
+    const o = overs[idx];
     cumRuns += o.runs;
-    cumBalls += legalBallsIn(o);
+    cumBalls += legal[idx];
     if (cumBalls === 0) continue;
     const needed = target - cumRuns;
     const ballsLeft = totalOvers * 6 - cumBalls;
@@ -136,11 +169,13 @@ export function dlsParSeries(
   totalOvers: number,
 ): LiveParPoint[] {
   const overs = [...(inn.overs ?? [])].sort((a, b) => a.over - b.over);
+  const legal = legalBallsPerOver(inn, overs);
   const points: LiveParPoint[] = [];
   let cumBalls = 0;
   let cumWickets = 0;
-  for (const o of overs) {
-    cumBalls += legalBallsIn(o);
+  for (let idx = 0; idx < overs.length; idx++) {
+    const o = overs[idx];
+    cumBalls += legal[idx];
     cumWickets += o.wickets;
     if (cumBalls === 0) continue;
     const par = dlsParScore({ team1Runs, totalOvers, ballsBowled: cumBalls, wicketsLost: cumWickets });

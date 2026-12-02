@@ -18,6 +18,9 @@ const fsMock = vi.hoisted(() => ({
   setDoc: vi.fn(),
   deleteDoc: vi.fn(),
   onSnapshot: vi.fn(),
+  query: vi.fn(),
+  orderBy: vi.fn(),
+  limit: vi.fn(),
 }));
 
 vi.mock('firebase/firestore', () => ({
@@ -26,6 +29,9 @@ vi.mock('firebase/firestore', () => ({
   setDoc: fsMock.setDoc,
   deleteDoc: fsMock.deleteDoc,
   onSnapshot: fsMock.onSnapshot,
+  query: fsMock.query,
+  orderBy: fsMock.orderBy,
+  limit: fsMock.limit,
 }));
 
 vi.mock('../infrastructure/auth/firebase', () => ({
@@ -67,6 +73,11 @@ beforeEach(() => {
   fsMock.setDoc.mockReset().mockResolvedValue(undefined);
   fsMock.deleteDoc.mockReset().mockResolvedValue(undefined);
   fsMock.onSnapshot.mockReset();
+  // Query-chain stubs for subscribeViewerCount's bounded listener:
+  // query() passes its ref through so onSnapshot sees a plain ref.
+  fsMock.query.mockReset().mockImplementation((ref: any) => ref);
+  fsMock.orderBy.mockReset().mockImplementation(() => ({}));
+  fsMock.limit.mockReset().mockImplementation(() => ({}));
   stubWindow();
 });
 
@@ -120,7 +131,11 @@ describe('firestore.rules — viewers subcollection (repo file pin)', () => {
     expect(rules).toContain('match /viewers/{viewerId}');
     expect(rules).toContain("request.resource.data.keys().hasOnly(['ts'])");
     expect(rules).toContain('request.resource.data.ts > 0');
-    expect(rules).toContain('request.resource.data.ts <= request.time.toMillis() + 300000');
+    // Bug Hunt 4 D-LOW-4: the future-ts bound was widened from
+    // 5 min to 15 min so viewers with moderately fast device
+    // clocks are still counted (the client-side clamp keeps a
+    // forged far-future ts from pinning a phantom viewer).
+    expect(rules).toContain('request.resource.data.ts <= request.time.toMillis() + 900000');
   });
 });
 
@@ -200,6 +215,62 @@ describe('subscribeViewerCount — snapshot counts that decay locally', () => {
     const unsub = svc.subscribeViewerCount('m-err', (c) => counts.push(c));
     errCb!(new Error('permission-denied'));
     expect(counts[counts.length - 1]).toBeNull();
+    unsub();
+  });
+
+  it('Bug Hunt 4 C-LOW-1: a terminal listener error stops the re-count — no stale count resurrects over the null', async () => {
+    vi.useFakeTimers();
+    let snapCb: ((snap: any) => void) | null = null;
+    let errCb: ((e: any) => void) | null = null;
+    fsMock.onSnapshot.mockImplementation((_ref: any, next: any, err: any) => {
+      snapCb = next;
+      errCb = err;
+      return () => undefined;
+    });
+    const svc = await loadService();
+    const counts: (number | null)[] = [];
+    const unsub = svc.subscribeViewerCount('m-err-decay', (c) => counts.push(c));
+
+    const t0 = Date.now();
+    snapCb!({ docs: [{ data: () => ({ ts: t0 }) }, { data: () => ({ ts: t0 - 1000 }) }] });
+    expect(counts[counts.length - 1]).toBe(2);
+
+    errCb!(new Error('permission-denied'));
+    expect(counts[counts.length - 1]).toBeNull();
+    const afterError = counts.length;
+
+    // Several re-count ticks pass. The error is terminal, so the
+    // count must stay null — the frozen snapshot must NOT be
+    // recomputed into a resurrected "2".
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(counts.length).toBe(afterError);
+    expect(counts[counts.length - 1]).toBeNull();
+    unsub();
+  });
+
+  it('Bug Hunt 4 D-MED-2 (client half): the listener is bounded to the newest 200 heartbeats', async () => {
+    vi.useFakeTimers();
+    let snapCb: ((snap: any) => void) | null = null;
+    fsMock.onSnapshot.mockImplementation((_ref: any, next: any) => {
+      snapCb = next;
+      return () => undefined;
+    });
+    const svc = await loadService();
+    const counts: (number | null)[] = [];
+    const unsub = svc.subscribeViewerCount('m-flood', (c) => counts.push(c));
+
+    // The Firestore query itself is bounded: newest first, capped.
+    expect(fsMock.orderBy).toHaveBeenCalledWith('ts', 'desc');
+    expect(fsMock.limit).toHaveBeenCalledWith(svc.MAX_COUNTED_VIEWERS);
+    expect(svc.MAX_COUNTED_VIEWERS).toBe(200);
+
+    // Even if a snapshot ever delivered more docs than the limit
+    // (a flood), the counted/displayed value caps at the bound.
+    const t0 = Date.now();
+    snapCb!({
+      docs: Array.from({ length: 250 }, () => ({ data: () => ({ ts: t0 }) })),
+    });
+    expect(counts[counts.length - 1]).toBe(200);
     unsub();
   });
 });

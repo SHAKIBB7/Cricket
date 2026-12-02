@@ -1,12 +1,12 @@
 /**
  * Cricket Scorer Pro — Enterprise Service Worker
- * Version: 2.2.27 (keep in step with CACHE_VERSION below)
+ * Version: 2.2.28 (keep in step with CACHE_VERSION below)
  *
  * Provides offline-first application shell caching, resilient runtime caching,
  * atomic cache migrations, safe update lifecycle, and background sync triggers.
  */
 
-const CACHE_VERSION = 'v2.2.27';
+const CACHE_VERSION = 'v2.2.28';
 const SHELL_CACHE = `cric-scorer-shell-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `cric-scorer-runtime-${CACHE_VERSION}`;
 const STATIC_ASSET_CACHE = `cric-scorer-static-${CACHE_VERSION}`;
@@ -464,10 +464,30 @@ self.addEventListener('sync', (event) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // Payloads are JSON { title, body, url, tag } built by
 // LivePushService and delivered by /api/push/send. The url is an
-// absolute /live/{matchId} URL constructed server-side; anything
-// that is not a same-origin path is dropped to '/' rather than
+// absolute /live/{matchId} URL constructed server-side from the
+// request origin. pushTargetUrl() reduces it to a same-origin
+// /live/ path — anything else (foreign origin, another app path,
+// a backslash anywhere: WHATWG URL parsing treats '\' as '/' for
+// special schemes, so '/\evil.com' would otherwise resolve
+// off-origin — Bug Hunt 4 A-F5) is dropped to '/' rather than
 // trusted. A malformed payload still shows a generic notification
 // (userVisibleOnly subscriptions must show SOMETHING per push).
+function pushTargetUrl(raw) {
+  if (typeof raw !== 'string' || raw.includes('\\')) return '/';
+  let path = raw;
+  if (!path.startsWith('/')) {
+    try {
+      const parsed = new URL(raw);
+      if (parsed.origin !== self.location.origin) return '/';
+      path = parsed.pathname + parsed.search;
+    } catch {
+      return '/';
+    }
+  }
+  if (path.includes('\\')) return '/';
+  return path.startsWith('/live/') ? path : '/';
+}
+
 self.addEventListener('push', (event) => {
   let data = {};
   try {
@@ -481,15 +501,19 @@ self.addEventListener('push', (event) => {
   }
   const title =
     typeof data.title === 'string' && data.title ? data.title : 'Cricket Scorer Pro';
-  const url =
-    typeof data.url === 'string' && data.url.startsWith('/') && !data.url.startsWith('//')
-      ? data.url
-      : '/';
+  const url = pushTargetUrl(data.url);
+  const tag = typeof data.tag === 'string' && data.tag ? data.tag : undefined;
   const options = {
     body: typeof data.body === 'string' ? data.body : '',
     icon: '/assets/icon/cricket.png',
     badge: '/apple-touch-icon.png',
-    tag: typeof data.tag === 'string' && data.tag ? data.tag : undefined,
+    tag,
+    // Bug Hunt 4 A-F9: every wicket of a match shares one tag, so
+    // each new wicket REPLACES the previous notification — without
+    // renotify the replacement lands silently on platforms that
+    // require it (no sound/vibration for wickets 2..10). renotify
+    // is only valid alongside a tag, hence the conditional.
+    renotify: tag !== undefined,
     data: { url },
   };
   event.waitUntil(self.registration.showNotification(title, options));

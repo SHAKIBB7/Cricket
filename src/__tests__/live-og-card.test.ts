@@ -77,6 +77,25 @@ describe('parseFirestoreLiveDoc', () => {
     expect(card?.scoreB).toBe('108-9 (6)');
   });
 
+  it('Bug Hunt 4 C-LOW-4: identical team names fall back to innings order — both real scores, not the first innings twice', () => {
+    const json = {
+      fields: {
+        teamA: s('TIGERS'),
+        teamB: s('TIGERS'),
+        status: s('live'),
+        statusLine: s('TIGERS 150/2 (15.0 ov)'),
+        innings: arr([
+          map({ team: s('TIGERS'), runs: i(100), wickets: i(4), oversText: s('20.0') }),
+          map({ team: s('TIGERS'), runs: i(150), wickets: i(2), oversText: s('15.0') }),
+        ]),
+      },
+    };
+    const card = parseFirestoreLiveDoc(json);
+    expect(card?.found).toBe(true);
+    expect(card?.scoreA).toBe('100-4 (20.0)');
+    expect(card?.scoreB).toBe('150-2 (15.0)');
+  });
+
   it('rejects payloads without the fields envelope or team names', () => {
     expect(parseFirestoreLiveDoc(null)).toBeNull();
     expect(parseFirestoreLiveDoc({})).toBeNull();

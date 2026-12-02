@@ -5,7 +5,7 @@
  * snapshot as-is.
  */
 
-import type { DomainEvent, InningsData, MatchScorecard } from '../cricket/types';
+import type { DismissalType, DomainEvent, InningsData, MatchScorecard } from '../cricket/types';
 import { ballFeedText, ballScoredPayload, ballToken, isBallScored } from './ballText';
 import type {
   LiveBatterLine,
@@ -22,6 +22,7 @@ import type {
   LiveWagonBatter,
 } from './types';
 import { predictChaseWinPct } from './winPredictor';
+import { isBowlerCredited } from '../cricket/dismissals';
 import { aggregateWagonByBatter } from '../cricket/wagonWheel';
 import { getBattedPlayers, getDidNotBatNames } from '../cricket/battingCard';
 import { teamPlayerNames } from '../teams/playerIdentity';
@@ -176,7 +177,22 @@ function replayDetail(
   penalties: PenaltyEventView[],
   ctx: ReplayContext,
 ): ReplayResult {
-  const batterByOver = new Map<string, Map<number, number>>();
+  // Bug hunt 4 B-LOW-5 (Manhattan half): keying the per-over runs
+  // by striker NAME alone merged two DISTINCT same-named batters
+  // of one innings into a single Manhattan entry. Payloads carry
+  // no player id, but they do carry the dismissal — a dismissed
+  // batter cannot bat again in the innings, so a dismissal of a
+  // name closes its current spell and the name's next ball opens
+  // a NEW entry (duplicate display names, mirroring the
+  // scorecard's two lines and aggregateWagonByBatter's spell
+  // split). A retired-hurt batter is the exception — not out, may
+  // resume — so a hurt retirement never closes a spell. Two
+  // same-named batters at the crease TOGETHER with no dismissal
+  // of that name between their balls remain indistinguishable
+  // from name-only payloads and still share an entry.
+  const batterSpells: { name: string; byOver: Map<number, number> }[] = [];
+  const currentSpellByName = new Map<string, Map<number, number>>();
+  const dismissedBatterNames = new Set<string>();
   const batterCumRuns = new Map<string, number>();
   const batterCumBalls = new Map<string, number>();
   const bowlerWickets = new Map<string, number>();
@@ -261,10 +277,12 @@ function replayDetail(
       const credited = !p.isWide && !p.isByes && !p.isLegByes ? (p.runsScored ?? 0) : 0;
       const dismissedHere = p.isWicket && (p.dismissedBatter ?? striker) === striker;
       if (faced || credited > 0 || dismissedHere) {
-        let byOver = batterByOver.get(striker);
-        if (!byOver) {
+        let byOver = currentSpellByName.get(striker);
+        if (!byOver || dismissedBatterNames.has(striker)) {
           byOver = new Map();
-          batterByOver.set(striker, byOver);
+          batterSpells.push({ name: striker, byOver });
+          currentSpellByName.set(striker, byOver);
+          dismissedBatterNames.delete(striker);
         }
         if (credited > 0) byOver.set(over, (byOver.get(over) ?? 0) + credited);
       }
@@ -293,7 +311,17 @@ function replayDetail(
     if (p.isWicket) {
       teamWickets += 1;
       moments.push({ overText: v.overText, kind: 'wicket', text: ballFeedText(p).text });
-      if (p.bowler) {
+      // Bug Hunt 4 (HIGH): the five-fer count must credit the
+      // bowler exactly as the scoring engine's bowling card does —
+      // only bowler-credited dismissals (Bowled/Caught/LBW/Stumped/
+      // Hit Wicket). Run Out, Retired Out, Obstructing the Field,
+      // Timed Out and Hit the Ball Twice are team wickets; counting
+      // them here announced "Five wickets" for a bowler the card
+      // credited with four. isBowlerCredited is the engine's own
+      // source of truth and, like the engine's
+      // `!dismissalType || isBowlerCredited(...)`, treats a missing
+      // dismissalType (legacy events) as credited.
+      if (p.bowler && isBowlerCredited(p.dismissalType as DismissalType | undefined)) {
         const n = (bowlerWickets.get(p.bowler) ?? 0) + 1;
         bowlerWickets.set(p.bowler, n);
         if (n === 5) {
@@ -303,6 +331,16 @@ function replayDetail(
             text: `Five wickets for ${p.bowler}`,
           });
         }
+      }
+      // Bug hunt 4 B-LOW-5: close the dismissed batter's
+      // Manhattan spell (see the batterSpells note above). For a
+      // non-striker run out this names the non-striker, so the
+      // striker's own spell is untouched; a hurt retirement never
+      // closes a spell.
+      const dismissalType = p.dismissalType ?? '';
+      if (dismissalType !== 'Retired Hurt' && dismissalType !== 'Retire Hurt') {
+        const dismissed = p.dismissedBatter ?? striker;
+        if (dismissed) dismissedBatterNames.add(dismissed);
       }
     }
 
@@ -318,9 +356,9 @@ function replayDetail(
   return {
     winPctByOver: ctx.target != null && winSeries.length > 0 ? winSeries : null,
     batterOvers:
-      batterByOver.size === 0
+      batterSpells.length === 0
         ? null
-        : [...batterByOver.entries()].map(([name, byOver]) => ({
+        : batterSpells.map(({ name, byOver }) => ({
             name,
             runsByOver: Array.from({ length: maxOver }, (_, i) => byOver.get(i + 1) ?? 0),
           })),

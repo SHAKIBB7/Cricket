@@ -167,13 +167,13 @@ describe('Live viewer — push bell + follow toggles (Phase 5)', () => {
     container.remove();
   });
 
-  function mount() {
+  function mount(doc: LiveMatchDocument = v2Doc()) {
     act(() => {
       root.render(<LiveMatchPage />);
     });
     expect(watch.cb).toBeTypeOf('function');
     act(() => {
-      watch.cb!(v2Doc());
+      watch.cb!(doc);
     });
   }
 
@@ -236,6 +236,47 @@ describe('Live viewer — push bell + follow toggles (Phase 5)', () => {
 
     clickButtonWhere((b) => (b.textContent ?? '').trim() === 'Follow');
     expect(pushState.toggleFollow).toHaveBeenCalledWith('SULTANPUR');
+  });
+
+  it('Bug Hunt 4 C-LOW-5: a completed match renders no bell — a subscription there could never fire', () => {
+    mount({ ...v2Doc(), status: 'completed', resultText: 'SULTANPUR won by 12 runs' });
+    expect(buttonByLabel('Notify me')).toBeUndefined();
+    expect(buttonByLabel('Notifications on')).toBeUndefined();
+  });
+
+  it('Bug Hunt 4 C-LOW-4: identical team names render ONE follow row and no duplicate-key warnings', () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const base = v2Doc();
+      mount({
+        ...base,
+        teamA: 'TIGERS',
+        teamB: 'TIGERS',
+        innings: base.innings.map((inn) => ({ ...inn, team: 'TIGERS', bowlingTeam: 'TIGERS' })),
+        current: base.current
+          ? { ...base.current, battingTeam: 'TIGERS', bowlingTeam: 'TIGERS' }
+          : base.current,
+        squads: { teamA: ['PLAYER ONE', 'PLAYER TWO'], teamB: ['PLAYER THREE'] },
+      });
+      clickButtonWhere((b) => (b.textContent ?? '').trim() === 'Info');
+
+      const followButtons = Array.from(container.querySelectorAll('button')).filter((b) =>
+        ['Follow', 'Following'].includes((b.textContent ?? '').trim()),
+      );
+      expect(followButtons).toHaveLength(1);
+
+      // Both squads still render (two blocks), keyed by position.
+      const text = container.textContent ?? '';
+      expect(text).toContain('PLAYER ONE');
+      expect(text).toContain('PLAYER THREE');
+
+      const keyWarnings = errSpy.mock.calls.filter((args) =>
+        String(args[0]).includes('same key'),
+      );
+      expect(keyWarnings).toHaveLength(0);
+    } finally {
+      errSpy.mockRestore();
+    }
   });
 
   it('Info tab: a followed team reads Following', () => {

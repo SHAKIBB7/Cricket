@@ -172,6 +172,39 @@ describe('delta publish — write path', () => {
     expect(svc.getLivePublishHealth('d-same')?.state).toBe('ok');
   });
 
+  it('Bug Hunt 4 A-F2: a stale no-change republish refreshes updatedAtMs with a one-field heartbeat write', async () => {
+    vi.useFakeTimers();
+    const svc = await loadService();
+    await publishAndSettle(svc, snapshot('d-beat'));
+    fsMock.setDoc.mockClear();
+    fsMock.updateDoc.mockClear();
+
+    // +5 minutes: the remembered document is still fresh — the
+    // no-change publish writes nothing at all.
+    await vi.advanceTimersByTimeAsync(5 * 60 * 1000);
+    await publishAndSettle(svc, snapshot('d-beat'));
+    expect(fsMock.setDoc).not.toHaveBeenCalled();
+    expect(fsMock.updateDoc).not.toHaveBeenCalled();
+
+    // +7 hours: without a refresh the server updatedAtMs would
+    // cross the viewers' 6h staleness cutoff while the match sits
+    // idle (rain delay) — the republish now sends exactly one
+    // write carrying exactly one field.
+    await vi.advanceTimersByTimeAsync(7 * 3600 * 1000);
+    await publishAndSettle(svc, snapshot('d-beat'));
+    expect(fsMock.setDoc).not.toHaveBeenCalled();
+    expect(fsMock.updateDoc).toHaveBeenCalledTimes(1);
+    expect(Object.keys(fsMock.updateDoc.mock.calls[0][1])).toEqual(['updatedAtMs']);
+    expect(svc.getLivePublishHealth('d-beat')?.state).toBe('ok');
+
+    // The heartbeat re-based the remembered document: another
+    // no-change republish soon after writes nothing again.
+    fsMock.updateDoc.mockClear();
+    await publishAndSettle(svc, snapshot('d-beat'));
+    expect(fsMock.updateDoc).not.toHaveBeenCalled();
+    expect(fsMock.setDoc).not.toHaveBeenCalled();
+  });
+
   it('updateDoc not-found falls back to a full setDoc and counts as success', async () => {
     vi.useFakeTimers();
     const svc = await loadService();
@@ -210,7 +243,10 @@ describe('delta publish — write path', () => {
 
     fsMock.updateDoc.mockResolvedValue(undefined);
     svc.publishLiveMatch('uid-1', snapshot('d-retry', { statusLine: 'v2' }));
-    await vi.advanceTimersByTimeAsync(0);
+    // Since Bug Hunt 4 A-F3 the republish itself defers to the
+    // failed write's backoff (2s) instead of attempting at once;
+    // the backoff timer is what delivers the retry asserted here.
+    await vi.advanceTimersByTimeAsync(2000);
     const lastPayload = fsMock.updateDoc.mock.calls[fsMock.updateDoc.mock.calls.length - 1][1];
     expect(lastPayload.statusLine).toBe('v2');
     expect(svc.getLivePublishHealth('d-retry')?.state).toBe('ok');

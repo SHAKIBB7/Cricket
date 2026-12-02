@@ -36,13 +36,32 @@ function CardViewerCount({ matchId }: { matchId: string }) {
   );
 }
 
-function teamScoreLine(doc: LiveMatchDocument, team: string): { text: string; batting: boolean } {
-  const inn = doc.innings.find((i) => i.team === team);
-  if (!inn) return { text: 'Yet to bat', batting: false };
-  return {
-    text: `${inn.runs}/${inn.wickets} (${inn.oversText} ov)`,
-    batting: doc.current?.battingTeam === team && doc.status === 'live',
+function teamScoreLines(
+  doc: LiveMatchDocument,
+): [{ text: string; batting: boolean }, { text: string; batting: boolean }] {
+  // Bug Hunt 4 (C-LOW-4): rows are matched to innings by name, but
+  // two user teams can share a name. Claiming innings as they are
+  // matched makes the second same-named row fall through to the
+  // next innings with that name instead of repeating the first
+  // innings' score on both rows.
+  const used = new Set<number>();
+  const lineFor = (team: string): { text: string; batting: boolean } => {
+    const idx = doc.innings.findIndex((inn, i) => inn.team === team && !used.has(i));
+    if (idx < 0) return { text: 'Yet to bat', batting: false };
+    used.add(idx);
+    const inn = doc.innings[idx];
+    return {
+      text: `${inn.runs}/${inn.wickets} (${inn.oversText} ov)`,
+      batting:
+        doc.status === 'live' &&
+        doc.current?.battingTeam === team &&
+        // With identical names the name alone cannot say which
+        // row is batting; the innings the live `current` block
+        // describes is the latest one in the array.
+        (doc.teamA !== doc.teamB || idx === doc.innings.length - 1),
+    };
   };
+  return [lineFor(doc.teamA), lineFor(doc.teamB)];
 }
 
 export function LiveNowSection() {
@@ -101,8 +120,7 @@ export function LiveNowSection() {
       </div>
 
       {visibleDocs.map((doc) => {
-        const a = teamScoreLine(doc, doc.teamA);
-        const b = teamScoreLine(doc, doc.teamB);
+        const [a, b] = teamScoreLines(doc);
         const striker = doc.current?.striker;
         const bowler = doc.current?.bowler;
         return (
@@ -133,7 +151,9 @@ export function LiveNowSection() {
             {[doc.teamA, doc.teamB].map((team, i) => {
               const line = i === 0 ? a : b;
               return (
-                <div key={team} className="flex items-baseline gap-2 py-0.5">
+                // C-LOW-4: key by position too — the two rows can
+                // carry the same team display name.
+                <div key={`${team}-${i}`} className="flex items-baseline gap-2 py-0.5">
                   <span
                     className={`truncate text-[15px] font-bold ${line.batting ? 'text-[var(--foreground)]' : 'text-slate-600 dark:text-slate-300'}`}
                   >

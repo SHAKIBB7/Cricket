@@ -19,6 +19,8 @@ import { EventSourcedMatchEngine } from '../domain/cricket/match-engine/EventSou
 import {
   aggregateWagonByBatter,
   aggregateWagonFromEvents,
+  aggregateWagonFromEventsForTeam,
+  inningsBattingTeams,
   isValidShotZone,
   normalizeShotZone,
   shotZoneCenterAngle,
@@ -146,6 +148,27 @@ describe('wagon wheel — setBallShotZone (post-score attach)', () => {
     expect(engine.setBallShotZone(1, 0, 9)).toBe(false);
     expect(engine.setBallShotZone(3, 0, 2)).toBe(false);
   });
+
+  it('refuses to stamp a zone on a wide, byes or leg-byes (D-LOW-2)', () => {
+    const engine = makeEngine();
+    engine.scoreBall({ runsScored: 0, isWide: true });
+    engine.scoreBall({ runsScored: 2, isByes: true });
+    engine.scoreBall({ runsScored: 1, isLegByes: true });
+    expect(engine.setBallShotZone(1, 0, 2)).toBe(false);
+    expect(engine.setBallShotZone(1, 1, 2)).toBe(false);
+    expect(engine.setBallShotZone(1, 2, 2)).toBe(false);
+    for (const ball of scoredBalls(engine)) {
+      expect('shotZone' in ball.payload).toBe(false);
+      expect('shotZone' in (ball.payload.ballInput as object)).toBe(false);
+    }
+  });
+
+  it('still stamps a zone on a no-ball with bat runs (an eligible ball)', () => {
+    const engine = makeEngine();
+    engine.scoreBall({ runsScored: 2, isNoBall: true });
+    expect(engine.setBallShotZone(1, 0, 5)).toBe(true);
+    expect(scoredBalls(engine)[0].payload.shotZone).toBe(5);
+  });
 });
 
 describe('wagon wheel — historical ball edit preservation', () => {
@@ -166,6 +189,44 @@ describe('wagon wheel — historical ball edit preservation', () => {
     engine.scoreBall({ runsScored: 4, shotZone: 3 });
     expect(engine.editHistoricalBall(0, 1, { runsScored: 4, shotZone: 6 })).toBe(true);
     expect(scoredBalls(engine)[0].payload.shotZone).toBe(6);
+  });
+
+  it('converting a bat ball to a wide DROPS the zone, and it stays dropped (D-LOW-1)', () => {
+    const engine = makeEngine();
+    engine.scoreBall({ runsScored: 4, shotZone: 2 });
+    expect(engine.editHistoricalBall(0, 1, { runsScored: 0, isWide: true })).toBe(true);
+    const [wide] = scoredBalls(engine);
+    expect(wide.payload.isWide).toBe(true);
+    expect('shotZone' in wide.payload).toBe(false);
+    expect('shotZone' in (wide.payload.ballInput as object)).toBe(false);
+    // Converting back to a legal ball must NOT resurrect the zone —
+    // the modal pre-fills from the stored ball and shows none.
+    expect(engine.editHistoricalBall(0, 1, { runsScored: 4 })).toBe(true);
+    const [back] = scoredBalls(engine);
+    expect(back.payload.isWide).toBe(false);
+    expect('shotZone' in back.payload).toBe(false);
+    expect('shotZone' in (back.payload.ballInput as object)).toBe(false);
+  });
+
+  it('converting a bat ball to byes or leg-byes also drops the zone (D-LOW-1)', () => {
+    const byes = makeEngine();
+    byes.scoreBall({ runsScored: 4, shotZone: 2 });
+    expect(byes.editHistoricalBall(0, 1, { runsScored: 2, isByes: true })).toBe(true);
+    expect('shotZone' in scoredBalls(byes)[0].payload).toBe(false);
+
+    const legByes = makeEngine();
+    legByes.scoreBall({ runsScored: 4, shotZone: 2 });
+    expect(legByes.editHistoricalBall(0, 1, { runsScored: 1, isLegByes: true })).toBe(true);
+    expect('shotZone' in scoredBalls(legByes)[0].payload).toBe(false);
+  });
+
+  it('a runs-only edit (4 → 6) that never touches the zone keeps it (D-LOW-1)', () => {
+    const engine = makeEngine();
+    engine.scoreBall({ runsScored: 4, shotZone: 2 });
+    expect(engine.editHistoricalBall(0, 1, { runsScored: 6 })).toBe(true);
+    const [edited] = scoredBalls(engine);
+    expect(edited.payload.runsScored).toBe(6);
+    expect(edited.payload.shotZone).toBe(2);
   });
 });
 
@@ -228,6 +289,78 @@ describe('wagon wheel — aggregation', () => {
     expect(byBatter![1].shotsByZone).toEqual([1, 0, 0, 0, 0, 0, 0, 0]);
   });
 
+  it('two same-named batters in one innings get separate entries once the first is out (B-LOW-5)', () => {
+    // RAHIM #1 scores 10 through Cover in over 1 and is bowled;
+    // a DIFFERENT RAHIM scores 20 through Midwicket in over 3.
+    // Name-only keying merged them into one 30-run entry.
+    const payloads = [
+      { inningsNumber: 1, overNumber: 1, runsScored: 4, shotZone: 2, striker: 'RAHIM' },
+      { inningsNumber: 1, overNumber: 1, runsScored: 6, shotZone: 2, striker: 'RAHIM' },
+      {
+        inningsNumber: 1,
+        overNumber: 1,
+        runsScored: 0,
+        striker: 'RAHIM',
+        isWicket: true,
+        dismissalType: 'Bowled',
+        dismissedBatter: 'RAHIM',
+      },
+      { inningsNumber: 1, overNumber: 3, runsScored: 6, shotZone: 5, striker: 'RAHIM' },
+      { inningsNumber: 1, overNumber: 3, runsScored: 6, shotZone: 5, striker: 'RAHIM' },
+      { inningsNumber: 1, overNumber: 3, runsScored: 4, shotZone: 5, striker: 'RAHIM' },
+      { inningsNumber: 1, overNumber: 3, runsScored: 4, shotZone: 5, striker: 'RAHIM' },
+    ];
+    const byBatter = aggregateWagonByBatter(payloads as never);
+    expect(byBatter).not.toBeNull();
+    expect(byBatter!).toHaveLength(2);
+    // Duplicate display names, mirroring the scorecard's two lines.
+    expect(byBatter![0].name).toBe('RAHIM');
+    expect(byBatter![1].name).toBe('RAHIM');
+    expect(byBatter![0].runsByZone[2]).toBe(10);
+    expect(byBatter![0].shots).toBe(2);
+    expect(byBatter![1].runsByZone[5]).toBe(20);
+    expect(byBatter![1].shots).toBe(4);
+  });
+
+  it('a non-striker run out also closes that name\'s spell (B-LOW-5)', () => {
+    const payloads = [
+      { inningsNumber: 1, runsScored: 4, shotZone: 2, striker: 'RAHIM' },
+      // RAHIM is run out at the non-striker's end off OTHER's ball.
+      {
+        inningsNumber: 1,
+        runsScored: 1,
+        striker: 'OTHER',
+        isWicket: true,
+        dismissalType: 'Run Out',
+        dismissedBatter: 'RAHIM',
+      },
+      { inningsNumber: 1, runsScored: 6, shotZone: 5, striker: 'RAHIM' },
+    ];
+    const byBatter = aggregateWagonByBatter(payloads as never);
+    expect(byBatter!).toHaveLength(2);
+    expect(byBatter![0].runsByZone[2]).toBe(4);
+    expect(byBatter![1].runsByZone[5]).toBe(6);
+  });
+
+  it('a retired-hurt spell is NOT split — the batter may resume (B-LOW-5)', () => {
+    const payloads = [
+      { inningsNumber: 1, runsScored: 4, shotZone: 2, striker: 'RAHIM' },
+      {
+        inningsNumber: 1,
+        runsScored: 0,
+        striker: 'RAHIM',
+        isWicket: true,
+        dismissalType: 'Retired Hurt',
+        dismissedBatter: 'RAHIM',
+      },
+      { inningsNumber: 1, runsScored: 6, shotZone: 2, striker: 'RAHIM' },
+    ];
+    const byBatter = aggregateWagonByBatter(payloads as never);
+    expect(byBatter!).toHaveLength(1);
+    expect(byBatter![0].runsByZone[2]).toBe(10);
+    expect(byBatter![0].shots).toBe(2);
+  });
+
   it('strongest zone breaks a runs tie by shots and reports the exact share', () => {
     const agg = aggregateWagonFromEvents(wagonEvents, new Set(['RIYAD']))!;
     const s = strongestZone(agg);
@@ -236,16 +369,118 @@ describe('wagon wheel — aggregation', () => {
   });
 });
 
+function matchCreatedEvent(
+  payload: Record<string, unknown>,
+  ts: number,
+  matchId = 'm1',
+): DomainEvent {
+  return {
+    eventId: `ev-c${ts}`,
+    matchId,
+    version: 1,
+    timestamp: ts,
+    type: 'MATCH_CREATED',
+    payload,
+  };
+}
+
+function inningsStartedEvent(
+  inningsNumber: number,
+  battingTeam: string,
+  ts: number,
+  matchId = 'm1',
+): DomainEvent {
+  return {
+    eventId: `ev-s${ts}`,
+    matchId,
+    version: 1,
+    timestamp: ts,
+    type: 'INNINGS_STARTED',
+    payload: { inningsNumber, battingTeam },
+  };
+}
+
+/** HUNGRY XI won the toss and batted — innings 1 is theirs. */
+const hungryCreated = (ts: number, matchId = 'm1') =>
+  matchCreatedEvent(
+    {
+      teamA: 'HUNGRY XI',
+      teamB: 'PASASH',
+      tossWinner: 'HUNGRY XI',
+      tossDecision: 'Batting',
+    },
+    ts,
+    matchId,
+  );
+
+describe('wagon wheel — innings attribution (D-MED-3)', () => {
+  it('derives innings batting teams from the toss, both decisions', () => {
+    const batFirst = inningsBattingTeams([hungryCreated(0), ...wagonEvents]);
+    expect(batFirst).not.toBeNull();
+    expect(batFirst!.get(1)).toBe('hungry xi');
+    expect(batFirst!.get(2)).toBe('pasash');
+
+    const fieldFirst = inningsBattingTeams([
+      matchCreatedEvent(
+        { teamA: 'Alpha', teamB: 'Beta', tossWinner: 'Alpha', tossDecision: 'Bowling' },
+        0,
+      ),
+      ballEvent({ inningsNumber: 1, runsScored: 1, striker: 'X' }, 1),
+    ]);
+    expect(fieldFirst!.get(1)).toBe('beta');
+    expect(fieldFirst!.get(2)).toBe('alpha');
+  });
+
+  it('an INNINGS_STARTED battingTeam wins for its innings', () => {
+    const map = inningsBattingTeams([
+      hungryCreated(0),
+      ballEvent({ inningsNumber: 1, runsScored: 1, striker: 'X' }, 1),
+      inningsStartedEvent(2, 'PASASH', 2),
+      ballEvent({ inningsNumber: 2, runsScored: 1, striker: 'Y' }, 3),
+    ]);
+    expect(map!.get(2)).toBe('pasash');
+  });
+
+  it('returns null when the log cannot be attributed (no MATCH_CREATED)', () => {
+    expect(inningsBattingTeams(wagonEvents)).toBeNull();
+    expect(
+      aggregateWagonFromEventsForTeam(wagonEvents, new Set(['RIYAD']), 'HUNGRY XI'),
+    ).toBeNull();
+  });
+
+  it('scopes the fold to the team\'s own innings only', () => {
+    const events = [
+      hungryCreated(0),
+      ballEvent({ inningsNumber: 1, runsScored: 4, shotZone: 2, striker: 'RIYAD' }, 1),
+      inningsStartedEvent(2, 'PASASH', 2),
+      ballEvent({ inningsNumber: 2, runsScored: 6, shotZone: 5, striker: 'RIYAD' }, 3),
+    ];
+    const agg = aggregateWagonFromEventsForTeam(events, new Set(['RIYAD']), 'HUNGRY XI');
+    expect(agg).not.toBeNull();
+    expect(agg!.totalRuns).toBe(4);
+    expect(agg!.runsByZone[2]).toBe(4);
+    expect(agg!.runsByZone[5]).toBe(0);
+  });
+});
+
 describe('wagon wheel — career loader', () => {
+  // Fixture note (D-MED-3): the loader now requires team
+  // attribution — each appearance carries teamFor and each match
+  // log opens with its MATCH_CREATED. The assertions below are
+  // unchanged from the pre-fix suite.
   it('folds every appeared match\'s events into one aggregate for the player', async () => {
     eventsByMatch.map.clear();
-    eventsByMatch.map.set('m1', wagonEvents);
+    eventsByMatch.map.set('m1', [hungryCreated(0), ...wagonEvents]);
     eventsByMatch.map.set('m2', [
+      hungryCreated(0, 'm2'),
       ballEvent({ inningsNumber: 1, runsScored: 4, shotZone: 7, striker: 'RIYAD' }, 20),
     ]);
     const player = {
       nameVariants: ['RIYAD'],
-      appearances: [{ matchId: 'm1' }, { matchId: 'm2' }],
+      appearances: [
+        { matchId: 'm1', teamFor: 'HUNGRY XI' },
+        { matchId: 'm2', teamFor: 'HUNGRY XI' },
+      ],
     } as never;
     const agg = await loadCareerWagon(player);
     expect(agg).not.toBeNull();
@@ -256,10 +491,67 @@ describe('wagon wheel — career loader', () => {
 
   it('returns null for a player with no zoned shots', async () => {
     eventsByMatch.map.clear();
-    eventsByMatch.map.set('m1', wagonEvents);
+    eventsByMatch.map.set('m1', [hungryCreated(0), ...wagonEvents]);
     const player = {
       nameVariants: ['GHOST'],
+      appearances: [{ matchId: 'm1', teamFor: 'HUNGRY XI' }],
+    } as never;
+    expect(await loadCareerWagon(player)).toBeNull();
+  });
+
+  it('does NOT fold a same-named opponent\'s shots into the career wheel (D-MED-3)', async () => {
+    eventsByMatch.map.clear();
+    // Alpha bat first: their Rahim hits a Cover 4 in innings 1.
+    // Beta's DIFFERENT Rahim hits a Midwicket 6 in innings 2.
+    eventsByMatch.map.set('mx', [
+      matchCreatedEvent(
+        { teamA: 'Alpha', teamB: 'Beta', tossWinner: 'Alpha', tossDecision: 'Batting' },
+        0,
+        'mx',
+      ),
+      ballEvent({ inningsNumber: 1, runsScored: 4, shotZone: 2, striker: 'Rahim' }, 1),
+      inningsStartedEvent(2, 'Beta', 2, 'mx'),
+      ballEvent({ inningsNumber: 2, runsScored: 6, shotZone: 5, striker: 'Rahim' }, 3),
+    ]);
+    const alphaRahim = {
+      nameVariants: ['Rahim'],
+      appearances: [{ matchId: 'mx', teamFor: 'Alpha', teamAgainst: 'Beta' }],
+    } as never;
+    const agg = await loadCareerWagon(alphaRahim);
+    expect(agg).not.toBeNull();
+    expect(agg!.totalRuns).toBe(4);
+    expect(agg!.totalShots).toBe(1);
+    expect(agg!.runsByZone[2]).toBe(4); // Cover
+    expect(agg!.runsByZone[5]).toBe(0); // Midwicket — the other Rahim's
+
+    // And Beta's Rahim sees only his own innings-2 shots.
+    const betaRahim = {
+      nameVariants: ['Rahim'],
+      appearances: [{ matchId: 'mx', teamFor: 'Beta', teamAgainst: 'Alpha' }],
+    } as never;
+    const aggB = await loadCareerWagon(betaRahim);
+    expect(aggB).not.toBeNull();
+    expect(aggB!.totalRuns).toBe(6);
+    expect(aggB!.runsByZone[5]).toBe(6);
+    expect(aggB!.runsByZone[2]).toBe(0);
+  });
+
+  it('skips a match whose appearance carries no team (cannot attribute)', async () => {
+    eventsByMatch.map.clear();
+    eventsByMatch.map.set('m1', [hungryCreated(0), ...wagonEvents]);
+    const player = {
+      nameVariants: ['RIYAD'],
       appearances: [{ matchId: 'm1' }],
+    } as never;
+    expect(await loadCareerWagon(player)).toBeNull();
+  });
+
+  it('skips a match whose log has no MATCH_CREATED (cannot attribute)', async () => {
+    eventsByMatch.map.clear();
+    eventsByMatch.map.set('m1', wagonEvents);
+    const player = {
+      nameVariants: ['RIYAD'],
+      appearances: [{ matchId: 'm1', teamFor: 'HUNGRY XI' }],
     } as never;
     expect(await loadCareerWagon(player)).toBeNull();
   });

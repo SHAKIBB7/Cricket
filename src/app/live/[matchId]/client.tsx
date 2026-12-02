@@ -1120,7 +1120,11 @@ export default function LiveMatchPage() {
               {t('live_result_badge', 'RESULT')}
             </span>
           )}
-          <PushBell matchId={doc.matchId} t={t} />
+          {/* Bug Hunt 4 (C-LOW-5): no bell on a completed match —
+              its wicket/result events already fired (or never
+              will), so a subscription created here could never
+              notify and would only squat on a topic slot. */}
+          {doc.status === 'live' && <PushBell matchId={doc.matchId} t={t} />}
           <span className="relative flex shrink-0 items-center">
             <button
               type="button"
@@ -1722,7 +1726,11 @@ export default function LiveMatchPage() {
                 to the team's match-start notifications. */}
             <div className="pt-3">
               <SheetLabel>{t('live_follow_teams', 'Follow teams')}</SheetLabel>
-              {[doc.teamA, doc.teamB].map((team) => {
+              {/* Bug Hunt 4 (C-LOW-4): two user teams can share one
+                  display name — the same name is the same follow
+                  topic, so render a single row (also avoids a
+                  duplicate React key). */}
+              {[...new Set([doc.teamA, doc.teamB])].map((team) => {
                 const following = followedTeams.includes(team);
                 return (
                   <div
@@ -1799,8 +1807,10 @@ export default function LiveMatchPage() {
                     [doc.teamA, doc.squads.teamA],
                     [doc.teamB, doc.squads.teamB],
                   ] as [string, string[]][]
-                ).map(([team, names]) => (
-                  <div key={team} className="mb-3 last:mb-0">
+                ).map(([team, names], squadIndex) => (
+                  // C-LOW-4: key by position too — two squads can
+                  // carry the same team display name.
+                  <div key={`${team}-${squadIndex}`} className="mb-3 last:mb-0">
                     <p className="mb-1 text-[12.5px] font-extrabold text-[var(--foreground)]">{team}</p>
                     <div className="grid grid-cols-2 gap-x-3">
                       {names.map((name, i) => (
@@ -1830,7 +1840,8 @@ export default function LiveMatchPage() {
                 </div>
                 {doc.pointsTable.map((row, i) => (
                   <div
-                    key={row.team}
+                    // C-LOW-4: two rows can share a team name.
+                    key={`${row.team}-${i}`}
                     className="grid grid-cols-[16px_1fr_24px_24px_24px_24px_30px_44px] items-baseline border-b border-slate-100 py-1.5 text-[12.5px] last:border-none dark:border-white/5"
                   >
                     <span className="tabular-nums text-slate-400">{i + 1}</span>

@@ -143,9 +143,13 @@ describe('publish health — recorded outcomes', () => {
     const failedAt = svc.getLivePublishHealth('h-rec')?.lastFailureAt;
 
     fsMock.setDoc.mockResolvedValue(undefined);
-    // A fresh publish (next ball) re-arms and now lands.
+    // A fresh publish (next ball) carries the recovery. Since Bug
+    // Hunt 4 A-F3 it no longer attempts immediately — the failed
+    // write's backoff (2s) binds ordinary publishes too — so the
+    // assertion window advances past the backoff, whose retry
+    // timer delivers the now-healthy write.
     svc.publishLiveMatch('uid-1', snapshot('h-rec'));
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(2000);
 
     const health = svc.getLivePublishHealth('h-rec');
     expect(health?.state).toBe('ok');

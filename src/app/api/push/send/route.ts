@@ -2,12 +2,16 @@
  * POST /api/push/send — Web Push delivery for Live Spectating
  * (Live improvement programme Phase 5, 2026-12-01).
  *
- * The scorer's client fans out one request per subscriber here;
- * this route validates the request, confirms the match is really
- * live right now (public Firestore REST read — see pushSendCore),
- * and delivers the encrypted push via `web-push` with the VAPID
- * keys from the environment. It is deliberately defensive like the
- * PDF route: a body size cap, a per-IP rate limit, and generic
+ * The scorer's client fans out here in batches of up to 50
+ * subscribers per POST (Bug Hunt 4 A-F6 — the original
+ * one-request-per-subscriber fan-out silently lost every
+ * subscriber past this route's per-IP request limit); the
+ * single-send shape is still accepted unchanged. This route
+ * validates the request, confirms the match is really live right
+ * now (public Firestore REST read — see pushSendCore), and
+ * delivers the encrypted push via `web-push` with the VAPID keys
+ * from the environment. It is deliberately defensive like the PDF
+ * route: a body size cap, a per-IP rate limit, and generic
  * client-facing errors.
  *
  * Environment: NEXT_PUBLIC_VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY /
@@ -23,17 +27,24 @@
 import { NextRequest, NextResponse } from 'next/server';
 import webpush from 'web-push';
 import { getFirebaseConfig } from '@/infrastructure/auth/firebase-config';
-import { handlePushSend, type PushSendDeps } from '@/infrastructure/live/pushSendCore';
+import {
+  handlePushSend,
+  handlePushSendBatch,
+  type PushSendDeps,
+} from '@/infrastructure/live/pushSendCore';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-/** A push request is a few hundred bytes; 16 KB is generous. */
-const MAX_BODY_BYTES = 16 * 1024;
+/** A single push request is a few hundred bytes; a batch of 50
+ * runs to a few tens of KB. 64 KB bounds both with headroom. */
+const MAX_BODY_BYTES = 64 * 1024;
 
-/** Per-IP fan-out guard: a live match produces at most a handful
- * of sends per subscriber per event; 120/min/IP is far above any
- * honest scorer while still bounding abuse of the endpoint. */
+/** Per-IP fan-out guard, counted per POST: with batched fan-out
+ * an honest scorer needs only a handful of POSTs per event even
+ * for hundreds of subscribers; 120/min/IP is far above that while
+ * still bounding abuse of the endpoint (each batch is additionally
+ * capped at 50 items and gated on a fresh live match). */
 const RATE_LIMIT_MAX_REQUESTS = 120;
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
 const requestLogByIp = new Map<string, number[]>();
@@ -101,7 +112,15 @@ export async function POST(req: NextRequest) {
   };
 
   try {
-    const result = await handlePushSend(body, deps);
+    // Batch shape (Bug Hunt 4 A-F6): { requests: [...], matchId }.
+    // Anything else takes the original single-send path, unchanged.
+    const isBatch =
+      typeof body === 'object' &&
+      body !== null &&
+      Array.isArray((body as { requests?: unknown }).requests);
+    const result = isBatch
+      ? await handlePushSendBatch(body, deps)
+      : await handlePushSend(body, deps);
     return NextResponse.json(result.body, { status: result.status });
   } catch {
     return NextResponse.json({ error: 'internal' }, { status: 500 });

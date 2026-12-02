@@ -52,7 +52,7 @@ import {
 } from './engine-metadata';
 import { DlsEngine, DlsCalculationResult } from '../dls/DlsEngine';
 import { normalizeSquadPlayers } from '../../teams/playerIdentity';
-import { normalizeShotZone } from '../wagonWheel';
+import { canCarryShotZone, normalizeShotZone } from '../wagonWheel';
 
 export class EventSourcedMatchEngine {
   /**
@@ -2674,7 +2674,23 @@ export class EventSourcedMatchEngine {
   if (ballIndex < 0 || ballIndex >= ballEvents.length) return false;
 
   const target = ballEvents[ballIndex];
-  const ballInput = { ...((target.payload.ballInput ?? {}) as BallInput) };
+  // Bug hunt 4 D-LOW-2: refuse to touch a delivery that cannot
+  // carry a zone — a wide, byes or leg-byes have no shot direction
+  // (the capture flow never arms the picker for them, and every
+  // aggregation excludes them). Previously ANY ball, a wide
+  // included, could be stamped. The type flags are read from the
+  // payload, falling back to its ballInput.
+  const storedInput = (target.payload.ballInput ?? {}) as BallInput;
+  if (
+   !canCarryShotZone({
+    isWide: target.payload.isWide ?? storedInput.isWide,
+    isByes: target.payload.isByes ?? storedInput.isByes,
+    isLegByes: target.payload.isLegByes ?? storedInput.isLegByes,
+   })
+  ) {
+   return false;
+  }
+  const ballInput = { ...storedInput };
   if (normalized === undefined) {
    delete target.payload.shotZone;
    delete ballInput.shotZone;
@@ -2751,9 +2767,20 @@ export class EventSourcedMatchEngine {
   // Wagon Wheel Phase 4: an edit that does not mention the shot
   // zone keeps the stored one (the edit UI may not expose it);
   // an explicitly supplied zone wins, validated as usual.
-  const preservedZone = normalizeShotZone(
-   updatedInput.shotZone ?? storedBallInput.shotZone
-  );
+  // Bug hunt 4 D-LOW-1: EXCEPT when the edit turns the delivery
+  // into an extra that cannot carry a zone (wide / byes / leg-byes
+  // — the capture flow's eligibility rule): then the zone is
+  // DROPPED, never preserved. The edit modal omits the zone for
+  // those types on exactly that assumption; preserving it left a
+  // zone sitting on an extra ball, ready to resurrect if the ball
+  // was later converted back to a bat ball.
+  const editedIsExtra =
+   (updatedInput.isWide ?? false) ||
+   (updatedInput.isByes ?? false) ||
+   (updatedInput.isLegByes ?? false);
+  const preservedZone = editedIsExtra
+   ? undefined
+   : normalizeShotZone(updatedInput.shotZone ?? storedBallInput.shotZone);
 
   const normalizedInput: BallInput = {
    runsScored: updatedInput.runsScored,

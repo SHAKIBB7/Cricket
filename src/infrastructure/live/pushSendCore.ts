@@ -16,6 +16,12 @@
  * Everything external (VAPID config, the Firestore fetch, the
  * web-push sender) is injected, so the whole flow is unit-tested
  * without network or a push service.
+ *
+ * Two request shapes share this core: the original single send
+ * ({ subscription, payload, matchId }) and a batch
+ * ({ requests: [{ subscription, payload }…], matchId }) added by
+ * Bug Hunt 4 (A-F6) so a large fan-out fits in a handful of POSTs
+ * instead of one POST per subscriber.
  */
 
 import { firestoreLiveDocUrl } from './liveOgCard';
@@ -39,13 +45,27 @@ export interface ValidPushSend {
   matchId: string;
 }
 
+/** One validated send inside a batch request (no matchId — the
+ * batch envelope carries a single matchId for all its items). */
+export interface ValidPushSendItem {
+  subscription: PushSendSubscription;
+  payload: PushSendPayload;
+}
+
 export type PushSendValidation = { ok: true; value: ValidPushSend } | { ok: false; error: string };
+export type PushSendItemValidation =
+  | { ok: true; value: ValidPushSendItem }
+  | { ok: false; error: string };
 
 const BASE64URL_RE = /^[A-Za-z0-9_-]+={0,2}$/;
 /** A live document counts as fresh for this long after its last
  * publish (the scorer publishes at least every few seconds while
  * live; five minutes absorbs clock skew and innings breaks). */
 export const LIVE_MATCH_FRESH_MS = 5 * 60 * 1000;
+/** Items per batch request (Bug Hunt 4 A-F6) — the client chunks
+ * its fan-out to this size; mirrors SEND_BATCH_SIZE in
+ * LivePushService. */
+export const MAX_PUSH_BATCH_SIZE = 50;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -55,23 +75,24 @@ function boundedString(value: unknown, max: number): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= max;
 }
 
-/**
- * Strict body validation. Bounds mirror the client builders (and
- * leave headroom for the server's own URL absolutisation, which
- * happens after validation on the relative path).
- */
-export function validatePushSendBody(body: unknown): PushSendValidation {
-  if (!isRecord(body)) return { ok: false, error: 'body-not-object' };
+function isValidMatchId(matchId: unknown): matchId is string {
+  return (
+    typeof matchId === 'string' &&
+    matchId.length >= 1 &&
+    matchId.length <= 128 &&
+    !/[\s/\\]/.test(matchId)
+  );
+}
 
-  const { matchId } = body;
-  if (
-    typeof matchId !== 'string' ||
-    matchId.length < 1 ||
-    matchId.length > 128 ||
-    /[\s/\\]/.test(matchId)
-  ) {
-    return { ok: false, error: 'bad-match-id' };
-  }
+/**
+ * Validate the { subscription, payload } pair shared by the
+ * single-send body and each batch item. Bounds mirror the client
+ * builders (and leave headroom for the server's own URL
+ * absolutisation, which happens after validation on the relative
+ * path).
+ */
+export function validatePushSendItem(body: unknown): PushSendItemValidation {
+  if (!isRecord(body)) return { ok: false, error: 'bad-request' };
 
   if (!isRecord(body.subscription)) return { ok: false, error: 'bad-subscription' };
   const { endpoint } = body.subscription;
@@ -124,9 +145,17 @@ export function validatePushSendBody(body: unknown): PushSendValidation {
     value: {
       subscription: { endpoint, keys: { p256dh, auth } },
       payload: { title, body: payloadBody, url, tag: typeof tag === 'string' ? tag : '' },
-      matchId,
     },
   };
+}
+
+/** Strict validation of the single-send body. */
+export function validatePushSendBody(body: unknown): PushSendValidation {
+  if (!isRecord(body)) return { ok: false, error: 'body-not-object' };
+  if (!isValidMatchId(body.matchId)) return { ok: false, error: 'bad-match-id' };
+  const item = validatePushSendItem(body);
+  if (!item.ok) return item;
+  return { ok: true, value: { ...item.value, matchId: body.matchId } };
 }
 
 /** updatedAtMs out of a Firestore REST document response. */
@@ -192,11 +221,30 @@ export interface PushSendResult {
   body: Record<string, unknown>;
 }
 
+/** Deliver one validated send. A 404/410 from the push service
+ * maps to our own 410 so the calling client deletes the stale
+ * subscription documents. */
+async function deliverPushSend(
+  item: ValidPushSendItem,
+  deps: PushSendDeps,
+): Promise<PushSendResult> {
+  const absoluteUrl = new URL(item.payload.url, deps.origin).toString();
+  const payloadJson = JSON.stringify({ ...item.payload, url: absoluteUrl });
+  try {
+    await deps.sender(item.subscription, payloadJson);
+    return { status: 200, body: { ok: true } };
+  } catch (error) {
+    const statusCode = (error as { statusCode?: unknown } | null)?.statusCode;
+    if (statusCode === 404 || statusCode === 410) {
+      return { status: 410, body: { error: 'subscription-gone' } };
+    }
+    return { status: 502, body: { error: 'push-send-failed' } };
+  }
+}
+
 /**
- * The whole request flow: validate → configured? → match really
- * live? → deliver. A 404/410 from the push service maps to our
- * own 410 so the calling client deletes the stale subscription
- * document.
+ * The whole single-send flow: validate → configured? → match
+ * really live? → deliver.
  */
 export async function handlePushSend(body: unknown, deps: PushSendDeps): Promise<PushSendResult> {
   const validation = validatePushSendBody(body);
@@ -211,16 +259,49 @@ export async function handlePushSend(body: unknown, deps: PushSendDeps): Promise
   );
   if (!fresh) return { status: 422, body: { error: 'match-not-live' } };
 
-  const absoluteUrl = new URL(validation.value.payload.url, deps.origin).toString();
-  const payloadJson = JSON.stringify({ ...validation.value.payload, url: absoluteUrl });
-  try {
-    await deps.sender(validation.value.subscription, payloadJson);
-    return { status: 200, body: { ok: true } };
-  } catch (error) {
-    const statusCode = (error as { statusCode?: unknown } | null)?.statusCode;
-    if (statusCode === 404 || statusCode === 410) {
-      return { status: 410, body: { error: 'subscription-gone' } };
-    }
-    return { status: 502, body: { error: 'push-send-failed' } };
+  return deliverPushSend(validation.value, deps);
+}
+
+/**
+ * The batch flow (Bug Hunt 4 A-F6): one POST carries up to
+ * MAX_PUSH_BATCH_SIZE sends for ONE match — a single freshness
+ * check covers them all — and the response reports a per-item
+ * result ({ status, error? }) aligned by index with the request
+ * items, so the client can clean up exactly the subscriptions the
+ * push service marked gone (410). Envelope problems (bad matchId,
+ * missing/oversized items array) fail the whole request with the
+ * same status vocabulary as the single-send flow; item problems
+ * fail only that item.
+ */
+export async function handlePushSendBatch(
+  body: unknown,
+  deps: PushSendDeps,
+): Promise<PushSendResult> {
+  if (!isRecord(body)) return { status: 400, body: { error: 'body-not-object' } };
+  if (!isValidMatchId(body.matchId)) return { status: 400, body: { error: 'bad-match-id' } };
+  if (
+    !Array.isArray(body.requests) ||
+    body.requests.length === 0 ||
+    body.requests.length > MAX_PUSH_BATCH_SIZE
+  ) {
+    return { status: 400, body: { error: 'bad-requests' } };
   }
+  if (!deps.vapid) return { status: 503, body: { error: 'push-not-configured' } };
+
+  const fresh = await checkLiveMatchFresh(body.matchId, deps.firebase, deps.fetcher, deps.now);
+  if (!fresh) return { status: 422, body: { error: 'match-not-live' } };
+
+  const results: Record<string, unknown>[] = [];
+  for (const rawItem of body.requests as unknown[]) {
+    const item = validatePushSendItem(rawItem);
+    if (!item.ok) {
+      results.push({ status: 400, error: item.error });
+      continue;
+    }
+    const result = await deliverPushSend(item.value, deps);
+    const entry: Record<string, unknown> = { status: result.status };
+    if (typeof result.body.error === 'string') entry.error = result.body.error;
+    results.push(entry);
+  }
+  return { status: 200, body: { results } };
 }

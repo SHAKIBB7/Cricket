@@ -33,9 +33,35 @@
  * innings over (no balls left or all out) with the scores level
  * (runsNeeded == 1) → 50, a tie; innings over further short → 2.
  *
+ * Two Bug Hunt 4 corrections bound the model's range:
+ *
+ * - Matches longer than 50 overs return null for live states.
+ *   The resource table ends at 50 overs and clamps beyond it, so
+ *   in a 60-over chase no resource was ever consumed while ≥300
+ *   balls remained (50/0 after 10 overs chasing 301 read 70%, UP
+ *   from 50% at the start, despite scoring below the required
+ *   rate). Rescaling the ball counts into the 50-over frame was
+ *   probed and rejected: it still read 60% for that position,
+ *   because the table prices the preserved wickets in the
+ *   compressed frame. dlsPar.ts already declines >50-over matches
+ *   for the same reason; the predictor now does the same, and the
+ *   viewer hides the estimate instead of showing a wrong one.
+ *   Terminal states above stay exact at any match length.
+ *
+ * - The environment anchor is floored (MIN_ANCHOR_TOTAL). A
+ *   first-innings total under 15 is a freak collapse, not a
+ *   scoring environment: taken literally it claims a side with
+ *   its full resource expects ~1 more run than the total itself,
+ *   so the margin sat ~0.5 against the sd floor of 6 and every
+ *   tiny-target chase read as a coin flip (target 2 off 120 balls
+ *   with 10 wickets in hand → 47%), and a total of 0 (target 1)
+ *   could not be estimated at all. The floor binds only below
+ *   15, so every calibrated mid-range position is untouched.
+ *
  * Returns the BATTING team's win percentage (2..98), or null when
  * the inputs cannot support a chase estimate (no valid target /
- * first-innings total to anchor on, no balls in the innings).
+ * first-innings total to anchor on, no balls in the innings, or a
+ * live state in a match longer than 50 overs).
  */
 
 import { DlsEngine } from '../cricket/dls/DlsEngine';
@@ -76,6 +102,16 @@ function resourcePct(balls: number, wicketsLost: number): number {
   );
 }
 
+/** The resource table's frame: 50 overs. Live estimates are not
+ * offered for longer innings (Bug Hunt 4). */
+const MAX_RESOURCE_BALLS = 300;
+
+/** Lowest first-innings total used as the scoring-environment
+ * anchor; below it the observed total is a freak collapse and is
+ * floored to this (Bug Hunt 4). Binds only under 15, far below
+ * any calibrated position. */
+const MIN_ANCHOR_TOTAL = 15;
+
 /** Standard normal CDF (Abramowitz & Stegun 26.2.17 polynomial,
  * absolute error < 7.5e-8) — precise enough that the rounded
  * integer output never differs from an erf-based evaluation. */
@@ -109,12 +145,19 @@ export function predictChaseWinPct(input: WinPredictorInput): number | null {
   }
 
   const target = input.target;
-  if (target == null || !Number.isFinite(target)) return null;
+  if (target == null || !Number.isFinite(target) || target < 1) return null;
   const firstInningsTotal = target - 1;
-  if (firstInningsTotal <= 0) return null;
+  // Bug Hunt 4 (tiny targets): floor the environment anchor — see
+  // the header note. A first-innings total of 0 (target 1) is a
+  // valid, estimable chase, not a missing anchor.
+  const anchorTotal = Math.max(firstInningsTotal, MIN_ANCHOR_TOTAL);
 
   const totalBalls = ballsLeft + ballsBowled;
   if (totalBalls <= 0) return null;
+  // Bug Hunt 4 (>50-over matches): the resource table clamps at
+  // 50 overs, so a longer innings would never consume resource —
+  // decline live estimates beyond it, exactly as dlsPar does.
+  if (totalBalls > MAX_RESOURCE_BALLS) return null;
 
   const wicketsLost =
     input.wicketsLost != null && Number.isFinite(input.wicketsLost)
@@ -126,7 +169,7 @@ export function predictChaseWinPct(input: WinPredictorInput): number | null {
   const resourceRemaining = resourcePct(ballsLeft, wicketsLost);
 
   const expectedAdditional =
-    (firstInningsTotal * resourceRemaining) / resourceAtStart;
+    (anchorTotal * resourceRemaining) / resourceAtStart;
   const currentScore = target - runsNeeded;
   const expectedFinal = currentScore + expectedAdditional;
   const margin = expectedFinal - (target - 0.5);

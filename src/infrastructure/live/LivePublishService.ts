@@ -39,6 +39,20 @@
  * - clearLivePublishState() drops all pending snapshots and timers;
  *   AuthContext calls it on sign-out so a previous user's queued
  *   snapshots cannot keep retrying under a dead session.
+ *
+ * Bug Hunt 4 (2026-12-02) follow-ups:
+ * - A-F3: publish calls no longer reset an entry's failure count
+ *   (only a successful write — or a genuine 'online' event — does),
+ *   and the flush gate honours the backoff schedule (nextRetryAt),
+ *   so an outage is no longer met with an immediate write attempt
+ *   on every ball.
+ * - A-F2: a no-change publish whose remembered document is older
+ *   than 30 minutes sends a one-field heartbeat write (updatedAtMs
+ *   only), so an idle-but-live broadcast does not age out of the
+ *   viewers' 6-hour staleness window during a rain delay.
+ * - A-F4: unpublish tombstones the match before awaiting an
+ *   in-flight flush, so the flush's late bookkeeping cannot
+ *   resurrect the delta baseline or the health record it clears.
  */
 
 import { deleteDoc, doc, setDoc, updateDoc } from 'firebase/firestore';
@@ -52,6 +66,13 @@ const MAX_FAILURES = 6;
 const BACKOFF_BASE_MS = 2000;
 const BACKOFF_MAX_MS = 60_000;
 const COMPLETED_RETAIN_MS = 30 * 60 * 1000;
+/** Bug Hunt 4 A-F2: a no-change publish whose remembered document
+ * is older than this refreshes the server document's updatedAtMs
+ * with a one-field heartbeat write, so an idle live match never
+ * crosses the viewers' 6h staleness cutoff (LIVE_STALE_AFTER_MS in
+ * LiveWatchService) while its scorer's app is open and
+ * republishing. */
+const HEARTBEAT_REFRESH_MS = 30 * 60 * 1000;
 const PENDING_DELETES_KEY = 'csp:livePendingDeletes';
 
 interface PendingEntry {
@@ -59,6 +80,9 @@ interface PendingEntry {
   snapshot: LiveMatchSnapshot;
   lastSentAt: number;
   failures: number;
+  /** Epoch ms before which a retry must not be attempted
+   * (Bug Hunt 4 A-F3); 0 when no backoff is in force. */
+  nextRetryAt: number;
   dirty: boolean;
   timer: ReturnType<typeof setTimeout> | null;
   inFlight: boolean;
@@ -73,6 +97,16 @@ interface PendingDelete {
 const pending = new Map<string, PendingEntry>();
 /** Throttle memory that survives entry eviction. */
 const lastSentByMatch = new Map<string, number>();
+/**
+ * Matches whose broadcast has been stopped (Bug Hunt 4 A-F4).
+ * unpublishLiveMatch tombstones a match BEFORE awaiting any
+ * in-flight flush, and the flush's post-write bookkeeping checks
+ * the tombstone and no-ops — otherwise the flush's markSent /
+ * health record would resurrect exactly the state unpublish is
+ * clearing. publishLiveMatch lifts the tombstone (a fresh
+ * broadcast of the same match supersedes the old one).
+ */
+const offAirMatches = new Set<string>();
 let onlineHookInstalled = false;
 
 function isOffline(): boolean {
@@ -91,7 +125,11 @@ function ensureOnlineHook(): void {
     // a fresh connectivity event also re-arms parked retries.
     for (const [matchId, entry] of pending) {
       if (!entry.dirty) continue;
+      // A genuine connectivity change is one of the two events
+      // that may reset the failure count (Bug Hunt 4 A-F3) — the
+      // other is a successful write.
       entry.failures = 0;
+      entry.nextRetryAt = 0;
       void flushLiveMatch(matchId);
     }
     drainPendingLiveDeletes();
@@ -206,7 +244,11 @@ function stripUndefined<T>(value: T): T {
  * skips the Firestore write entirely and counts as a
  * success-without-write for publish health; the Phase-5 trigger
  * detector still receives the snapshot (a no-change snapshot
- * carries no transitions by definition, so this is safe).
+ * carries no transitions by definition, so this is safe). One
+ * exception (Bug Hunt 4 A-F2): when the remembered document is
+ * older than HEARTBEAT_REFRESH_MS the skip would let the server
+ * timestamp age past the viewers' staleness cutoff during a long
+ * idle stretch, so a one-field heartbeat write refreshes it.
  *
  * Correctness rests on one builder invariant, pinned by test:
  * buildLiveSnapshot always emits the SAME set of top-level keys
@@ -279,15 +321,42 @@ async function writeNow(
   const markSent = (): void => {
     entry.lastSentAt = Date.now();
     lastSentByMatch.set(matchId, entry.lastSentAt);
-    lastWrittenByMatch.set(matchId, document);
+    // Bug Hunt 4 A-F4: an unpublish that landed mid-write owns the
+    // aftermath — do not resurrect the delta baseline it clears.
+    if (!offAirMatches.has(matchId)) {
+      lastWrittenByMatch.set(matchId, document);
+    }
   };
 
   if (delta === null) {
-    // Nothing but the clock changed: no Firestore write at all.
-    // Bookkeeping still advances — health records a success and
-    // the throttle paces off this flush — but the remembered
-    // document keeps its original updatedAtMs, because that is
-    // what the server actually holds.
+    // Nothing but the clock changed. Normally no Firestore write
+    // at all — but when the remembered document is older than
+    // HEARTBEAT_REFRESH_MS, the server's updatedAtMs is ageing
+    // toward the viewers' 6h staleness cutoff while the match
+    // sits idle (rain delay, long break): send a one-field
+    // heartbeat write to refresh it (Bug Hunt 4 A-F2). A not-found
+    // heartbeat (the doc was deleted behind our back) falls back
+    // to the full write, exactly like the delta path; any other
+    // failure is a real failure — health and backoff treat it so.
+    if (prev && Date.now() - prev.updatedAtMs > HEARTBEAT_REFRESH_MS) {
+      try {
+        try {
+          await updateDoc(ref, { updatedAtMs: document.updatedAtMs });
+        } catch (error) {
+          if (!isNotFoundError(error)) throw error;
+          await setDoc(ref, document);
+        }
+        markSent();
+        return { ok: true };
+      } catch (error) {
+        return { ok: false, error };
+      }
+    }
+    // Fresh enough: skip the write entirely. Bookkeeping still
+    // advances — health records a success and the throttle paces
+    // off this flush — but the remembered document keeps its
+    // original updatedAtMs, because that is what the server
+    // actually holds.
     entry.lastSentAt = Date.now();
     lastSentByMatch.set(matchId, entry.lastSentAt);
     return { ok: true };
@@ -444,7 +513,11 @@ function scheduleHealthRetry(matchId: string): void {
     const entry = pending.get(matchId);
     if (entry && entry.dirty && !entry.inFlight) {
       // Re-arm a parked entry and retry the pending snapshot now.
+      // (The health re-arm is, with the 'online' hook and a
+      // successful write, one of the only failure-count resets —
+      // Bug Hunt 4 A-F3.)
       entry.failures = 0;
+      entry.nextRetryAt = 0;
       if (entry.timer) {
         clearTimeout(entry.timer);
         entry.timer = null;
@@ -512,6 +585,8 @@ export function publishLiveMatch(ownerUid: string, snapshot: LiveMatchSnapshot):
   cancelPendingDelete(snapshot.matchId);
   drainPendingLiveDeletes();
   const matchId = snapshot.matchId;
+  // A (re-)broadcast supersedes any earlier unpublish (A-F4).
+  offAirMatches.delete(matchId);
   let entry = pending.get(matchId);
   if (!entry) {
     entry = {
@@ -519,6 +594,7 @@ export function publishLiveMatch(ownerUid: string, snapshot: LiveMatchSnapshot):
       snapshot,
       lastSentAt: lastSentByMatch.get(matchId) ?? 0,
       failures: 0,
+      nextRetryAt: 0,
       dirty: true,
       timer: null,
       inFlight: false,
@@ -528,10 +604,26 @@ export function publishLiveMatch(ownerUid: string, snapshot: LiveMatchSnapshot):
     entry.ownerUid = ownerUid;
     entry.snapshot = snapshot;
     entry.dirty = true;
-    // A fresh scoring action re-arms a parked retry loop (D-H2).
-    entry.failures = 0;
+    // Bug Hunt 4 A-F3: the failure count is deliberately NOT
+    // reset here. The pre-fix code reset it on every publish
+    // call, so during an outage each ball produced an immediate
+    // write attempt and the backoff ladder (and MAX_FAILURES
+    // parking) never engaged. Failures now reset only on a
+    // successful write, an 'online' event, or the bounded
+    // health re-arm.
   }
   if (entry.inFlight) return;
+  if (entry.failures > 0) {
+    // Backoff in force (or parked): this publish only updates the
+    // pending snapshot — the retry timer armed by the failure
+    // path delivers it when the backoff expires. Re-arm that
+    // timer if it is somehow missing; a parked entry has none on
+    // purpose and waits for a re-arm event instead.
+    if (entry.failures < MAX_FAILURES && !entry.timer && entry.nextRetryAt > Date.now()) {
+      scheduleTimer(matchId, entry, entry.nextRetryAt - Date.now());
+    }
+    return;
+  }
   if (Date.now() - entry.lastSentAt >= MIN_INTERVAL_MS) {
     void flushLiveMatch(matchId);
   } else {
@@ -569,16 +661,34 @@ async function flushLiveMatchInner(matchId: string): Promise<void> {
     // hook re-flushes dirty entries when connectivity returns.
     return;
   }
+  // Bug Hunt 4 A-F3: the backoff schedule binds every flush, not
+  // just timer-driven ones. A parked entry (MAX_FAILURES reached)
+  // waits for a re-arm — the 'online' hook or the bounded health
+  // retry — and both reset the failure count before flushing, so
+  // they pass this gate; an ordinary call inside the backoff
+  // window defers to the armed retry timer instead of attempting.
+  if (entry.failures >= MAX_FAILURES) return;
+  if (entry.failures > 0 && Date.now() < entry.nextRetryAt) {
+    if (!entry.timer) scheduleTimer(matchId, entry, entry.nextRetryAt - Date.now());
+    return;
+  }
   entry.inFlight = true;
   const sentSnapshot = entry.snapshot;
   const result = await writeNow(matchId, entry);
   entry.inFlight = false;
+  // Bug Hunt 4 A-F4: the broadcast was stopped while this write
+  // was in flight. unpublishLiveMatch owns the aftermath (it
+  // clears the baseline / health / notify state once this flush
+  // settles) — record nothing, notify nothing, arm nothing here.
+  if (offAirMatches.has(matchId)) return;
   if (!result.ok) {
     recordHealthFailure(matchId, result.error);
     entry.failures += 1;
+    entry.nextRetryAt = Date.now() + backoffMs(entry.failures);
     if (entry.failures >= MAX_FAILURES) {
-      // Park: wait for the next publish call or 'online' event
-      // instead of spinning against a persistent rejection (D-H2).
+      // Park: wait for a re-arm (the 'online' hook, the bounded
+      // health retry, or a fresh broadcast) instead of spinning
+      // against a persistent rejection (D-H2).
       if (entry.timer) {
         clearTimeout(entry.timer);
         entry.timer = null;
@@ -589,6 +699,7 @@ async function flushLiveMatchInner(matchId: string): Promise<void> {
     return;
   }
   entry.failures = 0;
+  entry.nextRetryAt = 0;
   recordHealthSuccess(matchId);
   // Phase 5 (2026-12-01): the snapshot actually landed — fan out
   // Web Push notifications for any transition it carries (broadcast
@@ -613,33 +724,43 @@ async function flushLiveMatchInner(matchId: string): Promise<void> {
 
 /** Stop broadcasting: drop pending state and delete the public doc. */
 export async function unpublishLiveMatch(matchId: string): Promise<void> {
+  // Bug Hunt 4 A-F4: tombstone FIRST, clear state LAST. A publish
+  // flush may be mid-write for this match; the pre-fix code
+  // deleted the delta baseline and the health record up front,
+  // and the flush's late markSent / recordHealthSuccess then
+  // resurrected both. Now the tombstone makes the in-flight
+  // flush's post-write bookkeeping a no-op, and the state is
+  // cleared only after that flush has settled.
+  offAirMatches.add(matchId);
   const entry = pending.get(matchId);
   if (entry?.timer) clearTimeout(entry.timer);
   pending.delete(matchId);
-  // Phase 1 health: off air means no more health retries, and the
-  // recorded outcome belongs to the finished broadcast — drop it
-  // so a later broadcast of the same match starts clean.
+  // Phase 1 health: off air means no more health retries.
   stopHealthRetry(matchId);
-  // Phase 5: the push fan-out's notified state belongs to the
-  // finished broadcast too — a later re-broadcast announces fresh.
+  if (checkFirebaseConfigured()) {
+    // D3-4: if a publish flush is mid-setDoc for this match, wait
+    // for it to settle before deleting. The pending entry is
+    // already dropped above, so the flush cannot start a NEW
+    // write; awaiting its promise guarantees our deleteDoc is the
+    // last write to the document.
+    const inFlight = inFlightFlushes.get(matchId);
+    if (inFlight) {
+      await inFlight.catch(() => {});
+    }
+  }
+  // The flush has settled (or none was running): clear the state
+  // that belongs to the finished broadcast, so a later broadcast
+  // of the same match starts completely clean.
+  // Phase 5: the push fan-out's notified state — a later
+  // re-broadcast announces fresh.
   resetLivePushNotifyState(matchId);
   // Phase 6: the document is being deleted — the delta baseline
   // must go with it, so a later broadcast starts from a full write.
   lastWrittenByMatch.delete(matchId);
+  // Phase 1: the recorded health outcome belongs to the finished
+  // broadcast too.
   if (healthByMatch.delete(matchId)) notifyHealth(matchId);
   if (!checkFirebaseConfigured()) return;
-  // D3-4: if a publish flush is mid-setDoc for this match, wait
-  // for it to settle before deleting. The pending entry is
-  // already dropped above, so the flush cannot start a NEW
-  // write; awaiting its promise guarantees our deleteDoc is the
-  // last write to the document. (The flush's own post-write
-  // bookkeeping — e.g. arming the completed self-delete — also
-  // completes first, and the success path below clears any
-  // queued delete for this match.)
-  const inFlight = inFlightFlushes.get(matchId);
-  if (inFlight) {
-    await inFlight.catch(() => {});
-  }
   try {
     await deleteDoc(doc(firestore, COLLECTION, matchId));
     // A stale queued delete for this match (e.g. the completion
@@ -666,6 +787,8 @@ export function clearLivePublishState(): void {
     if (entry.timer) clearTimeout(entry.timer);
   }
   pending.clear();
+  // A-F4 tombstones belong to the signed-out session too.
+  offAirMatches.clear();
   // Phase 6: delta baselines belong to the signed-out session too
   // (they carry that owner's uid) — the next session full-writes.
   lastWrittenByMatch.clear();

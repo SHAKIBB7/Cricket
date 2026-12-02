@@ -257,6 +257,61 @@ describe('tournament hub', () => {
     const text = container.textContent ?? '';
     expect(text).toContain('No live matches for this tournament right now');
   });
+
+  it('a stale doc\'s points table is NOT shown (D-LOW-3: same 6h window as live cards)', () => {
+    // The only doc is a 7h-old live doc still carrying a table —
+    // the abandoned broadcast must not keep the hub populated.
+    const stale = baseDoc({ updatedAtMs: Date.now() - 7 * 60 * 60 * 1000 });
+    mountHub([stale]);
+    const text = container.textContent ?? '';
+    expect(text).not.toContain('Points table');
+    expect(text).toContain('No live matches for this tournament right now');
+    expect(text).toContain('will appear here');
+  });
+
+  it('a fresh table shows even when it arrives on a completed doc inside the window', () => {
+    const done = baseDoc({
+      matchId: 'm-done',
+      status: 'completed',
+      current: null,
+      resultText: 'SULTANPUR won by 10 runs',
+      statusLine: 'SULTANPUR won by 10 runs',
+      updatedAtMs: Date.now() - 20 * 60 * 1000,
+    });
+    mountHub([done]);
+    const text = container.textContent ?? '';
+    expect(text).toContain('Points table');
+    expect(text).toContain('1.245');
+    expect(text).toContain('Recent results');
+  });
+
+  it('a stale table doc does not supply the table beside fresh results (D-LOW-3)', () => {
+    const staleTable = baseDoc({
+      matchId: 'm-stale',
+      status: 'completed',
+      current: null,
+      resultText: 'Old result',
+      statusLine: 'Old result',
+      updatedAtMs: Date.now() - 7 * 60 * 60 * 1000,
+      pointsTable: [
+        { team: 'STALETEAM XI', played: 9, won: 9, lost: 0, tied: 0, points: 18, nrr: 3.5 },
+      ],
+    });
+    const freshResult = baseDoc({
+      matchId: 'm-fresh',
+      status: 'completed',
+      current: null,
+      resultText: 'Fresh result',
+      statusLine: 'Fresh result',
+      pointsTable: null,
+      updatedAtMs: Date.now() - 60_000,
+    });
+    mountHub([freshResult, staleTable]);
+    const text = container.textContent ?? '';
+    expect(text).toContain('Fresh result');
+    expect(text).not.toContain('Points table');
+    expect(text).not.toContain('STALETEAM XI');
+  });
 });
 
 describe('viewer page Info tab — tournament hub link', () => {

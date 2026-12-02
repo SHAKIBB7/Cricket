@@ -9,13 +9,22 @@
  * one aggregate. Returns null when the player has no zoned shot
  * anywhere, so the profile hides the section entirely.
  *
+ * Bug hunt 4 D-MED-3: the fold is scoped to the innings the
+ * player's OWN team batted in that match (the appearance's
+ * teamFor). Folding by name across the whole match merged a
+ * same-named opponent's shots — he bats in the OTHER innings —
+ * into this player's wheel. A match whose innings cannot be
+ * reliably attributed to teams (or whose appearance carries no
+ * team) is skipped rather than guessed at.
+ *
  * The repository is imported dynamically, following careerStats'
  * performance pattern (no storage/Firebase weight on import).
  */
 
-import type { DomainEvent } from '@/domain/cricket/types';
 import {
-  aggregateWagonFromEvents,
+  aggregateWagonFromEventsForTeam,
+  emptyWagonAggregate,
+  mergeWagonAggregate,
   type WagonAggregate,
 } from '@/domain/cricket/wagonWheel';
 import type { CareerPlayer } from './careerStats';
@@ -30,16 +39,23 @@ export async function loadCareerWagon(
     '@/infrastructure/storage/MatchRepository'
   );
   const names = new Set(player.nameVariants);
-  const events: DomainEvent[] = [];
+  let total: WagonAggregate | null = null;
   for (const app of player.appearances) {
+    // Without the player's team for this match there is no way to
+    // tell his innings from the opponent's — skip the match.
+    if (!app.teamFor || !app.teamFor.trim()) continue;
     try {
       const matchEvents = await MatchRepository.getEventsForMatch(app.matchId);
-      if (matchEvents) events.push(...matchEvents);
+      if (!matchEvents || matchEvents.length === 0) continue;
+      const agg = aggregateWagonFromEventsForTeam(matchEvents, names, app.teamFor);
+      if (!agg) continue;
+      total = total
+        ? mergeWagonAggregate(total, agg)
+        : mergeWagonAggregate(emptyWagonAggregate(), agg);
     } catch {
       // A single unreadable match must not sink the whole wheel.
       continue;
     }
   }
-  if (events.length === 0) return null;
-  return aggregateWagonFromEvents(events, names);
+  return total;
 }

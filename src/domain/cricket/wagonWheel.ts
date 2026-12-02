@@ -85,12 +85,33 @@ export interface ZonedBallPayload {
   isByes?: boolean;
   isLegByes?: boolean;
   striker?: string;
+  /** Wicket-ball stamps (the live builder's payload view carries
+   * them too). Used only to tell two same-named batters apart in
+   * aggregateWagonByBatter — a dismissed batter cannot bat again
+   * in the innings, so the name's next spell is a different
+   * player. */
+  isWicket?: boolean;
+  dismissedBatter?: string;
+  dismissalType?: string;
+}
+
+/** The one eligibility rule for carrying a shot zone at all, shared
+ * by the capture flow (which never arms the picker for these), the
+ * engine's attach/edit paths and the aggregations: a wide, byes or
+ * leg-byes have no shot direction — the runs did not come off a
+ * shot. Legal balls and no-balls CAN carry a zone. */
+export function canCarryShotZone(p: {
+  isWide?: boolean;
+  isByes?: boolean;
+  isLegByes?: boolean;
+}): boolean {
+  return !p.isWide && !p.isByes && !p.isLegByes;
 }
 
 /** True when a ball payload carries a usable off-the-bat zone. */
 export function zonedBatRuns(p: ZonedBallPayload): number | null {
   if (!isValidShotZone(p.shotZone)) return null;
-  if (p.isWide || p.isByes || p.isLegByes) return null;
+  if (!canCarryShotZone(p)) return null;
   return p.runsScored ?? 0;
 }
 
@@ -152,6 +173,132 @@ export function aggregateWagonFromEvents(
   return agg.totalShots > 0 ? agg : null;
 }
 
+/** Sum `from` into `into` (mutates and returns `into`) — for
+ * combining per-match aggregates into a career total. */
+export function mergeWagonAggregate(
+  into: WagonAggregate,
+  from: WagonAggregate,
+): WagonAggregate {
+  for (let z = 0; z < SHOT_ZONE_COUNT; z++) {
+    into.runsByZone[z] += from.runsByZone[z];
+    into.shotsByZone[z] += from.shotsByZone[z];
+  }
+  into.totalRuns += from.totalRuns;
+  into.totalShots += from.totalShots;
+  return into;
+}
+
+function cleanTeamKey(name: unknown): string {
+  return typeof name === 'string' ? name.trim().toLowerCase() : '';
+}
+
+/**
+ * Which team batted each innings of a match, derived from its
+ * event log: an INNINGS_STARTED payload names its batting team
+ * directly; innings 1 otherwise comes from the MATCH_CREATED toss
+ * (winner bats on 'Batting', fields on 'Bowling'); innings 2 is
+ * then the other side. Values in the returned map are cleaned
+ * team keys (trimmed, lower-cased).
+ *
+ * Returns null when attribution is NOT reliable — no usable
+ * MATCH_CREATED, or an innings that actually has balls cannot be
+ * attributed — so callers skip the match rather than guess
+ * (bug hunt 4 D-MED-3: folding by striker name alone merges a
+ * same-named opponent's shots into a player's career wheel).
+ */
+export function inningsBattingTeams(
+  events: readonly DomainEvent[],
+): Map<number, string> | null {
+  let created: {
+    teamA: string;
+    teamB: string;
+    tossWinner: string;
+    tossDecision: string;
+  } | null = null;
+  const map = new Map<number, string>();
+  for (const ev of events) {
+    const p = (ev.payload ?? {}) as Record<string, unknown>;
+    if (ev.type === 'MATCH_CREATED') {
+      created = {
+        teamA: cleanTeamKey(p.teamA),
+        teamB: cleanTeamKey(p.teamB),
+        tossWinner: cleanTeamKey(p.tossWinner),
+        tossDecision: typeof p.tossDecision === 'string' ? p.tossDecision : '',
+      };
+    } else if (ev.type === 'INNINGS_STARTED') {
+      const n = typeof p.inningsNumber === 'number' ? p.inningsNumber : 0;
+      const team = cleanTeamKey(p.battingTeam);
+      if (n > 0 && team) map.set(n, team);
+    }
+  }
+  if (!created || !created.teamA || !created.teamB || created.teamA === created.teamB) {
+    return null;
+  }
+  if (!map.has(1)) {
+    const winnerIsA = created.tossWinner === created.teamA;
+    const winnerIsB = created.tossWinner === created.teamB;
+    if ((winnerIsA || winnerIsB) && created.tossDecision === 'Batting') {
+      map.set(1, created.tossWinner);
+    } else if ((winnerIsA || winnerIsB) && created.tossDecision === 'Bowling') {
+      map.set(1, winnerIsA ? created.teamB : created.teamA);
+    }
+  }
+  if (!map.has(2) && map.has(1)) {
+    map.set(2, map.get(1) === created.teamA ? created.teamB : created.teamA);
+  }
+  // Every innings that actually has balls must be attributed.
+  for (const ev of events) {
+    if (ev.type !== 'BALL_SCORED') continue;
+    const p = (ev.payload ?? {}) as { inningsNumber?: unknown };
+    const n = typeof p.inningsNumber === 'number' ? p.inningsNumber : 1;
+    if (!map.has(n)) return null;
+  }
+  return map;
+}
+
+/**
+ * aggregateWagonFromEvents scoped to ONE team's innings of a
+ * match (bug hunt 4 D-MED-3): only zoned balls from innings that
+ * `teamName` batted are folded, so a same-named player on the
+ * other side — whose shots live in the other innings — cannot
+ * pollute the aggregate. Returns null when the match's innings
+ * cannot be reliably attributed to teams, or when the team has
+ * no zoned shot in its own innings.
+ */
+export function aggregateWagonFromEventsForTeam(
+  events: readonly DomainEvent[],
+  batterNames: ReadonlySet<string>,
+  teamName: string,
+): WagonAggregate | null {
+  const teamKey = cleanTeamKey(teamName);
+  if (!teamKey) return null;
+  const batting = inningsBattingTeams(events);
+  if (!batting) return null;
+  const ownInnings = new Set<number>();
+  for (const [n, team] of batting) {
+    if (team === teamKey) ownInnings.add(n);
+  }
+  if (ownInnings.size === 0) return null;
+  // Keep only the BALL_SCORED events of the team's own innings
+  // (an event without an innings stamp belongs to the innings in
+  // progress, tracked from INNINGS_STARTED), then fold with the
+  // shared name attribution.
+  const scoped: DomainEvent[] = [];
+  let currentInnings = 1;
+  for (const ev of events) {
+    if (ev.type === 'INNINGS_STARTED') {
+      const n = (ev.payload as { inningsNumber?: unknown } | undefined)?.inningsNumber;
+      if (typeof n === 'number' && n > 0) currentInnings = n;
+      continue;
+    }
+    if (ev.type !== 'BALL_SCORED') continue;
+    const p = (ev.payload ?? {}) as { inningsNumber?: unknown };
+    const n = typeof p.inningsNumber === 'number' ? p.inningsNumber : currentInnings;
+    if (ownInnings.has(n)) scoped.push(ev);
+  }
+  return aggregateWagonFromEvents(scoped, batterNames);
+}
+
 /** Per-batter wagon aggregates for one innings' ball payloads (the
  * live snapshot's shape): one entry per batter with ≥1 zoned shot,
  * in first-appearance order. Returns null when nobody has one. */
@@ -166,30 +313,49 @@ export interface WagonBatterAggregate {
 export function aggregateWagonByBatter(
   payloads: readonly ZonedBallPayload[],
 ): WagonBatterAggregate[] | null {
-  const byName = new Map<string, WagonAggregate>();
-  const order: string[] = [];
+  // Bug hunt 4 B-LOW-5: keying by name alone merged two DISTINCT
+  // same-named batters of one innings into a single entry. The
+  // payloads carry no player id, but they do carry the dismissal:
+  // a batter who is out cannot bat again in the innings, so when
+  // a name is dismissed its spell closes and the name's next zoned
+  // ball opens a NEW entry (duplicate display names, mirroring
+  // the scorecard's two lines for the two players). A retired-hurt
+  // batter is the exception — not out, may resume — so a hurt
+  // retirement never closes a spell. Two same-named batters at the
+  // crease TOGETHER, alternating strike with no dismissal between
+  // their balls, remain indistinguishable from name-only payloads
+  // and still share an entry; separating those needs player ids
+  // in the payload, which the live view does not carry.
+  const entries: { name: string; agg: WagonAggregate }[] = [];
+  const currentByName = new Map<string, WagonAggregate>();
+  const dismissedNames = new Set<string>();
   for (const p of payloads) {
-    if (zonedBatRuns(p) === null) continue;
     const name = (p.striker ?? '').trim();
-    if (!name) continue;
-    let agg = byName.get(name);
-    if (!agg) {
-      agg = emptyWagonAggregate();
-      byName.set(name, agg);
-      order.push(name);
+    if (name && zonedBatRuns(p) !== null) {
+      let agg = currentByName.get(name);
+      if (!agg || dismissedNames.has(name)) {
+        agg = emptyWagonAggregate();
+        entries.push({ name, agg });
+        currentByName.set(name, agg);
+        dismissedNames.delete(name);
+      }
+      addBallToWagon(agg, p);
     }
-    addBallToWagon(agg, p);
+    if (p.isWicket) {
+      const type = p.dismissalType ?? '';
+      if (type !== 'Retired Hurt' && type !== 'Retire Hurt') {
+        const dismissed = (p.dismissedBatter ?? p.striker ?? '').trim();
+        if (dismissed) dismissedNames.add(dismissed);
+      }
+    }
   }
-  if (order.length === 0) return null;
-  return order.map((name) => {
-    const agg = byName.get(name)!;
-    return {
-      name,
-      runsByZone: agg.runsByZone,
-      shotsByZone: agg.shotsByZone,
-      shots: agg.totalShots,
-    };
-  });
+  if (entries.length === 0) return null;
+  return entries.map((e) => ({
+    name: e.name,
+    runsByZone: e.agg.runsByZone,
+    shotsByZone: e.agg.shotsByZone,
+    shots: e.agg.totalShots,
+  }));
 }
 
 /** The strongest zone of an aggregate (most runs; ties break to
