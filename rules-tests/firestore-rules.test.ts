@@ -15,14 +15,16 @@
  *  - live_matches/{id}: world-readable; create/update/delete are
  *    owner-only with shape validation, and update additionally
  *    requires the EXISTING owner (D-H1 hijack regression).
- *  - push_subscriptions/{id}: topics ONLY (split model, Bug Hunt 4
- *    D-MED-1); anonymous create/update with a locked shape; get is
- *    open (unguessable hash id); list AND delete are signed-in
- *    only (list is the scorer's fan-out query).
- *  - push_endpoints/{id}: the endpoint + keys half of a push
- *    subscription; anonymous create/update with a locked shape;
- *    get is open (unguessable hash id); list is denied for
- *    everyone; delete is open (naming the doc requires the id).
+ *  - push_subscriptions/{id}: { topics, enc, updatedAtMs } —
+ *    the subscription material encrypted to the server's wrap
+ *    key (Bug Hunt 5 fix wave P: the Bug Hunt 4 split model was
+ *    still enumerable — list returned doc ids and get was open —
+ *    so fan-out moved server-side). Read (get+list) and delete
+ *    are open BY DESIGN: contents are topics + ciphertext only,
+ *    and the send route's 410-cleanup plus owner unsubscribe are
+ *    unauthenticated; deletes are an availability trade-off.
+ *  - push_endpoints/{id}: RETIRED by fix wave P — every access
+ *    denied; orphaned legacy documents are unreachable.
  *  - everything else: default deny.
  */
 import { readFileSync } from 'node:fs';
@@ -312,35 +314,34 @@ describe('live_matches/{matchId} (Live Spectating)', () => {
 function validPushSubscription(overrides: Record<string, unknown> = {}) {
   return {
     topics: ['match:lm1', 'team:Lions'],
+    // A stand-in ciphertext: the rules bound only its size
+    // (100..4096 chars), never its content.
+    enc: 'e'.repeat(200),
     updatedAtMs: 1764115200000,
     ...overrides,
   };
 }
 
-function validPushEndpoint(overrides: Record<string, unknown> = {}) {
-  return {
-    endpoint: 'https://fcm.googleapis.com/fcm/send/abc123',
-    p256dh: 'B'.repeat(87),
-    auth: 'a'.repeat(22),
-    updatedAtMs: 1764115200000,
-    ...overrides,
-  };
-}
-
-describe('push_subscriptions/{id} (Web Push topics, Phase 5 + Bug Hunt 4 split)', () => {
-  it('an anonymous viewer can create a valid topics doc and read it back by id', async () => {
+describe('push_subscriptions/{id} (Web Push, encrypted model — Bug Hunt 5 fix wave P)', () => {
+  it('an anonymous viewer can create a valid encrypted doc, read it back and list', async () => {
     const anonDb = testEnv.unauthenticatedContext().firestore();
     await assertSucceeds(
       setDoc(doc(anonDb, 'push_subscriptions', 'sub1'), validPushSubscription())
     );
     await assertSucceeds(getDoc(doc(anonDb, 'push_subscriptions', 'sub1')));
+    // Public list is the server-side fan-out's read path: the
+    // documents carry topics + ciphertext only.
+    await assertSucceeds(getDocs(collection(anonDb, 'push_subscriptions')));
   });
 
   it('create/update reject invalid shapes', async () => {
     const anonDb = testEnv.unauthenticatedContext().firestore();
-    // Extra field, the pre-split single-document shape (endpoint
-    // material inline — the exact leak the split removes), too
-    // many topics, oversized topic, non-positive timestamp.
+    // Extra field; the pre-split single-document shape (endpoint
+    // material inline); the split-model shape (topics only, no
+    // enc — a legacy document may exist but cannot be written);
+    // enc too short / too long; too many topics; non-positive
+    // timestamp; far-future timestamp (Bug Hunt 5 D5-6: the
+    // updatedAtMs upper bound is now enforced).
     await assertFails(
       setDoc(doc(anonDb, 'push_subscriptions', 's1'), validPushSubscription({ junk: 'x' }))
     );
@@ -354,76 +355,86 @@ describe('push_subscriptions/{id} (Web Push topics, Phase 5 + Bug Hunt 4 split)'
         })
       )
     );
+    const { enc: _omitted, ...splitModelShape } = validPushSubscription();
+    await assertFails(setDoc(doc(anonDb, 'push_subscriptions', 's3'), splitModelShape));
+    await assertFails(
+      setDoc(doc(anonDb, 'push_subscriptions', 's4'), validPushSubscription({ enc: 'short' }))
+    );
     await assertFails(
       setDoc(
-        doc(anonDb, 'push_subscriptions', 's3'),
+        doc(anonDb, 'push_subscriptions', 's5'),
+        validPushSubscription({ enc: 'e'.repeat(4097) })
+      )
+    );
+    await assertFails(
+      setDoc(
+        doc(anonDb, 'push_subscriptions', 's6'),
         validPushSubscription({ topics: Array.from({ length: 21 }, (_, i) => `match:m${i}`) })
       )
     );
     await assertFails(
-      setDoc(
-        doc(anonDb, 'push_subscriptions', 's4'),
-        validPushSubscription({ topics: [`team:${'x'.repeat(91)}`] })
-      )
+      setDoc(doc(anonDb, 'push_subscriptions', 's7'), validPushSubscription({ updatedAtMs: 0 }))
     );
     await assertFails(
-      setDoc(doc(anonDb, 'push_subscriptions', 's5'), validPushSubscription({ updatedAtMs: 0 }))
+      setDoc(
+        doc(anonDb, 'push_subscriptions', 's8'),
+        validPushSubscription({ updatedAtMs: Date.now() + 600_000 })
+      )
     );
   });
 
-  it('list and delete require a signed-in user (the scorer fan-out / cleanup)', async () => {
+  it('the joined-topics bound constrains the TOTAL, not each topic (Bug Hunt 5 D5-6)', async () => {
+    const anonDb = testEnv.unauthenticatedContext().firestore();
+    // The pre-fix suite pinned a single 91-char team topic as
+    // REJECTED — a false pin: neither the old nor the new rules
+    // ever bounded a single topic (per-topic bounds live in the
+    // clients and the send route). A lone long topic whose joined
+    // size is within 1819 is accepted…
+    await assertSucceeds(
+      setDoc(
+        doc(anonDb, 'push_subscriptions', 's9'),
+        validPushSubscription({ topics: [`team:${'x'.repeat(91)}`] })
+      )
+    );
+    // …while 20 such topics blow the joined bound (20×91 + 19
+    // separators = 1839 > 1819) and are rejected.
+    await assertFails(
+      setDoc(
+        doc(anonDb, 'push_subscriptions', 's10'),
+        validPushSubscription({
+          topics: Array.from({ length: 20 }, () => `team:${'x'.repeat(86)}`),
+        })
+      )
+    );
+  });
+
+  it('delete is open by design (route 410-cleanup + owner unsubscribe are unauthenticated)', async () => {
     const anonDb = testEnv.unauthenticatedContext().firestore();
     await assertSucceeds(
       setDoc(doc(anonDb, 'push_subscriptions', 'sub1'), validPushSubscription())
     );
-    await assertFails(getDocs(collection(anonDb, 'push_subscriptions')));
-    await assertFails(deleteDoc(doc(anonDb, 'push_subscriptions', 'sub1')));
-    const scorerDb = testEnv.authenticatedContext(OWNER).firestore();
-    await assertSucceeds(getDocs(collection(scorerDb, 'push_subscriptions')));
-    await assertSucceeds(deleteDoc(doc(scorerDb, 'push_subscriptions', 'sub1')));
+    await assertSucceeds(deleteDoc(doc(anonDb, 'push_subscriptions', 'sub1')));
   });
 });
 
-describe('push_endpoints/{id} (Web Push capability, Bug Hunt 4 split)', () => {
-  it('an anonymous viewer can create a valid endpoint doc and read it back by id', async () => {
+describe('push_endpoints/{id} (RETIRED by Bug Hunt 5 fix wave P)', () => {
+  it('every access is denied — orphaned legacy documents are unreachable', async () => {
     const anonDb = testEnv.unauthenticatedContext().firestore();
-    await assertSucceeds(setDoc(doc(anonDb, 'push_endpoints', 'sub1'), validPushEndpoint()));
-    await assertSucceeds(getDoc(doc(anonDb, 'push_endpoints', 'sub1')));
-  });
-
-  it('list is denied for everyone — no bulk harvest of push capability', async () => {
-    const anonDb = testEnv.unauthenticatedContext().firestore();
-    await assertSucceeds(setDoc(doc(anonDb, 'push_endpoints', 'sub1'), validPushEndpoint()));
+    const legacyShape = {
+      endpoint: 'https://fcm.googleapis.com/fcm/send/abc123',
+      p256dh: 'B'.repeat(87),
+      auth: 'a'.repeat(22),
+      updatedAtMs: 1764115200000,
+    };
+    await assertFails(setDoc(doc(anonDb, 'push_endpoints', 'sub1'), legacyShape));
+    await assertFails(getDoc(doc(anonDb, 'push_endpoints', 'sub1')));
     await assertFails(getDocs(collection(anonDb, 'push_endpoints')));
+    await assertFails(deleteDoc(doc(anonDb, 'push_endpoints', 'sub1')));
     const scorerDb = testEnv.authenticatedContext(OWNER).firestore();
+    await assertFails(setDoc(doc(scorerDb, 'push_endpoints', 'sub1'), legacyShape));
+    await assertFails(getDoc(doc(scorerDb, 'push_endpoints', 'sub1')));
     await assertFails(getDocs(collection(scorerDb, 'push_endpoints')));
-  });
-
-  it('create/update reject invalid shapes', async () => {
-    const anonDb = testEnv.unauthenticatedContext().firestore();
-    // Extra field, non-https endpoint, topics smuggled into the
-    // endpoint document, non-positive timestamp.
-    await assertFails(
-      setDoc(doc(anonDb, 'push_endpoints', 'e1'), validPushEndpoint({ junk: 'x' }))
-    );
-    await assertFails(
-      setDoc(
-        doc(anonDb, 'push_endpoints', 'e2'),
-        validPushEndpoint({ endpoint: 'http://example.com/push' })
-      )
-    );
-    await assertFails(
-      setDoc(doc(anonDb, 'push_endpoints', 'e3'), validPushEndpoint({ topics: ['match:lm1'] }))
-    );
-    await assertFails(
-      setDoc(doc(anonDb, 'push_endpoints', 'e4'), validPushEndpoint({ updatedAtMs: 0 }))
-    );
-  });
-
-  it('delete is open (naming the doc requires the unguessable id)', async () => {
-    const anonDb = testEnv.unauthenticatedContext().firestore();
-    await assertSucceeds(setDoc(doc(anonDb, 'push_endpoints', 'sub1'), validPushEndpoint()));
-    await assertSucceeds(deleteDoc(doc(anonDb, 'push_endpoints', 'sub1')));
+    await assertFails(deleteDoc(doc(scorerDb, 'push_endpoints', 'sub1')));
   });
 });
 

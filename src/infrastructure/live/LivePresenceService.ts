@@ -40,6 +40,18 @@ const VIEWER_ID_KEY = 'csp:liveViewerId';
 export const VIEWER_HEARTBEAT_MS = 25_000;
 /** A heartbeat counts as "watching" for this long after its ts. */
 export const VIEWER_STALE_MS = 90_000;
+/** Bug Hunt 5 (C5-1): a heartbeat stamped further than this far
+ * ahead of the viewer's clock is not a plausible clock skew — it
+ * is a forged far-future ts (the rules allow up to +900 s). Such
+ * docs are excluded from the count entirely instead of being
+ * clamped to `now`: under the old clamp a +900 s doc counted
+ * continuously for ~15 minutes (age held at 0 until real time
+ * caught up) and, ordered ts-desc, occupied the bounded window
+ * ahead of every honest heartbeat. With the exclusion, a forged
+ * doc buys its writer no more presence than an honest heartbeat
+ * would — it must be re-written to stay counted, like a real
+ * viewer's. */
+export const MAX_FUTURE_SKEW_MS = 120_000;
 /** Local re-count cadence so counts decay even when no new
  * snapshot event arrives (a departed viewer's doc never changes
  * again, so onSnapshot alone would freeze the count). */
@@ -57,16 +69,20 @@ export const MAX_COUNTED_VIEWERS = 200;
 
 /**
  * Pure staleness count (unit-tested): how many heartbeat docs are
- * fresh at `now`. A ts ahead of the viewer's clock (a fast-clock
- * device) is clamped to `now` — the same D-M1 future-timestamp
- * clamp the watch service applies — so a forged far-future ts
- * cannot pin a phantom viewer forever: it ages out from the
- * clamped value like any other heartbeat once writes stop.
+ * fresh at `now`. A ts modestly ahead of the viewer's clock (a
+ * fast-clock device, up to MAX_FUTURE_SKEW_MS) is clamped to
+ * `now` — the same D-M1 future-timestamp clamp the watch service
+ * applies — and ages out from the clamped value like any other
+ * heartbeat once writes stop. A ts further ahead than that is
+ * excluded outright (Bug Hunt 5, C5-1): it is not a clock skew
+ * but a forgery, and clamping it would let it pin a phantom
+ * viewer for its whole lead time.
  */
 export function countActiveViewers(docs: readonly { ts?: unknown }[], now: number): number {
   let count = 0;
   for (const d of docs) {
     if (typeof d.ts !== 'number' || !Number.isFinite(d.ts)) continue;
+    if (d.ts - now > MAX_FUTURE_SKEW_MS) continue;
     const age = now - Math.min(d.ts, now);
     if (age >= 0 && age < VIEWER_STALE_MS) count += 1;
   }

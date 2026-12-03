@@ -120,6 +120,73 @@ function sameNameDoc(): LiveMatchDocument {
   } as unknown as LiveMatchDocument;
 }
 
+function superOverDoc(): LiveMatchDocument {
+  const inn = (over: Record<string, unknown>) => ({
+    inningsNumber: 1,
+    team: 'ALPHA',
+    bowlingTeam: 'BRAVO',
+    runs: 0,
+    wickets: 0,
+    oversText: '0.0',
+    ballsBowled: 0,
+    batting: [],
+    bowling: [],
+    extras: { total: 0, wides: 0, noBalls: 0, byes: 0, legByes: 0, penalties: 0 },
+    fallOfWickets: [],
+    partnerships: [],
+    yetToBat: [],
+    feed: [],
+    overs: [],
+    winPctByOver: null,
+    batterOvers: null,
+    keyMoments: null,
+    ...over,
+  });
+  return {
+    schemaVersion: 2,
+    matchId: 'm-super-over',
+    status: 'live',
+    teamA: 'ALPHA',
+    teamB: 'BRAVO',
+    tournamentName: null,
+    venue: null,
+    formatLabel: '20 overs',
+    tossText: null,
+    innings: [
+      inn({ inningsNumber: 1, team: 'ALPHA', bowlingTeam: 'BRAVO', runs: 100, wickets: 4, oversText: '20.0', ballsBowled: 120 }),
+      inn({ inningsNumber: 2, team: 'BRAVO', bowlingTeam: 'ALPHA', runs: 100, wickets: 5, oversText: '20.0', ballsBowled: 120 }),
+      inn({ inningsNumber: 3, team: 'ALPHA', bowlingTeam: 'BRAVO', runs: 15, wickets: 1, oversText: '0.5', ballsBowled: 5 }),
+    ],
+    current: {
+      battingTeam: 'ALPHA',
+      bowlingTeam: 'BRAVO',
+      runs: 15,
+      wickets: 1,
+      oversText: '0.5',
+      ballsBowled: 5,
+      target: null,
+      crr: 18,
+      reqRate: null,
+      runsNeeded: null,
+      ballsLeft: 1,
+      striker: null,
+      nonStriker: null,
+      bowler: null,
+      recentBalls: [],
+      feed: [],
+      overs: [],
+      winPct: null,
+    },
+    statusLine: 'ALPHA 15/1 (0.5 ov) — super over',
+    resultText: null,
+    startedAt: '2026-12-03T13:00:00.000Z',
+    squads: null,
+    pointsTable: null,
+    ownerUid: 'uid-1',
+    updatedAtMs: Date.now(),
+  } as unknown as LiveMatchDocument;
+}
+
 describe('LiveNowSection — Bug Hunt 4 fix wave C', () => {
   let container: HTMLDivElement;
   let root: Root;
@@ -158,5 +225,31 @@ describe('LiveNowSection — Bug Hunt 4 fix wave C', () => {
     } finally {
       errSpy.mockRestore();
     }
+  });
+
+  it('Bug Hunt 5 C5-2: a super-over innings is the row score — the stale first innings no longer poses as live', () => {
+    act(() => {
+      root.render(<LiveNowSection />);
+    });
+    expect(watch.cb).toBeTypeOf('function');
+    act(() => {
+      watch.cb!([superOverDoc()]);
+    });
+
+    const text = container.textContent ?? '';
+    // ALPHA's row shows the CURRENT (super-over) innings, not the
+    // first-innings 100/4; BRAVO's row keeps its only innings.
+    expect(text).toContain('15/1 (0.5 ov)');
+    expect(text).toContain('100/5 (20.0 ov)');
+    expect(text).not.toContain('100/4 (20.0 ov)');
+
+    // The BAT badge sits on ALPHA's row (the current innings).
+    const batBadges = Array.from(container.querySelectorAll('span')).filter(
+      (s) => (s.textContent ?? '').trim() === '● BAT',
+    );
+    expect(batBadges).toHaveLength(1);
+    const alphaRow = batBadges[0].closest('div');
+    expect(alphaRow?.textContent ?? '').toContain('ALPHA');
+    expect(alphaRow?.textContent ?? '').toContain('15/1 (0.5 ov)');
   });
 });

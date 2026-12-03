@@ -258,6 +258,85 @@ describe('tournament hub', () => {
     expect(text).toContain('No live matches for this tournament right now');
   });
 
+  it('Bug Hunt 5 C5-3: identical team names — hub card shows BOTH innings, one BAT badge, no duplicate keys', () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const inn = (over: Record<string, unknown>) => ({
+        inningsNumber: 1,
+        team: 'TIGERS',
+        bowlingTeam: 'TIGERS',
+        runs: 0,
+        wickets: 0,
+        oversText: '0.0',
+        ballsBowled: 0,
+        batting: [],
+        bowling: [],
+        extras: { total: 0, wides: 0, noBalls: 0, byes: 0, legByes: 0, penalties: 0 },
+        fallOfWickets: [],
+        partnerships: [],
+        yetToBat: [],
+        feed: [],
+        overs: [],
+        winPctByOver: null,
+        batterOvers: null,
+        keyMoments: null,
+        ...over,
+      });
+      const doc = baseDoc({
+        teamA: 'TIGERS',
+        teamB: 'TIGERS',
+        innings: [
+          inn({ inningsNumber: 1, runs: 100, wickets: 4, oversText: '20.0', ballsBowled: 120 }),
+          inn({ inningsNumber: 2, runs: 150, wickets: 2, oversText: '15.0', ballsBowled: 90 }),
+        ] as LiveMatchDocument['innings'],
+        current: {
+          battingTeam: 'TIGERS',
+          bowlingTeam: 'TIGERS',
+          runs: 150,
+          wickets: 2,
+          oversText: '15.0',
+          ballsBowled: 90,
+          target: 101,
+          crr: 10,
+          reqRate: 3.4,
+          runsNeeded: null,
+          ballsLeft: 30,
+          striker: null,
+          nonStriker: null,
+          bowler: null,
+          recentBalls: [],
+          feed: [],
+          overs: [],
+          winPct: null,
+        } as LiveMatchDocument['current'],
+        statusLine: 'TIGERS 150/2 (15.0 ov)',
+        // Two table rows with the same team name must not collide
+        // on React keys either.
+        pointsTable: [
+          { team: 'TIGERS', played: 3, won: 3, lost: 0, tied: 0, points: 6, nrr: 1.245 },
+          { team: 'TIGERS', played: 3, won: 1, lost: 2, tied: 0, points: 2, nrr: -0.512 },
+          { team: 'PASASH', played: 3, won: 0, lost: 3, tied: 0, points: 0, nrr: -1.9 },
+        ],
+      });
+      mountHub([doc]);
+      const text = container.textContent ?? '';
+      // Both innings appear exactly once each on the card (the old
+      // name-only find() repeated the first innings on both rows).
+      expect(text).toContain('100/4 (20.0 ov)');
+      expect(text).toContain('150/2 (15.0 ov)');
+      const batBadges = Array.from(container.querySelectorAll('span')).filter(
+        (s) => (s.textContent ?? '').trim() === '● BAT',
+      );
+      expect(batBadges).toHaveLength(1);
+      const keyWarnings = errSpy.mock.calls.filter((args) =>
+        String(args[0]).includes('same key'),
+      );
+      expect(keyWarnings).toHaveLength(0);
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+
   it('a stale doc\'s points table is NOT shown (D-LOW-3: same 6h window as live cards)', () => {
     // The only doc is a 7h-old live doc still carrying a table —
     // the abandoned broadcast must not keep the hub populated.

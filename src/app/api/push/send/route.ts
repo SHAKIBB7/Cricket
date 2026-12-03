@@ -1,23 +1,25 @@
 /**
- * POST /api/push/send — Web Push delivery for Live Spectating
- * (Live improvement programme Phase 5, 2026-12-01).
+ * POST /api/push/send — Web Push fan-out for Live Spectating
+ * (Live improvement programme Phase 5, 2026-12-01; redesigned by
+ * Bug Hunt 5 fix wave P, 2026-12-03).
  *
- * The scorer's client fans out here in batches of up to 50
- * subscribers per POST (Bug Hunt 4 A-F6 — the original
- * one-request-per-subscriber fan-out silently lost every
- * subscriber past this route's per-IP request limit); the
- * single-send shape is still accepted unchanged. This route
- * validates the request, confirms the match is really live right
- * now (public Firestore REST read — see pushSendCore), and
- * delivers the encrypted push via `web-push` with the VAPID keys
- * from the environment. It is deliberately defensive like the PDF
- * route: a body size cap, a per-IP rate limit, and generic
- * client-facing errors.
+ * The scorer's client POSTs ONE small request per notification
+ * event — { matchId, topic, payload } — and this route does the
+ * fan-out itself (see pushSendCore): it confirms the match is
+ * really live right now (public Firestore REST read), reads the
+ * push_subscriptions documents (topics + encrypted endpoint
+ * material), decrypts them with PUSH_WRAP_PRIVATE_KEY, and
+ * delivers via `web-push`. The pre-redesign shape — the client
+ * reading everyone's endpoints and POSTing them here — let any
+ * signed-in user harvest every subscriber's push capability
+ * (Bug Hunt 5 D5-1, HIGH), so it is gone entirely: this route
+ * accepts no subscription material from callers.
  *
  * Environment: NEXT_PUBLIC_VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY /
- * VAPID_SUBJECT. When they are absent the route answers 503 and
- * every client treats push as unconfigured — the feature degrades
- * off, never broken.
+ * VAPID_SUBJECT for delivery, PUSH_WRAP_PRIVATE_KEY (PKCS8,
+ * base64) for decryption. When any are absent the route answers
+ * 503 and every client treats push as unconfigured — the feature
+ * degrades off, never broken.
  *
  * Server-only by construction: the Capacitor shell build moves
  * src/app/api aside before exporting, so this route exists only
@@ -27,24 +29,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 import webpush from 'web-push';
 import { getFirebaseConfig } from '@/infrastructure/auth/firebase-config';
-import {
-  handlePushSend,
-  handlePushSendBatch,
-  type PushSendDeps,
-} from '@/infrastructure/live/pushSendCore';
+import { handlePushNotify, type PushSendDeps } from '@/infrastructure/live/pushSendCore';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-/** A single push request is a few hundred bytes; a batch of 50
- * runs to a few tens of KB. 64 KB bounds both with headroom. */
-const MAX_BODY_BYTES = 64 * 1024;
+/** A notify request is a few hundred bytes (ids + topic + a
+ * bounded payload); 16 KB bounds it with generous headroom. */
+const MAX_BODY_BYTES = 16 * 1024;
 
-/** Per-IP fan-out guard, counted per POST: with batched fan-out
- * an honest scorer needs only a handful of POSTs per event even
- * for hundreds of subscribers; 120/min/IP is far above that while
- * still bounding abuse of the endpoint (each batch is additionally
- * capped at 50 items and gated on a fresh live match). */
+/** Per-IP guard, counted per POST: an honest scorer needs one
+ * POST per event topic — a handful per match even for the start
+ * announcement — so 120/min/IP is far above honest use while
+ * still bounding abuse of the endpoint (each request is
+ * additionally gated on a fresh live match). */
 const RATE_LIMIT_MAX_REQUESTS = 120;
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
 const requestLogByIp = new Map<string, number[]>();
@@ -87,22 +85,22 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'bad-json' }, { status: 400 });
   }
 
-  const origin = new URL(req.url).origin;
   const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim();
   const privateKey = process.env.VAPID_PRIVATE_KEY?.trim();
-  const subject = process.env.VAPID_SUBJECT?.trim() || origin;
+  const subject = process.env.VAPID_SUBJECT?.trim() || new URL(req.url).origin;
   const vapid =
     publicKey && privateKey ? { subject, publicKey, privateKey } : null;
+  const wrapPrivateKey = process.env.PUSH_WRAP_PRIVATE_KEY?.trim() || null;
 
   const { apiKey, projectId } = getFirebaseConfig();
   const deps: PushSendDeps = {
     vapid,
+    wrapPrivateKey,
     firebase: { apiKey, projectId },
-    origin,
     now,
-    fetcher: async (url) => {
-      const res = await fetch(url, { cache: 'no-store' });
-      return { ok: res.ok, json: () => res.json() as Promise<unknown> };
+    fetcher: async (url, init) => {
+      const res = await fetch(url, { cache: 'no-store', method: init?.method ?? 'GET' });
+      return { ok: res.ok, json: () => res.json().catch(() => ({})) as Promise<unknown> };
     },
     sender: async (subscription, payloadJson) => {
       if (!vapid) throw new Error('push-not-configured');
@@ -112,15 +110,7 @@ export async function POST(req: NextRequest) {
   };
 
   try {
-    // Batch shape (Bug Hunt 4 A-F6): { requests: [...], matchId }.
-    // Anything else takes the original single-send path, unchanged.
-    const isBatch =
-      typeof body === 'object' &&
-      body !== null &&
-      Array.isArray((body as { requests?: unknown }).requests);
-    const result = isBatch
-      ? await handlePushSendBatch(body, deps)
-      : await handlePushSend(body, deps);
+    const result = await handlePushNotify(body, deps);
     return NextResponse.json(result.body, { status: result.status });
   } catch {
     return NextResponse.json({ error: 'internal' }, { status: 500 });

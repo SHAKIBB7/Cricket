@@ -1,28 +1,35 @@
 /**
  * LivePushService — Web Push notifications + team following for
- * Live Spectating (Live improvement programme Phase 5, 2026-12-01).
+ * Live Spectating (Live improvement programme Phase 5, 2026-12-01;
+ * fan-out redesigned by Bug Hunt 5 fix wave P, 2026-12-03).
  *
- * Product shape (no Cloud Functions on the Spark plan, so the
- * fan-out lives in the clients):
+ * Product shape (no Cloud Functions on the Spark plan):
  * - A viewer who taps the bell on /live/{matchId} (or follows a
- *   team) creates a PushSubscription in their browser and stores it
- *   under the sha256 of the endpoint in TWO collections (split
- *   model, Bug Hunt 4 D-MED-1): `push_subscriptions/{id}` holds
- *   ONLY the topics (`match:<matchId>`, `team:<TEAM NAME>`) — the
- *   document the fan-out can list by query — while
- *   `push_endpoints/{id}` holds the endpoint + keys, the actual
- *   push capability, which is never listable and is resolved one
- *   document at a time during fan-out. (Before the split, one
- *   listable document held both, so any signed-in user could
- *   harvest every subscriber's push capability in bulk.)
+ *   team) creates a PushSubscription in their browser and stores
+ *   it in ONE document, `push_subscriptions/{id}` (id = sha256 of
+ *   the endpoint), holding only { topics, enc, updatedAtMs }.
+ *   `enc` is the endpoint + keys encrypted by THIS client to the
+ *   server's RSA public key (hybrid: a random AES-GCM-256 content
+ *   key encrypts the material; the content key is wrapped with
+ *   RSA-OAEP-SHA-256). The collection is public-read and still
+ *   reveals nothing pushable — topics plus ciphertext. Only the
+ *   send route's PUSH_WRAP_PRIVATE_KEY can unwrap it.
+ * - History: the fan-out originally lived in the scorer's client
+ *   (it read everyone's endpoints and POSTed them to the route),
+ *   and Bug Hunt 4's split model (topics here, endpoints in a
+ *   second unlistable collection) tried to contain that. Bug
+ *   Hunt 5 (D5-1, HIGH) showed the split was still defeated —
+ *   the listable topics documents hand out the very ids the
+ *   endpoint documents are keyed by — so the fan-out moved
+ *   server-side: NO client reads another user's subscription any
+ *   more. This module only ever touches its OWN document.
  * - Only the SCORER's client knows when something happened. After
  *   each successful live publish, LivePublishService calls
  *   notifyPublishedSnapshot(); this module diffs the snapshot
  *   against the last one it notified for the match and, on a
- *   transition (broadcast start / wicket / result), queries the
- *   subscribers of the relevant topics and POSTs each one to
- *   /api/push/send, which validates the request against the fresh
- *   live document and delivers the encrypted push.
+ *   transition (broadcast start / wicket / result), POSTs one
+ *   small request per event topic to /api/push/send, which
+ *   verifies the match is live and fans out server-side.
  * - Follow state is ALSO kept locally (localStorage): following a
  *   team works — and badges Home's LIVE NOW list — even where Web
  *   Push itself is unavailable (e.g. iOS Safari before install).
@@ -30,34 +37,22 @@
  * Design constraints, same as the rest of the live stack:
  * - Nothing here may ever break scoring, publishing or viewing:
  *   every entry point is guarded, failures are swallowed.
- * - When NEXT_PUBLIC_VAPID_PUBLIC_KEY is absent (local dev, the
+ * - When NEXT_PUBLIC_VAPID_PUBLIC_KEY or
+ *   NEXT_PUBLIC_PUSH_WRAP_PUBLIC_KEY is absent (local dev, the
  *   Capacitor shell build) support reports 'unconfigured' and the
  *   UI hides — never a dead button.
  */
 
-import {
-  collection,
-  deleteDoc,
-  doc,
-  getDoc,
-  getDocs,
-  query,
-  setDoc,
-  where,
-} from 'firebase/firestore';
+import { deleteDoc, doc, getDoc, setDoc } from 'firebase/firestore';
 import { checkFirebaseConfigured, firestore } from '../auth/firebase';
 import type { LiveMatchSnapshot } from '@/domain/live/types';
 
 export const PUSH_SUBSCRIPTIONS_COLLECTION = 'push_subscriptions';
-export const PUSH_ENDPOINTS_COLLECTION = 'push_endpoints';
 /** Rules cap: a subscription may carry at most 20 topics. */
 export const MAX_PUSH_TOPICS = 20;
 const FOLLOWED_TEAMS_KEY = 'csp:followedTeams';
 const NOTIFIED_STATE_KEY = 'csp:livePushNotified';
 const SEND_ROUTE = '/api/push/send';
-/** Subscribers per /api/push/send batch POST (Bug Hunt 4 A-F6) —
- * mirrors MAX_PUSH_BATCH_SIZE in pushSendCore. */
-const SEND_BATCH_SIZE = 50;
 
 // ---------------------------------------------------------------------------
 // Topics + support detection (pure, unit-tested)
@@ -101,15 +96,30 @@ export function getVapidPublicKey(): string | null {
   return typeof key === 'string' && key.trim().length > 0 ? key.trim() : null;
 }
 
+/**
+ * The server's RSA wrap public key (SPKI, base64), or null when
+ * the encrypted-subscription half of push is not set up. Without
+ * it a client cannot store a subscription the send route could
+ * ever decrypt, so support degrades exactly like the
+ * VAPID-unconfigured path (Bug Hunt 5 fix wave P).
+ */
+export function getPushWrapPublicKey(): string | null {
+  const key = process.env.NEXT_PUBLIC_PUSH_WRAP_PUBLIC_KEY;
+  return typeof key === 'string' && key.trim().length > 0 ? key.trim() : null;
+}
+
 export function currentPushSupport(): PushSupport {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') {
     return 'unsupported';
   }
+  // Both keys are configuration: VAPID for delivery, the wrap key
+  // for storable subscriptions. Either missing → 'unconfigured'.
+  const configured = getVapidPublicKey() !== null && getPushWrapPublicKey() !== null;
   return detectPushSupport({
     hasServiceWorker: 'serviceWorker' in navigator,
     hasPushManager: 'PushManager' in window,
     hasNotification: 'Notification' in window,
-    vapidPublicKey: getVapidPublicKey(),
+    vapidPublicKey: configured ? getVapidPublicKey() : null,
   });
 }
 
@@ -142,6 +152,78 @@ export function urlBase64ToUint8Array(base64String: string): Uint8Array {
   return out;
 }
 
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const CHUNK = 0x8000;
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(base64: string): Uint8Array {
+  const raw = atob(base64.replace(/\s+/g, ''));
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i += 1) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Subscription material encryption (Bug Hunt 5 fix wave P)
+// ---------------------------------------------------------------------------
+
+export interface PushSubscriptionMaterial {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+}
+
+/**
+ * Encrypt subscription material for the send route: a random
+ * AES-GCM-256 content key encrypts the JSON material (random IV;
+ * WebCrypto appends the auth tag, which the server splits off),
+ * and the content key is wrapped with the server's RSA-2048
+ * public key (RSA-OAEP, SHA-256). Serialised as one JSON string
+ * { k, iv, ct } of base64 parts — the `enc` field of the
+ * subscription document. Only the holder of PUSH_WRAP_PRIVATE_KEY
+ * (the send route) can ever read it back.
+ */
+export async function encryptPushSubscriptionMaterial(
+  material: PushSubscriptionMaterial,
+  wrapPublicKeySpkiBase64: string,
+): Promise<string> {
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) throw new Error('SubtleCrypto unavailable (insecure context)');
+  const rsaKey = await subtle.importKey(
+    'spki',
+    base64ToBytes(wrapPublicKeySpkiBase64) as BufferSource,
+    { name: 'RSA-OAEP', hash: 'SHA-256' },
+    false,
+    ['encrypt'],
+  );
+  const aesKey = await subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, [
+    'encrypt',
+    'decrypt',
+  ]);
+  const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
+  const cipherText = new Uint8Array(
+    await subtle.encrypt(
+      { name: 'AES-GCM', iv: iv as BufferSource },
+      aesKey,
+      new TextEncoder().encode(JSON.stringify(material)),
+    ),
+  );
+  const rawAesKey = new Uint8Array(await subtle.exportKey('raw', aesKey));
+  const wrappedKey = new Uint8Array(
+    await subtle.encrypt({ name: 'RSA-OAEP' }, rsaKey, rawAesKey as BufferSource),
+  );
+  return JSON.stringify({
+    k: bytesToBase64(wrappedKey),
+    iv: bytesToBase64(iv),
+    ct: bytesToBase64(cipherText),
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Notification payloads + transition detection (pure, unit-tested)
 // ---------------------------------------------------------------------------
@@ -149,7 +231,8 @@ export function urlBase64ToUint8Array(base64String: string): Uint8Array {
 export interface LivePushPayload {
   title: string;
   body: string;
-  /** App-relative path; the send route absolutises it server-side. */
+  /** App-relative path; the send route builds the delivered URL
+   * from the matchId itself — this field is informational. */
   url: string;
   tag: string;
 }
@@ -163,11 +246,25 @@ export function totalWicketsOf(snapshot: LiveMatchSnapshot): number {
 }
 
 /**
+ * The most recent dismissed batter's NAME, from the last
+ * fall-of-wicket of the latest innings that has one. Null when no
+ * wicket has fallen (or the snapshot predates the
+ * fall-of-wickets field).
+ */
+export function latestDismissedPlayer(snapshot: LiveMatchSnapshot): string | null {
+  for (let i = snapshot.innings.length - 1; i >= 0; i -= 1) {
+    const fow = snapshot.innings[i].fallOfWickets ?? [];
+    if (fow.length === 0) continue;
+    return fow[fow.length - 1].player;
+  }
+  return null;
+}
+
+/**
  * The most recent dismissal, e.g. "SAKIB — c SHAKIB b HIMO", from
  * the last fall-of-wicket of the latest innings that has one, using
  * the dismissed batter's dismissal text when the snapshot carries
- * it. Null when no wicket has fallen (or the snapshot predates the
- * fall-of-wickets field).
+ * it. Null when no wicket has fallen.
  */
 export function latestDismissalText(snapshot: LiveMatchSnapshot): string | null {
   for (let i = snapshot.innings.length - 1; i >= 0; i -= 1) {
@@ -287,7 +384,18 @@ export function parseFollowedTeams(raw: string | null): string[] {
   }
 }
 
+/**
+ * In-memory mirror of the followed list (Bug Hunt 5 C5-6): once
+ * any follow/unfollow has happened this session, reads consult
+ * the mirror first, so a localStorage write that throws (private
+ * mode, quota) cannot silently diverge the UI from the effective
+ * list — the follow lasts the session either way, and
+ * setTeamFollowed reports the list it actually applied.
+ */
+let followedTeamsMirror: string[] | null = null;
+
 export function readFollowedTeams(): string[] {
+  if (followedTeamsMirror) return [...followedTeamsMirror];
   try {
     if (typeof window === 'undefined') return [];
     return parseFollowedTeams(window.localStorage.getItem(FOLLOWED_TEAMS_KEY));
@@ -302,31 +410,30 @@ function writeFollowedTeams(teams: string[]): void {
     if (teams.length === 0) window.localStorage.removeItem(FOLLOWED_TEAMS_KEY);
     else window.localStorage.setItem(FOLLOWED_TEAMS_KEY, JSON.stringify(teams));
   } catch {
-    // Storage unavailable: following degrades to this session only.
+    // Storage unavailable: following degrades to this session only
+    // (the mirror above keeps the session consistent regardless).
   }
 }
 
 // ---------------------------------------------------------------------------
-// Browser subscription plumbing
+// Browser subscription plumbing (own document only)
 // ---------------------------------------------------------------------------
 
-/** push_subscriptions/{id} — the listable half (topics only). */
-interface PushTopicsRecord {
+/** push_subscriptions/{own id} — topics + encrypted material. */
+interface PushSubscriptionRecord {
   topics: string[];
-  updatedAtMs: number;
-}
-
-/** push_endpoints/{id} — the capability half (never listable). */
-interface PushEndpointRecord {
-  endpoint: string;
-  p256dh: string;
-  auth: string;
+  enc: string;
   updatedAtMs: number;
 }
 
 function topicsOf(data: unknown): string[] {
-  const topics = (data as Partial<PushTopicsRecord> | null)?.topics;
+  const topics = (data as Partial<PushSubscriptionRecord> | null)?.topics;
   return Array.isArray(topics) ? topics.filter((x): x is string => typeof x === 'string') : [];
+}
+
+function encOf(data: unknown): string | null {
+  const enc = (data as Partial<PushSubscriptionRecord> | null)?.enc;
+  return typeof enc === 'string' && enc.length > 0 ? enc : null;
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
@@ -362,6 +469,36 @@ async function getBrowserSubscription(): Promise<PushSubscription | null> {
   }
 }
 
+/** This browser subscription's push material, or null. */
+function subscriptionMaterial(sub: PushSubscription): PushSubscriptionMaterial | null {
+  const json = sub.toJSON() as {
+    endpoint?: string;
+    keys?: Record<string, string | undefined>;
+  };
+  const endpoint = json.endpoint ?? sub.endpoint;
+  const p256dh = json.keys?.p256dh;
+  const auth = json.keys?.auth;
+  if (!endpoint || !p256dh || !auth) return null;
+  return { endpoint, p256dh, auth };
+}
+
+/**
+ * Encrypt this browser's subscription material for storage, or
+ * null when the wrap key is not configured / encryption fails —
+ * in which case no valid subscription document can be written.
+ */
+async function encryptOwnMaterial(sub: PushSubscription): Promise<string | null> {
+  const wrapKey = getPushWrapPublicKey();
+  if (!wrapKey) return null;
+  const material = subscriptionMaterial(sub);
+  if (!material) return null;
+  try {
+    return await encryptPushSubscriptionMaterial(material, wrapKey);
+  } catch {
+    return null;
+  }
+}
+
 /** Topics this browser's subscription currently carries. */
 export async function getOwnTopics(): Promise<string[]> {
   try {
@@ -369,20 +506,18 @@ export async function getOwnTopics(): Promise<string[]> {
     const sub = await getBrowserSubscription();
     if (!sub) return [];
     const id = await subscriptionDocId(sub.endpoint);
-    const topicsSnap = await getDoc(doc(firestore, PUSH_SUBSCRIPTIONS_COLLECTION, id));
-    if (!topicsSnap.exists()) return [];
-    // Split model (Bug Hunt 4 D-MED-1): a topics document on its
-    // own is not a working subscription — the fan-out resolves
-    // the endpoint document separately, and a legacy pre-split
-    // subscription (topics written in the old single-document
-    // shape, endpoint material inline, no push_endpoints doc)
-    // cannot be reached. Report NOT subscribed so the bell
-    // invites a fresh subscribe; addTopics then rewrites both
-    // documents in the split shape (keeping the legacy topics)
-    // and the subscription heals itself.
-    const endpointSnap = await getDoc(doc(firestore, PUSH_ENDPOINTS_COLLECTION, id));
-    if (!endpointSnap.exists()) return [];
-    return topicsOf(topicsSnap.data());
+    const snap = await getDoc(doc(firestore, PUSH_SUBSCRIPTIONS_COLLECTION, id));
+    if (!snap.exists()) return [];
+    // A document without usable `enc` is not a working
+    // subscription under the server-side fan-out — legacy
+    // split-model documents (topics only, endpoint material in
+    // the retired push_endpoints collection) are exactly that.
+    // Report NOT subscribed so the bell invites a fresh
+    // subscribe; addTopics then rewrites the document in the
+    // encrypted shape (keeping the legacy topics) and the
+    // subscription heals itself.
+    if (!encOf(snap.data())) return [];
+    return topicsOf(snap.data());
   } catch {
     return [];
   }
@@ -417,31 +552,22 @@ export async function addTopics(topics: string[]): Promise<AddTopicsResult> {
         applicationServerKey: urlBase64ToUint8Array(publicKey) as BufferSource,
       });
     }
-    const json = sub.toJSON() as {
-      endpoint?: string;
-      keys?: Record<string, string | undefined>;
-    };
-    const endpoint = json.endpoint ?? sub.endpoint;
-    const p256dh = json.keys?.p256dh;
-    const auth = json.keys?.auth;
-    if (!endpoint || !p256dh || !auth) return 'unavailable';
+    const material = subscriptionMaterial(sub);
+    if (!material) return 'unavailable';
+    const enc = await encryptOwnMaterial(sub);
+    if (!enc) return 'unavailable';
 
-    const id = await subscriptionDocId(endpoint);
+    const id = await subscriptionDocId(material.endpoint);
     const ref = doc(firestore, PUSH_SUBSCRIPTIONS_COLLECTION, id);
     const existing = await getDoc(ref);
     const existingTopics = existing.exists() ? topicsOf(existing.data()) : [];
     // New topics first so the cap keeps what the user just asked
-    // for; older topics fall off the end past the rules cap.
+    // for; older topics fall off the end past the rules cap. The
+    // write REPLACES the document, so a legacy split-model
+    // document is rewritten into the encrypted shape here.
     const merged = [...new Set([...topics, ...existingTopics])].slice(0, MAX_PUSH_TOPICS);
-    // Split model (Bug Hunt 4 D-MED-1): topics and endpoint
-    // material live in separate documents under the same id. The
-    // topics write REPLACES the document, so a legacy single-doc
-    // subscription is rewritten into the split shape here.
-    const now = Date.now();
-    const topicsRecord: PushTopicsRecord = { topics: merged, updatedAtMs: now };
-    await setDoc(ref, topicsRecord);
-    const endpointRecord: PushEndpointRecord = { endpoint, p256dh, auth, updatedAtMs: now };
-    await setDoc(doc(firestore, PUSH_ENDPOINTS_COLLECTION, id), endpointRecord);
+    const record: PushSubscriptionRecord = { topics: merged, enc, updatedAtMs: Date.now() };
+    await setDoc(ref, record);
     return 'ok';
   } catch {
     return 'unavailable';
@@ -465,15 +591,20 @@ export async function removeTopics(topics: string[]): Promise<void> {
     const current = topicsOf(snap.data());
     const remaining = current.filter((topic) => !topics.includes(topic));
     if (remaining.length === 0) {
-      // Full unsubscribe: BOTH split documents go (Bug Hunt 4
-      // D-MED-1), then the browser subscription itself.
+      // Full unsubscribe: the one document goes, then the browser
+      // subscription itself.
       await deleteDoc(ref);
-      await deleteDoc(doc(firestore, PUSH_ENDPOINTS_COLLECTION, id)).catch(() => undefined);
       await sub.unsubscribe().catch(() => undefined);
       return;
     }
-    const topicsRecord: PushTopicsRecord = { topics: remaining, updatedAtMs: Date.now() };
-    await setDoc(ref, topicsRecord);
+    // The update must carry a valid `enc` (the rules require the
+    // full shape): re-encrypt from the live browser subscription
+    // when possible, else preserve the stored ciphertext — the
+    // material it wraps has not changed.
+    const enc = (await encryptOwnMaterial(sub)) ?? encOf(snap.data());
+    if (!enc) return;
+    const record: PushSubscriptionRecord = { topics: remaining, enc, updatedAtMs: Date.now() };
+    await setDoc(ref, record);
   } catch {
     // Best-effort: a stale topic costs one unwanted notification,
     // never a broken page.
@@ -486,29 +617,38 @@ export async function removeTopics(topics: string[]): Promise<void> {
  * the team topic is synced onto the subscription so match-start
  * notifications arrive. Following asks notification permission
  * (via addTopics) — a denial leaves the local follow in place.
- * Never throws.
+ * Resolves with the EFFECTIVE followed list after the operation
+ * (Bug Hunt 5 C5-6): the in-memory mirror backs the result, so a
+ * localStorage write failure cannot make the reported list
+ * diverge from what the session will actually honour. Never
+ * throws.
  */
-export async function setTeamFollowed(team: string, followed: boolean): Promise<void> {
+export async function setTeamFollowed(team: string, followed: boolean): Promise<string[]> {
   const current = readFollowedTeams();
   const next = followed
     ? [...new Set([...current, team])]
     : current.filter((name) => name !== team);
+  followedTeamsMirror = next;
   writeFollowedTeams(next);
   try {
-    if (currentPushSupport() !== 'supported') return;
-    if (followed) {
-      await addTopics([teamTopic(team)]);
-    } else {
-      await removeTopics([teamTopic(team)]);
+    if (currentPushSupport() === 'supported') {
+      if (followed) {
+        await addTopics([teamTopic(team)]);
+      } else {
+        await removeTopics([teamTopic(team)]);
+      }
     }
   } catch {
     // Local follow already recorded; topic sync is best-effort.
   }
+  return [...next];
 }
 
 // ---------------------------------------------------------------------------
-// Scorer-side fan-out (triggered by LivePublishService after a
-// successful write — see flushLiveMatchInner)
+// Scorer-side notify trigger (called by LivePublishService after a
+// successful write — see flushLiveMatchInner). The fan-out itself
+// is server-side now; this module only detects transitions and
+// POSTs one small request per event topic.
 // ---------------------------------------------------------------------------
 
 /**
@@ -518,62 +658,108 @@ export async function setTeamFollowed(team: string, followed: boolean): Promise<
  * (Bug Hunt 4 A-F1): the pre-fix state was memory-only, and the
  * score page republishes when a broadcast session becomes ready,
  * so every scorer page reload / app restart / sign-in cycle
- * re-announced "match started" to both teams' followers. The
- * persisted form is what detectNotifyEvents actually needs from
- * `prev` — its status and its total wicket count.
+ * re-announced "match started" to both teams' followers.
+ *
+ * Bug Hunt 5 follow-ups:
+ * - A5-3: the persisted store is RE-READ from localStorage on
+ *   every lookup instead of being cached per tab — two tabs (or
+ *   two module instances) sharing one storage now diff against
+ *   the freshest persisted state, so a transition one tab already
+ *   announced is not announced again by the other. The in-memory
+ *   copy survives only as a fallback for unreadable storage.
+ * - A5-4: the state also remembers WHICH wickets were announced
+ *   (wicket count + dismissed batter), so an undo followed by
+ *   re-scoring the same wicket does not re-announce it, while a
+ *   different batter falling at the same count still does.
+ * - A5-6: the persisted map's size cap never evicts a match that
+ *   is live in this session (see advanceNotifiedState).
  */
 interface NotifiedState {
   started: boolean;
   wickets: number;
   completed: boolean;
+  /** Identities of wickets already announced for this match. */
+  wicketIds: string[];
 }
 
 const lastNotifiedByMatch = new Map<string, LiveMatchSnapshot>();
-let notifiedStoreCache: Map<string, NotifiedState> | null = null;
+const notifiedStateByMatch = new Map<string, NotifiedState>();
+/** Matches this session has notified for and not since
+ * unpublished — their persisted state is eviction-proof (A5-6). */
+const liveNotifiedMatches = new Set<string>();
+/** Fallback copy of the persisted store, used only when
+ * localStorage itself is unreadable (A5-3). */
+let notifiedStoreFallback: Map<string, NotifiedState> | null = null;
 /** Bound the persisted map (finished broadcasts are cleared on
  * unpublish; this only guards abandoned ones). */
 const NOTIFIED_STORE_MAX = 50;
+/** Bound the remembered wicket identities per match (two full
+ * innings plus super overs stay well under this). */
+const MAX_NOTIFIED_WICKET_IDS = 64;
 
-function loadNotifiedStore(): Map<string, NotifiedState> {
-  if (notifiedStoreCache) return notifiedStoreCache;
-  const store = new Map<string, NotifiedState>();
+function sanitizeNotifiedState(value: unknown): NotifiedState | null {
+  if (value === null || typeof value !== 'object') return null;
+  const v = value as Partial<NotifiedState>;
+  return {
+    started: v.started === true,
+    wickets: typeof v.wickets === 'number' && Number.isFinite(v.wickets) ? v.wickets : 0,
+    completed: v.completed === true,
+    wicketIds: Array.isArray(v.wicketIds)
+      ? v.wicketIds
+          .filter((x): x is string => typeof x === 'string')
+          .slice(-MAX_NOTIFIED_WICKET_IDS)
+      : [],
+  };
+}
+
+/**
+ * Read the persisted notified store FRESH from localStorage
+ * (A5-3). Storage that throws (or a corrupt value) degrades to
+ * the in-memory fallback copy, which every successful read and
+ * write refreshes.
+ */
+function readNotifiedStore(): Map<string, NotifiedState> {
+  let raw: string | null = null;
+  let readable = false;
   try {
     if (typeof window !== 'undefined') {
-      const raw = window.localStorage.getItem(NOTIFIED_STATE_KEY);
-      if (raw) {
+      raw = window.localStorage.getItem(NOTIFIED_STATE_KEY);
+      readable = true;
+    }
+  } catch {
+    readable = false;
+  }
+  if (readable) {
+    const store = new Map<string, NotifiedState>();
+    if (raw) {
+      try {
         const parsed: unknown = JSON.parse(raw);
         if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
           for (const [matchId, value] of Object.entries(parsed)) {
-            if (value === null || typeof value !== 'object') continue;
-            const v = value as Partial<NotifiedState>;
-            store.set(matchId, {
-              started: v.started === true,
-              wickets:
-                typeof v.wickets === 'number' && Number.isFinite(v.wickets) ? v.wickets : 0,
-              completed: v.completed === true,
-            });
+            const state = sanitizeNotifiedState(value);
+            if (state) store.set(matchId, state);
           }
         }
+      } catch {
+        // Corrupt value: dedupe restarts from empty rather than
+        // throwing — the fallback below still gets this store.
       }
     }
-  } catch {
-    // Storage unavailable/corrupt: dedupe degrades to this session.
+    notifiedStoreFallback = store;
+    return store;
   }
-  notifiedStoreCache = store;
-  return store;
+  if (!notifiedStoreFallback) notifiedStoreFallback = new Map<string, NotifiedState>();
+  return notifiedStoreFallback;
 }
 
-function persistNotifiedStore(): void {
-  if (!notifiedStoreCache) return;
+function persistNotifiedStore(store: Map<string, NotifiedState>): void {
+  notifiedStoreFallback = store;
   try {
     if (typeof window === 'undefined') return;
-    if (notifiedStoreCache.size === 0) {
+    if (store.size === 0) {
       window.localStorage.removeItem(NOTIFIED_STATE_KEY);
     } else {
-      window.localStorage.setItem(
-        NOTIFIED_STATE_KEY,
-        JSON.stringify(Object.fromEntries(notifiedStoreCache)),
-      );
+      window.localStorage.setItem(NOTIFIED_STATE_KEY, JSON.stringify(Object.fromEntries(store)));
     }
   } catch {
     // Best-effort: a failed persist costs at most one repeated
@@ -581,166 +767,137 @@ function persistNotifiedStore(): void {
   }
 }
 
-/**
- * The previously notified snapshot to diff against: the in-memory
- * one when this session has one, else a synthetic reconstruction
- * from the persisted compact state (detectNotifyEvents reads only
- * `status` and the total wicket count from `prev`), else null —
- * this device has never notified for the match.
- */
-function previousNotifiedSnapshot(
-  matchId: string,
+/** A synthetic `prev` snapshot carrying exactly what
+ * detectNotifyEvents reads from the persisted compact state. */
+function syntheticPrevFromState(
+  state: NotifiedState,
   next: LiveMatchSnapshot,
-): LiveMatchSnapshot | null {
-  const inMemory = lastNotifiedByMatch.get(matchId);
-  if (inMemory) return inMemory;
-  const persisted = loadNotifiedStore().get(matchId);
-  if (!persisted) return null;
+): LiveMatchSnapshot {
   return {
     ...next,
-    status: persisted.completed ? 'completed' : 'live',
+    status: state.completed ? 'completed' : 'live',
     innings: [],
     current: {
       ...(next.current ?? ({} as NonNullable<LiveMatchSnapshot['current']>)),
-      wickets: persisted.wickets,
+      wickets: state.wickets,
     },
   } as LiveMatchSnapshot;
 }
 
-function advanceNotifiedState(matchId: string, snapshot: LiveMatchSnapshot): void {
+interface PreviousNotified {
+  snapshot: LiveMatchSnapshot | null;
+  state: NotifiedState | null;
+}
+
+/**
+ * The previously notified snapshot + compact state to diff
+ * against: the in-memory pair when this session has one, else a
+ * synthetic reconstruction from the persisted state, else nulls —
+ * this device has never notified for the match. When the
+ * persisted state is FURTHER ADVANCED than this tab's in-memory
+ * snapshot (another tab announced more), the persisted state wins
+ * (A5-3).
+ */
+function previousNotified(matchId: string, next: LiveMatchSnapshot): PreviousNotified {
+  const persisted = readNotifiedStore().get(matchId) ?? null;
+  const inMemory = lastNotifiedByMatch.get(matchId);
+  if (inMemory) {
+    if (
+      persisted &&
+      ((persisted.completed && inMemory.status !== 'completed') ||
+        persisted.wickets > totalWicketsOf(inMemory))
+    ) {
+      return { snapshot: syntheticPrevFromState(persisted, next), state: persisted };
+    }
+    return { snapshot: inMemory, state: notifiedStateByMatch.get(matchId) ?? persisted };
+  }
+  if (persisted) {
+    return { snapshot: syntheticPrevFromState(persisted, next), state: persisted };
+  }
+  return { snapshot: null, state: null };
+}
+
+/** The identity of the wicket a snapshot's latest fall represents
+ * (A5-4): its ordinal plus the dismissed batter when the snapshot
+ * carries one, so the same dismissal re-scored after an undo is
+ * recognisable, and a different dismissal at the same ordinal is
+ * not mistaken for it. */
+function wicketIdentityOf(snapshot: LiveMatchSnapshot): string {
+  return `${totalWicketsOf(snapshot)}:${latestDismissedPlayer(snapshot) ?? ''}`;
+}
+
+function advanceNotifiedState(
+  matchId: string,
+  snapshot: LiveMatchSnapshot,
+  firedWicketIds: string[] = [],
+): void {
   lastNotifiedByMatch.set(matchId, snapshot);
-  const store = loadNotifiedStore();
-  // Re-insert so the cap evicts the least recently notified.
-  store.delete(matchId);
-  store.set(matchId, {
+  const prevState = notifiedStateByMatch.get(matchId) ?? readNotifiedStore().get(matchId) ?? null;
+  const state: NotifiedState = {
     started: true,
     wickets: totalWicketsOf(snapshot),
     completed: snapshot.status === 'completed',
-  });
+    wicketIds: [...new Set([...(prevState?.wicketIds ?? []), ...firedWicketIds])].slice(
+      -MAX_NOTIFIED_WICKET_IDS,
+    ),
+  };
+  notifiedStateByMatch.set(matchId, state);
+  liveNotifiedMatches.add(matchId);
+  const store = readNotifiedStore();
+  // Re-insert so the cap evicts the least recently notified.
+  store.delete(matchId);
+  store.set(matchId, state);
   while (store.size > NOTIFIED_STORE_MAX) {
-    const oldest = store.keys().next().value;
-    if (oldest === undefined) break;
-    store.delete(oldest);
+    // A5-6: never evict a match that is live in this session —
+    // the pre-fix LRU dropped exactly the state whose loss
+    // re-announces a live match after a reload. If every entry
+    // is live, the store exceeds the cap instead.
+    const evictable = [...store.keys()].find((id) => id !== matchId && !liveNotifiedMatches.has(id));
+    if (evictable === undefined) break;
+    store.delete(evictable);
   }
-  persistNotifiedStore();
+  persistNotifiedStore(store);
 }
 
 /** Forget notified state (broadcast stopped / signed out). */
 export function resetLivePushNotifyState(matchId?: string): void {
   if (matchId) {
     lastNotifiedByMatch.delete(matchId);
-    if (loadNotifiedStore().delete(matchId)) persistNotifiedStore();
+    notifiedStateByMatch.delete(matchId);
+    liveNotifiedMatches.delete(matchId);
+    const store = readNotifiedStore();
+    if (store.delete(matchId)) persistNotifiedStore(store);
   } else {
     lastNotifiedByMatch.clear();
-    loadNotifiedStore().clear();
-    persistNotifiedStore();
+    notifiedStateByMatch.clear();
+    liveNotifiedMatches.clear();
+    persistNotifiedStore(new Map());
   }
 }
 
-interface SubscriberDoc {
-  id: string;
-  endpoint: string;
-  p256dh: string;
-  auth: string;
-}
-
-async function collectSubscribers(topics: string[]): Promise<SubscriberDoc[]> {
-  const ids = new Set<string>();
-  for (const topic of topics) {
-    const q = query(
-      collection(firestore, PUSH_SUBSCRIPTIONS_COLLECTION),
-      where('topics', 'array-contains', topic),
-    );
-    const snap = await getDocs(q);
-    snap.forEach((d) => ids.add(d.id));
-  }
-  // Split model (Bug Hunt 4 D-MED-1): the topics documents carry
-  // no endpoint material any more — resolve each id's endpoint
-  // document one by one (`get` is open; `list` on push_endpoints
-  // is denied for everyone). Ids without a valid endpoint
-  // document — legacy pre-split subscriptions, half-written
-  // pairs — are skipped; their owners heal on their next visit.
-  const subscribers: SubscriberDoc[] = [];
-  for (const id of ids) {
-    const snap = await getDoc(doc(firestore, PUSH_ENDPOINTS_COLLECTION, id));
-    if (!snap.exists()) continue;
-    const data = snap.data() as Partial<PushEndpointRecord>;
-    if (
-      typeof data.endpoint === 'string' &&
-      typeof data.p256dh === 'string' &&
-      typeof data.auth === 'string'
-    ) {
-      subscribers.push({ id, endpoint: data.endpoint, p256dh: data.p256dh, auth: data.auth });
-    }
-  }
-  return subscribers;
-}
-
-/** Remove BOTH split documents of a subscription. */
-async function deleteSubscriptionDocs(id: string): Promise<void> {
-  await Promise.all([
-    deleteDoc(doc(firestore, PUSH_SUBSCRIPTIONS_COLLECTION, id)).catch(() => undefined),
-    deleteDoc(doc(firestore, PUSH_ENDPOINTS_COLLECTION, id)).catch(() => undefined),
-  ]);
-}
-
-async function sendBatch(
-  chunk: SubscriberDoc[],
-  payload: LivePushPayload,
-  matchId: string,
-): Promise<void> {
-  try {
+/**
+ * POST one notify event to the send route — one request per
+ * event topic, carrying no subscription material at all: the
+ * route verifies the match is live and fans out server-side.
+ * Throws on a non-OK response so the caller can roll the claim
+ * back (the transition is retried by the next publish).
+ */
+async function postNotifyEvent(event: LiveNotifyEvent, matchId: string): Promise<void> {
+  const { title, body, tag } = event.payload;
+  for (const topic of event.topics) {
     const res = await fetch(SEND_ROUTE, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        requests: chunk.map((sub) => ({
-          subscription: {
-            endpoint: sub.endpoint,
-            keys: { p256dh: sub.p256dh, auth: sub.auth },
-          },
-          payload,
-        })),
-        matchId,
-      }),
+      body: JSON.stringify({ matchId, topic, payload: { title, body, tag } }),
     });
-    if (!res.ok) return;
-    const data = (await res.json().catch(() => null)) as { results?: unknown } | null;
-    const results = Array.isArray(data?.results) ? data.results : null;
-    if (!results) return;
-    await Promise.all(
-      chunk.map(async (sub, i) => {
-        const result = results[i] as { status?: unknown } | undefined;
-        if (result && result.status === 410) {
-          // The push service says this subscription is gone for
-          // good — remove both of its documents so it stops
-          // costing queries.
-          await deleteSubscriptionDocs(sub.id);
-        }
-      }),
-    );
-  } catch {
-    // Per-batch isolation: one failed batch never blocks the rest
-    // of the fan-out, and never reaches the publisher.
-  }
-}
-
-async function fanOutEvent(event: LiveNotifyEvent, matchId: string): Promise<void> {
-  const subscribers = await collectSubscribers(event.topics);
-  // Batched sends (Bug Hunt 4 A-F6): one POST per ≤50 subscribers,
-  // each with a single match-freshness check server-side. The
-  // pre-fix one-POST-per-subscriber fan-out ran into the send
-  // route's 120-requests/min/IP limit on any well-followed team
-  // and silently dropped every subscriber past the limit.
-  for (let i = 0; i < subscribers.length; i += SEND_BATCH_SIZE) {
-    await sendBatch(subscribers.slice(i, i + SEND_BATCH_SIZE), event.payload, matchId);
+    if (!res.ok) throw new Error(`push send failed (${res.status})`);
   }
 }
 
 /**
  * Called by LivePublishService after a snapshot actually landed in
  * Firestore. Diffs against the last notified snapshot for the
- * match and fans out start / wicket / result notifications.
+ * match and triggers start / wicket / result notifications.
  * Fire-and-forget by contract: never throws, never blocks.
  */
 export async function notifyPublishedSnapshot(
@@ -748,37 +905,53 @@ export async function notifyPublishedSnapshot(
   snapshot: LiveMatchSnapshot,
 ): Promise<void> {
   try {
-    const prev = previousNotifiedSnapshot(matchId, snapshot);
-    const events = detectNotifyEvents(prev, snapshot);
+    const prev = previousNotified(matchId, snapshot);
+    let events = detectNotifyEvents(prev.snapshot, snapshot);
+    // Bug Hunt 5 A5-4: an undo followed by re-scoring the SAME
+    // wicket produces a fresh wickets-increase diff, but the
+    // dismissal was already announced — suppress it. A different
+    // batter falling at the same count has a different identity
+    // and still announces.
+    let firedWicketIds: string[] = [];
+    if (events.some((e) => e.kind === 'wicket')) {
+      const identity = wicketIdentityOf(snapshot);
+      if (prev.state?.wicketIds.includes(identity)) {
+        events = events.filter((e) => e.kind !== 'wicket');
+      } else {
+        firedWicketIds = [identity];
+      }
+    }
     if (events.length === 0 || !checkFirebaseConfigured()) {
-      advanceNotifiedState(matchId, snapshot);
+      advanceNotifiedState(matchId, snapshot, firedWicketIds);
       return;
     }
     // Claim the transition in memory up front: flushes are
     // fire-and-forget, so a second notify for the same match can
-    // start while this fan-out is still in flight — it must diff
+    // start while this POST is still in flight — it must diff
     // against the claimed snapshot, not re-detect (and re-send)
     // the same transition.
     lastNotifiedByMatch.set(matchId, snapshot);
     try {
       for (const event of events) {
-        await fanOutEvent(event, matchId);
+        await postNotifyEvent(event, matchId);
       }
     } catch {
-      // Bug Hunt 4 A-F7: the subscriber query failed (expired
-      // scorer auth, transient Firestore error) — the transition
-      // was never attempted, so roll the claim back and leave the
-      // persisted state untouched: the next publish re-detects
-      // the transition and retries it. The pre-fix code advanced
-      // the state before the fan-out and lost such transitions
-      // forever. (Sends themselves stay fire-and-forget per
-      // subscriber — sendBatch never throws — so a fanOutEvent
-      // that resolves means every subscriber was attempted.)
-      if (prev) lastNotifiedByMatch.set(matchId, prev);
-      else lastNotifiedByMatch.delete(matchId);
+      // The send route rejected the fan-out (or the network
+      // failed): the transition was never announced, so roll the
+      // claim back and leave the persisted state untouched — the
+      // next publish re-detects the transition and retries it.
+      // Bug Hunt 5 A5-2: the rollback is COMPARE-AND-RESTORE —
+      // it only restores when the in-memory state is still the
+      // snapshot THIS notify claimed. The Bug Hunt 4 A-F7 version
+      // restored unconditionally, so a slow failing notify could
+      // clobber a newer notify's advance and re-send its wicket.
+      if (lastNotifiedByMatch.get(matchId) === snapshot) {
+        if (prev.snapshot) lastNotifiedByMatch.set(matchId, prev.snapshot);
+        else lastNotifiedByMatch.delete(matchId);
+      }
       return;
     }
-    advanceNotifiedState(matchId, snapshot);
+    advanceNotifiedState(matchId, snapshot, firedWicketIds);
   } catch {
     // Notifications are decorative for the broadcast: scoring and
     // publishing must never feel this fail.

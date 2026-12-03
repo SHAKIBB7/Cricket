@@ -401,83 +401,75 @@ service cloud.firestore {
       }
     }
 
-    // Validates the TOPICS half of a Web Push subscription (Live
-    // improvement programme Phase 5, 2026-12-01; split model —
-    // Bug Hunt 4 D-MED-1, 2026-12-02). A subscription is TWO
-    // documents under the same id (sha256 of the endpoint):
-    // push_subscriptions/{id} holds ONLY the topics (this
-    // validator), and push_endpoints/{id} holds the endpoint +
-    // keys. The split exists because the fan-out must LIST topic
-    // documents by query, while endpoint+keys are the complete
-    // capability to push to a person — in the original single
-    // listable document, any signed-in user could harvest every
-    // subscriber's push capability in bulk (and the open delete
-    // let anyone wipe the documents). Topics alone reveal nothing
-    // pushable. Firestore rules cannot iterate a list, so the
-    // per-topic bound (each string <= 90 chars) is enforced as an
-    // exact aggregate: 20 topics of at most 90 chars plus 19
-    // separators can never exceed the joined bound, and a
-    // non-string element makes join() error out, which fails the
-    // rule closed.
+    // Validates a Web Push subscription (Live improvement
+    // programme Phase 5, 2026-12-01; encrypted model — Bug Hunt 5
+    // fix wave P, 2026-12-03). ONE document per subscription,
+    // id = sha256 of the endpoint, holding ONLY { topics, enc,
+    // updatedAtMs }: the topics (needed by the server-side
+    // fan-out) and `enc` — the endpoint + keys encrypted by the
+    // subscriber's own client to the send route's RSA public key
+    // (hybrid AES-GCM-256 + RSA-OAEP-SHA-256), which only the
+    // route's private key can open. Nothing in the document is
+    // usable push capability, which is what makes the public
+    // read below safe. (History: the original single listable
+    // document held endpoint+keys in plaintext; Bug Hunt 4's
+    // split into push_subscriptions + push_endpoints was still
+    // defeated — Bug Hunt 5 D5-1 — because the listable topics
+    // documents hand out the very ids the endpoint documents are
+    // keyed by.) Firestore rules cannot iterate a list, so the
+    // topics bound is an aggregate: 20 topics whose joined length
+    // is at most 1819 chars (a non-string element makes join()
+    // error out, which fails the rule closed). Note the joined
+    // bound constrains the TOTAL, not each topic — a single topic
+    // may legitimately approach 1819 chars; per-topic bounds are
+    // enforced by the clients and the send route instead (Bug
+    // Hunt 5 D5-6). `enc` is size-bounded to the hybrid envelope
+    // (a few hundred base64 chars; 4096 leaves generous headroom),
+    // and updatedAtMs may not run ahead of the server clock —
+    // the same treatment the viewers heartbeat gets.
     function isValidPushSubscription(data) {
-      return data.keys().hasOnly(['topics', 'updatedAtMs'])
+      return data.keys().hasOnly(['topics', 'enc', 'updatedAtMs'])
         && data.topics is list
         && data.topics.size() <= 20
         && data.topics.join(' ').size() <= 1819
+        && data.enc is string
+        && data.enc.size() >= 100
+        && data.enc.size() <= 4096
         && data.updatedAtMs is number
-        && data.updatedAtMs > 0;
+        && data.updatedAtMs > 0
+        && data.updatedAtMs <= request.time.toMillis() + 300000;
     }
 
-    // Validates the ENDPOINT half of a Web Push subscription:
-    // exactly the fields LivePushService writes — the endpoint is
-    // an https push-service URL and the keys are the
-    // subscription's public encryption material (never secrets —
-    // the private half never leaves the browser).
-    function isValidPushEndpoint(data) {
-      return data.keys().hasOnly(['endpoint', 'p256dh', 'auth', 'updatedAtMs'])
-        && data.endpoint is string
-        && data.endpoint.size() >= 10
-        && data.endpoint.size() <= 1000
-        && data.endpoint.matches('https://.*')
-        && data.p256dh is string
-        && data.p256dh.size() <= 200
-        && data.auth is string
-        && data.auth.size() <= 100
-        && data.updatedAtMs is number
-        && data.updatedAtMs > 0;
-    }
-
-    // Web Push subscription topics: one document per browser
-    // subscription, id = sha256 of the endpoint. Viewers are
-    // anonymous by design (the broadcast itself is public), so
-    // create/update cannot require auth — instead the shape is
-    // locked by isValidPushSubscription. `get` is open (the id is
-    // an unguessable hash of the endpoint) and `list` — the
-    // fan-out query the scorer's client runs — requires a
-    // signed-in user. Delete requires sign-in too (Bug Hunt 4:
-    // the old open delete let anyone who learned an id wipe the
-    // subscription; the scorer is signed in when cleaning up).
+    // Web Push subscriptions: one document per browser
+    // subscription, id = sha256 of the endpoint. Read (get AND
+    // list) is public BY DESIGN: the send route's fan-out reads
+    // the collection through the unauthenticated REST API, and
+    // the contents — topics plus ciphertext only — are safe to
+    // expose (see the validator comment). Viewers are anonymous,
+    // so create/update cannot require auth either — instead the
+    // shape is locked by isValidPushSubscription. Delete is open
+    // for two unauthenticated-by-design callers: the send route's
+    // 410 cleanup (a push service reporting a dead subscription)
+    // and a holder removing their own subscription while signed
+    // out. The availability trade-off is accepted and bounded: a
+    // deleted subscription costs its owner one bell re-tap (the
+    // client self-heals on the next subscribe), and no delete can
+    // expose or redirect anyone's notifications.
     match /push_subscriptions/{subscriptionId} {
-      allow get: if true;
-      allow list: if isAuthenticated();
+      allow get, list: if true;
       allow create, update: if isValidPushSubscription(request.resource.data);
-      allow delete: if isAuthenticated();
+      allow delete: if true;
     }
 
-    // Web Push endpoints: the push capability itself, under the
-    // same id as the topics document. NEVER listable — the
-    // fan-out resolves endpoints one by one with `get` on the
-    // unguessable hash id, so no query can return more than one
-    // subscriber's capability. Delete is open for the same reason
-    // `get` is: naming the document at all requires already
-    // knowing the unguessable id (the holder removing their own
-    // subscription, possibly signed out; the scorer's 410 cleanup
-    // is signed in anyway).
+    // RETIRED (Bug Hunt 5 fix wave P): push_endpoints held the
+    // plaintext endpoint + keys half of the Bug Hunt 4 split
+    // model. The encrypted model stores everything in
+    // push_subscriptions, no client or route touches this
+    // collection any more, and every access is denied — orphaned
+    // legacy documents are unreachable (they age out with their
+    // owners' browsers; nothing can read them back).
     match /push_endpoints/{endpointId} {
-      allow get: if true;
-      allow list: if false;
-      allow create, update: if isValidPushEndpoint(request.resource.data);
-      allow delete: if true;
+      allow get, list, create, update, delete: if false;
     }
 
     // Default deny: Unlisted collections remain disallowed

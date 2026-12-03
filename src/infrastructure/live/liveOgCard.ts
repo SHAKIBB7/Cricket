@@ -99,8 +99,17 @@ function teamScore(
     if (used.has(idx)) continue;
     const inn = mapFields(innings[idx]);
     if (!inn || str(inn.team) !== team) continue;
+    // Bug Hunt 5 (C5-7): claim the innings only once it is known
+    // to yield a real score. Claiming before the format check let
+    // a malformed innings (no runs/wickets) consume the slot, so
+    // the first row rendered blank and the second same-named row
+    // took the one valid innings — attribution shifted by the
+    // malformed entry. A malformed innings claims nothing and the
+    // scan falls through to the next usable one.
+    const score = formatInningsScore(inn);
+    if (score == null) continue;
     used.add(idx);
-    return formatInningsScore(inn);
+    return score;
   }
   return null;
 }

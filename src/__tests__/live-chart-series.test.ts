@@ -89,9 +89,18 @@ describe('crrRrrSeries (Phase 2)', () => {
     bowler: null,
   });
 
+  // Bug Hunt 5 (B5-5): these fixtures now carry the ballsBowled
+  // the builder always writes. They previously relied on the
+  // token-counting fallback (ballsBowled 0), which the fix
+  // removed — without a trustworthy total the series yield no
+  // points rather than token-derived ones. The asserted values
+  // are unchanged: the structural counts equal the token counts
+  // for these rows.
+
   it('rates each over end from cumulative runs and balls actually bowled', () => {
     const inn = summary({
       inningsNumber: 2,
+      ballsBowled: 18,
       overs: [
         ovBalls(1, 12, 0, sixSingles),
         ovBalls(2, 6, 1, sixSingles),
@@ -110,6 +119,7 @@ describe('crrRrrSeries (Phase 2)', () => {
   it('drops the required rate to 0 once the target is reached', () => {
     const inn = summary({
       inningsNumber: 2,
+      ballsBowled: 12,
       overs: [ovBalls(1, 30, 0, sixSingles), ovBalls(2, 25, 0, sixSingles)],
     });
     const points = crrRrrSeries(inn, 50, 10);
@@ -119,6 +129,7 @@ describe('crrRrrSeries (Phase 2)', () => {
   it('skips a penalty-only over with no legal ball and tolerates missing overs', () => {
     const inn = summary({
       inningsNumber: 2,
+      ballsBowled: 6,
       overs: [ovBalls(1, 5, 0, []), ovBalls(2, 10, 0, sixSingles)],
     });
     const points = crrRrrSeries(inn, 101, 10);
@@ -140,6 +151,7 @@ describe('dlsParSeries (Phase 2)', () => {
     const wickets = [0, 0, 1, 0, 0, 1, 0, 0, 0, 0];
     const inn = summary({
       inningsNumber: 2,
+      ballsBowled: 60,
       overs: wickets.map((w, i) => ovRow(i + 1, w)),
     });
     const points = dlsParSeries(inn, 150, 20);
@@ -150,6 +162,7 @@ describe('dlsParSeries (Phase 2)', () => {
   it('never decreases as the chase progresses', () => {
     const inn = summary({
       inningsNumber: 2,
+      ballsBowled: 60,
       overs: [0, 1, 0, 2, 0, 0, 1, 0, 0, 0].map((w, i) => ovRow(i + 1, w)),
     });
     const points = dlsParSeries(inn, 180, 20);

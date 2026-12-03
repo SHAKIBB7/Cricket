@@ -174,6 +174,91 @@ describe('livePushHooks — Bug Hunt 4 fix wave C', () => {
     expect(sink.current!.subscribed).toBe(true);
   });
 
+  it('Bug Hunt 5 C5-6: when the service returns an effective list missing the toggled team, hook state adopts the returned list', async () => {
+    const sink: { current: FollowedTeamsState | null } = { current: null };
+    svc.readFollowedTeams.mockReset().mockReturnValue(['TEAM B']);
+    // The persist failed (private mode / quota): the service's
+    // effective list does NOT contain the just-toggled team.
+    svc.setTeamFollowed.mockReset().mockResolvedValue(['TEAM B']);
+    act(() => {
+      root.render(<FollowHarness sink={sink} />);
+    });
+    expect(sink.current!.followedTeams).toEqual(['TEAM B']);
+
+    act(() => {
+      sink.current!.toggleFollow('TEAM A');
+    });
+    // The optimistic local list appears first…
+    expect(sink.current!.followedTeams).toEqual(['TEAM B', 'TEAM A']);
+    // …then the service's effective list reconciles it away, so
+    // the UI no longer shows a follow storage never recorded.
+    await act(async () => {});
+    expect(sink.current!.followedTeams).toEqual(['TEAM B']);
+  });
+
+  it('Bug Hunt 5 C5-4: ABA — a toggle from a previous visit to the SAME match cannot land (generation guard)', async () => {
+    const sink: { current: MatchNotifyState | null } = { current: null };
+    const addRequests: Deferred<'ok'>[] = [];
+    svc.addTopics.mockReset().mockImplementation(() => {
+      const d = deferred<'ok'>();
+      addRequests.push(d);
+      return d.promise;
+    });
+
+    // First visit to A: lookup says unsubscribed; toggle #1 starts
+    // and stays in flight.
+    act(() => {
+      root.render(<NotifyHarness matchId="m-A" sink={sink} />);
+    });
+    await act(async () => {
+      topicRequests[0].resolve([]);
+    });
+    expect(sink.current!.subscribed).toBe(false);
+    act(() => {
+      sink.current!.toggle();
+    });
+    expect(sink.current!.busy).toBe(true);
+    expect(addRequests).toHaveLength(1);
+
+    // Navigate A → B → A. Each visit runs its own topic lookup.
+    act(() => {
+      root.render(<NotifyHarness matchId="m-B" sink={sink} />);
+    });
+    act(() => {
+      root.render(<NotifyHarness matchId="m-A" sink={sink} />);
+    });
+    expect(topicRequests).toHaveLength(3);
+    await act(async () => {
+      topicRequests[2].resolve([]);
+    });
+    expect(sink.current!.subscribed).toBe(false);
+    expect(sink.current!.busy).toBe(false);
+
+    // Toggle #2 on the second visit.
+    act(() => {
+      sink.current!.toggle();
+    });
+    expect(sink.current!.busy).toBe(true);
+    expect(addRequests).toHaveLength(2);
+
+    // Toggle #1 finally resolves. The old matchId-VALUE guard
+    // passed here (same matchId!) and flipped subscribed + cleared
+    // busy while toggle #2 was still pending. The generation
+    // guard must make it a complete no-op.
+    await act(async () => {
+      addRequests[0].resolve('ok');
+    });
+    expect(sink.current!.busy).toBe(true);
+    expect(sink.current!.subscribed).toBe(false);
+
+    // Toggle #2 resolves and lands normally.
+    await act(async () => {
+      addRequests[1].resolve('ok');
+    });
+    expect(sink.current!.subscribed).toBe(true);
+    expect(sink.current!.busy).toBe(false);
+  });
+
   it('C-LOW-3: an in-flight toggle from the previous match cannot land on the new match', async () => {
     const sink: { current: MatchNotifyState | null } = { current: null };
     const addRequest = deferred<'ok'>();

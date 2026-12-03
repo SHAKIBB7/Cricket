@@ -25,6 +25,7 @@ const fsMock = vi.hoisted(() => ({
   setDoc: vi.fn(),
   updateDoc: vi.fn(),
   deleteDoc: vi.fn(),
+  getDoc: vi.fn(),
 }));
 
 vi.mock('firebase/firestore', () => ({
@@ -32,6 +33,7 @@ vi.mock('firebase/firestore', () => ({
   setDoc: fsMock.setDoc,
   updateDoc: fsMock.updateDoc,
   deleteDoc: fsMock.deleteDoc,
+  getDoc: fsMock.getDoc,
 }));
 
 vi.mock('../infrastructure/auth/firebase', () => ({
@@ -90,6 +92,9 @@ beforeEach(() => {
   fsMock.setDoc.mockReset().mockResolvedValue(undefined);
   fsMock.updateDoc.mockReset().mockResolvedValue(undefined);
   fsMock.deleteDoc.mockReset().mockResolvedValue(undefined);
+  // Bug Hunt 5 A5-9: existence checks during no-change stretches
+  // find the document present unless a test says otherwise.
+  fsMock.getDoc.mockReset().mockResolvedValue({ exists: () => true });
   stubWindow();
 });
 
@@ -265,6 +270,63 @@ describe('delta publish — write path', () => {
     const payload = fsMock.updateDoc.mock.calls[0][1];
     expect(JSON.stringify(payload)).not.toContain('dismissalText');
     expect(payload.current.striker.name).toBe('S1');
+  });
+
+  it('Bug Hunt 5 A5-9: a remotely deleted doc is restored by a full write at the existence check', async () => {
+    vi.useFakeTimers();
+    const svc = await loadService();
+    await publishAndSettle(svc, snapshot('d-vanish'));
+    expect(fsMock.setDoc).toHaveBeenCalledTimes(1);
+    fsMock.setDoc.mockClear();
+    fsMock.updateDoc.mockClear();
+
+    // The document is deleted behind the service's back (console
+    // action, a stray drain) while the broadcast sits idle.
+    fsMock.getDoc.mockResolvedValue({ exists: () => false });
+
+    // +2 min: inside the 5-minute check interval — no read and
+    // no write; the check is deliberately not per-publish.
+    await vi.advanceTimersByTimeAsync(2 * 60 * 1000);
+    await publishAndSettle(svc, snapshot('d-vanish'));
+    expect(fsMock.getDoc).not.toHaveBeenCalled();
+    expect(fsMock.setDoc).not.toHaveBeenCalled();
+    expect(fsMock.updateDoc).not.toHaveBeenCalled();
+
+    // +6 min: the check runs, finds the document missing, and
+    // the republish restores it with a FULL write (the pre-fix
+    // service reported ok health for up to 30 minutes while the
+    // match was missing entirely).
+    await vi.advanceTimersByTimeAsync(4 * 60 * 1000);
+    await publishAndSettle(svc, snapshot('d-vanish'));
+    expect(fsMock.getDoc).toHaveBeenCalledTimes(1);
+    expect(fsMock.setDoc).toHaveBeenCalledTimes(1);
+    expect(fsMock.updateDoc).not.toHaveBeenCalled();
+    expect(svc.getLivePublishHealth('d-vanish')?.state).toBe('ok');
+
+    // The full write re-proved existence (and re-based the
+    // delta): an immediate no-change republish checks nothing
+    // and writes nothing.
+    fsMock.getDoc.mockClear();
+    fsMock.setDoc.mockClear();
+    await publishAndSettle(svc, snapshot('d-vanish'));
+    expect(fsMock.getDoc).not.toHaveBeenCalled();
+    expect(fsMock.setDoc).not.toHaveBeenCalled();
+    expect(fsMock.updateDoc).not.toHaveBeenCalled();
+  });
+
+  it('Bug Hunt 5 A5-9: an existing doc is left alone by the existence check', async () => {
+    vi.useFakeTimers();
+    const svc = await loadService();
+    await publishAndSettle(svc, snapshot('d-present'));
+    fsMock.setDoc.mockClear();
+    fsMock.updateDoc.mockClear();
+
+    await vi.advanceTimersByTimeAsync(6 * 60 * 1000);
+    await publishAndSettle(svc, snapshot('d-present'));
+    expect(fsMock.getDoc).toHaveBeenCalledTimes(1);
+    expect(fsMock.setDoc).not.toHaveBeenCalled();
+    expect(fsMock.updateDoc).not.toHaveBeenCalled();
+    expect(svc.getLivePublishHealth('d-present')?.state).toBe('ok');
   });
 
   it('after unpublish, the next publish full-writes again', async () => {

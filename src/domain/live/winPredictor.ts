@@ -48,15 +48,42 @@
  *   viewer hides the estimate instead of showing a wrong one.
  *   Terminal states above stay exact at any match length.
  *
- * - The environment anchor is floored (MIN_ANCHOR_TOTAL). A
- *   first-innings total under 15 is a freak collapse, not a
+ * - The environment anchor is floored for tiny totals. A
+ *   first-innings total under ~15 is a freak collapse, not a
  *   scoring environment: taken literally it claims a side with
  *   its full resource expects ~1 more run than the total itself,
  *   so the margin sat ~0.5 against the sd floor of 6 and every
  *   tiny-target chase read as a coin flip (target 2 off 120 balls
  *   with 10 wickets in hand → 47%), and a total of 0 (target 1)
- *   could not be estimated at all. The floor binds only below
- *   15, so every calibrated mid-range position is untouched.
+ *   could not be estimated at all.
+ *
+ * Bug Hunt 5 refined that floor twice:
+ *
+ * - For full-length innings (≥ 60 balls) the hard floor became a
+ *   smooth blend, anchor = S + 14·exp(−S/9): the step from a
+ *   floored total to an unfloored one made chase-start win% drop
+ *   6 points between targets 15 and 16 and rated a chase of 16
+ *   HARDER than a chase of 300, though nothing had happened in
+ *   either. The blend decays to S itself, so every calibrated
+ *   mid-range position is untouched, while tiny targets keep
+ *   the Bug Hunt 4 behaviour. (The decay constant is 9, not the
+ *   8 first specified: at /8 the continuous step between targets
+ *   7 and 8 is 3.3 points and integer rounding turns it into a
+ *   4-point jump; /9 keeps every adjacent step ≤ 3 with all
+ *   other calibrated values bit-identical.)
+ *
+ * - For short innings (< 60 balls) the floor must not be the
+ *   full-innings 15: a Super Over total under 15 is NORMAL, and
+ *   flooring it to 15 modelled the side that scored 8 off 6 as
+ *   a 15-run environment (chase of 9 off 6 read 86% before a
+ *   ball). Short innings anchor on the observed total with only
+ *   a minimal-environment floor of ~1 run per over — plus, for
+ *   shootout lengths (≤ 12 balls), a floor of 8, a typical
+ *   6-ball yield: with the observed total alone the margin is
+ *   pinned at −0.5 by construction, so a chase of 4 off 6 could
+ *   never read above ~50% no matter how likely it is (~77% with
+ *   the floor), while a chase of 9 — a par Super Over score —
+ *   stays a coin flip either way.
  *
  * Returns the BATTING team's win percentage (2..98), or null when
  * the inputs cannot support a chase estimate (no valid target /
@@ -106,11 +133,23 @@ function resourcePct(balls: number, wicketsLost: number): number {
  * offered for longer innings (Bug Hunt 4). */
 const MAX_RESOURCE_BALLS = 300;
 
-/** Lowest first-innings total used as the scoring-environment
- * anchor; below it the observed total is a freak collapse and is
- * floored to this (Bug Hunt 4). Binds only under 15, far below
- * any calibrated position. */
-const MIN_ANCHOR_TOTAL = 15;
+/** Bug Hunt 5 anchor shaping (see the header note). For
+ * full-length innings the floored anchor blends smoothly back
+ * to the observed total: anchor = S + BLEND_RUNS·exp(−S/DECAY).
+ * The bump is worth ~14 runs for a total of 0 and ~0 for any
+ * calibrated total. */
+const ANCHOR_BLEND_RUNS = 14;
+const ANCHOR_BLEND_DECAY = 9;
+/** Innings at least this long use the blend; shorter innings
+ * use the short-innings floor below. */
+const FULL_INNINGS_BALLS = 60;
+/** A shootout-length innings (Super Over and similar, ≤ 12
+ * balls) anchors on at least a typical 6-ball yield — the
+ * observed total alone pins the margin at −0.5 by construction
+ * and cannot express that chasing 4 off 6 is likely while
+ * chasing 9 off 6 is a coin flip. */
+const SHOOTOUT_MAX_BALLS = 12;
+const SHOOTOUT_ANCHOR = 8;
 
 /** Standard normal CDF (Abramowitz & Stegun 26.2.17 polynomial,
  * absolute error < 7.5e-8) — precise enough that the rounded
@@ -147,10 +186,6 @@ export function predictChaseWinPct(input: WinPredictorInput): number | null {
   const target = input.target;
   if (target == null || !Number.isFinite(target) || target < 1) return null;
   const firstInningsTotal = target - 1;
-  // Bug Hunt 4 (tiny targets): floor the environment anchor — see
-  // the header note. A first-innings total of 0 (target 1) is a
-  // valid, estimable chase, not a missing anchor.
-  const anchorTotal = Math.max(firstInningsTotal, MIN_ANCHOR_TOTAL);
 
   const totalBalls = ballsLeft + ballsBowled;
   if (totalBalls <= 0) return null;
@@ -158,6 +193,27 @@ export function predictChaseWinPct(input: WinPredictorInput): number | null {
   // 50 overs, so a longer innings would never consume resource —
   // decline live estimates beyond it, exactly as dlsPar does.
   if (totalBalls > MAX_RESOURCE_BALLS) return null;
+
+  // The environment anchor (Bug Hunt 4, reshaped by Bug Hunt 5 —
+  // see the header note). A first-innings total of 0 (target 1)
+  // is a valid, estimable chase, not a missing anchor.
+  let anchorTotal: number;
+  if (totalBalls >= FULL_INNINGS_BALLS) {
+    // Smooth blend: S + 14·exp(−S/9) — ≈ S + 14 for a freak
+    // collapse, ≈ S for every calibrated total, and no cliff
+    // where the old hard floor stopped binding.
+    anchorTotal =
+      firstInningsTotal + ANCHOR_BLEND_RUNS * Math.exp(-firstInningsTotal / ANCHOR_BLEND_DECAY);
+  } else {
+    // Short innings: the observed total with only a minimal
+    // scoring-environment floor (~1 run per over), so a normal
+    // Super Over total is taken at face value; shootout lengths
+    // additionally floor at a typical 6-ball yield.
+    anchorTotal = Math.max(firstInningsTotal, Math.ceil(totalBalls / 6));
+    if (totalBalls <= SHOOTOUT_MAX_BALLS) {
+      anchorTotal = Math.max(anchorTotal, SHOOTOUT_ANCHOR);
+    }
+  }
 
   const wicketsLost =
     input.wicketsLost != null && Number.isFinite(input.wicketsLost)

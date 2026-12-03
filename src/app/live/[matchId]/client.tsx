@@ -828,11 +828,29 @@ function momentDotClass(kind: LiveKeyMoment['kind']): string {
  * installed-app requirement instead of dead-ending; where push
  * works it toggles this match's wicket/result alerts.
  */
-function PushBell({ matchId, t }: { matchId: string; t: TFn }) {
+function PushBell({
+  matchId,
+  status,
+  t,
+}: {
+  matchId: string;
+  status: LiveMatchDocument['status'];
+  t: TFn;
+}) {
   const notify = useMatchNotify(matchId);
   const [hint, setHint] = useState<string | null>(null);
 
   if (notify.support === 'unconfigured') return null;
+  // Bug Hunt 4 (C-LOW-5) hid the bell on completed matches so no
+  // NEW subscription could be created there — it could never
+  // fire. Bug Hunt 5 (C5-5): the conditional render also UNMOUNTED
+  // the bell the moment a match flipped live → completed, so a
+  // toggle already in flight completed invisibly and left the
+  // device subscribed with no UI anywhere to undo it. The bell
+  // therefore stays mounted and hides ITSELF on a completed match
+  // only while NOT subscribed; a subscribed viewer keeps the bell
+  // (showing the on state) and can switch it off.
+  if (status !== 'live' && !notify.subscribed) return null;
 
   const showHint = (text: string): void => {
     setHint(text);
@@ -1120,11 +1138,10 @@ export default function LiveMatchPage() {
               {t('live_result_badge', 'RESULT')}
             </span>
           )}
-          {/* Bug Hunt 4 (C-LOW-5): no bell on a completed match —
-              its wicket/result events already fired (or never
-              will), so a subscription created here could never
-              notify and would only squat on a topic slot. */}
-          {doc.status === 'live' && <PushBell matchId={doc.matchId} t={t} />}
+          {/* The bell stays mounted across the live → completed
+              flip (Bug Hunt 5, C5-5) and hides itself there unless
+              the viewer is subscribed — see PushBell. */}
+          <PushBell matchId={doc.matchId} status={doc.status} t={t} />
           <span className="relative flex shrink-0 items-center">
             <button
               type="button"

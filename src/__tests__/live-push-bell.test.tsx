@@ -244,6 +244,13 @@ describe('Live viewer — push bell + follow toggles (Phase 5)', () => {
     expect(buttonByLabel('Notifications on')).toBeUndefined();
   });
 
+  it('Bug Hunt 5 C5-5: a completed match KEEPS the bell while subscribed — an in-flight subscription stays visible and undoable', () => {
+    pushState.notify.subscribed = true;
+    mount({ ...v2Doc(), status: 'completed', resultText: 'SULTANPUR won by 12 runs' });
+    expect(buttonByLabel('Notifications on')).toBeTruthy();
+    expect(buttonByLabel('Notify me')).toBeUndefined();
+  });
+
   it('Bug Hunt 4 C-LOW-4: identical team names render ONE follow row and no duplicate-key warnings', () => {
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     try {

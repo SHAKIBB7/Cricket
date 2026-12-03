@@ -57,18 +57,54 @@ function CardViewerCount({ matchId }: { matchId: string }) {
   );
 }
 
-function teamScoreLine(doc: LiveMatchDocument, team: string): { text: string; batting: boolean } {
-  const inn = doc.innings.find((i) => i.team === team);
-  if (!inn) return { text: 'Yet to bat', batting: false };
-  return {
-    text: `${inn.runs}/${inn.wickets} (${inn.oversText} ov)`,
-    batting: doc.current?.battingTeam === team && doc.status === 'live',
+/**
+ * Score lines for a hub live card. Bug Hunt 5 (C5-3): this is the
+ * same claiming logic as LiveNowSection.teamScoreLines, which the
+ * hub never received in Bug Hunt 4 — its name-only find() showed
+ * the first innings on BOTH rows of a same-named match (both
+ * claiming BAT) and could not show a super-over innings at all.
+ * The two implementations are deliberately kept in step: Home
+ * cards and hub cards must agree about a match. Rules: distinct
+ * names claim the LATEST innings with that name; identical names
+ * claim positionally in array order; the BAT badge belongs to
+ * the row whose claimed innings is the doc's current (latest)
+ * innings.
+ */
+function teamScoreLines(
+  doc: LiveMatchDocument,
+): [{ text: string; batting: boolean }, { text: string; batting: boolean }] {
+  const used = new Set<number>();
+  const claim = (team: string): number => {
+    if (doc.teamA === doc.teamB) {
+      const idx = doc.innings.findIndex((inn, i) => inn.team === team && !used.has(i));
+      if (idx >= 0) used.add(idx);
+      return idx;
+    }
+    for (let i = doc.innings.length - 1; i >= 0; i -= 1) {
+      if (doc.innings[i].team === team && !used.has(i)) {
+        used.add(i);
+        return i;
+      }
+    }
+    return -1;
   };
+  const lineFor = (team: string): { text: string; batting: boolean } => {
+    const idx = claim(team);
+    if (idx < 0) return { text: 'Yet to bat', batting: false };
+    const inn = doc.innings[idx];
+    return {
+      text: `${inn.runs}/${inn.wickets} (${inn.oversText} ov)`,
+      batting:
+        doc.status === 'live' &&
+        doc.current?.battingTeam === team &&
+        idx === doc.innings.length - 1,
+    };
+  };
+  return [lineFor(doc.teamA), lineFor(doc.teamB)];
 }
 
 function LiveCard({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
-  const a = teamScoreLine(doc, doc.teamA);
-  const b = teamScoreLine(doc, doc.teamB);
+  const [a, b] = teamScoreLines(doc);
   return (
     <Link
       href={`/live/${doc.matchId}`}
@@ -91,7 +127,9 @@ function LiveCard({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
       {[doc.teamA, doc.teamB].map((team, i) => {
         const line = i === 0 ? a : b;
         return (
-          <div key={team} className="flex items-baseline gap-2 py-0.5">
+          // C5-3: key by position too — the two rows can carry
+          // the same team display name.
+          <div key={`${team}-${i}`} className="flex items-baseline gap-2 py-0.5">
             <span
               className={`truncate text-[15px] font-bold ${line.batting ? 'text-[var(--foreground)]' : 'text-slate-600 dark:text-slate-300'}`}
             >
@@ -133,7 +171,9 @@ function PointsTable({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
       </div>
       {doc.pointsTable.map((row, i) => (
         <div
-          key={row.team}
+          // C5-3: two table rows can carry the same team name —
+          // key by position as well.
+          key={`${row.team}-${i}`}
           className="grid grid-cols-[16px_1fr_24px_24px_24px_24px_30px_44px] items-baseline border-b border-slate-100 py-1.5 text-[12.5px] last:border-none dark:border-white/5"
         >
           <span className="tabular-nums text-slate-400">{i + 1}</span>

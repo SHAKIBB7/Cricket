@@ -114,14 +114,46 @@ describe('countActiveViewers — staleness window', () => {
     ).toBe(1);
   });
 
-  it('clamps future timestamps so a forged ts cannot pin a viewer forever', async () => {
+  it('clamps modestly-future timestamps (honest clock skew) so they age out normally', async () => {
     const svc = await loadService();
     const now = 1_000_000;
-    // A doc stamped an hour in the future counts as present NOW
-    // (clamped to now) — but once the writer stops, real time
-    // catches up and it ages out like any other heartbeat.
-    expect(svc.countActiveViewers([{ ts: now + 3_600_000 }], now)).toBe(1);
-    expect(svc.countActiveViewers([{ ts: now + 3_600_000 }], now + 3_600_000 + 90_000)).toBe(0);
+    // A doc stamped a minute in the future (a fast device clock)
+    // counts as present NOW (clamped to now) — but once the
+    // writer stops, real time catches up and it ages out like any
+    // other heartbeat.
+    expect(svc.countActiveViewers([{ ts: now + 60_000 }], now)).toBe(1);
+    expect(svc.countActiveViewers([{ ts: now + 60_000 }], now + 60_000 + 90_000)).toBe(0);
+  });
+
+  it('Bug Hunt 5 C5-1: a far-future forged ts is excluded, not clamped — it cannot pin a phantom viewer', async () => {
+    const svc = await loadService();
+    const T = 1_000_000;
+    const forged = [{ ts: T + 900_000 }];
+    // Under the old D-M1 clamp this doc counted CONTINUOUSLY for
+    // ~15 minutes (age held at 0 until real time caught up) and,
+    // ordered ts-desc, filled the bounded window. Now it counts
+    // at NO point during its forged lead beyond the skew bound:
+    expect(svc.countActiveViewers(forged, T)).toBe(0);
+    expect(svc.countActiveViewers(forged, T + 450_000)).toBe(0);
+    // Lead is 120_001 ms here — still beyond MAX_FUTURE_SKEW_MS.
+    expect(svc.countActiveViewers(forged, T + 779_999)).toBe(0);
+    expect(svc.MAX_FUTURE_SKEW_MS).toBe(120_000);
+    // PIN CHANGE (justified): the pre-BH5 pin asserted a +1h doc
+    // counts 1 at `now` under the clamp. C5-1 deliberately
+    // supersedes that for far-future stamps — exclusion is the
+    // fix; the clamp survives only inside the 120s skew bound
+    // (pinned by the test above).
+    expect(svc.countActiveViewers([{ ts: T + 3_600_000 }], T)).toBe(0);
+  });
+
+  it('Bug Hunt 5 C5-1: forged far-future docs do not crowd honest viewers out of the count', async () => {
+    const svc = await loadService();
+    const T = 1_000_000;
+    const docs = [
+      ...Array.from({ length: 200 }, () => ({ ts: T + 900_000 })),
+      ...Array.from({ length: 5 }, () => ({ ts: T })),
+    ];
+    expect(svc.countActiveViewers(docs, T)).toBe(5);
   });
 });
 

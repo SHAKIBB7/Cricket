@@ -73,15 +73,6 @@ export function wormSeries(innings: LiveInningsSummary[]): LiveWormSeries[] {
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 
-/** Legal balls in one over row, counted from its ball tokens —
- * the same heuristic the viewer's chip rows use (any token
- * carrying a wide/no-ball marker is not a legal delivery).
- * Fallback only: see legalBallsPerOver for why token counting
- * cannot be the primary source. */
-function legalBallsIn(over: LiveOverSummary): number {
-  return (over.balls ?? []).filter((tok) => !tok.includes('wd') && !tok.includes('nb')).length;
-}
-
 /** Per-over legal-ball counts aligned with `overs`.
  *
  * Bug Hunt 4: token counting miscounts any over where a wicket
@@ -91,15 +82,38 @@ function legalBallsIn(over: LiveOverSummary): number {
  * a legal delivery — the over counts 7 balls and every CRR/RRR
  * and DLS-par point from it on is computed on the wrong ball
  * count. The display tokens cannot change (the viewer's chips
- * render them verbatim), so when the innings' true legal-ball
- * total is known, derive the counts structurally instead:
- * every over row before the last is a completed over — exactly
- * 6 legal balls, or 0 for a penalty-only row with no ball
- * tokens — and the last row takes whatever of the total
- * remains, which also keeps a partial final over exact. */
+ * render them verbatim), so the counts are derived structurally
+ * from the innings' true legal-ball total instead: every over
+ * row before the last is a completed over — exactly 6 legal
+ * balls, or 0 for a penalty-only row with no ball tokens — and
+ * the last row takes whatever of the total remains, which also
+ * keeps a partial final over exact.
+ *
+ * Bug Hunt 5 (B5-5): the old token-counting FALLBACK for a
+ * missing/zero total revived exactly that miscount, and the
+ * structural derivation silently misattributed when the rows
+ * and the total disagreed. There is no honest count without a
+ * trustworthy total, so an innings whose total is missing,
+ * zero, or inconsistent with its ball-bearing rows now yields
+ * NO counts at all (all zeros — the series builders skip
+ * zero-ball points, so the rate/par graphs simply have no
+ * points for that innings) rather than wrong numbers — the
+ * same hide-don't-guess stance as the >50-over win%.
+ * Consistency bounds, over the rows that carry balls (a
+ * token-less penalty row legitimately holds 0 legal balls, so
+ * it must not raise the minimum): the total cannot be below
+ * (ballRows − 1) completed overs plus one ball, nor above
+ * ballRows full overs plus a generous extras allowance (the
+ * legal count itself never exceeds 6 per row; the headroom
+ * only keeps the guard from firing on documents whose rows
+ * under-report their extras). */
 function legalBallsPerOver(inn: LiveInningsSummary, overs: LiveOverSummary[]): number[] {
+  const none = overs.map(() => 0);
   const total = inn.ballsBowled;
-  if (!(total > 0)) return overs.map(legalBallsIn);
+  if (!(total > 0)) return none;
+  const ballRows = overs.filter((o) => (o.balls ?? []).length > 0).length;
+  if (ballRows === 0) return none;
+  if (total < (ballRows - 1) * 6 + 1 || total > ballRows * 6 + 30) return none;
   let used = 0;
   return overs.map((o, i) => {
     if ((o.balls ?? []).length === 0) return 0;

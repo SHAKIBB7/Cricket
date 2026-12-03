@@ -15,6 +15,7 @@ const fsMock = vi.hoisted(() => ({
   setDoc: vi.fn(),
   updateDoc: vi.fn(),
   deleteDoc: vi.fn(),
+  getDoc: vi.fn(),
 }));
 
 vi.mock('firebase/firestore', () => ({
@@ -22,6 +23,7 @@ vi.mock('firebase/firestore', () => ({
   setDoc: fsMock.setDoc,
   updateDoc: fsMock.updateDoc,
   deleteDoc: fsMock.deleteDoc,
+  getDoc: fsMock.getDoc,
 }));
 
 vi.mock('../infrastructure/auth/firebase', () => ({
@@ -84,6 +86,7 @@ beforeEach(() => {
   fsMock.updateDoc.mockResolvedValue(undefined);
   fsMock.deleteDoc.mockReset();
   fsMock.deleteDoc.mockResolvedValue(undefined);
+  fsMock.getDoc.mockReset().mockResolvedValue({ exists: () => true });
   stubWindow();
 });
 

@@ -93,6 +93,14 @@ export interface ZonedBallPayload {
   isWicket?: boolean;
   dismissedBatter?: string;
   dismissalType?: string;
+  /** Who was dismissed on a wicket ball: false means the
+   * NON-striker (e.g. a run out at the other end). scoreBall
+   * stamps it inside every ball's ballInput; editHistoricalBall
+   * also stamps it top-level. Absent on pre-stamp payloads, where
+   * aggregateWagonByBatter falls back to name-only dismissal
+   * handling. */
+  isStrikerOut?: boolean;
+  ballInput?: { isStrikerOut?: boolean };
 }
 
 /** The one eligibility rule for carrying a shot zone at all, shared
@@ -196,15 +204,21 @@ function cleanTeamKey(name: unknown): string {
  * Which team batted each innings of a match, derived from its
  * event log: an INNINGS_STARTED payload names its batting team
  * directly; innings 1 otherwise comes from the MATCH_CREATED toss
- * (winner bats on 'Batting', fields on 'Bowling'); innings 2 is
- * then the other side. Values in the returned map are cleaned
- * team keys (trimmed, lower-cased).
+ * (winner bats on 'Batting', fields on 'Bowling'); the other
+ * innings of a two-innings match is then the other side — in
+ * EITHER direction, so an attributed innings 2 also fixes innings
+ * 1 when the toss record is unusable. Values in the returned map
+ * are cleaned team keys (trimmed, lower-cased).
  *
- * Returns null when attribution is NOT reliable — no usable
- * MATCH_CREATED, or an innings that actually has balls cannot be
- * attributed — so callers skip the match rather than guess
- * (bug hunt 4 D-MED-3: folding by striker name alone merges a
- * same-named opponent's shots into a player's career wheel).
+ * Attribution is PER INNINGS (bug hunt 5 D5-4): the map carries
+ * every innings that could be attributed and callers fold only
+ * those, skipping the rest. The pre-fix rule — one unattributable
+ * innings with balls voided the WHOLE match — silently wiped a
+ * player's entire career wheel for that match over a single
+ * corrupt or third innings. Returns null only when NO innings
+ * can be attributed at all, so callers skip the match rather than
+ * guess (bug hunt 4 D-MED-3: folding by striker name alone merges
+ * a same-named opponent's shots into a player's career wheel).
  */
 export function inningsBattingTeams(
   events: readonly DomainEvent[],
@@ -231,28 +245,33 @@ export function inningsBattingTeams(
       if (n > 0 && team) map.set(n, team);
     }
   }
-  if (!created || !created.teamA || !created.teamB || created.teamA === created.teamB) {
-    return null;
-  }
-  if (!map.has(1)) {
-    const winnerIsA = created.tossWinner === created.teamA;
-    const winnerIsB = created.tossWinner === created.teamB;
-    if ((winnerIsA || winnerIsB) && created.tossDecision === 'Batting') {
-      map.set(1, created.tossWinner);
-    } else if ((winnerIsA || winnerIsB) && created.tossDecision === 'Bowling') {
-      map.set(1, winnerIsA ? created.teamB : created.teamA);
+  if (created && created.teamA && created.teamB && created.teamA !== created.teamB) {
+    if (!map.has(1)) {
+      const winnerIsA = created.tossWinner === created.teamA;
+      const winnerIsB = created.tossWinner === created.teamB;
+      if ((winnerIsA || winnerIsB) && created.tossDecision === 'Batting') {
+        map.set(1, created.tossWinner);
+      } else if ((winnerIsA || winnerIsB) && created.tossDecision === 'Bowling') {
+        map.set(1, winnerIsA ? created.teamB : created.teamA);
+      }
+    }
+    if (!map.has(2) && map.has(1)) {
+      map.set(2, map.get(1) === created.teamA ? created.teamB : created.teamA);
+    }
+    // D5-4 (audit W7b): derive in the other direction too — when
+    // only innings 2 is named (INNINGS_STARTED) and the toss
+    // record cannot speak for innings 1 (e.g. an empty
+    // tossWinner), innings 1 is the other of the match's two
+    // teams. Guarded to the two created teams: a third name in
+    // the innings-2 slot is corrupt data, not a derivation base.
+    if (!map.has(1) && map.has(2)) {
+      const second = map.get(2);
+      if (second === created.teamA) map.set(1, created.teamB);
+      else if (second === created.teamB) map.set(1, created.teamA);
     }
   }
-  if (!map.has(2) && map.has(1)) {
-    map.set(2, map.get(1) === created.teamA ? created.teamB : created.teamA);
-  }
-  // Every innings that actually has balls must be attributed.
-  for (const ev of events) {
-    if (ev.type !== 'BALL_SCORED') continue;
-    const p = (ev.payload ?? {}) as { inningsNumber?: unknown };
-    const n = typeof p.inningsNumber === 'number' ? p.inningsNumber : 1;
-    if (!map.has(n)) return null;
-  }
+  // No innings attributable at all → the match cannot be scoped.
+  if (map.size === 0) return null;
   return map;
 }
 
@@ -261,9 +280,12 @@ export function inningsBattingTeams(
  * match (bug hunt 4 D-MED-3): only zoned balls from innings that
  * `teamName` batted are folded, so a same-named player on the
  * other side — whose shots live in the other innings — cannot
- * pollute the aggregate. Returns null when the match's innings
- * cannot be reliably attributed to teams, or when the team has
- * no zoned shot in its own innings.
+ * pollute the aggregate. Attribution is partial (bug hunt 5
+ * D5-4): innings that cannot be attributed are skipped, not
+ * folded and not fatal. Returns null when no innings can be
+ * attributed at all, when none of the attributed innings belong
+ * to `teamName`, or when the team has no zoned shot in its own
+ * innings.
  */
 export function aggregateWagonFromEventsForTeam(
   events: readonly DomainEvent[],
@@ -321,7 +343,10 @@ export function aggregateWagonByBatter(
   // ball opens a NEW entry (duplicate display names, mirroring
   // the scorecard's two lines for the two players). A retired-hurt
   // batter is the exception — not out, may resume — so a hurt
-  // retirement never closes a spell. Two same-named batters at the
+  // retirement never closes a spell. One refinement (bug hunt 5
+  // D5-7): a same-name NON-striker run out does not close the
+  // striker's spell — the payload's isStrikerOut flag says the
+  // striker was not the man out. Two same-named batters at the
   // crease TOGETHER, alternating strike with no dismissal between
   // their balls, remain indistinguishable from name-only payloads
   // and still share an entry; separating those needs player ids
@@ -345,7 +370,24 @@ export function aggregateWagonByBatter(
       const type = p.dismissalType ?? '';
       if (type !== 'Retired Hurt' && type !== 'Retire Hurt') {
         const dismissed = (p.dismissedBatter ?? p.striker ?? '').trim();
-        if (dismissed) dismissedNames.add(dismissed);
+        if (dismissed) {
+          // Bug hunt 5 D5-7: when the dismissed name equals the
+          // striker's name, the payload's isStrikerOut tells the
+          // two same-named men apart: false means the man out was
+          // the NON-striker (run out at the other end) and the
+          // striker — the spell this entry tracks — is still in,
+          // so his spell must NOT close. (The dismissed partner's
+          // earlier shots stay merged in the shared entry; two men
+          // at the crease together remain inseparable from
+          // name-only payloads — the documented limit above.) When
+          // the flag is absent (pre-stamp payloads) the name-only
+          // behaviour stands and the dismissal closes the name.
+          const strikerName = (p.striker ?? '').trim();
+          const strikerWasOut = p.isStrikerOut ?? p.ballInput?.isStrikerOut;
+          if (!(dismissed === strikerName && strikerWasOut === false)) {
+            dismissedNames.add(dismissed);
+          }
+        }
       }
     }
   }

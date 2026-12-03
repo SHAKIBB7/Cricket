@@ -169,6 +169,148 @@ describe('wagon wheel — setBallShotZone (post-score attach)', () => {
     expect(engine.setBallShotZone(1, 0, 5)).toBe(true);
     expect(scoredBalls(engine)[0].payload.shotZone).toBe(5);
   });
+
+  it('a legacy zoned extra can be CLEARED even though stamping it refuses (bug hunt 5 D5-5, probe E3)', () => {
+    // Build the pre-v2.2.28 legacy state faithfully: a wide whose
+    // stored payload AND ballInput carry a zone (the old attach
+    // path stamped extras; aggregations exclude it, but the zone
+    // sat there and resurrected on any convert-back edit).
+    const legacy = makeEngine();
+    legacy.scoreBall({ runsScored: 0, isWide: true });
+    const widePayload = scoredBalls(legacy)[0].payload as Record<string, unknown>;
+    widePayload.shotZone = 3;
+    (widePayload.ballInput as Record<string, unknown>).shotZone = 3;
+    const engine = EventSourcedMatchEngine.fromEvents(legacy.events);
+    const stored = scoredBalls(engine)[0];
+    expect(stored.payload.shotZone).toBe(3);
+    expect((stored.payload.ballInput as { shotZone?: number }).shotZone).toBe(3);
+    // Inert while it stays a wide — no wrong numbers.
+    expect(aggregateWagonFromEvents(engine.events)).toBeNull();
+
+    // Stamping a zone onto the wide still refuses…
+    expect(engine.setBallShotZone(1, 0, 2)).toBe(false);
+    expect(scoredBalls(engine)[0].payload.shotZone).toBe(3);
+    // …but CLEARING is always allowed and removes both stamps.
+    expect(engine.setBallShotZone(1, 0, undefined)).toBe(true);
+    const cleared = scoredBalls(engine)[0];
+    expect('shotZone' in cleared.payload).toBe(false);
+    expect('shotZone' in (cleared.payload.ballInput as object)).toBe(false);
+  });
+
+  it('clearing a ball with no zone stored reports false — nothing to do (D5-5 pin)', () => {
+    const engine = makeEngine();
+    engine.scoreBall({ runsScored: 2 });
+    expect(engine.setBallShotZone(1, 0, undefined)).toBe(false);
+    expect('shotZone' in scoredBalls(engine)[0].payload).toBe(false);
+  });
+});
+
+describe('wagon wheel — undo of a historical edit (bug hunt 5 D5-3)', () => {
+  it('undo after an edit reverts THE EDIT — ball, zone and totals restored, no ball lost (probe E1)', () => {
+    const engine = makeEngine();
+    engine.scoreBall({ runsScored: 4, shotZone: 2 });
+    engine.scoreBall({ runsScored: 1 });
+    engine.scoreBall({ runsScored: 2 });
+    expect(engine.currentInnings.totalRuns).toBe(7);
+    expect(engine.currentInnings.totalBalls).toBe(3);
+
+    // Edit ball 0 into a wide (which also drops its zone).
+    expect(engine.editHistoricalBall(0, 1, { runsScored: 0, isWide: true })).toBe(true);
+    expect(engine.currentInnings.totalRuns).toBe(4);
+    expect(engine.currentInnings.totalBalls).toBe(2);
+    expect(scoredBalls(engine)[0].payload.isWide).toBe(true);
+
+    // The old undo deleted the LAST ball and kept the edit. Now it
+    // must revert the edit itself.
+    expect(engine.undo()).toBe(true);
+    const balls = scoredBalls(engine);
+    expect(balls).toHaveLength(3);
+    expect(balls[0].payload.isWide).toBe(false);
+    expect(balls[0].payload.runsScored).toBe(4);
+    expect(balls[0].payload.shotZone).toBe(2);
+    expect((balls[0].payload.ballInput as { shotZone?: number }).shotZone).toBe(2);
+    expect(engine.currentInnings.totalRuns).toBe(7);
+    expect(engine.currentInnings.totalBalls).toBe(3);
+    // Derived stamps healed back too (C-M4): running score per ball.
+    expect(balls[1].payload.score).toBe(5);
+    expect(balls[2].payload.score).toBe(7);
+    // The edit marker is gone from the log.
+    expect(engine.events.some((e) => e.type === 'BALL_EDITED')).toBe(false);
+  });
+
+  it('a second undo after reverting an edit undoes the last scored ball (normal behaviour resumes)', () => {
+    const engine = makeEngine();
+    engine.scoreBall({ runsScored: 4, shotZone: 2 });
+    engine.scoreBall({ runsScored: 1 });
+    engine.scoreBall({ runsScored: 2 });
+    expect(engine.editHistoricalBall(0, 1, { runsScored: 0, isWide: true })).toBe(true);
+    expect(engine.undo()).toBe(true); // reverts the edit
+    expect(engine.undo()).toBe(true); // undoes ball 3 (the 2)
+    const balls = scoredBalls(engine);
+    expect(balls).toHaveLength(2);
+    expect(engine.currentInnings.totalRuns).toBe(5); // 4 + 1
+    expect(balls[0].payload.shotZone).toBe(2);
+  });
+
+  it('stacked edits unwind one at a time, newest first', () => {
+    const engine = makeEngine();
+    engine.scoreBall({ runsScored: 4 });
+    engine.scoreBall({ runsScored: 1 });
+    engine.scoreBall({ runsScored: 2 });
+    expect(engine.editHistoricalBall(0, 1, { runsScored: 6 })).toBe(true);
+    expect(engine.editHistoricalBall(1, 1, { runsScored: 3 })).toBe(true);
+    expect(engine.currentInnings.totalRuns).toBe(11); // 6 + 3 + 2
+
+    expect(engine.undo()).toBe(true); // reverts the ball-1 edit only
+    expect(scoredBalls(engine)[1].payload.runsScored).toBe(1);
+    expect(scoredBalls(engine)[0].payload.runsScored).toBe(6);
+    expect(engine.currentInnings.totalRuns).toBe(9);
+
+    expect(engine.undo()).toBe(true); // reverts the ball-0 edit
+    expect(scoredBalls(engine)[0].payload.runsScored).toBe(4);
+    expect(engine.currentInnings.totalRuns).toBe(7);
+    expect(scoredBalls(engine)).toHaveLength(3);
+  });
+
+  it('undo of an edit works with an empty snapshot stack (post-reload engine)', () => {
+    const engine = makeEngine();
+    engine.scoreBall({ runsScored: 4, shotZone: 2 });
+    engine.scoreBall({ runsScored: 1 });
+    engine.scoreBall({ runsScored: 2 });
+    expect(engine.editHistoricalBall(0, 1, { runsScored: 0, isWide: true })).toBe(true);
+    // Simulate a reloaded engine whose in-memory snapshots are gone:
+    // the old fallback path would have replayed the EDITED payload.
+    engine.snapshots = [];
+    expect(engine.undo()).toBe(true);
+    expect(scoredBalls(engine)).toHaveLength(3);
+    expect(scoredBalls(engine)[0].payload.isWide).toBe(false);
+    expect(scoredBalls(engine)[0].payload.shotZone).toBe(2);
+    expect(engine.currentInnings.totalRuns).toBe(7);
+  });
+
+  it('a legacy BALL_EDITED without previousPayload is not undoable — and nothing else is deleted instead', () => {
+    const engine = makeEngine();
+    engine.scoreBall({ runsScored: 4 });
+    engine.scoreBall({ runsScored: 1 });
+    // Hand-build the pre-D5-3 log shape: an edit marker that does
+    // not record the pre-edit payload.
+    const legacy = EventSourcedMatchEngine.fromEvents([
+      ...engine.events,
+      {
+        eventId: 'ev-legacy-edit',
+        matchId: engine.id,
+        version: 999,
+        timestamp: Date.now(),
+        type: 'BALL_EDITED',
+        payload: { inningsNumber: 1, ballIndex: 0, updatedInput: { runsScored: 6 } },
+      } as DomainEvent,
+    ]);
+    const snapshotsBefore = legacy.snapshots.length;
+    expect(legacy.undo()).toBe(false);
+    expect(scoredBalls(legacy)).toHaveLength(2);
+    expect(legacy.snapshots.length).toBe(snapshotsBefore);
+    expect(legacy.currentInnings.totalRuns).toBe(5);
+  });
 });
 
 describe('wagon wheel — historical ball edit preservation', () => {
@@ -342,6 +484,71 @@ describe('wagon wheel — aggregation', () => {
     expect(byBatter![1].runsByZone[5]).toBe(6);
   });
 
+  it('a same-name NON-striker run out does NOT split the striker\'s spell (bug hunt 5 D5-7, probe W4)', () => {
+    // Striker RAHIM hits a Cover 4; his same-named partner is run
+    // out at the other end (ballInput.isStrikerOut === false — the
+    // engine stamps it on every ball); the striker then hits a
+    // Midwicket 6. Name-only dismissal handling closed "RAHIM" on
+    // the run out and split ONE continuous spell into two entries.
+    const payloads = [
+      { inningsNumber: 1, runsScored: 4, shotZone: 2, striker: 'RAHIM' },
+      {
+        inningsNumber: 1,
+        runsScored: 1,
+        striker: 'RAHIM',
+        isWicket: true,
+        dismissalType: 'Run Out',
+        dismissedBatter: 'RAHIM',
+        ballInput: { isStrikerOut: false },
+      },
+      { inningsNumber: 1, runsScored: 6, shotZone: 5, striker: 'RAHIM' },
+    ];
+    const byBatter = aggregateWagonByBatter(payloads as never);
+    expect(byBatter!).toHaveLength(1);
+    expect(byBatter![0].runsByZone[2]).toBe(4);
+    expect(byBatter![0].runsByZone[5]).toBe(6);
+    expect(byBatter![0].shots).toBe(2);
+  });
+
+  it('the D5-7 guard also reads the top-level isStrikerOut stamp (post-edit payload shape)', () => {
+    const payloads = [
+      { inningsNumber: 1, runsScored: 4, shotZone: 2, striker: 'RAHIM' },
+      {
+        inningsNumber: 1,
+        runsScored: 1,
+        striker: 'RAHIM',
+        isWicket: true,
+        dismissalType: 'Run Out',
+        dismissedBatter: 'RAHIM',
+        isStrikerOut: false,
+      },
+      { inningsNumber: 1, runsScored: 6, shotZone: 5, striker: 'RAHIM' },
+    ];
+    const byBatter = aggregateWagonByBatter(payloads as never);
+    expect(byBatter!).toHaveLength(1);
+    expect(byBatter![0].runsByZone[5]).toBe(6);
+  });
+
+  it('a same-name STRIKER run out (isStrikerOut true) still closes the spell and splits (D5-7)', () => {
+    const payloads = [
+      { inningsNumber: 1, runsScored: 4, shotZone: 2, striker: 'RAHIM' },
+      {
+        inningsNumber: 1,
+        runsScored: 1,
+        striker: 'RAHIM',
+        isWicket: true,
+        dismissalType: 'Run Out',
+        dismissedBatter: 'RAHIM',
+        ballInput: { isStrikerOut: true },
+      },
+      { inningsNumber: 1, runsScored: 6, shotZone: 5, striker: 'RAHIM' },
+    ];
+    const byBatter = aggregateWagonByBatter(payloads as never);
+    expect(byBatter!).toHaveLength(2);
+    expect(byBatter![0].runsByZone[2]).toBe(4);
+    expect(byBatter![1].runsByZone[5]).toBe(6);
+  });
+
   it('a retired-hurt spell is NOT split — the batter may resume (B-LOW-5)', () => {
     const payloads = [
       { inningsNumber: 1, runsScored: 4, shotZone: 2, striker: 'RAHIM' },
@@ -448,6 +655,72 @@ describe('wagon wheel — innings attribution (D-MED-3)', () => {
     ).toBeNull();
   });
 
+  it('one unattributable innings no longer voids the whole match (bug hunt 5 D5-4, probe W1)', () => {
+    // Innings 1 and 2 attribute normally; an innings 3 with balls
+    // has no INNINGS_STARTED and no derivation. The pre-fix rule
+    // returned null for the WHOLE match, wiping the player's
+    // innings-1 shots from his career wheel.
+    const events = [
+      hungryCreated(0),
+      ballEvent({ inningsNumber: 1, runsScored: 4, shotZone: 2, striker: 'RIYAD' }, 1),
+      inningsStartedEvent(2, 'PASASH', 2),
+      ballEvent({ inningsNumber: 2, runsScored: 1, shotZone: 0, striker: 'RIYAD' }, 3),
+      ballEvent({ inningsNumber: 3, runsScored: 6, shotZone: 5, striker: 'RIYAD' }, 4),
+    ];
+    const map = inningsBattingTeams(events);
+    expect(map).not.toBeNull();
+    expect(map!.get(1)).toBe('hungry xi');
+    expect(map!.get(2)).toBe('pasash');
+    expect(map!.has(3)).toBe(false);
+    // The fold uses only the attributed innings: HUNGRY XI's
+    // innings-1 Cover 4 survives; the innings-3 shot is skipped,
+    // not folded and not fatal.
+    const agg = aggregateWagonFromEventsForTeam(events, new Set(['RIYAD']), 'HUNGRY XI');
+    expect(agg).not.toBeNull();
+    expect(agg!.totalRuns).toBe(4);
+    expect(agg!.runsByZone[2]).toBe(4);
+    expect(agg!.runsByZone[5]).toBe(0);
+  });
+
+  it('derives innings 1 from an attributed innings 2 when the toss cannot speak (bug hunt 5 D5-4, probe W7b)', () => {
+    // MATCH_CREATED exists but its tossWinner is empty, so the
+    // toss derivation is unavailable; only INNINGS_STARTED 2 names
+    // a team. Innings 1 must be the other of the two teams.
+    const events = [
+      matchCreatedEvent(
+        { teamA: 'Alpha', teamB: 'Beta', tossWinner: '', tossDecision: 'Batting' },
+        0,
+      ),
+      ballEvent({ inningsNumber: 1, runsScored: 4, shotZone: 2, striker: 'Rahim' }, 1),
+      inningsStartedEvent(2, 'Beta', 2),
+      ballEvent({ inningsNumber: 2, runsScored: 6, shotZone: 5, striker: 'Rahim' }, 3),
+    ];
+    const map = inningsBattingTeams(events);
+    expect(map).not.toBeNull();
+    expect(map!.get(1)).toBe('alpha');
+    expect(map!.get(2)).toBe('beta');
+    const agg = aggregateWagonFromEventsForTeam(events, new Set(['Rahim']), 'Alpha');
+    expect(agg).not.toBeNull();
+    expect(agg!.totalRuns).toBe(4);
+    expect(agg!.runsByZone[2]).toBe(4);
+  });
+
+  it('still returns null when NO innings can be attributed (D5-4)', () => {
+    // A MATCH_CREATED whose toss names neither team and no
+    // INNINGS_STARTED anywhere: nothing is attributable.
+    const events = [
+      matchCreatedEvent(
+        { teamA: 'Alpha', teamB: 'Beta', tossWinner: 'Somebody Else', tossDecision: 'Batting' },
+        0,
+      ),
+      ballEvent({ inningsNumber: 1, runsScored: 4, shotZone: 2, striker: 'Rahim' }, 1),
+    ];
+    expect(inningsBattingTeams(events)).toBeNull();
+    expect(
+      aggregateWagonFromEventsForTeam(events, new Set(['Rahim']), 'Alpha'),
+    ).toBeNull();
+  });
+
   it('scopes the fold to the team\'s own innings only', () => {
     const events = [
       hungryCreated(0),
@@ -534,6 +807,28 @@ describe('wagon wheel — career loader', () => {
     expect(aggB!.totalRuns).toBe(6);
     expect(aggB!.runsByZone[5]).toBe(6);
     expect(aggB!.runsByZone[2]).toBe(0);
+  });
+
+  it('a match with one unattributable innings still folds the player\'s own innings (bug hunt 5 D5-4)', async () => {
+    eventsByMatch.map.clear();
+    // W1 at loader level: innings 3 is unattributable; RIYAD's
+    // innings-1 Cover 4 (HUNGRY XI) must still reach his wheel.
+    eventsByMatch.map.set('m9', [
+      hungryCreated(0, 'm9'),
+      ballEvent({ inningsNumber: 1, runsScored: 4, shotZone: 2, striker: 'RIYAD' }, 1),
+      inningsStartedEvent(2, 'PASASH', 2, 'm9'),
+      ballEvent({ inningsNumber: 2, runsScored: 1, striker: 'OTHER' }, 3),
+      ballEvent({ inningsNumber: 3, runsScored: 6, shotZone: 5, striker: 'RIYAD' }, 4),
+    ]);
+    const player = {
+      nameVariants: ['RIYAD'],
+      appearances: [{ matchId: 'm9', teamFor: 'HUNGRY XI' }],
+    } as never;
+    const agg = await loadCareerWagon(player);
+    expect(agg).not.toBeNull();
+    expect(agg!.totalRuns).toBe(4);
+    expect(agg!.runsByZone[2]).toBe(4);
+    expect(agg!.runsByZone[5]).toBe(0);
   });
 
   it('skips a match whose appearance carries no team (cannot attribute)', async () => {

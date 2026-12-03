@@ -13,9 +13,10 @@
  * player's OWN team batted in that match (the appearance's
  * teamFor). Folding by name across the whole match merged a
  * same-named opponent's shots — he bats in the OTHER innings —
- * into this player's wheel. A match whose innings cannot be
- * reliably attributed to teams (or whose appearance carries no
- * team) is skipped rather than guessed at.
+ * into this player's wheel. Attribution is per innings (bug
+ * hunt 5 D5-4): unattributable innings are skipped, and a match
+ * contributes nothing only when none of the player's own team's
+ * innings can be attributed (or the appearance carries no team).
  *
  * The repository is imported dynamically, following careerStats'
  * performance pattern (no storage/Firebase weight on import).

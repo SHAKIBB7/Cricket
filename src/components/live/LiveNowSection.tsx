@@ -44,21 +44,41 @@ function teamScoreLines(
   // matched makes the second same-named row fall through to the
   // next innings with that name instead of repeating the first
   // innings' score on both rows.
+  //
+  // Bug Hunt 5 (C5-2): with DISTINCT names each row claims the
+  // LATEST innings carrying its name. A side that bats twice
+  // (a super over after a tie) has two innings in the array; the
+  // first-match claim showed the stale first-innings score as if
+  // it were live and the super-over innings appeared nowhere.
+  // Identical names keep the positional claim below: the two
+  // rows are indistinguishable by name, so order is the only
+  // honest mapping. Either way the BAT badge belongs to the row
+  // whose claimed innings is the doc's current (latest) innings.
   const used = new Set<number>();
+  const claim = (team: string): number => {
+    if (doc.teamA === doc.teamB) {
+      const idx = doc.innings.findIndex((inn, i) => inn.team === team && !used.has(i));
+      if (idx >= 0) used.add(idx);
+      return idx;
+    }
+    for (let i = doc.innings.length - 1; i >= 0; i -= 1) {
+      if (doc.innings[i].team === team && !used.has(i)) {
+        used.add(i);
+        return i;
+      }
+    }
+    return -1;
+  };
   const lineFor = (team: string): { text: string; batting: boolean } => {
-    const idx = doc.innings.findIndex((inn, i) => inn.team === team && !used.has(i));
+    const idx = claim(team);
     if (idx < 0) return { text: 'Yet to bat', batting: false };
-    used.add(idx);
     const inn = doc.innings[idx];
     return {
       text: `${inn.runs}/${inn.wickets} (${inn.oversText} ov)`,
       batting:
         doc.status === 'live' &&
         doc.current?.battingTeam === team &&
-        // With identical names the name alone cannot say which
-        // row is batting; the innings the live `current` block
-        // describes is the latest one in the array.
-        (doc.teamA !== doc.teamB || idx === doc.innings.length - 1),
+        idx === doc.innings.length - 1,
     };
   };
   return [lineFor(doc.teamA), lineFor(doc.teamB)];

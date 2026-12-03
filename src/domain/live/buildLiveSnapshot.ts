@@ -190,14 +190,28 @@ function replayDetail(
   // same-named batters at the crease TOGETHER with no dismissal
   // of that name between their balls remain indistinguishable
   // from name-only payloads and still share an entry.
-  const batterSpells: { name: string; byOver: Map<number, number> }[] = [];
-  const currentSpellByName = new Map<string, Map<number, number>>();
+  // Bug Hunt 5 (B5-1): the fifty/hundred milestone machinery
+  // lives on the SPELL too, not on the name. It was name-keyed
+  // when the Manhattan split landed, so two same-named batters
+  // shared one cumulative counter — 30 + 20 announced a fifty
+  // neither man scored, and a genuine second fifty was
+  // suppressed (or converted into a false hundred) because the
+  // name was already flagged. Each spell now carries its own
+  // cumulative runs/balls and milestone flags; a new spell
+  // starts fresh, a retired-hurt resumption continues its spell
+  // (and its count), exactly as the per-over runs behave.
+  interface BatterSpell {
+    name: string;
+    byOver: Map<number, number>;
+    cumRuns: number;
+    cumBalls: number;
+    fiftyDone: boolean;
+    hundredDone: boolean;
+  }
+  const batterSpells: BatterSpell[] = [];
+  const currentSpellByName = new Map<string, BatterSpell>();
   const dismissedBatterNames = new Set<string>();
-  const batterCumRuns = new Map<string, number>();
-  const batterCumBalls = new Map<string, number>();
   const bowlerWickets = new Map<string, number>();
-  const fiftyDone = new Set<string>();
-  const hundredDone = new Set<string>();
   const moments: LiveKeyMoment[] = [];
   const winSeries: number[] = [];
 
@@ -237,7 +251,16 @@ function replayDetail(
       teamRuns += pv.runs;
       checkTeamLandmarks(pv.overText);
     }
-    if (ctx.target != null) {
+    // Bug Hunt 5 (B5-3): in a >50-over innings every live
+    // estimate is null (the predictor declines beyond 300
+    // balls) but the TERMINAL state still returns an exact
+    // value — pushing it alone left a one-point series ([98])
+    // that the viewer plots at over 1, a degenerate "worm" for
+    // a completed 60-over chase. The series is index-aligned
+    // with overs, so when the allocation exceeds the resource
+    // table it must stay EMPTY, terminal point included; the
+    // header winPct still carries the exact terminal value.
+    if (ctx.target != null && ctx.totalOvers * 6 <= 300) {
       const pct = predictChaseWinPct({
         runsNeeded: ctx.target - teamRuns,
         ballsLeft: ctx.totalOvers * 6 - legalBalls,
@@ -277,34 +300,41 @@ function replayDetail(
       const credited = !p.isWide && !p.isByes && !p.isLegByes ? (p.runsScored ?? 0) : 0;
       const dismissedHere = p.isWicket && (p.dismissedBatter ?? striker) === striker;
       if (faced || credited > 0 || dismissedHere) {
-        let byOver = currentSpellByName.get(striker);
-        if (!byOver || dismissedBatterNames.has(striker)) {
-          byOver = new Map();
-          batterSpells.push({ name: striker, byOver });
-          currentSpellByName.set(striker, byOver);
+        let spell = currentSpellByName.get(striker);
+        if (!spell || dismissedBatterNames.has(striker)) {
+          spell = {
+            name: striker,
+            byOver: new Map(),
+            cumRuns: 0,
+            cumBalls: 0,
+            fiftyDone: false,
+            hundredDone: false,
+          };
+          batterSpells.push(spell);
+          currentSpellByName.set(striker, spell);
           dismissedBatterNames.delete(striker);
         }
-        if (credited > 0) byOver.set(over, (byOver.get(over) ?? 0) + credited);
-      }
-      if (faced) batterCumBalls.set(striker, (batterCumBalls.get(striker) ?? 0) + 1);
-      const prev = batterCumRuns.get(striker) ?? 0;
-      const next = prev + credited;
-      batterCumRuns.set(striker, next);
-      if (!hundredDone.has(striker) && prev < 100 && next >= 100) {
-        hundredDone.add(striker);
-        fiftyDone.add(striker);
-        moments.push({
-          overText: v.overText,
-          kind: 'hundred',
-          text: `${striker} reaches 100 (${batterCumBalls.get(striker) ?? 0}b)`,
-        });
-      } else if (!fiftyDone.has(striker) && prev < 50 && next >= 50) {
-        fiftyDone.add(striker);
-        moments.push({
-          overText: v.overText,
-          kind: 'fifty',
-          text: `${striker} reaches 50 (${batterCumBalls.get(striker) ?? 0}b)`,
-        });
+        if (credited > 0) spell.byOver.set(over, (spell.byOver.get(over) ?? 0) + credited);
+        if (faced) spell.cumBalls += 1;
+        const prev = spell.cumRuns;
+        const next = prev + credited;
+        spell.cumRuns = next;
+        if (!spell.hundredDone && prev < 100 && next >= 100) {
+          spell.hundredDone = true;
+          spell.fiftyDone = true;
+          moments.push({
+            overText: v.overText,
+            kind: 'hundred',
+            text: `${striker} reaches 100 (${spell.cumBalls}b)`,
+          });
+        } else if (!spell.fiftyDone && prev < 50 && next >= 50) {
+          spell.fiftyDone = true;
+          moments.push({
+            overText: v.overText,
+            kind: 'fifty',
+            text: `${striker} reaches 50 (${spell.cumBalls}b)`,
+          });
+        }
       }
     }
 

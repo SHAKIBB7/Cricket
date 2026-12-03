@@ -561,6 +561,24 @@ export class EventSourcedMatchEngine {
  }
 
  public undo(): boolean {
+ // Bug hunt 5 D5-3: when the last action was a historical ball
+ // edit, undo must revert THE EDIT, not delete the newest ball.
+ // The edit mutated the ball's payload in place and adopted a
+ // replayed snapshot stack, so neither path below can revert it:
+ // the snapshot path popped the pre-last-ball snapshot and spliced
+ // the last BALL_SCORED, leaving the edit in place and a ball
+ // short. editHistoricalBall records the ball's pre-edit payload
+ // on the BALL_EDITED event; undoHistoricalEdit restores it and
+ // replays. Intercept before both paths (the fallback included —
+ // its slice-replay would reproduce the edited payload verbatim).
+ const lastActionIdx = this.findLastActionableEventIndex();
+ if (
+  lastActionIdx !== -1 &&
+  this.events[lastActionIdx].type === 'BALL_EDITED'
+ ) {
+  return this.undoHistoricalEdit(lastActionIdx);
+ }
+
  if (this.snapshots.length > 0) {
   const previous = this.snapshots.pop();
   if (!previous) return false;
@@ -655,6 +673,136 @@ export class EventSourcedMatchEngine {
  }
  }
 
+ /**
+  * Bug hunt 5 D5-3: revert the most recent historical ball edit.
+  * The BALL_EDITED event at `editEventIndex` carries the edited
+  * ball's pre-edit payload (`previousPayload`, recorded by
+  * editHistoricalBall before it mutated the ball). Restore that
+  * payload, drop the edit marker, and deterministically replay the
+  * whole log — the same authoritative recompute the edit itself
+  * used — so the scorecard, the derived payload stamps (C-M4 heal)
+  * and the snapshot stack all return to their pre-edit state, and
+  * a further undo then undoes the last scored ball as usual.
+  * Returns false, changing nothing, when the edit predates the
+  * previousPayload record (a legacy log) or the replay diverges.
+  */
+ private undoHistoricalEdit(editEventIndex: number): boolean {
+  const editEvent = this.events[editEventIndex];
+  const ep = (editEvent?.payload ?? {}) as {
+   inningsNumber?: unknown;
+   ballIndex?: unknown;
+   previousPayload?: Record<string, unknown>;
+  };
+  if (
+   !ep.previousPayload ||
+   (ep.inningsNumber !== 1 && ep.inningsNumber !== 2) ||
+   typeof ep.ballIndex !== 'number'
+  ) {
+   return false;
+  }
+  const inningsNumber = ep.inningsNumber as number;
+  const ballIndex = ep.ballIndex as number;
+
+  const target = this.events.filter(
+   (e) => e.type === 'BALL_SCORED' && ((e.payload.inningsNumber ?? 1) === inningsNumber)
+  )[ballIndex];
+  if (!target) return false;
+
+  // Swap the edited payload for the recorded pre-edit one and drop
+  // the marker, keeping both pieces so a failed replay can put the
+  // log back exactly as it was.
+  const editedPayload = target.payload;
+  target.payload = JSON.parse(JSON.stringify(ep.previousPayload));
+  this.events.splice(editEventIndex, 1);
+
+  const restoreLog = () => {
+   target.payload = editedPayload;
+   this.events.splice(editEventIndex, 0, editEvent);
+  };
+
+  let replayed: EventSourcedMatchEngine;
+  try {
+   replayed = EventSourcedMatchEngine.fromEvents(
+    EventSourcedMatchEngine.withBackfilledOpenerHands(this.events, this)
+   );
+  } catch {
+   restoreLog();
+   return false;
+  }
+
+  // Replay-integrity guard (mirrors editHistoricalBall's L6): the
+  // pre-edit log was live before the edit, so its replay must
+  // reproduce every event; a shortfall means the restore cannot be
+  // trusted — refuse it and put the edited log back.
+  const countEventsByType = (list: DomainEvent[]): Map<string, number> => {
+   const counts = new Map<string, number>();
+   for (const e of list) counts.set(e.type, (counts.get(e.type) || 0) + 1);
+   return counts;
+  };
+  const expectedCounts = countEventsByType(this.events);
+  expectedCounts.delete('INNINGS_STARTED');
+  const replayedCounts = countEventsByType(replayed.events);
+  replayedCounts.delete('INNINGS_STARTED');
+  let replayDiverged = replayedCounts.size !== expectedCounts.size;
+  if (!replayDiverged) {
+   for (const [type, count] of expectedCounts) {
+    if (replayedCounts.get(type) !== count) {
+     replayDiverged = true;
+     break;
+    }
+   }
+  }
+  if (replayDiverged) {
+   restoreLog();
+   return false;
+  }
+
+  // C-M4 heal (same as editHistoricalBall): copy the replay's
+  // derived payload fields back into the stored log so over
+  // summaries and the live snapshot read pre-edit figures again.
+  // Identity fields (eventId, version, timestamp, ballInput) are
+  // never touched.
+  const DERIVED_FIELDS = [
+   'overNumber', 'ballNumber', 'totalRunsGained', 'isLegalBall',
+   'score', 'wickets', 'overs', 'striker', 'bowler', 'dismissedBatter',
+  ] as const;
+  for (const n of [1, 2] as const) {
+   const storedBalls = this.events.filter(
+    (e) => e.type === 'BALL_SCORED' && ((e.payload.inningsNumber ?? 1) === n)
+   );
+   const freshBalls = replayed.events.filter(
+    (e) => e.type === 'BALL_SCORED' && ((e.payload.inningsNumber ?? 1) === n)
+   );
+   if (storedBalls.length !== freshBalls.length) continue;
+   storedBalls.forEach((ev, i) => {
+    const fp = freshBalls[i].payload as Record<string, unknown>;
+    const tp = ev.payload as Record<string, unknown>;
+    for (const k of DERIVED_FIELDS) {
+     if (fp[k] === undefined) delete tp[k];
+     else tp[k] = fp[k];
+    }
+   });
+  }
+
+  this.firstInnings = replayed.firstInnings;
+  this.secondInnings = replayed.secondInnings;
+  this.currentInningsNumber = replayed.currentInningsNumber;
+  this.targetScore = replayed.targetScore;
+  this.status = replayed.status;
+  this.totalOvers = replayed.totalOvers;
+  this.advancedSettings = replayed.advancedSettings;
+  this.snapshots = replayed.snapshots;
+  this.updatedAt = new Date().toISOString();
+
+  if (this.isMatchCompleted) {
+   const outcome = this.calculateResult();
+   this.toScorecard(outcome.winner, outcome.resultText, outcome.loser, outcome.resultType);
+  }
+
+  this.emitEvent('UNDO_LAST_ACTION', { timestamp: Date.now() });
+  return true;
+ }
+
  public findLastActionableEventIndex(): number {
  for (let i = this.events.length - 1; i >= 0; i--) {
   const t = this.events[i].type;
@@ -679,7 +827,13 @@ export class EventSourcedMatchEngine {
    // otherwise the snapshot restore and the log diverge.
    t === 'DLS_TARGET_APPLIED' ||
    t === 'DLS_RESET' ||
-   t === 'PLAYER_RENAMED'
+   t === 'PLAYER_RENAMED' ||
+   // Bug hunt 5 D5-3: a historical edit is actionable — undo()
+   // intercepts a trailing BALL_EDITED and reverts the edit
+   // itself (undoHistoricalEdit). Listing it here also keeps the
+   // snapshot/fallback paths from treating an older ball as the
+   // last action when an edit trails it.
+   t === 'BALL_EDITED'
   ) {
    return i;
   }
@@ -2657,7 +2811,8 @@ export class EventSourcedMatchEngine {
   * would have to be replay-proofed for zero benefit). Callers must
   * persist the full event log after a successful attach (the delta
   * saver cannot see an in-place change to an old event).
-  * Returns false for an out-of-range index or invalid zone.
+  * Returns false for an out-of-range index or invalid zone, and
+  * (bug hunt 5 D5-5) for a clear that finds no zone stored.
   */
  public setBallShotZone(
   inningsNumber: number,
@@ -2674,13 +2829,36 @@ export class EventSourcedMatchEngine {
   if (ballIndex < 0 || ballIndex >= ballEvents.length) return false;
 
   const target = ballEvents[ballIndex];
-  // Bug hunt 4 D-LOW-2: refuse to touch a delivery that cannot
+  const storedInput = (target.payload.ballInput ?? {}) as BallInput;
+
+  // Bug hunt 5 D5-5: CLEARING (zone === undefined) is always
+  // allowed, on any ball. A legacy log can carry a zone on an
+  // extra — stamped before the D-LOW-2 stamping refusal existed —
+  // and that refusal, written for stamping, also governed this
+  // path, leaving the stored zone impossible to remove short of
+  // editing the ball (which PRESERVES the ballInput zone, so
+  // converting the ball back resurrected it). Clearing reports
+  // whether a zone was actually present in either stored spot;
+  // with nothing stored there is nothing to do (false).
+  if (normalized === undefined) {
+   const hadZone =
+    target.payload.shotZone !== undefined ||
+    storedInput.shotZone !== undefined;
+   if (!hadZone) return false;
+   const ballInput = { ...storedInput };
+   delete target.payload.shotZone;
+   delete ballInput.shotZone;
+   target.payload.ballInput = ballInput;
+   this.updatedAt = new Date().toISOString();
+   return true;
+  }
+
+  // Bug hunt 4 D-LOW-2: refuse to STAMP a delivery that cannot
   // carry a zone — a wide, byes or leg-byes have no shot direction
   // (the capture flow never arms the picker for them, and every
   // aggregation excludes them). Previously ANY ball, a wide
   // included, could be stamped. The type flags are read from the
   // payload, falling back to its ballInput.
-  const storedInput = (target.payload.ballInput ?? {}) as BallInput;
   if (
    !canCarryShotZone({
     isWide: target.payload.isWide ?? storedInput.isWide,
@@ -2691,13 +2869,8 @@ export class EventSourcedMatchEngine {
    return false;
   }
   const ballInput = { ...storedInput };
-  if (normalized === undefined) {
-   delete target.payload.shotZone;
-   delete ballInput.shotZone;
-  } else {
-   target.payload.shotZone = normalized;
-   ballInput.shotZone = normalized;
-  }
+  target.payload.shotZone = normalized;
+  ballInput.shotZone = normalized;
   target.payload.ballInput = ballInput;
   this.updatedAt = new Date().toISOString();
   return true;
@@ -2897,6 +3070,11 @@ export class EventSourcedMatchEngine {
    inningsNumber,
    ballIndex,
    updatedInput: normalizedInput,
+   // Bug hunt 5 D5-3: the ball's pre-edit payload (the deep copy
+   // captured before the mutation above, also used by the failure
+   // paths), so undo() can revert this edit — see
+   // undoHistoricalEdit.
+   previousPayload: originalPayload,
   });
 
   return true;

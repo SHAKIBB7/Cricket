@@ -17,6 +17,7 @@ const fsMock = vi.hoisted(() => ({
   setDoc: vi.fn(),
   updateDoc: vi.fn(),
   deleteDoc: vi.fn(),
+  getDoc: vi.fn(),
 }));
 
 vi.mock('firebase/firestore', () => ({
@@ -24,6 +25,7 @@ vi.mock('firebase/firestore', () => ({
   setDoc: fsMock.setDoc,
   updateDoc: fsMock.updateDoc,
   deleteDoc: fsMock.deleteDoc,
+  getDoc: fsMock.getDoc,
 }));
 
 vi.mock('../infrastructure/auth/firebase', () => ({
@@ -115,6 +117,9 @@ beforeEach(() => {
   fsMock.updateDoc.mockReset();
   fsMock.updateDoc.mockResolvedValue(undefined);
   fsMock.deleteDoc.mockReset();
+  // Bug Hunt 5 A5-9: the service existence-checks the server doc
+  // during no-change stretches; by default it exists.
+  fsMock.getDoc.mockReset().mockResolvedValue({ exists: () => true });
   stubWindow();
 });
 
@@ -352,6 +357,110 @@ describe('Bug Hunt 4 A-F4 — unpublish vs an in-flight flush', () => {
     await vi.advanceTimersByTimeAsync(2000);
     expect(fsMock.setDoc).toHaveBeenCalledTimes(1);
     expect(fsMock.updateDoc).not.toHaveBeenCalled();
+  });
+});
+
+describe('Bug Hunt 5 A5-1 — an unpublish superseded by a re-broadcast runs no cleanup', () => {
+  it('no deleteDoc after the re-broadcast write; health and delta baseline survive', async () => {
+    vi.useFakeTimers();
+    fsMock.setDoc.mockResolvedValue(undefined);
+    fsMock.deleteDoc.mockResolvedValue(undefined);
+    const svc = await loadService();
+
+    // First broadcast writes the full doc (delta baseline set).
+    svc.publishLiveMatch('uid-1', snapshot('m-re'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fsMock.setDoc).toHaveBeenCalledTimes(1);
+
+    // Second publish takes the delta path and hangs mid-updateDoc.
+    let settleUpdate: (() => void) | null = null;
+    fsMock.updateDoc.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          settleUpdate = () => resolve();
+        }),
+    );
+    svc.publishLiveMatch('uid-1', { ...snapshot('m-re'), statusLine: 'changed' });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(fsMock.updateDoc).toHaveBeenCalledTimes(1);
+
+    // Unpublish starts: tombstones the match and awaits the flush.
+    const unpublishPromise = svc.unpublishLiveMatch('m-re');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fsMock.deleteDoc).not.toHaveBeenCalled();
+
+    // The scorer re-broadcasts while the unpublish is still
+    // waiting: the tombstone lifts (epoch bump) and a new write
+    // lands for the new broadcast.
+    svc.publishLiveMatch('uid-1', { ...snapshot('m-re'), statusLine: 'back on air' });
+    await vi.advanceTimersByTimeAsync(2000);
+
+    // The held flush settles; the unpublish resumes — and its
+    // deferred cleanup must NOT run: the pre-fix cleanup deleted
+    // the NEW broadcast's document and wiped its notify state
+    // (a duplicate start announcement followed).
+    settleUpdate!();
+    await unpublishPromise;
+    expect(fsMock.deleteDoc).not.toHaveBeenCalled();
+    // Health was not wiped by the superseded cleanup.
+    expect(svc.getLivePublishHealth('m-re')).not.toBeNull();
+
+    // The delta baseline survived too: the next publish is a
+    // delta updateDoc, not a full setDoc.
+    fsMock.setDoc.mockClear();
+    fsMock.updateDoc.mockClear();
+    svc.publishLiveMatch('uid-1', { ...snapshot('m-re'), statusLine: 'still on air' });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(fsMock.updateDoc).toHaveBeenCalled();
+    expect(fsMock.setDoc).not.toHaveBeenCalled();
+  });
+});
+
+describe('Bug Hunt 5 A5-5 — a parked entry recovers via ordinary publishes after the cooldown', () => {
+  it('publishes inside the 15-min park cooldown attempt nothing; the first past it starts a fresh episode', async () => {
+    vi.useFakeTimers();
+    fsMock.setDoc.mockRejectedValue(new Error('permission-denied'));
+    const svc = await loadService();
+
+    svc.publishLiveMatch('uid-1', snapshot('m-cool'));
+    // Drive the entry to silence: the backoff ladder parks and
+    // the bounded health retries exhaust. Advance in steps until
+    // the attempt count has been stable for a full 3 minutes —
+    // longer than the longest backoff (60s), so no timer can
+    // still be pending — which puts the park within ~3 minutes
+    // behind this moment, and the cooldown assertions below keep
+    // a ≥5-minute margin on both sides of the 15-minute bound.
+    let lastCount = -1;
+    let stableSteps = 0;
+    for (let i = 0; i < 400 && stableSteps < 18; i++) {
+      await vi.advanceTimersByTimeAsync(10_000);
+      const count = fsMock.setDoc.mock.calls.length;
+      stableSteps = count === lastCount ? stableSteps + 1 : 0;
+      lastCount = count;
+    }
+    const parkedCount = fsMock.setDoc.mock.calls.length;
+    expect(parkedCount).toBeGreaterThan(6);
+    expect(svc.getLivePublishHealth('m-cool')?.state).toBe('failing');
+
+    // The backend heals — but publishes inside the cooldown
+    // still attempt nothing (no re-arm storm against a backend
+    // that may only have flickered).
+    fsMock.setDoc.mockResolvedValue(undefined);
+    svc.publishLiveMatch('uid-1', snapshot('m-cool'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fsMock.setDoc).toHaveBeenCalledTimes(parkedCount);
+    await vi.advanceTimersByTimeAsync(5 * 60 * 1000);
+    svc.publishLiveMatch('uid-1', snapshot('m-cool'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fsMock.setDoc).toHaveBeenCalledTimes(parkedCount);
+
+    // Past the cooldown, the next ordinary publish makes the
+    // fresh attempt — and it lands, ending the episode.
+    await vi.advanceTimersByTimeAsync(11 * 60 * 1000);
+    svc.publishLiveMatch('uid-1', snapshot('m-cool'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fsMock.setDoc).toHaveBeenCalledTimes(parkedCount + 1);
+    expect(svc.getLivePublishHealth('m-cool')?.state).toBe('ok');
   });
 });
 

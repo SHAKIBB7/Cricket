@@ -96,6 +96,29 @@ describe('parseFirestoreLiveDoc', () => {
     expect(card?.scoreB).toBe('150-2 (15.0)');
   });
 
+  it('Bug Hunt 5 C5-7: a malformed innings claims no slot — same-name attribution falls through to the valid innings', () => {
+    const json = {
+      fields: {
+        teamA: s('TIGERS'),
+        teamB: s('TIGERS'),
+        status: s('live'),
+        statusLine: s('TIGERS 150/2 (15.0 ov)'),
+        innings: arr([
+          map({ team: s('TIGERS') }), // malformed: no runs/wickets
+          map({ team: s('TIGERS'), runs: i(150), wickets: i(2), oversText: s('15.0') }),
+        ]),
+      },
+    };
+    const card = parseFirestoreLiveDoc(json);
+    expect(card?.found).toBe(true);
+    // The old claim-before-format behaviour rendered scoreA blank
+    // and put the one valid innings under scoreB. Now the valid
+    // innings is claimed by the first row…
+    expect(card?.scoreA).toBe('150-2 (15.0)');
+    // …and no valid innings remains for the second row.
+    expect(card?.scoreB).toBeNull();
+  });
+
   it('rejects payloads without the fields envelope or team names', () => {
     expect(parseFirestoreLiveDoc(null)).toBeNull();
     expect(parseFirestoreLiveDoc({})).toBeNull();
