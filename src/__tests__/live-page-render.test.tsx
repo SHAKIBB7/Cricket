@@ -436,6 +436,84 @@ describe('Live Pro viewer page render', () => {
     expect(container.textContent ?? '').not.toContain('Wagon Wheel');
   });
 
+  it('Phase 2.3: renders the innings-1 win% bar and commentary with a working language toggle', () => {
+    const doc = v2Doc();
+    // Innings 1 in progress: the innings-1 model supplies winPct.
+    doc.current!.winPct = 62;
+    // The current innings' feed carries EN/BN commentary; the 3.6
+    // ball also carries the over-end summary that followed it,
+    // and the 4.1 single is ROBIN's fifty (milestone kind).
+    doc.innings[0].feed = [
+      {
+        overText: '3.4',
+        text: 'HIMO to SAKIB, OUT',
+        kind: 'wicket',
+        ts: 3000,
+        commentaryEn: 'HIMO to SAKIB, OUT! Slower ball, SAKIB holes out.',
+        commentaryBn: 'হিমো টু সাকিব, আউট! স্লোয়ার বলে ধরা পড়লেন সাকিব।',
+        commentaryKind: 'wicket',
+      },
+      {
+        overText: '3.6',
+        text: 'HIMO to ROBIN, 2 runs',
+        kind: 'normal',
+        ts: 3500,
+        commentaryEn: 'HIMO to ROBIN, 2 runs, worked into the deep.',
+        commentaryBn: 'হিমো টু রবিন, ২ রান।',
+        commentaryKind: 'runs',
+        commentaryOverEndEn: 'End of over 4 — SULTANPUR 76/3, ROBIN going strong',
+        commentaryOverEndBn: '৪ ওভার শেষ — সুলতানপুর ৭৬/৩',
+      },
+      {
+        overText: '4.1',
+        text: 'ALAMIN to ROBIN, 1 run',
+        kind: 'normal',
+        ts: 4000,
+        commentaryEn: 'Fifty for ROBIN! A superb knock, raised bat all around.',
+        commentaryBn: 'রবিনের ফিফটি! দুর্দান্ত ইনিংস।',
+        commentaryKind: 'milestone',
+      },
+      {
+        overText: '4.3',
+        text: 'ALAMIN to ROBIN, SIX',
+        kind: 'six',
+        ts: 5000,
+        commentaryEn: 'ALAMIN to ROBIN, SIX! Launched over long-on!',
+        commentaryBn: 'আলামিন টু রবিন, ছক্কা! লং-অনের উপর দিয়ে!',
+        commentaryKind: 'six',
+      },
+    ];
+    mount(doc);
+    const text = container.textContent ?? '';
+    // The win% bar renders in innings 1 with the batting side's %.
+    expect(text).toContain('62%');
+    expect(text).toContain('38%');
+    expect(text).toContain('Realtime Win %');
+    // Commentary section: heading, EN lines by default (the mocked
+    // app language is 'en'), the over-end divider, no BN yet.
+    expect(text).toContain('Commentary');
+    expect(text).toContain('Fifty for ROBIN');
+    expect(text).toContain('ROBIN going strong');
+    expect(text).not.toContain('রবিনের ফিফটি');
+    // Toggle to বাংলা: BN lines replace the EN ones.
+    const bnBtn = Array.from(container.querySelectorAll('button')).find(
+      (b) => (b.textContent ?? '').trim() === 'বাংলা',
+    );
+    expect(bnBtn, 'commentary বাংলা toggle').toBeTruthy();
+    act(() => {
+      (bnBtn as HTMLButtonElement).click();
+    });
+    const bnText = container.textContent ?? '';
+    expect(bnText).toContain('রবিনের ফিফটি');
+    expect(bnText).toContain('৪ ওভার শেষ');
+    expect(bnText).not.toContain('Fifty for ROBIN');
+  });
+
+  it('Phase 2.3: a document without commentary renders no commentary section', () => {
+    mount(v2Doc());
+    expect(container.textContent ?? '').not.toContain('Commentary');
+  });
+
   it('renders a v1 document without crashing and keeps the core experience', () => {
     mount(v1Doc());
     const text = container.textContent ?? '';

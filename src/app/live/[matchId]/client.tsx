@@ -857,6 +857,139 @@ function momentDotClass(kind: LiveKeyMoment['kind']): string {
   }
 }
 
+/** Phase 2.3: chip tone per commentary kind — the ball-token
+ * conventions of this page (4 deep green, 6 emerald, W red) with
+ * the milestone kind in amber. Other kinds fall back to the
+ * default ball chip. */
+function commentaryChipClass(kind: LiveFeedItem['commentaryKind']): string {
+  switch (kind) {
+    case 'four':
+      return 'bg-[#047857] text-white';
+    case 'six':
+      return 'bg-[#059669] text-white';
+    case 'wicket':
+      return 'bg-[#DC2626] text-white';
+    case 'milestone':
+      return 'bg-[#D97706] text-white';
+    default:
+      return 'bg-white text-slate-700 ring-1 ring-slate-300';
+  }
+}
+
+/**
+ * Phase 2.3: auto commentary for the current innings (approved
+ * mockup 2026-12-04) — per-ball EN/BN lines with a language
+ * toggle, newest first, kind chips coloured like the ball tokens,
+ * over-end summaries as divider lines and milestone lines
+ * emphasised. Renders nothing when no feed item carries
+ * commentary (snapshots published before Phase 2.3).
+ */
+function CommentarySection({
+  items,
+  lang,
+  onLangChange,
+  t,
+}: {
+  /** Current innings' feed, chronological, commentary-carrying
+   * items only. */
+  items: LiveFeedItem[];
+  lang: 'en' | 'bn';
+  onLangChange: (lang: 'en' | 'bn') => void;
+  t: (key: string, fallback?: string) => string;
+}) {
+  if (items.length === 0) return null;
+  const newestFirst = [...items].reverse();
+  return (
+    <div className="mt-5">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h3 className="text-[13px] font-extrabold uppercase tracking-wide text-slate-500">
+          💬 {t('live_commentary', 'Commentary')}
+        </h3>
+        <div
+          className="flex overflow-hidden rounded-full ring-1 ring-slate-300"
+          role="group"
+          aria-label={t('live_commentary', 'Commentary')}
+        >
+          <button
+            type="button"
+            onClick={() => onLangChange('bn')}
+            aria-pressed={lang === 'bn'}
+            className={`px-2.5 py-1 text-[11px] font-bold ${
+              lang === 'bn' ? 'bg-[#1B7A4E] text-white' : 'bg-white text-slate-500'
+            }`}
+          >
+            বাংলা
+          </button>
+          <button
+            type="button"
+            onClick={() => onLangChange('en')}
+            aria-pressed={lang === 'en'}
+            className={`px-2.5 py-1 text-[11px] font-bold ${
+              lang === 'en' ? 'bg-[#1B7A4E] text-white' : 'bg-white text-slate-500'
+            }`}
+          >
+            EN
+          </button>
+        </div>
+      </div>
+      <div>
+        {newestFirst.map((item, i) => {
+          const kind = item.commentaryKind;
+          const chipLabel =
+            kind === 'four'
+              ? '4'
+              : kind === 'six'
+                ? '6'
+                : kind === 'wicket'
+                  ? 'W'
+                  : kind === 'milestone'
+                    ? '★'
+                    : feedChipLabel(item);
+          const overEnd = lang === 'bn' ? item.commentaryOverEndBn : item.commentaryOverEndEn;
+          const rowTint =
+            kind === 'wicket'
+              ? 'bg-red-50 dark:bg-red-950/40'
+              : kind === 'milestone'
+                ? 'bg-amber-50 dark:bg-amber-950/40'
+                : '';
+          return (
+            <React.Fragment key={`${item.ts}-${item.overText}-${i}`}>
+              {/* Newest-first: the over-end summary chronologically
+                  FOLLOWS this ball, so its divider renders above
+                  the ball's row, separating it from the next
+                  over's balls listed above. */}
+              {overEnd && (
+                <div className="-mx-4 bg-slate-100 px-4 py-[5px] text-center text-[11px] font-bold text-slate-500 dark:bg-white/5">
+                  {overEnd}
+                </div>
+              )}
+              <div
+                className={`-mx-4 flex items-start gap-2 px-4 py-[7px] ${rowTint}`}
+              >
+                <span className="w-[30px] shrink-0 pt-[3px] text-[11px] font-semibold text-slate-400">
+                  {item.overText}
+                </span>
+                <span
+                  className={`flex h-[22px] min-w-[22px] shrink-0 items-center justify-center rounded-full px-1 text-[10.5px] font-extrabold ${commentaryChipClass(kind)}`}
+                >
+                  {chipLabel}
+                </span>
+                <span
+                  className={`min-w-0 flex-1 text-[12.5px] leading-snug text-[var(--foreground)] ${
+                    kind === 'milestone' ? 'font-semibold' : ''
+                  }`}
+                >
+                  {lang === 'bn' ? item.commentaryBn : item.commentaryEn}
+                </span>
+              </div>
+            </React.Fragment>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 /**
  * Phase 5 (2026-12-01): the notification bell in the app bar.
  * Hidden entirely when push is not configured in this build (no
@@ -936,11 +1069,16 @@ function PushBell({
 }
 
 export default function LiveMatchPage() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const matchId = useShellRouteParam('matchId', 1);
   const [doc, setDoc] = useState<LiveMatchDocument | null>(null);
   const [resolved, setResolved] = useState(false);
   const [tab, setTab] = useState<Tab>('live');
+  // Phase 2.3: commentary language override — null follows the
+  // app language; the section's toggle sets an explicit choice
+  // (client state after mount; no browser globals are read at
+  // first render).
+  const [commLangOverride, setCommLangOverride] = useState<'en' | 'bn' | null>(null);
   // Scorecard innings pill selection; null = the current (or last)
   // innings.
   const [scIndex, setScIndex] = useState<number | null>(null);
@@ -1413,7 +1551,9 @@ export default function LiveMatchPage() {
               </div>
             )}
 
-            {/* Realtime Win % (chase only) */}
+            {/* Realtime Win % — chase model in innings 2,
+                innings-1 model in innings 1 (Phase 2.3); renders
+                whenever the builder supplied a value. */}
             {cur.winPct != null && (
               <div className="border-b border-slate-100 py-3 dark:border-white/5">
                 <div className="flex items-end">
@@ -1547,6 +1687,16 @@ export default function LiveMatchPage() {
 
             {/* Key moments of the current innings (Phase 2;
                 absent on pre-Phase-2 documents) */}
+            {/* Phase 2.3: auto commentary (current innings only —
+                the builder attaches it to that innings' feed;
+                hidden entirely for pre-Phase-2.3 snapshots). */}
+            <CommentarySection
+              items={(curInn?.feed ?? []).filter((f) => f.commentaryEn && f.commentaryBn)}
+              lang={commLangOverride ?? language}
+              onLangChange={setCommLangOverride}
+              t={t}
+            />
+
             {curInn?.keyMoments && curInn.keyMoments.length > 0 && (
               <div className="pt-2">
                 <h3 className="pb-1 pt-2 text-[15px] font-extrabold text-[var(--foreground)]">

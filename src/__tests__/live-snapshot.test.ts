@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import type { Bowler, DomainEvent, InningsData, MatchScorecard, Player } from '../domain/cricket/types';
 import { ballFeedText, ballToken } from '../domain/live/ballText';
 import { buildLiveSnapshot } from '../domain/live/buildLiveSnapshot';
-import { predictChaseWinPct } from '../domain/live/winPredictor';
+import { predictChaseWinPct, predictInnings1WinPct } from '../domain/live/winPredictor';
 
 function player(name: string, over: Partial<Player> = {}): Player {
   return {
@@ -389,7 +389,7 @@ describe('buildLiveSnapshot — schema v2 (Live Pro)', () => {
 });
 
 describe('buildLiveSnapshot — first innings and completion', () => {
-  it('first innings has no target/predictor and a CRR status line', () => {
+  it('first innings has no target, an innings-1 win% and a CRR status line', () => {
     const sc = chaseScorecard();
     sc.currentInnings = 1;
     sc.secondInnings = undefined;
@@ -407,7 +407,11 @@ describe('buildLiveSnapshot — first innings and completion', () => {
     sc.teamA = 'SULTANPUR';
     const snap = buildLiveSnapshot(sc, []);
     expect(snap.current?.target).toBeNull();
-    expect(snap.current?.winPct).toBeNull();
+    // Phase 2.3: innings 1 now carries the innings-1 model's win%
+    // (89/2 off 61 balls of 20 overs is a strong position → > 50).
+    expect(snap.current?.winPct).not.toBeNull();
+    expect(snap.current?.winPct!).toBeGreaterThan(50);
+    expect(snap.current?.winPct!).toBeLessThanOrEqual(98);
     expect(snap.statusLine).toContain('CRR');
   });
 
@@ -795,5 +799,151 @@ describe('buildLiveSnapshot — over-summary bowler (Overs tab, 2026-12-01)', ()
       { over: 1, runs: 5, wickets: 0, balls: [], bowler: null },
     ]);
     expect(snap.innings[0].overs[0].bowler).toBeNull();
+  });
+});
+
+describe('buildLiveSnapshot — Phase 2.3 (commentary + innings-1 win%)', () => {
+  function firstInningsScorecard(over: Partial<InningsData> = {}): MatchScorecard {
+    const sc = chaseScorecard();
+    sc.currentInnings = 1;
+    sc.secondInnings = undefined;
+    sc.firstInnings = innings({
+      inningsNumber: 1,
+      team: 'HUNGRY XI',
+      bowlingTeam: 'PASASH',
+      players: [player('TAMIM', {}), player('HABIB', {}), player('SUMON', {})],
+      bowlers: [bowler('ALAMIN', {})],
+      strikerIdx: 0,
+      nonStrikerIdx: 1,
+      ...over,
+    });
+    return sc;
+  }
+
+  const p23Ball = (
+    inningsNumber: number,
+    overNumber: number,
+    runsScored: number,
+    striker: string,
+    ts: number,
+    extra: Record<string, unknown> = {},
+  ): DomainEvent =>
+    ballEvent(
+      {
+        inningsNumber,
+        overNumber,
+        runsScored,
+        totalRunsGained: runsScored,
+        isLegalBall: true,
+        striker,
+        bowler: 'ALAMIN',
+        ...extra,
+      },
+      ts,
+    );
+
+  // Over 1: TAMIM 4, 1, bowled; HABIB 6, 1, 2 — 14/1.
+  const overOneEvents: DomainEvent[] = [
+    p23Ball(1, 1, 4, 'TAMIM', 1000),
+    p23Ball(1, 1, 1, 'TAMIM', 2000),
+    p23Ball(1, 1, 0, 'TAMIM', 3000, { isWicket: true, dismissalType: 'Bowled', dismissedBatter: 'TAMIM' }),
+    p23Ball(1, 1, 6, 'HABIB', 4000),
+    p23Ball(1, 1, 1, 'HABIB', 5000),
+    p23Ball(1, 1, 2, 'HABIB', 6000),
+  ];
+
+  it('attaches EN/BN commentary to the current innings feed items', () => {
+    const sc = firstInningsScorecard({ totalRuns: 14, totalWickets: 1, totalBalls: 6, oversString: '1.0' });
+    const snap = buildLiveSnapshot(sc, overOneEvents);
+    const feed = snap.innings[0].feed;
+    expect(feed).toHaveLength(6);
+    for (const item of feed) {
+      expect(typeof item.commentaryEn).toBe('string');
+      expect(item.commentaryEn!.length).toBeGreaterThan(0);
+      expect(typeof item.commentaryBn).toBe('string');
+      expect(item.commentaryBn!.length).toBeGreaterThan(0);
+      expect(item.commentaryKind).toBeDefined();
+    }
+    expect(feed.map((f) => f.commentaryKind)).toEqual(['four', 'runs', 'wicket', 'six', 'runs', 'runs']);
+    // The over-end summary rides on the over's last ball only.
+    expect(feed[5].commentaryOverEndEn).toContain('End of over 1');
+    expect(feed[5].commentaryOverEndBn).toBeTruthy();
+    expect(feed[0].commentaryOverEndEn).toBeUndefined();
+    // current.feed (the Live tab's last-30 window) carries it too.
+    expect(snap.current?.feed).toHaveLength(6);
+    expect(snap.current?.feed.every((f) => f.commentaryEn && f.commentaryBn)).toBe(true);
+  });
+
+  it('leaves a completed innings feed commentary-free', () => {
+    const events: DomainEvent[] = [
+      p23Ball(1, 1, 4, 'TAMIM', 1000),
+      p23Ball(1, 1, 1, 'TAMIM', 2000),
+      p23Ball(2, 17, 1, 'SABBIR', 3000),
+      p23Ball(2, 17, 4, 'RIYAD', 4000),
+    ];
+    const snap = buildLiveSnapshot(chaseScorecard(), events);
+    expect(snap.innings[0].feed.length).toBeGreaterThan(0);
+    for (const item of snap.innings[0].feed) {
+      expect('commentaryEn' in item).toBe(false);
+      expect('commentaryBn' in item).toBe(false);
+      expect('commentaryKind' in item).toBe(false);
+    }
+    expect(snap.innings[1].feed.length).toBeGreaterThan(0);
+    expect(snap.innings[1].feed.every((f) => f.commentaryEn && f.commentaryBn)).toBe(true);
+  });
+
+  it('emits the innings-1 winPctByOver series from the innings-1 model', () => {
+    const events: DomainEvent[] = [];
+    let ts = 1000;
+    for (let over = 1; over <= 2; over++) {
+      for (let b = 0; b < 6; b++) {
+        events.push(p23Ball(1, over, 1, b % 2 === 0 ? 'TAMIM' : 'HABIB', ts));
+        ts += 1000;
+      }
+    }
+    const sc = firstInningsScorecard({ totalRuns: 12, totalWickets: 0, totalBalls: 12, oversString: '2.0' });
+    const snap = buildLiveSnapshot(sc, events);
+    expect(snap.innings[0].winPctByOver).toEqual([
+      predictInnings1WinPct({ runs: 6, wicketsLost: 0, ballsBowled: 6, totalOvers: 20, isSuperOver: false }),
+      predictInnings1WinPct({ runs: 12, wicketsLost: 0, ballsBowled: 12, totalOvers: 20, isSuperOver: false }),
+    ]);
+    // The header value is the same model at the live state.
+    expect(snap.current?.winPct).toBe(
+      predictInnings1WinPct({ runs: 12, wicketsLost: 0, ballsBowled: 12, totalOvers: 20, isSuperOver: false }),
+    );
+  });
+
+  it('declines innings-1 win% for a Super Over', () => {
+    const sc = firstInningsScorecard({ totalRuns: 14, totalWickets: 1, totalBalls: 6, oversString: '1.0' });
+    sc.advancedSettings = { ...sc.advancedSettings, isSuperOver: true };
+    const snap = buildLiveSnapshot(sc, overOneEvents);
+    expect(snap.current?.winPct).toBeNull();
+    expect(snap.innings[0].winPctByOver).toBeNull();
+  });
+
+  it('keeps a 50-over innings with full commentary well under the Firestore 1MB limit', () => {
+    const events: DomainEvent[] = [];
+    let ts = 1000;
+    let runs = 0;
+    const pattern = [1, 0, 2, 1, 4, 0];
+    for (let over = 1; over <= 50; over++) {
+      for (let b = 0; b < 6; b++) {
+        const r = pattern[b];
+        runs += r;
+        events.push(p23Ball(1, over, r, over % 2 === 1 ? 'TAMIM' : 'HABIB', ts));
+        ts += 1000;
+      }
+    }
+    const sc = firstInningsScorecard({ totalRuns: runs, totalWickets: 0, totalBalls: 300, oversString: '50.0' });
+    sc.totalOvers = 50;
+    const snap = buildLiveSnapshot(sc, events);
+    // Commentary really is attached across the whole innings.
+    expect(snap.innings[0].feed).toHaveLength(300);
+    expect(snap.innings[0].feed.every((f) => f.commentaryEn && f.commentaryBn)).toBe(true);
+    const bytes = JSON.stringify(snap).length;
+    // Measured 2026-12-04: 102,847 bytes (~10% of the limit) for
+    // the worst case — a full 50-over innings, every ball carrying
+    // EN+BN commentary plus 50 over-end summaries.
+    expect(bytes).toBeLessThan(1_000_000);
   });
 });

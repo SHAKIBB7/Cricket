@@ -1269,6 +1269,7 @@ export const enDictionary: Record<string, string> = {
   live_behind: 'behind',
   live_level_par: 'Level with par',
   live_key_moments: 'Key moments',
+  live_commentary: 'Commentary',
   score_live_last_published: 'Last published',
   score_live_publish_failing: 'Live publish is failing',
   score_live_publish_failed_banner: 'Live is not publishing — viewers are not getting updates',

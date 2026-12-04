@@ -21,7 +21,12 @@ import type {
   LiveSquads,
   LiveWagonBatter,
 } from './types';
-import { predictChaseWinPct } from './winPredictor';
+import { predictChaseWinPct, predictInnings1WinPct } from './winPredictor';
+import {
+  buildCommentary,
+  type CommentaryBallContext,
+  type CommentaryKind,
+} from './commentary';
 import { isBowlerCredited } from '../cricket/dismissals';
 import { cleanPlayerName } from '../cricket/formatters';
 import { aggregateWagonByBatter } from '../cricket/wagonWheel';
@@ -95,10 +100,28 @@ function bowlerLine(b: InningsData['bowlers'][number]): LiveBowlerLine {
   return line;
 }
 
+/** Phase 2.3: commentary built for one ball of the current
+ * innings, keyed in the replay result by the ball event's seq so
+ * the feed merge can attach it to the item the event produced. */
+interface FeedCommentary {
+  en: string;
+  bn: string;
+  kind: CommentaryKind;
+  /** The over-end summary (and, on the innings' last ball, the
+   * closing line) that followed this ball — set only on the ball
+   * that completed an over / closed the innings. */
+  overEndEn?: string;
+  overEndBn?: string;
+}
+
 /** Ball + penalty events of one innings merged into display feed
  * items, chronological (the construction `current.feed` has always
  * sliced its last-30 window from). */
-function mergedFeedItems(views: BallEventView[], penalties: PenaltyEventView[]): LiveFeedItem[] {
+function mergedFeedItems(
+  views: BallEventView[],
+  penalties: PenaltyEventView[],
+  commentaryBySeq?: Map<number, FeedCommentary> | null,
+): LiveFeedItem[] {
   // C-L6: penalty entries merge into the feed in log order so an
   // award explains the score jump it caused.
   // Live Pro bug hunt L1: sort by (ts, seq) — seq is the event's
@@ -108,7 +131,26 @@ function mergedFeedItems(views: BallEventView[], penalties: PenaltyEventView[]):
   const merged: (LiveFeedItem & { seq: number })[] = [
     ...views.map((v) => {
       const { text, kind } = ballFeedText(ballScoredPayload(v.ev));
-      return { overText: v.overText, text, kind, ts: v.ev.timestamp, seq: v.seq };
+      const item: LiveFeedItem & { seq: number } = {
+        overText: v.overText,
+        text,
+        kind,
+        ts: v.ev.timestamp,
+        seq: v.seq,
+      };
+      // Phase 2.3: attach this ball's commentary (current innings
+      // only — the map is null for every other innings). Keys are
+      // set only when a text exists: no undefined values ever
+      // reach the Firestore document.
+      const comm = commentaryBySeq?.get(v.seq);
+      if (comm) {
+        item.commentaryEn = comm.en;
+        item.commentaryBn = comm.bn;
+        item.commentaryKind = comm.kind;
+        if (comm.overEndEn) item.commentaryOverEndEn = comm.overEndEn;
+        if (comm.overEndBn) item.commentaryOverEndBn = comm.overEndBn;
+      }
+      return item;
     }),
     ...penalties.map((pv) => ({
       overText: pv.overText,
@@ -121,7 +163,10 @@ function mergedFeedItems(views: BallEventView[], penalties: PenaltyEventView[]):
     })),
   ];
   merged.sort((a, b) => a.ts - b.ts || a.seq - b.seq);
-  return merged.map((m) => ({ overText: m.overText, text: m.text, kind: m.kind, ts: m.ts }));
+  return merged.map((m) => {
+    const { seq: _seq, ...item } = m;
+    return item;
+  });
 }
 
 interface InningsDetail {
@@ -145,10 +190,13 @@ function inningsDetail(
 ): InningsDetail {
   const views = ballEventViews(events, inningsNumber);
   const penalties = penaltyEventViews(events, inningsNumber);
+  const replay = replayDetail(views, penalties, ctx);
   return {
-    feed: mergedFeedItems(views, penalties).slice(-400),
+    feed: mergedFeedItems(views, penalties, replay.commentaryBySeq).slice(-400),
     overs: overSummaries(views, penalties),
-    ...replayDetail(views, penalties, ctx),
+    winPctByOver: replay.winPctByOver,
+    batterOvers: replay.batterOvers,
+    keyMoments: replay.keyMoments,
     wagon: aggregateWagonByBatter(views.map((v) => ballScoredPayload(v.ev))),
   };
 }
@@ -164,12 +212,25 @@ interface ReplayContext {
    * or a later state superseded it), so a final partial over still
    * earns its win% point. */
   inningsConcluded: boolean;
+  /** Phase 2.3: the match is a Super Over — the innings-1 win%
+   * model declines it, so its series stays empty. */
+  isSuperOver: boolean;
+  /** Phase 2.3: build ball-by-ball commentary for this innings.
+   * Only the CURRENT innings gets commentary; completed innings'
+   * feeds stay exactly as they were. */
+  withCommentary: boolean;
+  /** Phase 2.3: append the commentary's closing innings summary
+   * line (the innings is concluded). */
+  commentaryInningsComplete: boolean;
 }
 
 interface ReplayResult {
   winPctByOver: number[] | null;
   batterOvers: LiveBatterOvers[] | null;
   keyMoments: LiveKeyMoment[] | null;
+  /** Phase 2.3: per-ball commentary keyed by ball-event seq;
+   * null when commentary was not built for this innings. */
+  commentaryBySeq: Map<number, FeedCommentary> | null;
 }
 
 /** Phase 2: one walk over an innings' ball events deriving the
@@ -214,6 +275,10 @@ function replayDetail(
   // (and its count), exactly as the per-over runs behave.
   interface BatterSpell {
     name: string;
+    /** The spell's identity key (`strikerPlayerId ?? name`) — the
+     * Phase 2.3 commentary walk uses it to find the crease partner
+     * (the other still-open spell) for over-end summaries. */
+    key: string;
     /** Phase 1: the spell-opening payload's strikerPlayerId stamp,
      * when it carried one. */
     playerId?: string;
@@ -229,6 +294,11 @@ function replayDetail(
   const bowlerWickets = new Map<string, number>();
   const moments: LiveKeyMoment[] = [];
   const winSeries: number[] = [];
+  // Phase 2.3: per-ball commentary contexts, parallel to `views`,
+  // recorded during this same walk (the spell machinery already
+  // tracks the striker's runs/balls). Only recorded when the
+  // caller wants commentary (the current innings).
+  const commContexts: CommentaryBallContext[] = [];
 
   let teamRuns = 0;
   let teamWickets = 0;
@@ -275,19 +345,38 @@ function replayDetail(
     // with overs, so when the allocation exceeds the resource
     // table it must stay EMPTY, terminal point included; the
     // header winPct still carries the exact terminal value.
-    if (ctx.target != null && ctx.totalOvers * 6 <= 300) {
-      const pct = predictChaseWinPct({
-        runsNeeded: ctx.target - teamRuns,
-        ballsLeft: ctx.totalOvers * 6 - legalBalls,
-        ballsBowled: legalBalls,
-        wicketsLeft: Math.max(0, ctx.maxWickets - teamWickets),
-        totalOvers: ctx.totalOvers,
-        // Phase 3: the resource model anchors on the target and
-        // the true wickets lost (ctx.target is non-null here).
-        target: ctx.target,
-        wicketsLost: teamWickets,
-      });
-      if (pct != null) winSeries.push(pct);
+    if (ctx.totalOvers * 6 <= 300) {
+      if (ctx.target != null) {
+        const pct = predictChaseWinPct({
+          runsNeeded: ctx.target - teamRuns,
+          ballsLeft: ctx.totalOvers * 6 - legalBalls,
+          ballsBowled: legalBalls,
+          wicketsLeft: Math.max(0, ctx.maxWickets - teamWickets),
+          totalOvers: ctx.totalOvers,
+          // Phase 3: the resource model anchors on the target and
+          // the true wickets lost (ctx.target is non-null here).
+          target: ctx.target,
+          wicketsLost: teamWickets,
+        });
+        if (pct != null) winSeries.push(pct);
+      } else {
+        // Phase 2.3: innings 1 — the innings-1 model's value at
+        // this over end. Same perspective as the chase series
+        // (the BATTING team's win share on the same 2..98 scale),
+        // and at the innings' final over end the model's
+        // completed branch yields the defending share the chase
+        // model opens innings 2 with — the two series meet at
+        // the break by construction. The model itself declines
+        // Super Overs and >50-over matches (null → no point).
+        const pct = predictInnings1WinPct({
+          runs: teamRuns,
+          wicketsLost: teamWickets,
+          ballsBowled: legalBalls,
+          totalOvers: ctx.totalOvers,
+          isSuperOver: ctx.isSuperOver,
+        });
+        if (pct != null) winSeries.push(pct);
+      }
     }
   };
 
@@ -322,6 +411,7 @@ function replayDetail(
         if (!spell || dismissedKeys.has(spellKey)) {
           spell = {
             name: striker,
+            key: spellKey,
             byOver: new Map(),
             cumRuns: 0,
             cumBalls: 0,
@@ -400,6 +490,47 @@ function replayDetail(
     }
 
     checkTeamLandmarks(v.overText);
+
+    if (ctx.withCommentary) {
+      // Phase 2.3: record the after-ball context buildCommentary
+      // will ask for. The striker's figures are his spell's
+      // counters; the crease partner is the most recently opened
+      // still-open spell that is not the striker's (a retired-hurt
+      // batter's spell is always older than his replacement's, so
+      // the latest open spell is the true partner while he is off
+      // the field). The broadcast ball part is read back from the
+      // view's own overText — ballEventViews already applied the
+      // extras rule (C-L1) when it stamped it.
+      const strikerKey = p.striker ? (p.strikerPlayerId ?? p.striker) : null;
+      const strikerSpell = strikerKey ? currentSpellByKey.get(strikerKey) : undefined;
+      let partner: BatterSpell | undefined;
+      for (let i = batterSpells.length - 1; i >= 0; i--) {
+        const s = batterSpells[i];
+        if (s.key === strikerKey || dismissedKeys.has(s.key)) continue;
+        partner = s;
+        break;
+      }
+      const ballPart = Number(v.overText.split('.')[1]);
+      const bowlerKey = p.bowler ? (p.bowlerPlayerId ?? p.bowler) : null;
+      commContexts.push({
+        teamRuns,
+        teamWickets,
+        strikerRuns: strikerSpell?.cumRuns ?? 0,
+        strikerBalls: strikerSpell?.cumBalls ?? 0,
+        overNumber: over,
+        ballInOver: Number.isFinite(ballPart) ? ballPart : 1,
+        isLastBallOfOver: legalInCurOver === 6,
+        ...(partner
+          ? {
+              nonStrikerName: partner.name,
+              nonStrikerRuns: partner.cumRuns,
+              nonStrikerBalls: partner.cumBalls,
+            }
+          : {}),
+        ...(bowlerKey ? { bowlerWickets: bowlerWickets.get(bowlerKey) ?? 0 } : {}),
+        teamName: ctx.team,
+      });
+    }
   }
 
   // The last over earns its win% point when it completed, or when
@@ -408,8 +539,40 @@ function replayDetail(
   // nothing is left, so a dead state simply adds no point).
   if (curOver > 0 && (legalInCurOver === 6 || ctx.inningsConcluded)) endOver();
 
+  // Phase 2.3: turn the recorded contexts into commentary entries
+  // and align them with the ball events. buildCommentary emits
+  // exactly one non-overEnd entry per payload, in order; overEnd
+  // entries (over summaries, and the closing line when the
+  // innings is complete) attach to the ball they followed.
+  let commentaryBySeq: Map<number, FeedCommentary> | null = null;
+  if (ctx.withCommentary) {
+    commentaryBySeq = new Map();
+    const entries = buildCommentary(
+      views.map((v) => ballScoredPayload(v.ev)),
+      (_p, i) => commContexts[i],
+      { inningsComplete: ctx.commentaryInningsComplete },
+    );
+    let vi = -1;
+    for (const entry of entries) {
+      if (entry.kind === 'overEnd') {
+        if (vi >= 0) {
+          const att = commentaryBySeq.get(views[vi].seq);
+          if (att) {
+            att.overEndEn = att.overEndEn ? `${att.overEndEn} ${entry.en}` : entry.en;
+            att.overEndBn = att.overEndBn ? `${att.overEndBn} ${entry.bn}` : entry.bn;
+          }
+        }
+        continue;
+      }
+      vi += 1;
+      if (vi < views.length) {
+        commentaryBySeq.set(views[vi].seq, { en: entry.en, bn: entry.bn, kind: entry.kind });
+      }
+    }
+  }
+
   return {
-    winPctByOver: ctx.target != null && winSeries.length > 0 ? winSeries : null,
+    winPctByOver: winSeries.length > 0 ? winSeries : null,
     batterOvers:
       batterSpells.length === 0
         ? null
@@ -422,6 +585,7 @@ function replayDetail(
             return line;
           }),
     keyMoments: moments.length > 0 ? moments : null,
+    commentaryBySeq,
   };
 }
 
@@ -430,7 +594,7 @@ function inningsSummary(
   events: DomainEvent[],
   isCurrentInnings: boolean,
   matchCompleted: boolean,
-  chase: { target: number | null; totalOvers: number; maxWickets: number },
+  chase: { target: number | null; totalOvers: number; maxWickets: number; isSuperOver: boolean },
 ): LiveInningsSummary {
   // Bug hunt 2026-11-26 C-L3: the old hand-rolled predicate dropped a
   // not-out batter who had faced only wides once the match completed
@@ -453,6 +617,15 @@ function inningsSummary(
     totalOvers: chase.totalOvers,
     maxWickets: chase.maxWickets,
     inningsConcluded: matchCompleted || !isCurrentInnings,
+    isSuperOver: chase.isSuperOver,
+    // Phase 2.3: commentary is built for the current innings only
+    // (completed innings' feeds stay byte-identical to before);
+    // its closing line is earned when this innings can have no
+    // more balls — match over, allocation bowled out, or all out.
+    withCommentary: isCurrentInnings,
+    commentaryInningsComplete:
+      isCurrentInnings &&
+      (matchCompleted || inn.totalBalls >= chase.totalOvers * 6 || inn.totalWickets >= chase.maxWickets),
   });
   // Schema v2 partnerships: completed stands are never active; the
   // current partnership is appended (active) only for the innings
@@ -728,6 +901,7 @@ export function buildLiveSnapshot(
       target: chaseTarget,
       totalOvers: scorecard.totalOvers,
       maxWickets: maxWicketsFor(scorecard),
+      isSuperOver: scorecard.advancedSettings?.isSuperOver === true,
     }),
   );
   const currentSummary = currentInn
@@ -768,6 +942,39 @@ export function buildLiveSnapshot(
       ? currentSummary.overs.flatMap((o) => o.balls).slice(-10)
       : [];
 
+    // Win probability of the batting side. Innings 2 uses the
+    // chase model (unchanged); Phase 2.3 gives innings 1 the
+    // innings-1 model, whose completed branch hands over to the
+    // chase model's opening value at the break. Both stay null
+    // once the match is completed, and the innings-1 model itself
+    // declines Super Overs and >50-over matches.
+    let winPct: number | null = null;
+    if (!completed) {
+      if (isChase && runsNeeded != null && ballsLeft != null) {
+        winPct = predictChaseWinPct({
+          runsNeeded,
+          ballsLeft,
+          ballsBowled: currentInn.totalBalls,
+          // Bug hunt 2026-11-26 C-M3: wickets in hand come from
+          // the match's real limit (players per side - 1, or 2
+          // for a Super Over) — not a hard-coded 10.
+          wicketsLeft: Math.max(0, maxWicketsFor(scorecard) - currentInn.totalWickets),
+          totalOvers: scorecard.totalOvers,
+          // Phase 3: resource-model anchor + true wickets lost.
+          target: target ?? undefined,
+          wicketsLost: currentInn.totalWickets,
+        });
+      } else if (currentInn.inningsNumber === 1) {
+        winPct = predictInnings1WinPct({
+          runs: currentInn.totalRuns,
+          wicketsLost: currentInn.totalWickets,
+          ballsBowled: currentInn.totalBalls,
+          totalOvers: scorecard.totalOvers,
+          isSuperOver: scorecard.advancedSettings?.isSuperOver === true,
+        });
+      }
+    }
+
     current = {
       battingTeam: currentInn.team,
       bowlingTeam: currentInn.bowlingTeam,
@@ -789,22 +996,7 @@ export function buildLiveSnapshot(
       recentBalls,
       feed,
       overs: currentSummary ? currentSummary.overs : [],
-      winPct:
-        isChase && !completed && runsNeeded != null && ballsLeft != null
-          ? predictChaseWinPct({
-              runsNeeded,
-              ballsLeft,
-              ballsBowled: currentInn.totalBalls,
-              // Bug hunt 2026-11-26 C-M3: wickets in hand come from
-              // the match's real limit (players per side - 1, or 2
-              // for a Super Over) — not a hard-coded 10.
-              wicketsLeft: Math.max(0, maxWicketsFor(scorecard) - currentInn.totalWickets),
-              totalOvers: scorecard.totalOvers,
-              // Phase 3: resource-model anchor + true wickets lost.
-              target: target ?? undefined,
-              wicketsLost: currentInn.totalWickets,
-            })
-          : null,
+      winPct,
     };
 
     // Phase 1 (Player ID): top-level crease ids for the viewer.

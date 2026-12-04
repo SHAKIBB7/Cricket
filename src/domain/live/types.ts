@@ -1,3 +1,5 @@
+import type { CommentaryKind } from './commentary';
+
 /**
  * Live Spectating — public snapshot types (feature approved 2026-11-25).
  *
@@ -150,11 +152,15 @@ export interface LiveInningsSummary {
   /** Schema v2: per-over summaries of this innings (absent on v1
    * documents). */
   overs: LiveOverSummary[];
-  /** Phase 2: batting team's win probability (the shared
-   * predictor's 2..98 scale) at each COMPLETED over end of a chase
-   * innings — index 0 = after over 1. Null for innings 1, for a
-   * chase with no completed over yet, and absent entirely on
-   * documents published before Phase 2. */
+  /** Phase 2: the BATTING team's win probability (the shared
+   * predictor's 2..98 scale) at each COMPLETED over end of the
+   * innings — index 0 = after over 1. Chase values come from the
+   * chase model; Phase 2.3 added innings-1 values from the
+   * innings-1 model — both are the batting side's share of the
+   * same scale, so the Graphs worm reads continuously across the
+   * innings break. Null when no over has completed yet, when the
+   * model declines (Super Over, >50-over match), and absent
+   * entirely on documents published before Phase 2. */
   winPctByOver: number[] | null;
   /** Phase 2: per-batter runs by over for the batsman Manhattan;
    * only batters who faced a ball. Null when no ball was bowled in
@@ -196,6 +202,21 @@ export interface LiveFeedItem {
   kind: LiveFeedKind;
   /** Event timestamp (epoch ms) from the scoring device. */
   ts: number;
+  /** Phase 2.3: broadcast-style auto commentary for this ball
+   * (domain/live/commentary), English and Bengali. Published only
+   * on the CURRENT innings' feed items — completed innings' feeds
+   * and pre-Phase-2.3 documents carry neither key. */
+  commentaryEn?: string;
+  commentaryBn?: string;
+  /** Phase 2.3: the commentary entry's kind (four/six/wicket/
+   * milestone/wide/noball/runs/dot) — richer than the feed kind
+   * above, which cannot express milestones or extras. */
+  commentaryKind?: CommentaryKind;
+  /** Phase 2.3: the over-end commentary summary that followed this
+   * ball (present only on the ball that completed an over, and on
+   * the innings' last ball when it closed the innings). */
+  commentaryOverEndEn?: string;
+  commentaryOverEndBn?: string;
 }
 
 export interface LiveOverSummary {
@@ -243,7 +264,10 @@ export interface LiveCurrentState {
   /** Last 30 balls of the current innings, newest first. */
   feed: LiveFeedItem[];
   overs: LiveOverSummary[];
-  /** Batting team's win probability 2..98 during a chase, else null. */
+  /** Batting team's win probability 2..98 — the chase model in
+   * innings 2, the innings-1 model in innings 1 (Phase 2.3).
+   * Null when the model declines (completed match, Super Over
+   * first innings, >50-over match). */
   winPct: number | null;
 }
 

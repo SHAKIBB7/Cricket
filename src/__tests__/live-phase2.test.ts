@@ -190,12 +190,18 @@ describe('Phase 2 — batterOvers attribution (engine accounting)', () => {
     }
   });
 
-  it('records the wicket as a key moment and no win% for innings 1', () => {
+  it('records the wicket as a key moment and the innings-1 win% series', () => {
     const moments = summary.keyMoments ?? [];
     expect(moments).toHaveLength(1);
     expect(moments[0].kind).toBe('wicket');
     expect(moments[0].text).toContain('A');
-    expect(summary.winPctByOver).toBeNull();
+    // Phase 2.3: innings 1 now emits its per-over-end series from
+    // the innings-1 model (2 completed overs → 2 points).
+    expect(summary.winPctByOver).toHaveLength(2);
+    for (const pct of summary.winPctByOver ?? []) {
+      expect(pct).toBeGreaterThanOrEqual(2);
+      expect(pct).toBeLessThanOrEqual(98);
+    }
   });
 });
 

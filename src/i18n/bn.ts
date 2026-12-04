@@ -1269,6 +1269,7 @@ export const bnDictionary: Record<string, string> = {
   live_behind: 'পিছিয়ে',
   live_level_par: 'পারের সমান',
   live_key_moments: 'গুরুত্বপূর্ণ মুহূর্ত',
+  live_commentary: 'ধারাভাষ্য',
   score_live_last_published: 'সর্বশেষ প্রকাশিত',
   score_live_publish_failing: 'লাইভ প্রকাশ ব্যর্থ হচ্ছে',
   score_live_publish_failed_banner: 'লাইভ প্রকাশ হচ্ছে না — দর্শকরা আপডেট পাচ্ছে না',
