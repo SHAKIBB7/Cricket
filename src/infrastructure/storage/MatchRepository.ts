@@ -59,6 +59,12 @@ export interface MatchSummary {
   targetScore: number;
   firstInnings?: MatchSummaryInnings;
   secondInnings?: MatchSummaryInnings;
+  // Multi-scorer (Phase 3.1b): the two sharing fields the list
+  // surfaces need to badge shared matches (SharedMatchBadge) —
+  // carried on the projection so list pages never hold the
+  // full scorecard just for a badge.
+  userId?: string;
+  scorerUids?: string[];
 }
 
 export class MatchRepository {
@@ -230,6 +236,8 @@ export class MatchRepository {
       targetScore: m.targetScore,
       firstInnings: toInnings(m.firstInnings),
       secondInnings: toInnings(m.secondInnings),
+      userId: m.userId,
+      scorerUids: m.scorerUids,
     }));
   }
 

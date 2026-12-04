@@ -55,6 +55,17 @@ import {
   type LivePublishHealth,
 } from '@/infrastructure/live/LivePublishService';
 import { getLiveBroadcastFlag, setLiveBroadcastFlag } from '@/infrastructure/live/liveBroadcastFlag';
+import { MatchSharingService } from '@/infrastructure/storage/MatchSharingService';
+import {
+  canScoreMatch,
+  holdsScoringClaim,
+  isSharedWithUser,
+} from '@/domain/cricket/matchSharing';
+import {
+  MatchScorersPanel,
+  ScoringClaimBanner,
+  sharingReasonKey,
+} from '@/components/scoring/MatchScorersPanel';
 import { db } from '@/infrastructure/database/dexie-db';
 import { useLanguage } from '@/context/LanguageContext';
 import { ActiveBatsmenTable } from '@/components/scoring/ActiveBatsmenTable';
@@ -391,6 +402,25 @@ export default function LiveScoringPage() {
   // anyone with the app can watch ball-by-ball. Publishing is
   // fire-and-forget and can never break scoring (LivePublishService).
   const { user } = useAuth();
+  // ——— Multi-scorer sharing (Phase 3.1b) ———
+  // The sharing view of the loaded record (owner uid, scorer
+  // list, claim). Seeded from the scorecard at load and replaced
+  // wholesale by every MatchSharingService result, so the
+  // Scorers panel, the claim gate and the live publish-as-uid
+  // all read one source. The ref mirror serves the callbacks
+  // (publish / Go Live) that must not re-subscribe per render.
+  const [sharingMatch, setSharingMatch] = useState<MatchScorecard | null>(null);
+  const sharingMatchRef = useRef<MatchScorecard | null>(null);
+  const myUid = user?.uid ?? null;
+  const sharedWithMe = sharingMatch ? isSharedWithUser(sharingMatch, myUid) : false;
+  // A listed scorer who does not hold the claim is read-only:
+  // the keypad/modifiers disable (the same `disabled` mechanism
+  // the over-complete state uses) and the handlers refuse.
+  // Owner and anonymous/local usage are never locked.
+  const scoringLocked =
+    !!sharingMatch && sharedWithMe && !canScoreMatch(sharingMatch, myUid);
+  const scoringLockedRef = useRef(false);
+  scoringLockedRef.current = scoringLocked;
   const [liveOn, setLiveOn] = useState(false);
   const liveOnRef = useRef(false);
   const liveUidRef = useRef<string | null>(null);
@@ -465,6 +495,14 @@ export default function LiveScoringPage() {
     liveUidRef.current = user?.uid ?? null;
   }, [user]);
 
+  // Phase 3.1a (multi-scorer): stamp the acting user's uid onto
+  // new ball events (DomainEvent.actorId) so a shared match's
+  // log shows who scored what. Plumbing only — no visual or
+  // behavioural change; a signed-out scorer stamps nothing.
+  useEffect(() => {
+    engine?.setActorId(user?.uid ?? null);
+  }, [engine, user]);
+
   // Restore this user's per-match broadcast choice (D-M3: scoped
   // by uid, so it resolves once the signed-in user is known and
   // never inherits another account's choice on a shared device).
@@ -476,8 +514,18 @@ export default function LiveScoringPage() {
   }, [matchId, user?.uid]);
 
   const maybePublishLive = useCallback((sc: MatchScorecard, evts: DomainEvent[]): void => {
-    const uid = liveUidRef.current;
-    if (!liveOnRef.current || !uid) return;
+    const signedInUid = liveUidRef.current;
+    if (!liveOnRef.current || !signedInUid) return;
+    // Multi-scorer (3.1b): the live_matches document belongs to
+    // the match OWNER — a claim-holding scorer publishes under
+    // the owner's uid (sc.userId / the sharing view), which is
+    // the uid the Firestore live rule checks.
+    const sharedView = sharingMatchRef.current;
+    const uid =
+      sharedView && isSharedWithUser(sharedView, signedInUid)
+        ? sharedView.userId
+        : signedInUid;
+    if (!uid) return;
     // Standings refresh: fire-and-forget on every publish;
     // refreshLivePointsTable self-throttles to one recompute per
     // 60s (L7), and the publish below reads the cached ref and
@@ -540,6 +588,20 @@ export default function LiveScoringPage() {
       );
       return;
     }
+    // Multi-scorer (3.1b): on a shared match only the claim
+    // holder may broadcast — the live rule denies anyone else,
+    // so refuse here instead of lighting a dead ON AIR switch.
+    const sharedView = sharingMatchRef.current;
+    if (
+      sharedView &&
+      isSharedWithUser(sharedView, liveUidRef.current) &&
+      !holdsScoringClaim(sharedView, liveUidRef.current)
+    ) {
+      showAppToast(
+        t('share_live_claim_only', 'Only the scorer holding the claim can go live for this match'),
+      );
+      return;
+    }
     liveOnRef.current = true;
     setLiveOn(true);
     setLiveBroadcastFlag(matchId, true, liveUidRef.current);
@@ -550,7 +612,7 @@ export default function LiveScoringPage() {
         ? 'আপনি এখন লাইভে! যে কেউ অ্যাপ থেকে ম্যাচটি দেখতে পারবে'
         : 'You are LIVE — anyone with the app can watch this match',
     );
-  }, [matchId, engine, language, maybePublishLive]);
+  }, [matchId, engine, language, maybePublishLive, t]);
 
   // Persist State to Dexie IndexedDB with Serialized Queue & Delta Event Appends
   const lastSavedEventIndexRef = useRef(0);
@@ -632,6 +694,11 @@ export default function LiveScoringPage() {
         router.push('/matches/history');
         return;
       }
+
+      // Multi-scorer (3.1b): seed the sharing view from the
+      // loaded record before first paint of the scoring trees.
+      sharingMatchRef.current = scorecard;
+      setSharingMatch(scorecard);
 
       // Reconstruct Engine from Scorecard. Bug hunt C-1: this page
       // used to hand-roll the rebuild (constructor + direct field
@@ -731,6 +798,35 @@ export default function LiveScoringPage() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
+
+  // Multi-scorer (3.1b): apply a MatchSharingService result —
+  // replace the sharing view AND mirror the fields onto the
+  // live engine, whose toScorecard() carriage (3.1a) would
+  // otherwise persist the stale list/claim on the next ball.
+  const applySharingChange = useCallback(
+    (updated: MatchScorecard): void => {
+      sharingMatchRef.current = updated;
+      setSharingMatch(updated);
+      const eng = engineRef.current;
+      if (eng) {
+        eng.scorerUids = updated.scorerUids ? [...updated.scorerUids] : undefined;
+        eng.activeScorerUid = updated.activeScorerUid;
+      }
+    },
+    [],
+  );
+
+  // The hand-off: a listed scorer takes the scoring claim.
+  const handleTakeOverScoring = useCallback(async (): Promise<void> => {
+    if (!matchId || !myUid) return;
+    const result = await MatchSharingService.claimScoring(matchId, myUid);
+    if (result.ok) {
+      applySharingChange(result.match);
+      showAppToast(t('share_claim_taken', 'You are now scoring this match'));
+    } else {
+      showAppToast(t(sharingReasonKey(result.reason), result.reason));
+    }
+  }, [matchId, myUid, applySharingChange, t]);
 
   const battingSquad = useMemo(() => {
     if (!engine) return [];
@@ -1063,6 +1159,10 @@ export default function LiveScoringPage() {
   // is a discrete scoring intent; accidental duplicates are visible and
   // undoable, silent drops were neither.
   const handleScoreRun = (runs: number) => {
+    // Multi-scorer gate (3.1b): a listed scorer without the
+    // claim cannot score — the keypad is disabled visually and
+    // this refuses the keyboard / programmatic paths too.
+    if (scoringLockedRef.current) return;
     if (extraFlag === 'wicket') {
       setPendingRunForWicket(runs);
       setShowWicketModal(true);
@@ -1114,6 +1214,7 @@ export default function LiveScoringPage() {
   };
 
   const handleConfirmOut = (payload: OutConfirmPayload) => {
+    if (scoringLockedRef.current) return;
     HapticFeedbackService.wicket();
 
     // Bug hunt 2026-11-26 C-M6: 'Retired Hurt' is not a dismissal
@@ -1188,6 +1289,7 @@ export default function LiveScoringPage() {
   };
 
   const handleUndo = () => {
+    if (scoringLockedRef.current) return;
     const success = engine.undo();
     if (success) {
       // The prompt's ball may be the one just removed — drop it.
@@ -1200,6 +1302,7 @@ export default function LiveScoringPage() {
   };
 
   const handleSwapStrike = () => {
+    if (scoringLockedRef.current) return;
     engine.swapStrike();
     const cloned = engine.clone();
     setEngine(cloned);
@@ -1314,6 +1417,7 @@ export default function LiveScoringPage() {
   };
 
   const handleRetirePlayer = (isStrikerOut: boolean, type: 'Retire Out' | 'Retire Hurt') => {
+    if (scoringLockedRef.current) return;
     engine.retirePlayer(isStrikerOut, type);
     setShowRetireModal(false);
     const cloned = engine.clone();
@@ -1331,6 +1435,7 @@ export default function LiveScoringPage() {
   const isPenaltyRunsValid = !Number.isNaN(parsedPenaltyRuns) && parsedPenaltyRuns >= 0;
 
   const handleAwardPenalty = () => {
+    if (scoringLockedRef.current) return;
     if (!isPenaltyRunsValid) {
       setToastMessage('Enter a valid number of penalty runs (0 or more) first.');
       return;
@@ -1745,6 +1850,17 @@ export default function LiveScoringPage() {
           </p>
         </div>
       )}
+      {/* Multi-scorer claim gate (3.1b): a listed scorer without
+          the claim gets the hand-off banner; the claim holder
+          gets the "You're scoring" indicator. Renders nothing
+          for the owner and for unshared/local matches. */}
+      {sharingMatch && (
+        <ScoringClaimBanner
+          match={sharingMatch}
+          currentUid={myUid}
+          onTakeOver={handleTakeOverScoring}
+        />
+      )}
       <RevealGroup reveal={reveal}>
       <RevealItem>
       {!isDesktop && (
@@ -2027,7 +2143,8 @@ export default function LiveScoringPage() {
             <button
               type="button"
               onClick={handleUndo}
-              className="btn-secondary !py-1.5 sm:!py-2 !px-2.5 sm:!px-3 text-xs sm:text-sm font-bold gap-1 sm:gap-1.5 hover:!border-amber-500/40 text-amber-500 active:scale-95 transition-all"
+              disabled={scoringLocked}
+              className="btn-secondary !py-1.5 sm:!py-2 !px-2.5 sm:!px-3 text-xs sm:text-sm font-bold gap-1 sm:gap-1.5 hover:!border-amber-500/40 text-amber-500 active:scale-95 transition-all disabled:opacity-40"
               title={t('score_undo_title', 'Undo last delivery')}
             >
               <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-500" />
@@ -2036,7 +2153,8 @@ export default function LiveScoringPage() {
             <button
               type="button"
               onClick={handleSwapStrike}
-              className="btn-secondary !py-1.5 sm:!py-2 !px-2.5 sm:!px-3 text-xs sm:text-sm font-bold gap-1 sm:gap-1.5 hover:!border-emerald-500/40 text-emerald-600 dark:text-emerald-400 active:scale-95 transition-all"
+              disabled={scoringLocked}
+              className="btn-secondary !py-1.5 sm:!py-2 !px-2.5 sm:!px-3 text-xs sm:text-sm font-bold gap-1 sm:gap-1.5 hover:!border-emerald-500/40 text-emerald-600 dark:text-emerald-400 active:scale-95 transition-all disabled:opacity-40"
               title={t('score_swap_title', 'Swap Strike')}
             >
               <ArrowRightLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-600 dark:text-emerald-400" />
@@ -2075,10 +2193,11 @@ export default function LiveScoringPage() {
             <button
               key={item.id}
               type="button"
+              disabled={scoringLocked}
               onClick={() =>
                 setExtraFlag(extraFlag === item.id ? 'none' : (item.id as ExtraFlag))
               }
-              className={`py-2 px-1 xs:px-1.5 rounded-xl text-xs font-extrabold min-h-btn transition-all duration-150 border text-center active:scale-[0.97] leading-tight flex items-center justify-center break-words select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 ${
+              className={`py-2 px-1 xs:px-1.5 rounded-xl text-xs font-extrabold min-h-btn transition-all duration-150 border text-center active:scale-[0.97] leading-tight flex items-center justify-center break-words select-none disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 ${
                 extraFlag === item.id
                   ? item.id === 'wicket'
                     ? 'bg-red-600 text-white border-red-500 shadow-sm font-black'
@@ -2105,7 +2224,7 @@ export default function LiveScoringPage() {
               key={item.run}
               type="button"
               data-testid={`keypad-run-${item.run}`}
-              disabled={inn.isOverComplete || engine.isInningsOver}
+              disabled={inn.isOverComplete || engine.isInningsOver || scoringLocked}
               onClick={() => handleScoreRun(item.run)}
               className={`py-4 sm:py-5 rounded-2xl text-lg xs:text-xl font-black min-h-[64px] sm:min-h-[72px] transition-all duration-150 active:scale-[0.93] active:brightness-110 border disabled:opacity-40 disabled:scale-100 disabled:pointer-events-none flex items-center justify-center select-none shadow-xs ${item.color}`}
             >
@@ -2557,10 +2676,11 @@ export default function LiveScoringPage() {
                   <button
                     key={item.id}
                     type="button"
+                    disabled={scoringLocked}
                     onClick={() =>
                       setExtraFlag(extraFlag === item.id ? 'none' : (item.id as ExtraFlag))
                     }
-                    className={`py-2.5 sm:py-3 px-2 sm:px-3 rounded-xl text-xs sm:text-sm font-bold sm:font-extrabold min-h-[48px] sm:min-h-[52px] transition-all duration-150 border text-center select-none active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 ${
+                    className={`py-2.5 sm:py-3 px-2 sm:px-3 rounded-xl text-xs sm:text-sm font-bold sm:font-extrabold min-h-[48px] sm:min-h-[52px] transition-all duration-150 border text-center select-none disabled:opacity-40 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 ${
                       extraFlag === item.id
                         ? item.id === 'wicket'
                           ? 'bg-red-600 text-white border-red-500 shadow-md shadow-red-600/30 font-black'
@@ -2590,7 +2710,7 @@ export default function LiveScoringPage() {
                     key={item.run}
                     type="button"
                     data-testid={`desktop-keypad-run-${item.run}`}
-                    disabled={inn.isOverComplete || engine.isInningsOver}
+                    disabled={inn.isOverComplete || engine.isInningsOver || scoringLocked}
                     onClick={() => handleScoreRun(item.run)}
                     className={`py-4 sm:py-5 md:py-8 rounded-xl sm:rounded-2xl text-lg sm:text-xl md:text-2xl font-black min-h-[64px] sm:min-h-[72px] transition-all duration-150 hover:scale-[1.02] active:scale-[0.94] active:brightness-110 border disabled:opacity-40 disabled:scale-100 disabled:pointer-events-none flex items-center justify-center select-none shadow-xs ${item.color}`}
                   >
@@ -2621,7 +2741,8 @@ export default function LiveScoringPage() {
               <button
                 type="button"
                 onClick={handleUndo}
-                className="btn-secondary !flex-col !py-3 !rounded-xl min-h-[56px] text-sm gap-1 hover:!border-amber-500/40 text-amber-500"
+                disabled={scoringLocked}
+                className="btn-secondary !flex-col !py-3 !rounded-xl min-h-[56px] text-sm gap-1 hover:!border-amber-500/40 text-amber-500 disabled:opacity-40"
               >
                 <RotateCcw className="text-amber-500 w-5 h-5" />
                 <span className="font-bold">{language === 'bn' ? t('undo') : 'Undo'}</span>
@@ -2630,7 +2751,8 @@ export default function LiveScoringPage() {
               <button
                 type="button"
                 onClick={handleSwapStrike}
-                className="btn-secondary !flex-col !py-3 !rounded-xl min-h-[56px] text-sm gap-1 hover:!border-emerald-500/40 text-emerald-600 dark:text-emerald-400"
+                disabled={scoringLocked}
+                className="btn-secondary !flex-col !py-3 !rounded-xl min-h-[56px] text-sm gap-1 hover:!border-emerald-500/40 text-emerald-600 dark:text-emerald-400 disabled:opacity-40"
               >
                 <ArrowRightLeft className="text-emerald-600 dark:text-emerald-400 w-5 h-5" />
                 <span className="font-bold">{language === 'bn' ? t('swap_strike') : 'Swap Strike'}</span>
@@ -2848,6 +2970,19 @@ export default function LiveScoringPage() {
                   {liveOn ? 'ON AIR' : language === 'bn' ? 'লাইভ করুন' : 'Go Live'}
                 </button>
               </div>
+
+              {/* Multi-scorer sharing (Phase 3.1b): owner manages
+                  co-scorers + the claim here; a listed scorer sees
+                  the claim status only. Renders nothing for
+                  signed-out or unsynced (ownerless) records. */}
+              {sharingMatch && matchId && (
+                <MatchScorersPanel
+                  matchId={matchId}
+                  match={sharingMatch}
+                  currentUid={myUid}
+                  onSharingChange={applySharingChange}
+                />
+              )}
 
               {/* Teams & Format */}
               <div className="bg-muted/60 rounded-xl space-y-1.5 p-3">

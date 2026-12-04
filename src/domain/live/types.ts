@@ -243,6 +243,15 @@ export interface LiveCurrentState {
   ballsBowled: number;
   /** Chase target (runs to win) in the 2nd innings, else null. */
   target: number | null;
+  /** Phase 3.2 (Umpire view): the match's total over allocation
+   * per innings, so glanceable surfaces can compute balls
+   * remaining in innings 1 (the chase publishes `ballsLeft`
+   * directly). Nested inside `current` — the live document's
+   * top-level keys are rules-capped, nested fields are free.
+   * Absent when the scorecard carries no sane allocation, and on
+   * every document published before Phase 3.2 — consumers treat
+   * absence as "unknown", never as 0. */
+  totalOvers?: number;
   crr: number;
   reqRate: number | null;
   runsNeeded: number | null;

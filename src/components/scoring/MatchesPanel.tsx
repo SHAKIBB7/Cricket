@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { MatchRepository } from '@/infrastructure/storage/MatchRepository';
 import { MatchScorecard } from '@/domain/cricket/types';
+import { useAuth } from '@/context/AuthContext';
+import { SharedMatchBadge } from '@/components/common/SharedMatchBadge';
 import { MatchCardSkeleton } from '@/components/common/Skeleton';
 import { Entrance } from '@/components/motion/Entrance';
 import { MotionNumber } from '@/components/common/MotionNumber';
@@ -26,6 +28,7 @@ interface MatchesPanelProps {
 
 export function MatchesPanel({ currentMatchId, onClose, onViewScoreboard }: MatchesPanelProps) {
   const router = useRouter();
+  const { user } = useAuth();
   const [matches, setMatches] = useState<MatchScorecard[]>([]);
   const [filter, setFilter] = useState<'ALL' | 'COMPLETED' | 'ONGOING'>('ALL');
   const [search, setSearch] = useState('');
@@ -159,6 +162,7 @@ export function MatchesPanel({ currentMatchId, onClose, onViewScoreboard }: Matc
                           Completed
                         </span>
                       )}
+                      <SharedMatchBadge match={m} currentUid={user?.uid ?? null} />
                       <span className="font-medium flex items-center text-[var(--muted-foreground)] gap-1.5 text-caption">
                         <span>{m.venue || 'Venue not set'}</span>
                         <span className="bg-muted-foreground/50 rounded-full w-1 h-1" />

@@ -374,4 +374,17 @@ export interface MatchScorecard {
  isConflictBranch?: boolean;
  isPublic?: boolean;
  userId?: string;
+ // Phase 3.1a (multi-scorer): additive sharing state. Absent on
+ // every pre-sharing record, which behaves exactly as before
+ // (owner-only). scorerUids lists co-scorers the owner has
+ // admitted (Firestore rules enforce: they may read/update the
+ // match but never delete it, change ownership, or edit this
+ // list). activeScorerUid is the single-active-scorer claim:
+ // exactly one listed scorer holds it at a time and only the
+ // holder (or the owner) may score; see domain/cricket/
+ // matchSharing.ts for the predicates and firestore.rules for
+ // the enforcement.
+ scorerUids?: string[];
+ activeScorerUid?: string | null;
+ activeScorerClaimedAt?: string | null;
 }

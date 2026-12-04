@@ -1005,6 +1005,16 @@ export function buildLiveSnapshot(
     // id-less matches publish a byte-identical `current` block.
     // bowlerPlayerId follows the published bowler line: it is only
     // set when that line exists (bowler selected AND has bowled).
+    // Phase 3.2 (Umpire view): the innings length, so the umpire
+    // page can compute innings-1 balls remaining viewer-side (the
+    // chase branch already publishes ballsLeft). Same absence
+    // discipline as the ids below: the key stays ABSENT when the
+    // scorecard has no sane allocation — never an undefined value
+    // (Firestore rejects those and the publish would fail whole).
+    if (Number.isFinite(scorecard.totalOvers) && scorecard.totalOvers > 0) {
+      current.totalOvers = scorecard.totalOvers;
+    }
+
     if (strikerP?.playerId) current.strikerPlayerId = strikerP.playerId;
     if (nonStrikerP?.playerId) current.nonStrikerPlayerId = nonStrikerP.playerId;
     if (bowlerB && bowlerB.ballsBowled > 0 && bowlerB.playerId) {

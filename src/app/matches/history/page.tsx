@@ -24,6 +24,8 @@ import { usePdfDownload } from '@/features/scoring/pdf/usePdfDownload';
 import { ConfirmationDialog } from '@/components/overlay/ConfirmationDialog';
 import { showAppToast } from '@/components/common/AppToast';
 import { useLanguage } from '@/context/LanguageContext';
+import { useAuth } from '@/context/AuthContext';
+import { SharedMatchBadge } from '@/components/common/SharedMatchBadge';
 import { useLoadReveal } from '@/hooks/useLoadReveal';
 import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
 
@@ -44,6 +46,7 @@ interface MatchDayGroup {
 
 export default function MatchHistoryPage() {
  const { t } = useLanguage();
+ const { user } = useAuth();
  const router = useRouter();
 
  const [matches, setMatches] = useState<MatchSummary[]>([]);
@@ -616,6 +619,7 @@ export default function MatchHistoryPage() {
  ? t('history_abandoned', 'Abandoned')
  : t('history_completed', 'Completed')}
  </span>
+ <SharedMatchBadge match={m} currentUid={user?.uid ?? null} />
  <span className="ml-auto font-medium text-caption text-[var(--muted-foreground)]">
  {m.totalOvers} {t('overs', 'Overs')}
  </span>

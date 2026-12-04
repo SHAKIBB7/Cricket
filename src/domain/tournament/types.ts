@@ -70,6 +70,29 @@ export interface BattingLeader {
  strikeRate: number;
 }
 
+export interface MvpEntry {
+ /** Stable F9 playerId when the award record carries one; null for legacy name-only awards. */
+ playerId: string | null;
+ name: string;
+ /** The player's team in this tournament (majority across their award matches, latest on a tie). */
+ team: string;
+ /** Man-of-the-Match awards won in this tournament. */
+ awards: number;
+ /** Ids of the matches this player won the award in (one per award). */
+ matchIds: string[];
+ /** Batting runs summed across the player's MoM performances (0 for legacy name-only awards). */
+ totalRuns: number;
+ /** Wickets summed across the player's MoM performances (0 for legacy name-only awards). */
+ totalWickets: number;
+ /**
+ * Sum of the MoM engine's own per-match impact score
+ * (momStats.finalScore, falling back to momStats.points) across
+ * the player's awards. Tiebreak only — not a separate points
+ * system.
+ */
+ totalImpact: number;
+}
+
 export interface BowlingLeader {
  name: string;
  team: string;

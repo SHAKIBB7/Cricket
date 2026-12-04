@@ -17,6 +17,7 @@ import { InstallAppCard } from '@/components/profile/InstallAppCard';
 import { SyncConflictsSection } from '@/components/profile/SyncConflictsSection';
 import { StorageDiagnosticsSection } from '@/components/profile/StorageDiagnosticsSection';
 import { ErrorLogSection } from '@/components/profile/ErrorLogSection';
+import { ScorerIdRow } from '@/components/profile/ScorerIdRow';
 import { showAppToast } from '@/components/common/AppToast';
 import { DangerZoneClearButton } from '@/components/profile/DangerZoneClearButton';
 import { EditProfileModal } from '@/components/profile/EditProfileModal';
@@ -806,6 +807,11 @@ export default function ProfilePage() {
                               <span>{copiedUid ? t('copied', 'Copied!') : t('copy_uid', 'Copy UID')}</span>
                             </button>
                           </div>
+
+                          {/* Multi-scorer (Phase 3.1b): the ID a
+                              match owner needs to add this user
+                              as a co-scorer. */}
+                          <ScorerIdRow uid={user.uid} />
                         </div>
                       )}
                     </div>

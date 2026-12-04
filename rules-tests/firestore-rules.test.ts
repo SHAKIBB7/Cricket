@@ -11,10 +11,18 @@
  *    validated; delete is always denied.
  *  - matches/{id}: public matches are world-readable, private ones
  *    are owner-only; writes are owner-only and shape-validated.
+ *    Phase 3.1a: a listed scorer (uid in scorerUids) may read and
+ *    update under the same validation, but never delete, change
+ *    ownership, or edit scorerUids; the scoring claim may only
+ *    be taken for oneself (clearing is owner-only); invalid
+ *    scorerUids shapes are denied for everyone.
  *  - teams / tournaments / grounds: owner-only, shape-validated.
  *  - live_matches/{id}: world-readable; create/update/delete are
  *    owner-only with shape validation, and update additionally
  *    requires the EXISTING owner (D-H1 hijack regression).
+ *    Phase 3.1a exception: a listed scorer who currently holds
+ *    the match's scoring claim may create/update the snapshot
+ *    as long as ownerUid stays the match owner's uid.
  *  - push_subscriptions/{id}: { topics, enc, updatedAtMs } —
  *    the subscription material encrypted to the server's wrap
  *    key (Bug Hunt 5 fix wave P: the Bug Hunt 4 split model was
@@ -40,6 +48,8 @@ import {
   doc,
   getDoc,
   getDocs,
+  query,
+  where,
   setDoc,
   deleteDoc,
 } from 'firebase/firestore';
@@ -49,6 +59,8 @@ let testEnv: RulesTestEnvironment;
 
 const OWNER = 'user-owner';
 const OTHER = 'user-other';
+const SCORER = 'user-scorer';
+const SCORER2 = 'user-scorer-2';
 
 function validProfile() {
   return {
@@ -434,6 +446,223 @@ describe('push_endpoints/{id} (RETIRED by Bug Hunt 5 fix wave P)', () => {
     await assertFails(getDoc(doc(scorerDb, 'push_endpoints', 'sub1')));
     await assertFails(getDocs(collection(scorerDb, 'push_endpoints')));
     await assertFails(deleteDoc(doc(scorerDb, 'push_endpoints', 'sub1')));
+  });
+});
+
+describe('matches/{id} multi-scorer sharing (Phase 3.1a)', () => {
+  async function seedSharedMatch(overrides: Record<string, unknown> = {}) {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(
+        doc(db, 'matches', 'shared1'),
+        validMatch('shared1', { scorerUids: [SCORER, SCORER2], ...overrides })
+      );
+    });
+  }
+
+  it('a listed scorer can read a private shared match; an unlisted user cannot', async () => {
+    await seedSharedMatch();
+    const scorerDb = testEnv.authenticatedContext(SCORER).firestore();
+    await assertSucceeds(getDoc(doc(scorerDb, 'matches', 'shared1')));
+    // The shared pull query (array-contains) is admitted too.
+    await assertSucceeds(
+      getDocs(query(collection(scorerDb, 'matches'), where('scorerUids', 'array-contains', SCORER)))
+    );
+    const otherDb = testEnv.authenticatedContext(OTHER).firestore();
+    await assertFails(getDoc(doc(otherDb, 'matches', 'shared1')));
+  });
+
+  it('a listed scorer can update the match under the same validation', async () => {
+    await seedSharedMatch();
+    const scorerDb = testEnv.authenticatedContext(SCORER).firestore();
+    await assertSucceeds(
+      setDoc(
+        doc(scorerDb, 'matches', 'shared1'),
+        validMatch('shared1', { scorerUids: [SCORER, SCORER2], status: 'COMPLETED' })
+      )
+    );
+    // …but the schema validation still applies to them.
+    await assertFails(
+      setDoc(
+        doc(scorerDb, 'matches', 'shared1'),
+        validMatch('shared1', { scorerUids: [SCORER, SCORER2], totalOvers: 200 })
+      )
+    );
+  });
+
+  it('an unlisted user cannot update a shared match', async () => {
+    await seedSharedMatch();
+    const otherDb = testEnv.authenticatedContext(OTHER).firestore();
+    await assertFails(
+      setDoc(doc(otherDb, 'matches', 'shared1'), validMatch('shared1', { scorerUids: [SCORER, SCORER2] }))
+    );
+  });
+
+  it('a listed scorer cannot delete the match', async () => {
+    await seedSharedMatch();
+    const scorerDb = testEnv.authenticatedContext(SCORER).firestore();
+    await assertFails(deleteDoc(doc(scorerDb, 'matches', 'shared1')));
+  });
+
+  it('a listed scorer cannot change ownership, id or createdAt', async () => {
+    await seedSharedMatch();
+    const scorerDb = testEnv.authenticatedContext(SCORER).firestore();
+    await assertFails(
+      setDoc(
+        doc(scorerDb, 'matches', 'shared1'),
+        validMatch('shared1', { scorerUids: [SCORER, SCORER2], userId: SCORER })
+      )
+    );
+    await assertFails(
+      setDoc(
+        doc(scorerDb, 'matches', 'shared1'),
+        validMatch('shared1', { scorerUids: [SCORER, SCORER2], createdAt: '2027-01-01T00:00:00.000Z' })
+      )
+    );
+  });
+
+  it('a listed scorer cannot modify scorerUids (add, remove, or drop the key)', async () => {
+    await seedSharedMatch();
+    const scorerDb = testEnv.authenticatedContext(SCORER).firestore();
+    await assertFails(
+      setDoc(
+        doc(scorerDb, 'matches', 'shared1'),
+        validMatch('shared1', { scorerUids: [SCORER, SCORER2, OTHER] })
+      )
+    );
+    await assertFails(
+      setDoc(doc(scorerDb, 'matches', 'shared1'), validMatch('shared1', { scorerUids: [SCORER] }))
+    );
+    await assertFails(
+      setDoc(doc(scorerDb, 'matches', 'shared1'), validMatch('shared1'))
+    );
+  });
+
+  it('claim: a scorer may take the claim for themself, not hand it to another, not clear it', async () => {
+    await seedSharedMatch();
+    const scorerDb = testEnv.authenticatedContext(SCORER).firestore();
+    // Take the claim.
+    await assertSucceeds(
+      setDoc(
+        doc(scorerDb, 'matches', 'shared1'),
+        validMatch('shared1', {
+          scorerUids: [SCORER, SCORER2],
+          activeScorerUid: SCORER,
+          activeScorerClaimedAt: '2026-12-04T01:00:00.000Z',
+        })
+      )
+    );
+    // Hand it to someone else: denied.
+    await assertFails(
+      setDoc(
+        doc(scorerDb, 'matches', 'shared1'),
+        validMatch('shared1', { scorerUids: [SCORER, SCORER2], activeScorerUid: SCORER2 })
+      )
+    );
+    // Clear it to null: owner-only, denied for the scorer.
+    await assertFails(
+      setDoc(
+        doc(scorerDb, 'matches', 'shared1'),
+        validMatch('shared1', { scorerUids: [SCORER, SCORER2], activeScorerUid: null })
+      )
+    );
+    // The other listed scorer may take it over (the hand-off).
+    const scorer2Db = testEnv.authenticatedContext(SCORER2).firestore();
+    await assertSucceeds(
+      setDoc(
+        doc(scorer2Db, 'matches', 'shared1'),
+        validMatch('shared1', { scorerUids: [SCORER, SCORER2], activeScorerUid: SCORER2 })
+      )
+    );
+  });
+
+  it('the owner manages scorerUids and clears the claim freely', async () => {
+    await seedSharedMatch({ activeScorerUid: SCORER });
+    const ownerDb = testEnv.authenticatedContext(OWNER).firestore();
+    await assertSucceeds(
+      setDoc(
+        doc(ownerDb, 'matches', 'shared1'),
+        validMatch('shared1', { scorerUids: [SCORER2], activeScorerUid: null })
+      )
+    );
+    await assertSucceeds(
+      setDoc(doc(ownerDb, 'matches', 'shared1'), validMatch('shared1', { scorerUids: [] }))
+    );
+  });
+
+  it('invalid scorerUids shapes are denied for owner writes too', async () => {
+    const ownerDb = testEnv.authenticatedContext(OWNER).firestore();
+    // 11 entries (cap is 10).
+    await assertFails(
+      setDoc(
+        doc(ownerDb, 'matches', 'bad1'),
+        validMatch('bad1', {
+          scorerUids: Array.from({ length: 11 }, (_, i) => `user-${i}`),
+        })
+      )
+    );
+    // Non-string element: join() coerces it, so the shape
+    // guard admits the document — but `in` is type-strict, so
+    // the numeric element is inert: the string uid '123' is
+    // NOT admitted as a scorer on the private match.
+    await assertSucceeds(
+      setDoc(doc(ownerDb, 'matches', 'bad2'), validMatch('bad2', { scorerUids: [123] }))
+    );
+    const numericUidDb = testEnv.authenticatedContext('123').firestore();
+    await assertFails(getDoc(doc(numericUidDb, 'matches', 'bad2')));
+    // Not a list at all.
+    await assertFails(
+      setDoc(doc(ownerDb, 'matches', 'bad3'), validMatch('bad3', { scorerUids: SCORER }))
+    );
+    // Oversized uid inside the list blows the joined bound.
+    await assertFails(
+      setDoc(
+        doc(ownerDb, 'matches', 'bad4'),
+        validMatch('bad4', { scorerUids: ['x'.repeat(2000)] })
+      )
+    );
+    // A valid list at the cap is fine.
+    await assertSucceeds(
+      setDoc(
+        doc(ownerDb, 'matches', 'ok1'),
+        validMatch('ok1', {
+          scorerUids: Array.from({ length: 10 }, (_, i) => `user-${i}`),
+        })
+      )
+    );
+  });
+
+  it('live publishing: only the claim-holding scorer may publish for the owner', async () => {
+    await seedSharedMatch({ activeScorerUid: SCORER });
+    const scorerDb = testEnv.authenticatedContext(SCORER).firestore();
+    // Claim holder publishes, keeping the match owner's uid.
+    await assertSucceeds(
+      setDoc(doc(scorerDb, 'live_matches', 'shared1'), validLiveDoc('shared1'))
+    );
+    await assertSucceeds(
+      setDoc(
+        doc(scorerDb, 'live_matches', 'shared1'),
+        validLiveDoc('shared1', { statusLine: 'Lions 24/0 after 3 overs' })
+      )
+    );
+    // …but may not re-attribute the broadcast to themself.
+    await assertFails(
+      setDoc(
+        doc(scorerDb, 'live_matches', 'shared1'),
+        validLiveDoc('shared1', { ownerUid: SCORER })
+      )
+    );
+    // A listed scorer WITHOUT the claim may not publish.
+    const scorer2Db = testEnv.authenticatedContext(SCORER2).firestore();
+    await assertFails(
+      setDoc(doc(scorer2Db, 'live_matches', 'shared1'), validLiveDoc('shared1'))
+    );
+    // Nor may an unlisted user, nor the scorer delete the doc.
+    const otherDb = testEnv.authenticatedContext(OTHER).firestore();
+    await assertFails(
+      setDoc(doc(otherDb, 'live_matches', 'shared1'), validLiveDoc('shared1'))
+    );
+    await assertFails(deleteDoc(doc(scorerDb, 'live_matches', 'shared1')));
   });
 });
 

@@ -43,6 +43,45 @@ export class NetRunRateEngine {
  return Number((forRate - againstRate).toFixed(3));
  }
 
+ /**
+ * The one tournament match-set selection, shared by every
+ * tournament aggregation (cap leaderboards, MVP table): matches
+ * linked to the tournament, excluding super-over records and
+ * abandoned / no-result matches.
+ */
+ static selectTournamentMatches(
+ tournamentId: string,
+ matches: MatchScorecard[]
+): MatchScorecard[] {
+ return matches.filter((match) => {
+ if (
+ match.advancedSettings?.tournamentId !== tournamentId &&
+ match.id !== tournamentId
+ ) {
+ // Match does not belong to this tournament
+ return false;
+ }
+
+ // Super-over runs and wickets never count in tournament
+ // records (ICC convention); the super-over record inherits
+ // the tournament link from its parent match.
+ if (match.advancedSettings?.isSuperOver) {
+ return false;
+ }
+
+ // Correctness audit finding 8 (2026-11-11): an abandoned /
+ // no-result match officially never happened — standings()
+ // already excludes it from NRR, so its partial innings must
+ // not leak into the cap tables either. (In-progress matches
+ // still count live; only the abandoned partial is excluded.)
+ if (match.status === 'ABANDONED' || match.resultType === 'NO_RESULT') {
+ return false;
+ }
+
+ return true;
+ });
+ }
+
  static generateLeaderboard(
  tournamentId: string,
  matches: MatchScorecard[]
@@ -53,30 +92,7 @@ export class NetRunRateEngine {
  const battingMap = new Map<string, BattingLeader>();
  const bowlingMap = new Map<string, BowlingLeader>();
 
- for (const match of matches) {
- if (
- match.advancedSettings?.tournamentId !== tournamentId &&
- match.id !== tournamentId
-) {
- // Continue if match does not belong to this tournament
- continue;
- }
-
- // Super-over runs and wickets never count in tournament
- // records (ICC convention); the super-over record inherits
- // the tournament link from its parent match.
- if (match.advancedSettings?.isSuperOver) {
- continue;
- }
-
- // Correctness audit finding 8 (2026-11-11): an abandoned /
- // no-result match officially never happened — standings()
- // already excludes it from NRR, so its partial innings must
- // not leak into the cap tables either. (In-progress matches
- // still count live; only the abandoned partial is excluded.)
- if (match.status === 'ABANDONED' || match.resultType === 'NO_RESULT') {
- continue;
- }
+ for (const match of NetRunRateEngine.selectTournamentMatches(tournamentId, matches)) {
 
  const processInnings = (inn: MatchScorecard['firstInnings']) => {
  if (!inn) return;

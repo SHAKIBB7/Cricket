@@ -947,3 +947,32 @@ describe('buildLiveSnapshot — Phase 2.3 (commentary + innings-1 win%)', () => 
     expect(bytes).toBeLessThan(1_000_000);
   });
 });
+
+describe('buildLiveSnapshot — Phase 3.2 (umpire view totalOvers)', () => {
+  it('publishes the match allocation inside current (chase state)', () => {
+    const snap = buildLiveSnapshot(chaseScorecard(), chaseEvents);
+    expect(snap.current?.totalOvers).toBe(20);
+  });
+
+  it('publishes it in a first-innings state too', () => {
+    const sc = chaseScorecard();
+    sc.currentInnings = 1;
+    sc.secondInnings = undefined;
+    const snap = buildLiveSnapshot(sc, []);
+    expect(snap.current?.totalOvers).toBe(20);
+  });
+
+  it('keeps the key ABSENT (never undefined) when the allocation is not sane', () => {
+    const zero = chaseScorecard();
+    zero.totalOvers = 0;
+    const snapZero = buildLiveSnapshot(zero, chaseEvents);
+    expect(snapZero.current).not.toBeNull();
+    expect('totalOvers' in (snapZero.current as object)).toBe(false);
+    expect(snapZero.current?.totalOvers).toBeUndefined();
+
+    const missing = chaseScorecard();
+    (missing as { totalOvers?: number }).totalOvers = undefined;
+    const snapMissing = buildLiveSnapshot(missing, chaseEvents);
+    expect('totalOvers' in (snapMissing.current as object)).toBe(false);
+  });
+});

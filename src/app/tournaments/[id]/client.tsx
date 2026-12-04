@@ -22,6 +22,7 @@ import { MatchRepository } from '@/infrastructure/storage/MatchRepository';
 import { Tournament, TournamentFixture } from '@/domain/tournament/types';
 import { TournamentEngine } from '@/domain/tournament/TournamentEngine';
 import { NetRunRateEngine } from '@/domain/tournament/NetRunRateEngine';
+import { MvpEngine } from '@/domain/tournament/MvpEngine';
 import { MatchScorecard } from '@/domain/cricket/types';
 import { BowlingLimiter } from '@/domain/cricket/bowling-limiter/BowlingLimiter';
 import { TeamBadgeIcon } from '@/components/common/TeamBadgeIcon';
@@ -121,6 +122,13 @@ export default function TournamentDetailPage() {
  const { battingLeaders, bowlingLeaders } = useMemo(() => {
  if (!tournament || activeTab !== 'leaders') return { battingLeaders: [], bowlingLeaders: [] };
  return NetRunRateEngine.generateLeaderboard(tournament.id, matches);
+ }, [tournament, matches, activeTab]);
+
+ // Phase 3.3: MVP / Player-of-the-Tournament — MoM award counts
+ // over the same match set as the cap leaderboards.
+ const mvpLeaders = useMemo(() => {
+ if (!tournament || activeTab !== 'leaders') return [];
+ return MvpEngine.generateMvpTable(tournament.id, matches);
  }, [tournament, matches, activeTab]);
 
  // F2: memoised match lookup and schedule partitions (previously
@@ -960,8 +968,65 @@ export default function TournamentDetailPage() {
  </div>
 )}
 
- {/* Tab 4: Leaderboards (Orange Cap & Purple Cap) */}
+ {/* Tab 4: Leaderboards (MVP, Orange Cap & Purple Cap) */}
  {activeTab === 'leaders' && (
+ <div className="space-y-6">
+ {/* MVP — Player of the Tournament (Phase 3.3) */}
+ <div className="floating-card shadow-elev1 overflow-hidden">
+ <div className="bg-gradient-to-r from-amber-600 to-[#e8b850] flex items-center gap-2.5 px-4 py-3.5">
+ <span className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center shrink-0">
+ <Trophy className="w-[18px] h-[18px] text-white" />
+ </span>
+ <span className="font-black text-white uppercase tracking-wider text-body-small">
+ {t('tournaments_id_mvp', 'MVP — Player of the Tournament')}
+ </span>
+ </div>
+
+ {mvpLeaders.length > 0 && (
+ <div className="grid grid-cols-[28px_1fr_54px_54px_54px] items-center gap-2 px-4 py-2 bg-[var(--muted)] border-b border-[var(--border)] text-[10px] font-extrabold uppercase tracking-wider text-[var(--muted-foreground)]">
+ <span />
+ <span className="leading-none">{t('tournaments_id_col_player', 'Player')}</span>
+ <span className="text-right leading-none">{t('tournaments_id_col_mom', 'MoM')}</span>
+ <span className="text-right leading-none">{t('tournaments_id_col_runs', 'Runs')}</span>
+ <span className="text-right leading-none">{t('tournaments_id_col_wkts', 'Wkts')}</span>
+ </div>
+ )}
+
+ <div className="divide-y divide-[var(--border)] text-caption">
+ {mvpLeaders.length === 0 ? (
+ <div className="p-4">
+ <p className="border border-dashed border-[var(--border)] rounded-xl text-center py-6 px-4 italic text-[var(--muted-foreground)]">
+ {t('tournaments_id_no_mvp_data', 'No Man of the Match awards yet — complete a match in this tournament to start the MVP race.')}
+ </p>
+ </div>
+ ) : (
+ mvpLeaders.slice(0, 10).map((entry, i) => (
+ <div key={entry.playerId ?? `name:${entry.name.toLowerCase()}`} className={`grid grid-cols-[28px_1fr_54px_54px_54px] items-center gap-2 px-4 py-3 hover:bg-muted/30 ${i === 0 ? 'bg-amber-500/[0.07] dark:bg-amber-500/10' : ''}`}>
+ <span className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-extrabold shrink-0 ${
+ i === 0
+ ? 'bg-[#e8b850] text-[#181868]'
+ : i < 3
+ ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+ : 'text-[var(--muted-foreground)]'
+ }`}>
+ {i + 1}
+ </span>
+ <div className="flex-1 min-w-0">
+ <span className="font-bold text-body-small inline-flex items-center gap-1.5">
+ {entry.name}
+ {i === 0 && <Trophy className="w-4 h-4 text-amber-500 shrink-0" />}
+ </span>
+ <p className="text-[var(--muted-foreground)] truncate">{entry.team}</p>
+ </div>
+ <span className={`num-font text-right font-black text-body leading-none ${i === 0 ? 'text-amber-600 dark:text-amber-400' : ''}`}>{entry.awards}</span>
+ <span className="num-font text-right font-semibold text-body-small leading-none">{entry.totalRuns}</span>
+ <span className="num-font text-right font-semibold text-body-small leading-none">{entry.totalWickets}</span>
+ </div>
+ ))
+ )}
+ </div>
+ </div>
+
  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
  {/* Orange Cap (Batting) */}
  <div className="floating-card shadow-elev1 overflow-hidden">
@@ -1068,6 +1133,7 @@ export default function TournamentDetailPage() {
  </div>
 ))
 )}
+ </div>
  </div>
  </div>
  </div>

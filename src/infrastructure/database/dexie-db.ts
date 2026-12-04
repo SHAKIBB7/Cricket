@@ -34,6 +34,7 @@ export interface SyncQueueRecord {
   clientOpId: string;
   operationType:
     | 'UPSERT_MATCH'
+    | 'UPSERT_MATCH_SHARING'
     | 'DELETE_MATCH'
     | 'UPSERT_TEAM'
     | 'DELETE_TEAM'

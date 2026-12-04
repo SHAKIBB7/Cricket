@@ -98,10 +98,20 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Phase 3.1a (multi-scorer): is the caller listed as a
+    // co-scorer on this match document? scorerUids is optional —
+    // pre-sharing documents have no such key and read as
+    // owner-only, exactly as before.
+    function isListedScorer(data) {
+      return isAuthenticated()
+        && ('scorerUids' in data)
+        && (request.auth.uid in data.scorerUids);
+    }
+
     // Validates the schema, field types, and payload size bounds of cricket match documents
     function isValidMatch(data) {
       return data.keys().hasAll(['id', 'userId', 'teamA', 'teamB', 'totalOvers', 'status', 'currentInnings', 'isPublic', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'userId', 'teamA', 'teamB', 'tossWinner', 'tossDecision', 'totalOvers', 'status', 'currentInnings', 'targetScore', 'venue', 'result', 'isPublic', 'scorecard_data', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'teamA', 'teamB', 'tossWinner', 'tossDecision', 'totalOvers', 'status', 'currentInnings', 'targetScore', 'venue', 'result', 'isPublic', 'scorecard_data', 'scorerUids', 'activeScorerUid', 'activeScorerClaimedAt', 'createdAt', 'updatedAt'])
         && data.id is string
         && data.id.size() >= 1
         && data.id.size() <= 128
@@ -129,6 +139,21 @@ service cloud.firestore {
         && (!('result' in data) || data.result == null || (data.result is string && data.result.size() <= 500))
         && data.isPublic is bool
         && (!('scorecard_data' in data) || data.scorecard_data is map || (data.scorecard_data is string && data.scorecard_data.size() <= 1000000))
+        // Phase 3.1a sharing fields (all optional). scorerUids:
+        // a list of at most 10 uids, aggregate-bounded via
+        // join() (10 uids of at most 128 chars + 9 separators
+        // = 1289 — the push_subscriptions pattern). Rules
+        // cannot iterate a list, so element typing cannot be
+        // fully expressed: join() COERCES a non-string element
+        // (e.g. a number) instead of erroring (verified against
+        // the emulator, Phase 3.1a rules tests). That is safe
+        // here because admission uses `in`, which is
+        // type-strict — a numeric element never equals a string
+        // uid, so it can never admit anyone; it is inert data,
+        // and the app-side writers only ever write strings.
+        && (!('scorerUids' in data) || (data.scorerUids is list && data.scorerUids.size() <= 10 && data.scorerUids.join(' ').size() <= 1289))
+        && (!('activeScorerUid' in data) || data.activeScorerUid == null || (data.activeScorerUid is string && data.activeScorerUid.size() >= 1 && data.activeScorerUid.size() <= 128))
+        && (!('activeScorerClaimedAt' in data) || data.activeScorerClaimedAt == null || (data.activeScorerClaimedAt is string && data.activeScorerClaimedAt.size() <= 50))
         && data.createdAt is string
         && data.createdAt.size() <= 50
         && data.updatedAt is string
@@ -137,22 +162,44 @@ service cloud.firestore {
 
     // Shared public cricket matches for spectators & live broadcast
     match /matches/{matchId} {
-      // 1. Read: Public match data readable by spectators; private matches strictly restricted to document owner
-      allow read: if resource.data.isPublic == true || isOwner(resource.data.userId);
+      // 1. Read: Public match data readable by spectators; private
+      // matches restricted to the owner and (Phase 3.1a) the
+      // co-scorers the owner has listed in scorerUids.
+      allow read: if resource.data.isPublic == true
+        || isOwner(resource.data.userId)
+        || isListedScorer(resource.data);
 
       // 2. Create: Authenticated users can only create matches they own with valid schema & id match
       allow create: if isOwner(request.resource.data.userId)
         && request.resource.data.id == matchId
         && isValidMatch(request.resource.data);
 
-      // 3. Update: Only owner can update; ownership (userId), id, and createdAt are strictly immutable
-      allow update: if isOwner(resource.data.userId)
-        && request.resource.data.userId == resource.data.userId
-        && request.resource.data.id == resource.data.id
-        && request.resource.data.createdAt == resource.data.createdAt
-        && isValidMatch(request.resource.data);
+      // 3. Update: the owner may update freely (ownership, id and
+      // createdAt immutable). Phase 3.1a: a listed scorer may also
+      // update under the SAME schema validation, with three extra
+      // constraints — ownership/id/createdAt immutable for them
+      // too; scorerUids byte-identical (only the owner manages
+      // the list); and the scoring claim may only be left
+      // untouched or taken for themself (clearing it to null, or
+      // handing it to someone else, is owner-only). .get() with a
+      // default reads absent sharing keys as empty/null so
+      // pre-sharing documents compare cleanly.
+      allow update: if (isOwner(resource.data.userId)
+          && request.resource.data.userId == resource.data.userId
+          && request.resource.data.id == resource.data.id
+          && request.resource.data.createdAt == resource.data.createdAt
+          && isValidMatch(request.resource.data))
+        || (isListedScorer(resource.data)
+          && request.resource.data.userId == resource.data.userId
+          && request.resource.data.id == resource.data.id
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.get('scorerUids', []) == resource.data.get('scorerUids', [])
+          && (request.resource.data.get('activeScorerUid', null) == resource.data.get('activeScorerUid', null)
+              || request.resource.data.get('activeScorerUid', null) == request.auth.uid)
+          && isValidMatch(request.resource.data));
 
-      // 4. Delete: Only owner can delete their match
+      // 4. Delete: Only owner can delete their match (a listed
+      // scorer can never delete, Phase 3.1a included)
       allow delete: if isOwner(resource.data.userId);
     }
 
@@ -361,17 +408,47 @@ service cloud.firestore {
     // delete rule keying off the hijacked owner field). Update now
     // requires the EXISTING document's owner to be the caller and
     // the owner field to remain unchanged.
+    // Phase 3.1a: may this caller publish the live snapshot for
+    // a match they co-score? Only when the caller is a listed
+    // scorer on the match document AND currently holds the
+    // scoring claim AND the snapshot keeps the match owner's
+    // uid as its ownerUid (the broadcast belongs to the match,
+    // not to whichever scorer currently holds the claim). The
+    // check costs ONE get() on the match document and runs
+    // only on the scorer path: the owner branch of each rule
+    // below is the left operand of the || and short-circuits,
+    // so owner publishing reads nothing extra. exists() guards
+    // the get() so a live doc for a match that has no cloud
+    // document yet fails the scorer branch closed instead of
+    // erroring the whole evaluation.
+    function isClaimHoldingScorerOf(matchData, claimedOwnerUid) {
+      return isAuthenticated()
+        && ('scorerUids' in matchData)
+        && (request.auth.uid in matchData.scorerUids)
+        && matchData.get('activeScorerUid', null) == request.auth.uid
+        && matchData.userId == claimedOwnerUid;
+    }
+
     match /live_matches/{matchId} {
       allow read: if true;
       allow create: if isAuthenticated()
-        && request.auth.uid == request.resource.data.ownerUid
         && request.resource.data.matchId == matchId
-        && isValidLiveMatch(request.resource.data);
+        && isValidLiveMatch(request.resource.data)
+        && (request.auth.uid == request.resource.data.ownerUid
+            || (exists(/databases/$(database)/documents/matches/$(matchId))
+                && isClaimHoldingScorerOf(
+                     get(/databases/$(database)/documents/matches/$(matchId)).data,
+                     request.resource.data.ownerUid)));
       allow update: if isAuthenticated()
-        && request.auth.uid == resource.data.ownerUid
-        && request.auth.uid == request.resource.data.ownerUid
         && request.resource.data.matchId == matchId
-        && isValidLiveMatch(request.resource.data);
+        && isValidLiveMatch(request.resource.data)
+        && ((request.auth.uid == resource.data.ownerUid
+             && request.auth.uid == request.resource.data.ownerUid)
+            || (request.resource.data.ownerUid == resource.data.ownerUid
+                && exists(/databases/$(database)/documents/matches/$(matchId))
+                && isClaimHoldingScorerOf(
+                     get(/databases/$(database)/documents/matches/$(matchId)).data,
+                     request.resource.data.ownerUid)));
       allow delete: if isAuthenticated()
         && request.auth.uid == resource.data.ownerUid;
 

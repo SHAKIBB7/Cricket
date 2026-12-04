@@ -70,6 +70,34 @@ export interface SyncConflictItem {
 
 type SyncListener = (snapshot: SyncStatusSnapshot) => void;
 
+/**
+ * Phase 3.1a: copies the sharing fields from a Firestore match
+ * document's TOP LEVEL (where the rules and the shared-pull
+ * query read them) onto a pulled scorecard. scorecard_data may
+ * lag the top level — sharing changes travel as targeted
+ * UPSERT_MATCH_SHARING writes — so the top level is the source
+ * of truth when present; absent keys leave the scorecard
+ * untouched (pre-sharing documents stay exactly as before).
+ */
+export function applyCloudSharingFields(
+  scorecard: MatchScorecard,
+  data: Record<string, unknown>,
+): void {
+  if (Array.isArray(data.scorerUids)) {
+    scorecard.scorerUids = data.scorerUids.filter(
+      (entry): entry is string => typeof entry === 'string',
+    );
+  }
+  if ('activeScorerUid' in data) {
+    scorecard.activeScorerUid =
+      typeof data.activeScorerUid === 'string' ? data.activeScorerUid : null;
+  }
+  if ('activeScorerClaimedAt' in data) {
+    scorecard.activeScorerClaimedAt =
+      typeof data.activeScorerClaimedAt === 'string' ? data.activeScorerClaimedAt : null;
+  }
+}
+
 /** Ball-by-ball domain events ride along on stored and synced scorecard
  * payloads without being part of the MatchScorecard type. Reads them
  * structurally so replication code never needs an any-cast. */
@@ -456,6 +484,7 @@ export class SyncEngine {
         if (
           resolvedEntityId &&
           (operationType === 'UPSERT_MATCH' ||
+            operationType === 'UPSERT_MATCH_SHARING' ||
             operationType === 'UPSERT_TEAM' ||
             operationType === 'UPSERT_GROUND' ||
             operationType === 'UPSERT_TOURNAMENT')
@@ -743,6 +772,18 @@ export class SyncEngine {
           }
         }
 
+        // Phase 3.1a: a match-sharing op writes the sharing
+        // fields to Firestore, whose rules are the enforcement
+        // point — under a Supabase-only session there is no
+        // Firebase user for the rules to admit, so executing
+        // would only burn attempts toward FAILED parking. Hold
+        // it (no attempt consumed) until a Firebase session of
+        // the same user runs a sync, exactly like the draft-
+        // tournament hold above.
+        if (op.operationType === 'UPSERT_MATCH_SHARING' && session.provider !== 'firebase') {
+          continue;
+        }
+
         try {
           // Correctness audit finding 1 (2026-11-11): capture the
           // payload signature BEFORE executing. While this op is
@@ -950,7 +991,7 @@ export class SyncEngine {
     const stillMatchesUpload = (recordUpdatedAt?: string): boolean =>
       !payloadUpdatedAt || !recordUpdatedAt || recordUpdatedAt === payloadUpdatedAt;
     try {
-      if (op.operationType === 'UPSERT_MATCH') {
+      if (op.operationType === 'UPSERT_MATCH' || op.operationType === 'UPSERT_MATCH_SHARING') {
         const local = await db.matches.get(op.entityId);
         if (local && stillMatchesUpload(local.updatedAt)) {
           await db.matches.update(op.entityId, {
@@ -1026,7 +1067,11 @@ export class SyncEngine {
 
         const payloadToUpload = {
           id: scorecard.id,
-          user_id: userId,
+          // Phase 3.1a: a listed scorer pushing a shared match
+          // must not re-attribute it to themself — the record's
+          // own userId (the owner) wins; owner pushes carry
+          // their own uid or none, so they are unchanged.
+          user_id: scorecard.userId || userId,
           team_a: scorecard.teamA,
           team_b: scorecard.teamB,
           toss_winner: scorecard.tossWinner,
@@ -1075,9 +1120,23 @@ export class SyncEngine {
                 : JSON.stringify(scorecard.result)
               : null;
 
+            // Phase 3.1a: the document's userId is the match
+            // OWNER's uid, never the pushing session's — a
+            // listed scorer's push would otherwise rewrite
+            // ownership (and Firestore rules would deny the
+            // update outright, since userId is immutable).
+            // Sharing fields ride at the top level (where the
+            // rules and the shared-pull query read them) ONLY
+            // on the owner's own writes: a scorer's payload may
+            // carry a stale scorerUids snapshot, and the rules
+            // require a scorer's update to leave the list
+            // untouched — omitting the fields under merge:true
+            // does exactly that. Sharing changes themselves
+            // travel as UPSERT_MATCH_SHARING ops (below).
+            const writerIsOwner = !scorecard.userId || scorecard.userId === session.uid;
             await setDoc(doc(firestore, 'matches', scorecard.id), stripUndefinedForFirestore({
               id: scorecard.id,
-              userId: session.uid,
+              userId: scorecard.userId || session.uid,
               teamA: scorecard.teamA,
               teamB: scorecard.teamB,
               tossWinner: scorecard.tossWinner || null,
@@ -1092,11 +1151,58 @@ export class SyncEngine {
               scorecard_data: scorecardPayload,
               createdAt: matchCreatedAt,
               updatedAt: scorecard.updatedAt || new Date().toISOString(),
+              ...(writerIsOwner && Array.isArray(scorecard.scorerUids)
+                ? { scorerUids: scorecard.scorerUids }
+                : {}),
+              ...(writerIsOwner && scorecard.activeScorerUid !== undefined
+                ? { activeScorerUid: scorecard.activeScorerUid }
+                : {}),
+              ...(writerIsOwner && scorecard.activeScorerClaimedAt !== undefined
+                ? { activeScorerClaimedAt: scorecard.activeScorerClaimedAt }
+                : {}),
             }), { merge: true });
           } catch (fsErr) {
             console.warn('[SyncEngine] Firestore match sync notice:', fsErr);
             throw fsErr;
           }
+        }
+        break;
+      }
+
+      case 'UPSERT_MATCH_SHARING': {
+        // Phase 3.1a: carries ONLY the sharing fields of a
+        // match (scorerUids + the scoring claim) to the
+        // Firestore document's top level, where the rules read
+        // them. A targeted updateDoc — not a full setDoc — so
+        // a claim hand-off can never clobber scorecard content
+        // written by the current scorer, and a scorer's claim
+        // op never has to resend (or be blocked by) the list:
+        // for a claim-only change MatchSharingService sends
+        // the CURRENT list back unchanged, which is what the
+        // rules' scorer branch requires. Firestore-only: the
+        // rules are the enforcement point, and syncNow holds
+        // these ops under non-Firebase sessions. If the match
+        // document does not exist yet (its UPSERT_MATCH is
+        // still queued ahead of this op in FIFO order, or was
+        // parked), updateDoc fails and the normal retry/parking
+        // machinery applies.
+        const sharing = op.payload as {
+          id?: string;
+          scorerUids?: string[];
+          activeScorerUid?: string | null;
+          activeScorerClaimedAt?: string | null;
+          updatedAt?: string;
+        };
+        const sharingId = sharing?.id || op.entityId;
+        if (sharingId && checkFirebaseConfigured()) {
+          const { doc, updateDoc } = await import('firebase/firestore');
+          const { firestore } = await import('../auth/firebase');
+          await updateDoc(doc(firestore, 'matches', sharingId), stripUndefinedForFirestore({
+            scorerUids: Array.isArray(sharing.scorerUids) ? sharing.scorerUids : [],
+            activeScorerUid: sharing.activeScorerUid ?? null,
+            activeScorerClaimedAt: sharing.activeScorerClaimedAt ?? null,
+            updatedAt: sharing.updatedAt || new Date().toISOString(),
+          }));
         }
         break;
       }
@@ -1664,6 +1770,9 @@ export class SyncEngine {
             const remoteScorecard: MatchScorecard = data.scorecard_data || data;
             if (!remoteScorecard?.id) continue;
             remoteScorecard.userId = session.uid;
+            // Phase 3.1a: the top-level sharing fields are the
+            // source of truth (see applyCloudSharingFields).
+            applyCloudSharingFields(remoteScorecard, data);
 
             const local = await db.matches.get(remoteScorecard.id);
 
@@ -1728,6 +1837,79 @@ export class SyncEngine {
           }
         } catch (fsMatchPullErr) {
           console.warn('[SyncEngine] Firestore match pull notice:', fsMatchPullErr);
+        }
+      }
+
+      // 1b. Phase 3.1a: pull matches shared WITH this user as a
+      // listed scorer. Firestore only: it is the rules-enforced
+      // backend, and the Supabase matches table has no scorer
+      // column to query (shared state rides inside its
+      // scorecard_data, but there is no safe server-side filter
+      // for it — documented in the Phase 3.1a design note). The
+      // merge mirrors the owner pull (updatedAt LWW, conflict
+      // branching for unsynced local work) with two deliberate
+      // differences: the record keeps the OWNER's uid in userId
+      // — never re-stamped to the session user, so list
+      // surfaces can badge it as shared and pushes preserve
+      // ownership — and a newer LOCAL copy is never pushed back
+      // from the pull: a scorer's updates travel only through
+      // their queued outbox ops, where the claim model and the
+      // P3-H1 provenance hold govern them.
+      if (session.provider === 'firebase' && checkFirebaseConfigured()) {
+        try {
+          const { collection, query: fsQuery, where: fsWhere, getDocs } = await import('firebase/firestore');
+          const { firestore } = await import('../auth/firebase');
+          const sharedQ = fsQuery(
+            collection(firestore, 'matches'),
+            fsWhere('scorerUids', 'array-contains', session.uid)
+          );
+          const sharedSnap = await getDocs(sharedQ);
+
+          for (const docSnap of sharedSnap.docs) {
+            const data = docSnap.data();
+            // Own documents (the owner loop above owns them)
+            // and ownerless legacy documents are not shares.
+            if (!data?.userId || data.userId === session.uid) continue;
+            const remoteScorecard: MatchScorecard = data.scorecard_data || data;
+            if (!remoteScorecard?.id) continue;
+            remoteScorecard.userId = data.userId;
+            applyCloudSharingFields(remoteScorecard, data);
+
+            const local = await db.matches.get(remoteScorecard.id);
+
+            if (!local) {
+              if (await this.shouldSuppressCloudRestore({
+                deleteOperationType: 'DELETE_MATCH',
+                entityId: remoteScorecard.id,
+                remoteUpdatedAt: data.updatedAt || remoteScorecard.updatedAt || remoteScorecard.createdAt,
+                clearedAtMs,
+              })) continue;
+              remoteScorecard.syncStatus = 'SYNCED';
+              await db.matches.put(remoteScorecard);
+              const remoteEvents = scorecardEvents(data.scorecard_data) || scorecardEvents(remoteScorecard);
+              await this.applyRemoteMatchEvents(remoteScorecard.id, remoteEvents);
+              continue;
+            }
+
+            const localUpdated = new Date(local.updatedAt || local.createdAt).getTime();
+            const remoteUpdated = new Date(data.updatedAt || remoteScorecard.updatedAt || remoteScorecard.createdAt).getTime();
+
+            if (remoteUpdated > localUpdated) {
+              if (await this.hasUnsyncedLocalChanges(local.id, local.syncStatus)) {
+                const conflictBranchId = await this.conflictBranchIdFor(db.matches, local.id);
+                await this.preserveLocalMatchBranch(local, conflictBranchId);
+              }
+              remoteScorecard.syncStatus = 'SYNCED';
+              await db.matches.put(remoteScorecard);
+              const remoteEvents = scorecardEvents(data.scorecard_data) || scorecardEvents(remoteScorecard);
+              await this.applyRemoteMatchEvents(remoteScorecard.id, remoteEvents);
+            }
+            // Local newer: deliberately no pull-push (see the
+            // section header) — the scorer's outbox ops are the
+            // only push path for a shared match.
+          }
+        } catch (fsSharedPullErr) {
+          console.warn('[SyncEngine] Firestore shared-match pull notice:', fsSharedPullErr);
         }
       }
 

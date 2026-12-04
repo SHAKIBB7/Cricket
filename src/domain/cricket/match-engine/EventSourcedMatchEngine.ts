@@ -91,6 +91,26 @@ export class EventSourcedMatchEngine {
  public location?: MatchLocationMetadata;
  public createdAt: string;
  public updatedAt: string;
+ // Phase 3.1a (multi-scorer): sharing state carried exactly
+ // like isPublic/venue — loaded from the scorecard, written
+ // back by toScorecard — so a scoring persist cannot strip
+ // the co-scorer list or the claim from the record. All
+ // optional: engines for unshared matches never set them and
+ // toScorecard omits them, keeping those records identical
+ // to before. The predicates live in domain/cricket/
+ // matchSharing.ts; the engine itself never branches on
+ // these fields (replay semantics are unchanged).
+ public userId?: string;
+ public scorerUids?: string[];
+ public activeScorerUid?: string | null;
+ public activeScorerClaimedAt?: string | null;
+ // Phase 3.1a: uid of the signed-in user acting through this
+ // engine instance, stamped onto every NEW event emitEvent
+ // creates (DomainEvent.actorId). Null (the default) stamps
+ // nothing — anonymous/local scoring produces events byte-
+ // identical to before. Replay never re-stamps: fromEvents
+ // applies stored events as-is.
+ private actorId: string | null = null;
 
  public firstInnings: InningsData;
  public secondInnings?: InningsData;
@@ -134,6 +154,13 @@ export class EventSourcedMatchEngine {
  nonStrikerHand?: BattingHand;
  venue?: string;
  isPublic?: boolean;
+ // Phase 3.1a: sharing state + acting-user stamp (all
+ // optional; see the field declarations).
+ userId?: string;
+ scorerUids?: string[];
+ activeScorerUid?: string | null;
+ activeScorerClaimedAt?: string | null;
+ actorId?: string | null;
  groundId?: string;
  location?: MatchLocationMetadata;
  firstInnings?: InningsData;
@@ -163,6 +190,12 @@ export class EventSourcedMatchEngine {
  this.totalOvers = config.advancedSettings?.isSuperOver ? 1 : Math.max(1, config.totalOvers || 6);
  this.venue = config.venue || '';
  this.isPublic = config.isPublic ?? true;
+ // Phase 3.1a: sharing carriage + actor stamp (see fields).
+ if (config.userId !== undefined) this.userId = config.userId;
+ if (config.scorerUids !== undefined) this.scorerUids = [...config.scorerUids];
+ if (config.activeScorerUid !== undefined) this.activeScorerUid = config.activeScorerUid;
+ if (config.activeScorerClaimedAt !== undefined) this.activeScorerClaimedAt = config.activeScorerClaimedAt;
+ this.actorId = config.actorId ?? null;
  this.groundId = config.groundId || config.advancedSettings?.groundId;
  this.location = config.location || config.advancedSettings?.location;
  this.status = 'ONGOING';
@@ -905,6 +938,22 @@ export class EventSourcedMatchEngine {
  return -1;
  }
 
+ /**
+  * Phase 3.1a: sets the acting signed-in user's uid for
+  * actorId stamping (see the actorId field). The score page
+  * calls this whenever its auth context resolves or changes;
+  * null/undefined clears it (sign-out, anonymous scoring) and
+  * events fall back to carrying no actorId, exactly as before
+  * this field existed.
+  */
+ public setActorId(actorId: string | null | undefined): void {
+  this.actorId = actorId ? actorId : null;
+ }
+
+ public get currentActorId(): string | null {
+  return this.actorId;
+ }
+
  private emitEvent(type: DomainEvent['type'], payload: any): DomainEvent {
  // Correctness audit finding 5 (2026-11-11): version and id
  // used to derive from the MUTABLE events.length. undo()
@@ -923,6 +972,10 @@ export class EventSourcedMatchEngine {
  version,
  timestamp: Date.now(),
  type,
+ // Phase 3.1a: stamp the acting user when one is set; the
+ // key is ABSENT otherwise (never undefined), so anonymous
+ // event logs stay byte-identical to pre-sharing ones.
+ ...(this.actorId ? { actorId: this.actorId } : {}),
  payload,
  };
  this.events.push(event);
@@ -2556,6 +2609,15 @@ export class EventSourcedMatchEngine {
  location: this.location,
  createdAt: this.createdAt,
  updatedAt: this.updatedAt,
+ // Phase 3.1a: sharing carriage — emitted only when the
+ // engine actually holds the state, so scorecards for
+ // unshared matches gain no new keys.
+ ...(this.userId !== undefined ? { userId: this.userId } : {}),
+ ...(this.scorerUids !== undefined ? { scorerUids: [...this.scorerUids] } : {}),
+ ...(this.activeScorerUid !== undefined ? { activeScorerUid: this.activeScorerUid } : {}),
+ ...(this.activeScorerClaimedAt !== undefined
+  ? { activeScorerClaimedAt: this.activeScorerClaimedAt }
+  : {}),
  };
 
  if (
@@ -2655,6 +2717,12 @@ export class EventSourcedMatchEngine {
    advancedSettings: scorecard.advancedSettings,
    venue: scorecard.venue,
    isPublic: scorecard.isPublic,
+   // Phase 3.1a: sharing carriage in from the stored record
+   // (absent fields stay absent on the engine).
+   userId: scorecard.userId,
+   scorerUids: scorecard.scorerUids,
+   activeScorerUid: scorecard.activeScorerUid,
+   activeScorerClaimedAt: scorecard.activeScorerClaimedAt,
    groundId: scorecard.groundId,
    location: scorecard.location,
    events,

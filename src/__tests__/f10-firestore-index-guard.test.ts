@@ -4,10 +4,12 @@ import { describe, expect, it } from 'vitest';
 
 /**
  * F10 guard: the F10 inventory (F10_INDEX_INVENTORY.md) proved the
- * app's entire Firestore query surface is four single-field equality
- * queries plus single-document reads — all covered by Firestore's
+ * app's entire Firestore query surface is single-field queries
+ * plus single-document reads — all covered by Firestore's
  * automatic single-field indexes, so firestore.indexes.json is
- * CORRECTLY empty.
+ * CORRECTLY empty. (Phase 3.1 added a fifth query: the shared-match
+ * pull, a single `array-contains` where on scorerUids — still one
+ * where, still single-field, still no composite index.)
  *
  * This guard fails the suite if the query surface grows teeth:
  * any Firestore orderBy, or a query built with more than one where,
@@ -43,7 +45,7 @@ describe('F10 Firestore index guard', () => {
   it('each Firestore collection query still uses exactly one equality where', () => {
     const querySites = syncEngine.match(/fsQuery\(/g) || [];
     const whereSites = syncEngine.match(/fsWhere\(/g) || [];
-    expect(querySites.length).toBe(4);
-    expect(whereSites.length).toBe(4);
+    expect(querySites.length).toBe(5);
+    expect(whereSites.length).toBe(5);
   });
 });
