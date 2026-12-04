@@ -26,6 +26,8 @@ export {
   isFirebaseConfigured,
 };
 
+import { initAppCheck } from './appCheck';
+
 if (!isFirebaseConfigured && typeof window !== 'undefined') {
   // P3-C2: deliberately LOUD (console.error, once at module init).
   // When unconfigured, the instances below are still constructed
@@ -50,6 +52,12 @@ if (!isFirebaseConfigured && typeof window !== 'undefined') {
  * every use behind checkFirebaseConfigured().
  */
 export const app: FirebaseApp = getApps().length > 0 ? getApp() : initializeApp(getFirebaseConfig());
+
+// International programme Phase 0.1: App Check (monitor mode).
+// Env-gated and browser-only inside initAppCheck — a no-op when
+// NEXT_PUBLIC_APPCHECK_SITE_KEY is unset or on the server, and it
+// can never throw, so boot order for auth/firestore is unchanged.
+initAppCheck();
 
 /**
  * Centralized Firebase Auth instance with standard browserLocalPersistence.

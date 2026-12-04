@@ -42,7 +42,6 @@ import {
   getDocs,
   setDoc,
   deleteDoc,
-  serverTimestamp,
 } from 'firebase/firestore';
 import { describe, it, beforeAll, afterAll, beforeEach } from 'vitest';
 
@@ -55,8 +54,8 @@ function validProfile() {
   return {
     displayName: 'Test Owner',
     email: 'owner@example.com',
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
   };
 }
 
@@ -70,8 +69,8 @@ function validMatch(id: string, overrides: Record<string, unknown> = {}) {
     status: 'ONGOING',
     currentInnings: 1,
     isPublic: false,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
     ...overrides,
   };
 }
@@ -82,8 +81,8 @@ function validTeam(id: string) {
     userId: OWNER,
     name: 'Lions XI',
     players: [],
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
   };
 }
 
@@ -97,8 +96,8 @@ function validTournament(id: string) {
     fixtures: [],
     leagueMeetings: 1,
     matchOvers: 20,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
   };
 }
 

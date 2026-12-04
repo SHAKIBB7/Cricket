@@ -17,7 +17,7 @@ environment. They are meant for CI or a developer machine.
 
 - Node 22+ and the repo's dependencies installed (`npm install` at the
   repo root — `@firebase/rules-unit-testing` is a devDependency).
-- Java (JRE 11+) for the Firestore emulator.
+- Java 21 for the Firestore emulator (firebase-tools 15 refuses older).
 - Firebase CLI: `npm i -g firebase-tools` (or use `npx firebase-tools`).
 
 ## Run
@@ -26,7 +26,7 @@ From the repo root:
 
 ```bash
 npx firebase-tools emulators:exec --only firestore --project demo-cric-scorer-pro \
-  --config rules-tests/firebase.json \
+  --config firebase.emulator.json \
   "npx vitest run --config rules-tests/vitest.config.ts"
 ```
 
@@ -35,16 +35,29 @@ the app suite never tries to run these without an emulator.)
 
 Notes:
 
+- The emulator config is `firebase.emulator.json` at the REPO ROOT.
+  firebase-tools 15 refuses a rules path outside the config's project
+  directory, so the older `rules-tests/firebase.json` (which pointed at
+  `../firestore.rules`) no longer works — do not resurrect it.
 - The test file loads the real rules from `../firestore.rules` and
   points the test environment at `127.0.0.1:8080`, matching the
-  emulator block in `rules-tests/firebase.json`.
+  emulator block in `firebase.emulator.json`.
+- Fixtures use ISO-string `createdAt`/`updatedAt` on purpose: that is
+  what the app client actually writes (the rules validators require
+  strings). Do not "fix" them back to `serverTimestamp()` — that
+  mismatch is why this suite failed its first-ever run in Dec 2026.
+- First verified run: 2026-12-04, 19/19 passing (firebase-tools 15,
+  emulator v1.22, JDK 21). That run also caught two latent production
+  rules bugs (missing-key access on `photoURL` and on the auth token's
+  `email` claim) — both fixed in `firestore.rules` the same day.
 - `demo-cric-scorer-pro` is a demo project id — the emulator never
   talks to production.
 - Expected result: all suites pass (users, matches, teams/tournaments,
   default deny).
 
-## CI sketch
+## CI
 
-Add a job that installs Java + firebase-tools, then runs the command
-above. No secrets are required: the emulator is fully local and the
-demo project id is not a real Firebase project.
+`.github/workflows/ci.yml` carries a `rules-tests` job (Java 21 +
+firebase-tools 15) that runs the command above on every push/PR. No
+secrets are required: the emulator is fully local and the demo project
+id is not a real Firebase project.

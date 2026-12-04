@@ -24,6 +24,7 @@
     "@capacitor/android": "^6.2.3",
     "@capacitor/core": "^6.2.3",
     "@capacitor/ios": "^6.2.3",
+    "@sentry/nextjs": "^8.55.2",
     "@supabase/supabase-js": "^2.49.1",
     "canvas-confetti": "^1.9.4",
     "clsx": "^2.1.1",

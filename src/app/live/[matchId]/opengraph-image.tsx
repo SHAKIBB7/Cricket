@@ -8,6 +8,10 @@
  * the Firestore REST API (see liveOgCard.ts); every failure path
  * renders the generic card, never an error.
  *
+ * Bengali team names render as real glyphs via the bundled Noto
+ * Sans Bengali fonts (see ogFonts.ts; International programme
+ * Phase 0.3, 2026-12-04) — Satori's built-in font is Latin-only.
+ *
  * Shell build: the Capacitor static export generates this route
  * only for the `_` placeholder param (the same generateStaticParams
  * pattern as page.tsx), which short-circuits to the generic card —
@@ -17,6 +21,7 @@
 
 import { ImageResponse } from 'next/og';
 import { fetchLiveOgCard, GENERIC_OG_CARD, type LiveOgCardModel } from '@/infrastructure/live/liveOgCard';
+import { loadOgFonts, OG_FONT_FAMILY } from './ogFonts';
 
 export const alt = 'Cricket Scorer Pro — Live Match';
 export const size = { width: 1200, height: 630 };
@@ -71,7 +76,7 @@ function GenericCard() {
         height: '100%',
         padding: '56px 64px',
         background: 'linear-gradient(135deg, #0B3D2E 0%, #065F46 100%)',
-        fontFamily: 'sans-serif',
+        fontFamily: OG_FONT_FAMILY,
       }}
     >
       <div
@@ -110,7 +115,7 @@ function Card({ card }: { card: LiveOgCardModel }) {
         height: '100%',
         padding: '56px 64px',
         background: 'linear-gradient(135deg, #0B3D2E 0%, #065F46 100%)',
-        fontFamily: 'sans-serif',
+        fontFamily: OG_FONT_FAMILY,
       }}
     >
       {/* Top strip: badge + app name */}
@@ -177,5 +182,15 @@ function Card({ card }: { card: LiveOgCardModel }) {
 export default async function Image({ params }: { params: { matchId: string } }) {
   const card =
     params.matchId === '_' ? GENERIC_OG_CARD : await fetchLiveOgCard(params.matchId);
-  return new ImageResponse(card.found ? <Card card={card} /> : <GenericCard />, { ...size });
+  // Bengali-capable fonts (Phase 0.3): without them Satori draws
+  // Bengali team names as boxes. loadOgFonts never throws — on any
+  // failure it yields [], and the card renders as it did before.
+  const fonts = await loadOgFonts();
+  return new ImageResponse(card.found ? <Card card={card} /> : <GenericCard />, {
+    ...size,
+    // Only pass the option when fonts actually loaded: an explicitly
+    // empty array disables Satori's built-in fallback font and throws
+    // "No fonts are loaded" (v2.2.30 build-gate catch).
+    ...(fonts.length > 0 ? { fonts } : {}),
+  });
 }
