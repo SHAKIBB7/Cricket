@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useLanguage } from '@/context/LanguageContext';
-import { UserProfileService } from '@/infrastructure/auth/UserProfileService';
 import { UnifiedModal } from '@/components/overlay/UnifiedModal';
 import { ConfirmationDialog } from '@/components/overlay/ConfirmationDialog';
 import { useDismissGuard } from '@/hooks/useUnsavedChanges';
@@ -173,6 +172,10 @@ export function EditProfileModal({
     if (isSaving || isCompressing) return;
     setErrorMessage(null);
 
+    // Phase 5.2b: lazy-load the profile service (it statically
+    // binds the Firestore SDK) — this modal only needs its pure
+    // display-name validator, on submit. See profile/page.tsx.
+    const { UserProfileService } = await import('@/infrastructure/auth/UserProfileService');
     const validation = UserProfileService.validateDisplayName(nameInput);
     if (!validation.isValid) {
       setErrorMessage(validation.error || 'Invalid display name.');

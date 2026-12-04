@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { User } from 'firebase/auth';
+import type { User } from 'firebase/auth';
 import { Sparkles, ShieldCheck, HardDrive } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 

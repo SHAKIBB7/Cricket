@@ -32,10 +32,11 @@ import React, { useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react';
 import { LanguageProvider } from '../context/LanguageContext';
-import {
-  MatchScorersPanel,
-  ScoringClaimBanner,
-} from '../components/scoring/MatchScorersPanel';
+import { ScoringClaimBanner } from '../components/scoring/MatchScorersPanel';
+// Phase 5.2b: the panel moved to its own module so the score
+// page can dynamic-import it; the component under test is
+// unchanged.
+import { MatchScorersPanel } from '../components/scoring/MatchScorersPanelBody';
 import { SharedMatchBadge } from '../components/common/SharedMatchBadge';
 import { ScorerIdRow } from '../components/profile/ScorerIdRow';
 import type { MatchScorecard } from '../domain/cricket/types';

@@ -1,14 +1,34 @@
 /**
- * Live improvement programme Phase 1 (2026-12-01) — viewer presence.
+ * Live improvement programme Phase 1 (2026-12-01) — viewer presence;
+ * Phase 5.1b (2026-12-04) — presence cost mitigations.
  *
  * Pins for LivePresenceService:
- *  - countActiveViewers: the pure staleness count (fresh heartbeats
- *    count, stale/malformed ones do not, future timestamps are
- *    clamped D-M1-style so they cannot pin a phantom viewer);
- *  - subscribeViewerCount: counts from snapshot docs and DECAYS on
- *    the local re-count tick even when no new snapshot arrives;
+ *  - viewerCountWindow: the count's admission window (fresh
+ *    heartbeats admitted, stale ones aged out, modestly-future
+ *    timestamps admitted as honest clock skew, far-future forged
+ *    timestamps excluded — Bug Hunt 5 C5-1);
+ *  - fetchViewerCount: ONE polled server-side count() aggregation
+ *    per call, built on that window, returning the EXACT count;
+ *  - subscribeViewerCount: polls immediately and every
+ *    VIEWER_COUNT_POLL_MS, stops after unsubscribe, and a failed
+ *    poll reports null without being terminal;
  *  - registerViewerPresence: heartbeats on mount + interval with a
  *    body of exactly { ts }, and deletes the doc on stop.
+ *
+ * PIN CHANGES in Phase 5.1b (each justified at its test):
+ *  - VIEWER_HEARTBEAT_MS 25 s → 60 s and VIEWER_STALE_MS 90 s →
+ *    180 s (mitigation 1 of PHASE5_BLAZE_COST_MODEL §5).
+ *  - The streaming count listener is GONE: no onSnapshot on the
+ *    viewers subcollection anywhere (the old design's reads grew
+ *    as ≈ 432 × N² per match). subscribeViewerCount's snapshot /
+ *    decay / terminal-error tests are replaced by poll tests.
+ *  - countActiveViewers (the pure client-side count over streamed
+ *    docs) is removed; its admission semantics survive as
+ *    viewerCountWindow, the query bounds the server count uses,
+ *    and its tests are re-pinned against the window.
+ *  - MAX_COUNTED_VIEWERS (the Bug Hunt 4 D-MED-2 200-doc display
+ *    bound) is removed: an aggregation count is exact, so the
+ *    flood pin is replaced by an exact-count pin.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as fs from 'node:fs';
@@ -17,10 +37,13 @@ import * as path from 'node:path';
 const fsMock = vi.hoisted(() => ({
   setDoc: vi.fn(),
   deleteDoc: vi.fn(),
-  onSnapshot: vi.fn(),
+  getCountFromServer: vi.fn(),
   query: vi.fn(),
-  orderBy: vi.fn(),
-  limit: vi.fn(),
+  where: vi.fn(),
+}));
+
+const fbMock = vi.hoisted(() => ({
+  checkFirebaseConfigured: vi.fn().mockReturnValue(true),
 }));
 
 vi.mock('firebase/firestore', () => ({
@@ -28,15 +51,14 @@ vi.mock('firebase/firestore', () => ({
   doc: vi.fn((_db: any, ...path: string[]) => ({ path })),
   setDoc: fsMock.setDoc,
   deleteDoc: fsMock.deleteDoc,
-  onSnapshot: fsMock.onSnapshot,
+  getCountFromServer: fsMock.getCountFromServer,
   query: fsMock.query,
-  orderBy: fsMock.orderBy,
-  limit: fsMock.limit,
+  where: fsMock.where,
 }));
 
 vi.mock('../infrastructure/auth/firebase', () => ({
   firestore: { isMock: true },
-  checkFirebaseConfigured: vi.fn().mockReturnValue(true),
+  checkFirebaseConfigured: fbMock.checkFirebaseConfigured,
 }));
 
 function stubWindow() {
@@ -69,15 +91,31 @@ async function loadService() {
   return import('../infrastructure/live/LivePresenceService');
 }
 
+/** The server count's admission, evaluated the way the count()
+ * query applies it: a doc with stamp `ts` is counted at `now`
+ * iff it falls inside viewerCountWindow(now). */
+function admitted(
+  svc: Awaited<ReturnType<typeof loadService>>,
+  ts: number,
+  now: number,
+): boolean {
+  const w = svc.viewerCountWindow(now);
+  return ts > w.afterExclusive && ts <= w.upToInclusive;
+}
+
 beforeEach(() => {
   fsMock.setDoc.mockReset().mockResolvedValue(undefined);
   fsMock.deleteDoc.mockReset().mockResolvedValue(undefined);
-  fsMock.onSnapshot.mockReset();
-  // Query-chain stubs for subscribeViewerCount's bounded listener:
-  // query() passes its ref through so onSnapshot sees a plain ref.
-  fsMock.query.mockReset().mockImplementation((ref: any) => ref);
-  fsMock.orderBy.mockReset().mockImplementation(() => ({}));
-  fsMock.limit.mockReset().mockImplementation(() => ({}));
+  fsMock.getCountFromServer
+    .mockReset()
+    .mockResolvedValue({ data: () => ({ count: 0 }) });
+  fsMock.query
+    .mockReset()
+    .mockImplementation((ref: any, ...constraints: any[]) => ({ ref, constraints }));
+  fsMock.where
+    .mockReset()
+    .mockImplementation((field: string, op: string, value: unknown) => ({ field, op, value }));
+  fbMock.checkFirebaseConfigured.mockReset().mockReturnValue(true);
   stubWindow();
 });
 
@@ -86,74 +124,135 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('countActiveViewers — staleness window', () => {
-  it('counts only heartbeats fresher than the 90s window', async () => {
+describe('Phase 5.1b constants — heartbeat and staleness', () => {
+  it('heartbeat is 60s, staleness 180s, poll 30s, skew bound unchanged', async () => {
     const svc = await loadService();
-    const now = 1_000_000;
-    expect(
-      svc.countActiveViewers(
-        [
-          { ts: now }, // just beat
-          { ts: now - 89_999 }, // still fresh
-          { ts: now - 90_000 }, // exactly at the edge — stale
-          { ts: now - 300_000 }, // long gone
-        ],
-        now,
-      ),
-    ).toBe(2);
+    // PIN CHANGE (justified): VIEWER_HEARTBEAT_MS was 25_000 and
+    // VIEWER_STALE_MS was 90_000 through Bug Hunt 5. Phase 5.1b
+    // mitigation 1 slows the beat to 60 s (180 heartbeat writes
+    // per viewer per 3 h match instead of 432) and widens the
+    // window to 180 s = 3 full beats, the same no-flicker
+    // tolerance class as the old 90 s / 25 s ≈ 3.6 beats.
+    expect(svc.VIEWER_HEARTBEAT_MS).toBe(60_000);
+    expect(svc.VIEWER_STALE_MS).toBe(180_000);
+    expect(svc.VIEWER_COUNT_POLL_MS).toBe(30_000);
+    // The Bug Hunt 5 C5-1 forged-future bound does NOT move.
+    expect(svc.MAX_FUTURE_SKEW_MS).toBe(120_000);
   });
 
-  it('ignores malformed timestamps', async () => {
+  it('the service never streams presence: no onSnapshot in the source', async () => {
+    // PIN CHANGE (justified): subscribeViewerCount used to be an
+    // onSnapshot listener (Bug Hunt 4 D-MED-2 bounded its window;
+    // Bug Hunt 5 pinned its decay/error behaviour). Phase 5.1b
+    // replaces the listener with a polled count() aggregation —
+    // the quadratic read shape (432 × N²) was the listener
+    // itself, so the mechanism, not just its constants, is pinned
+    // absent here.
+    const src = fs.readFileSync(
+      path.join(process.cwd(), 'src/infrastructure/live/LivePresenceService.ts'),
+      'utf8',
+    );
+    // No listener CALL and no bounded streaming query remain (the
+    // header comment may still name the old mechanism in prose).
+    expect(src).not.toMatch(/\bonSnapshot\s*\(/);
+    expect(src).not.toContain("orderBy('ts'");
+    expect(src).toContain('getCountFromServer');
+  });
+});
+
+describe('viewerCountWindow — the count admission window', () => {
+  it('admits only heartbeats fresher than the 180s window', async () => {
     const svc = await loadService();
     const now = 1_000_000;
-    expect(
-      svc.countActiveViewers(
-        [{ ts: 'now' }, { ts: NaN }, { ts: undefined }, {}, { ts: now - 1000 }],
-        now,
-      ),
-    ).toBe(1);
+    // PIN CHANGE (justified): this is the old countActiveViewers
+    // "counts only heartbeats fresher than the 90s window" pin,
+    // re-expressed against the query window at the new 180 s
+    // staleness. The lower bound is exclusive: a heartbeat exactly
+    // VIEWER_STALE_MS old has aged out.
+    expect(admitted(svc, now, now)).toBe(true); // just beat
+    expect(admitted(svc, now - 179_999, now)).toBe(true); // still fresh
+    expect(admitted(svc, now - 180_000, now)).toBe(false); // at the edge — stale
+    expect(admitted(svc, now - 300_000, now)).toBe(false); // long gone
   });
 
-  it('clamps modestly-future timestamps (honest clock skew) so they age out normally', async () => {
+  it('admits modestly-future timestamps (honest clock skew), which then age out normally', async () => {
     const svc = await loadService();
     const now = 1_000_000;
     // A doc stamped a minute in the future (a fast device clock)
-    // counts as present NOW (clamped to now) — but once the
-    // writer stops, real time catches up and it ages out like any
-    // other heartbeat.
-    expect(svc.countActiveViewers([{ ts: now + 60_000 }], now)).toBe(1);
-    expect(svc.countActiveViewers([{ ts: now + 60_000 }], now + 60_000 + 90_000)).toBe(0);
+    // counts as present NOW — but once the writer stops, real time
+    // catches up and it ages out like any other heartbeat (the
+    // window's lower bound passes its stamp VIEWER_STALE_MS after
+    // the stamp itself).
+    expect(admitted(svc, now + 60_000, now)).toBe(true);
+    expect(admitted(svc, now + 60_000, now + 60_000 + 180_000)).toBe(false);
   });
 
   it('Bug Hunt 5 C5-1: a far-future forged ts is excluded, not clamped — it cannot pin a phantom viewer', async () => {
     const svc = await loadService();
     const T = 1_000_000;
-    const forged = [{ ts: T + 900_000 }];
-    // Under the old D-M1 clamp this doc counted CONTINUOUSLY for
-    // ~15 minutes (age held at 0 until real time caught up) and,
-    // ordered ts-desc, filled the bounded window. Now it counts
-    // at NO point during its forged lead beyond the skew bound:
-    expect(svc.countActiveViewers(forged, T)).toBe(0);
-    expect(svc.countActiveViewers(forged, T + 450_000)).toBe(0);
+    const forged = T + 900_000;
+    // Re-pinned from countActiveViewers to the query window (the
+    // mechanism changed in Phase 5.1b; the C5-1 semantics did
+    // not): the forged doc is admitted at NO point during its
+    // forged lead beyond the skew bound.
+    expect(admitted(svc, forged, T)).toBe(false);
+    expect(admitted(svc, forged, T + 450_000)).toBe(false);
     // Lead is 120_001 ms here — still beyond MAX_FUTURE_SKEW_MS.
-    expect(svc.countActiveViewers(forged, T + 779_999)).toBe(0);
+    expect(admitted(svc, forged, T + 779_999)).toBe(false);
     expect(svc.MAX_FUTURE_SKEW_MS).toBe(120_000);
-    // PIN CHANGE (justified): the pre-BH5 pin asserted a +1h doc
-    // counts 1 at `now` under the clamp. C5-1 deliberately
-    // supersedes that for far-future stamps — exclusion is the
-    // fix; the clamp survives only inside the 120s skew bound
-    // (pinned by the test above).
-    expect(svc.countActiveViewers([{ ts: T + 3_600_000 }], T)).toBe(0);
+    expect(admitted(svc, T + 3_600_000, T)).toBe(false);
   });
 
   it('Bug Hunt 5 C5-1: forged far-future docs do not crowd honest viewers out of the count', async () => {
     const svc = await loadService();
     const T = 1_000_000;
-    const docs = [
-      ...Array.from({ length: 200 }, () => ({ ts: T + 900_000 })),
-      ...Array.from({ length: 5 }, () => ({ ts: T })),
+    // Under the streamed design this pinned that 200 forged docs
+    // could not occupy the bounded window ahead of 5 honest ones.
+    // Admission is now per-document against the window (a server
+    // count has no window to crowd), so the same set admits
+    // exactly the honest heartbeats.
+    const stamps = [
+      ...Array.from({ length: 200 }, () => T + 900_000),
+      ...Array.from({ length: 5 }, () => T),
     ];
-    expect(svc.countActiveViewers(docs, T)).toBe(5);
+    expect(stamps.filter((ts) => admitted(svc, ts, T))).toHaveLength(5);
+  });
+});
+
+describe('fetchViewerCount — one polled server count', () => {
+  it('queries the viewers subcollection with the admission window as two ts bounds', async () => {
+    const svc = await loadService();
+    const now = 5_000_000;
+    await svc.fetchViewerCount('m-count', now);
+    expect(fsMock.where).toHaveBeenCalledTimes(2);
+    expect(fsMock.where).toHaveBeenCalledWith('ts', '>', now - svc.VIEWER_STALE_MS);
+    expect(fsMock.where).toHaveBeenCalledWith('ts', '<=', now + svc.MAX_FUTURE_SKEW_MS);
+    expect(fsMock.getCountFromServer).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns the server count EXACTLY — no 200 cap', async () => {
+    // PIN CHANGE (justified): Bug Hunt 4 D-MED-2 pinned the
+    // displayed count capping at MAX_COUNTED_VIEWERS = 200 (the
+    // streaming listener's bounded window). A count() aggregation
+    // reads no documents, so there is nothing to bound: the count
+    // is exact at any audience size and the cap export is gone.
+    fsMock.getCountFromServer.mockResolvedValue({ data: () => ({ count: 537 }) });
+    const svc = await loadService();
+    await expect(svc.fetchViewerCount('m-big')).resolves.toBe(537);
+    expect('MAX_COUNTED_VIEWERS' in svc).toBe(false);
+  });
+
+  it('returns null when the count query fails (the chip hides, the page is unaffected)', async () => {
+    fsMock.getCountFromServer.mockRejectedValue(new Error('unavailable'));
+    const svc = await loadService();
+    await expect(svc.fetchViewerCount('m-err')).resolves.toBeNull();
+  });
+
+  it('returns null without querying when Firebase is not configured', async () => {
+    fbMock.checkFirebaseConfigured.mockReturnValue(false);
+    const svc = await loadService();
+    await expect(svc.fetchViewerCount('m-off')).resolves.toBeNull();
+    expect(fsMock.getCountFromServer).not.toHaveBeenCalled();
   });
 });
 
@@ -210,99 +309,94 @@ describe('registerViewerPresence — heartbeat lifecycle', () => {
   });
 });
 
-describe('subscribeViewerCount — snapshot counts that decay locally', () => {
-  it('counts snapshot docs, then decays on the re-count tick with no new snapshot', async () => {
+describe('subscribeViewerCount — polled counts', () => {
+  it('polls immediately, then refreshes on the poll interval with fresh values', async () => {
     vi.useFakeTimers();
-    let snapCb: ((snap: any) => void) | null = null;
-    fsMock.onSnapshot.mockImplementation((_ref: any, next: any) => {
-      snapCb = next;
-      return () => undefined;
-    });
+    let serverCount = 2;
+    fsMock.getCountFromServer.mockImplementation(() =>
+      Promise.resolve({ data: () => ({ count: serverCount }) }),
+    );
     const svc = await loadService();
-
     const counts: (number | null)[] = [];
-    const unsub = svc.subscribeViewerCount('m-count', (c) => counts.push(c));
+    const unsub = svc.subscribeViewerCount('m-poll', (c) => counts.push(c));
 
-    const t0 = Date.now();
-    snapCb!({
-      docs: [{ data: () => ({ ts: t0 }) }, { data: () => ({ ts: t0 - 1000 }) }],
-    });
-    expect(counts[counts.length - 1]).toBe(2);
+    // The first poll is immediate (no interval wait).
+    await vi.advanceTimersByTimeAsync(0);
+    expect(counts).toEqual([2]);
+    expect(fsMock.getCountFromServer).toHaveBeenCalledTimes(1);
 
-    // No new snapshot events; after the staleness window the local
-    // re-count tick must age both heartbeats out on its own.
-    await vi.advanceTimersByTimeAsync(svc.VIEWER_STALE_MS + 30_000);
-    expect(counts[counts.length - 1]).toBe(0);
+    // Nothing re-polls before the interval elapses.
+    await vi.advanceTimersByTimeAsync(svc.VIEWER_COUNT_POLL_MS - 1);
+    expect(fsMock.getCountFromServer).toHaveBeenCalledTimes(1);
+
+    // The next poll delivers the FRESH server value — departures
+    // and arrivals both show up within one poll interval.
+    serverCount = 5;
+    await vi.advanceTimersByTimeAsync(1);
+    expect(counts).toEqual([2, 5]);
+    expect(fsMock.getCountFromServer).toHaveBeenCalledTimes(2);
     unsub();
   });
 
-  it('reports null on subscription error so the UI hides the chip', async () => {
-    let errCb: ((e: any) => void) | null = null;
-    fsMock.onSnapshot.mockImplementation((_ref: any, _next: any, err: any) => {
-      errCb = err;
-      return () => undefined;
-    });
+  it('stops polling after unsubscribe — no more queries, no more callbacks', async () => {
+    vi.useFakeTimers();
+    fsMock.getCountFromServer.mockResolvedValue({ data: () => ({ count: 3 }) });
     const svc = await loadService();
     const counts: (number | null)[] = [];
-    const unsub = svc.subscribeViewerCount('m-err', (c) => counts.push(c));
-    errCb!(new Error('permission-denied'));
-    expect(counts[counts.length - 1]).toBeNull();
+    const unsub = svc.subscribeViewerCount('m-stop', (c) => counts.push(c));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(counts).toEqual([3]);
+
+    unsub();
+    await vi.advanceTimersByTimeAsync(5 * svc.VIEWER_COUNT_POLL_MS);
+    expect(fsMock.getCountFromServer).toHaveBeenCalledTimes(1);
+    expect(counts).toEqual([3]);
+  });
+
+  it('reports null when Firebase is not configured, and never polls', async () => {
+    vi.useFakeTimers();
+    fbMock.checkFirebaseConfigured.mockReturnValue(false);
+    const svc = await loadService();
+    const counts: (number | null)[] = [];
+    const unsub = svc.subscribeViewerCount('m-off', (c) => counts.push(c));
+    expect(counts).toEqual([null]);
+    await vi.advanceTimersByTimeAsync(3 * svc.VIEWER_COUNT_POLL_MS);
+    expect(fsMock.getCountFromServer).not.toHaveBeenCalled();
+    expect(counts).toEqual([null]);
     unsub();
   });
 
-  it('Bug Hunt 4 C-LOW-1: a terminal listener error stops the re-count — no stale count resurrects over the null', async () => {
+  it('a failed poll reports null but is NOT terminal — the next poll recovers with a fresh count', async () => {
+    // PIN CHANGE (justified): Bug Hunt 4 C-LOW-1 pinned that a
+    // listener error is terminal and no count may be reported
+    // afterwards. That guarded the OLD mechanism's hazard: the
+    // local re-count recomputing from a FROZEN snapshot and
+    // resurrecting a stale count over the error's null. Polling
+    // has no frozen snapshot — every value is freshly fetched
+    // from the server — so recovery is safe and the pin is
+    // superseded: failure → null for that cycle, next success →
+    // the fresh count.
     vi.useFakeTimers();
-    let snapCb: ((snap: any) => void) | null = null;
-    let errCb: ((e: any) => void) | null = null;
-    fsMock.onSnapshot.mockImplementation((_ref: any, next: any, err: any) => {
-      snapCb = next;
-      errCb = err;
-      return () => undefined;
-    });
+    let fail = false;
+    fsMock.getCountFromServer.mockImplementation(() =>
+      fail
+        ? Promise.reject(new Error('unavailable'))
+        : Promise.resolve({ data: () => ({ count: 7 }) }),
+    );
     const svc = await loadService();
     const counts: (number | null)[] = [];
-    const unsub = svc.subscribeViewerCount('m-err-decay', (c) => counts.push(c));
+    const unsub = svc.subscribeViewerCount('m-flap', (c) => counts.push(c));
 
-    const t0 = Date.now();
-    snapCb!({ docs: [{ data: () => ({ ts: t0 }) }, { data: () => ({ ts: t0 - 1000 }) }] });
-    expect(counts[counts.length - 1]).toBe(2);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(counts).toEqual([7]);
 
-    errCb!(new Error('permission-denied'));
-    expect(counts[counts.length - 1]).toBeNull();
-    const afterError = counts.length;
+    fail = true;
+    await vi.advanceTimersByTimeAsync(svc.VIEWER_COUNT_POLL_MS);
+    expect(counts).toEqual([7, null]);
 
-    // Several re-count ticks pass. The error is terminal, so the
-    // count must stay null — the frozen snapshot must NOT be
-    // recomputed into a resurrected "2".
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(counts.length).toBe(afterError);
-    expect(counts[counts.length - 1]).toBeNull();
-    unsub();
-  });
-
-  it('Bug Hunt 4 D-MED-2 (client half): the listener is bounded to the newest 200 heartbeats', async () => {
-    vi.useFakeTimers();
-    let snapCb: ((snap: any) => void) | null = null;
-    fsMock.onSnapshot.mockImplementation((_ref: any, next: any) => {
-      snapCb = next;
-      return () => undefined;
-    });
-    const svc = await loadService();
-    const counts: (number | null)[] = [];
-    const unsub = svc.subscribeViewerCount('m-flood', (c) => counts.push(c));
-
-    // The Firestore query itself is bounded: newest first, capped.
-    expect(fsMock.orderBy).toHaveBeenCalledWith('ts', 'desc');
-    expect(fsMock.limit).toHaveBeenCalledWith(svc.MAX_COUNTED_VIEWERS);
-    expect(svc.MAX_COUNTED_VIEWERS).toBe(200);
-
-    // Even if a snapshot ever delivered more docs than the limit
-    // (a flood), the counted/displayed value caps at the bound.
-    const t0 = Date.now();
-    snapCb!({
-      docs: Array.from({ length: 250 }, () => ({ data: () => ({ ts: t0 }) })),
-    });
-    expect(counts[counts.length - 1]).toBe(200);
+    fail = false;
+    await vi.advanceTimersByTimeAsync(svc.VIEWER_COUNT_POLL_MS);
+    expect(counts).toEqual([7, null, 7]);
     unsub();
   });
 });

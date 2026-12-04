@@ -12,6 +12,6 @@ export async function register() {
     const { initSentryServer } = await import(
       './infrastructure/monitoring/sentryServer'
     );
-    initSentryServer();
+    await initSentryServer();
   }
 }

@@ -25,8 +25,57 @@ export class ServiceWorkerManager {
    * static file and cannot import this constant, so bump both
    * places together when the SW cache version changes.
    */
-  private static readonly FALLBACK_RUNTIME_CACHE = 'cric-scorer-runtime-v2.2.33';
-  private static readonly FALLBACK_SHELL_CACHE = 'cric-scorer-shell-v2.2.33';
+  private static readonly FALLBACK_RUNTIME_CACHE = 'cric-scorer-runtime-v2.2.34';
+  private static readonly FALLBACK_SHELL_CACHE = 'cric-scorer-shell-v2.2.34';
+
+  /**
+   * Phase 5.2b (performance trims): chunk families kept OUT of the
+   * offline warm set. The Phase 5.2a baseline found ~350–400 KB gz
+   * of first-visit background transfer was the on-demand feature
+   * stacks — the PDF/export chain (jsPDF + jspdf-autotable +
+   * html2canvas) and the Lottie celebration player + animation
+   * data — which lazy-load at runtime on first actual use and are
+   * opened by a minority of sessions. Warming them on every first
+   * visit bought nothing for the core offline promise (shell +
+   * main routes stay warmed), so warmRouteAssets skips any asset
+   * whose chunk id is listed here.
+   *
+   * Identification follows the baseline: chunk CONTENT in the
+   * build output (signature scan), pinned here as a named list of
+   * webpack chunk ids — the filename segment before the first '-'
+   * or '.' (e.g. '9269' in '9269.<hash>.js'). Deliberately NOT a
+   * pattern over hashes: if a future build re-ids a chunk, the
+   * phase5-perf-trims pin fails loudly instead of silently
+   * warming (or starving) the wrong chunk. Small shared chunks
+   * that merely MENTION these libraries (route entry chunks,
+   * shared vendor) are NOT listed — they are load-bearing for
+   * offline route rendering and stay warmed.
+   */
+  private static readonly WARM_EXCLUDED_CHUNK_IDS: ReadonlySet<string> = new Set([
+    // PDF/export stack (content-identified, Phase 5.2a §1c):
+    '9269', // jsPDF (full)
+    '164f4fb6', // jsPDF + html2canvas
+    'ad2866b8', // html2canvas
+    '3818', // ScorecardPdfGenerator module
+    '6994', // jspdf-autotable chain
+    // Lottie celebration stack (content-identified, Phase 5.2a §1c):
+    '306', // lottie player
+    '3316', // lottie data
+    '6951', // lottie data
+    'dc112a36', // lottie-web (full player)
+  ]);
+
+  /**
+   * Test seam (Phase 5.2b): is this asset URL one of the on-demand
+   * chunk families excluded from the offline warm set? Matches on
+   * the webpack chunk id — the filename's leading segment — never
+   * on the content hash.
+   */
+  static isWarmExcludedAsset(url: string): boolean {
+    const file = url.split('/').pop() ?? '';
+    const chunkId = file.split(/[-.]/)[0];
+    return this.WARM_EXCLUDED_CHUNK_IDS.has(chunkId);
+  }
 
   private static registration: ServiceWorkerRegistration | null = null;
   private static isOfflineReady = false;
@@ -296,8 +345,15 @@ export class ServiceWorkerManager {
         this.FALLBACK_SHELL_CACHE;
       const cache = await caches.open(targetCacheName);
 
+      // Phase 5.2b: the on-demand PDF/export and Lottie chunk
+      // families are not warmed — they fetch on first actual use
+      // (they already lazy-load at runtime). Core route assets —
+      // the shell and every main route's entry graph — are
+      // unaffected, so offline readiness survives intact.
+      const warmUrls = [...assetUrls].filter((url) => !this.isWarmExcludedAsset(url));
+
       await Promise.allSettled(
-        [...assetUrls].map(async (url) => {
+        warmUrls.map(async (url) => {
           try {
             if (await caches.match(url)) return; // already stored somewhere
             const res = await fetch(url, { credentials: 'same-origin' });

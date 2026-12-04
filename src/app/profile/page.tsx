@@ -7,7 +7,6 @@ import { useSyncStatusOptional } from '@/context/SyncContext';
 import type { SyncStatusSnapshot } from '@/infrastructure/sync/SyncEngine';
 import { loadSyncEngine } from '@/infrastructure/sync/loadSyncEngine';
 import { db } from '@/infrastructure/database/dexie-db';
-import { UserProfileService } from '@/infrastructure/auth/UserProfileService';
 import { getFirebaseConfigDiagnostics } from '@/infrastructure/auth/firebase-config';
 import { useRouter } from 'next/navigation';
 import { GoogleConnectionStatusBadge } from '@/components/profile/GoogleConnectionStatusBadge';
@@ -51,6 +50,20 @@ import {
   KeyRound,
   CheckCircle2,
 } from 'lucide-react';
+
+/**
+ * Phase 5.2b (performance trims): UserProfileService statically
+ * imports the Firestore SDK, and this page only ever calls its
+ * pure validators from submit handlers — yet the static import put
+ * the ~71 KB gz Firestore chunk in /profile's initial bundle (the
+ * route's 457 kB First Load was the app's second-heaviest, Phase
+ * 5.2a baseline §5.5). Load it on first use, mirroring
+ * AuthContext's loadProfileService; the module promise is cached
+ * by the bundler, so repeat submits pay nothing.
+ */
+async function loadUserProfileService() {
+  return (await import('@/infrastructure/auth/UserProfileService')).UserProfileService;
+}
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -355,6 +368,7 @@ export default function ProfilePage() {
       return;
     }
 
+    const UserProfileService = await loadUserProfileService();
     const emailValidation = UserProfileService.validateEmail(emailInput);
     if (!emailValidation.isValid) {
       handleNotify({ type: 'error', text: emailValidation.error || 'Please enter a valid email address.' });
@@ -397,6 +411,7 @@ export default function ProfilePage() {
   async function handleForgotPassword() {
     if (isResettingPassword) return;
     const emailToUse = user?.email || emailInput;
+    const UserProfileService = await loadUserProfileService();
     const emailValidation = UserProfileService.validateEmail(emailToUse);
     if (!emailValidation.isValid) {
       handleNotify({
@@ -471,6 +486,7 @@ export default function ProfilePage() {
     if (isSavingName) return;
     setNameError(null);
 
+    const UserProfileService = await loadUserProfileService();
     const validation = UserProfileService.validateDisplayName(nameInput);
     if (!validation.isValid) {
       setNameError(validation.error || 'Invalid display name.');

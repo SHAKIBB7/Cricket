@@ -13,8 +13,10 @@ export function ErrorReporterMount() {
   useEffect(() => {
     installErrorHandlers();
     // Sentry (Phase 0.4): env-gated — a no-op until
-    // NEXT_PUBLIC_SENTRY_DSN is configured.
-    initSentryClient();
+    // NEXT_PUBLIC_SENTRY_DSN is configured. Phase 5.2b: the init
+    // dynamic-imports the SDK behind that check, so this stays
+    // fire-and-forget.
+    void initSentryClient();
   }, []);
   return null;
 }

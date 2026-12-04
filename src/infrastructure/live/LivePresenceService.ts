@@ -1,6 +1,7 @@
 /**
  * LivePresenceService — viewer presence for Live Spectating
- * (Live improvement programme Phase 1, 2026-12-01).
+ * (Live improvement programme Phase 1, 2026-12-01; cost shape
+ * fixed in Phase 5.1b, 2026-12-04 — see PHASE5_BLAZE_COST_MODEL).
  *
  * Every viewer of /live/{matchId} registers a tiny heartbeat
  * document at live_matches/{matchId}/viewers/{anonId} whose ONLY
@@ -9,9 +10,23 @@
  * right now" — tabs, not humans, and the scorer's own preview
  * counts too (deliberately simple; see the Phase 1 report).
  *
+ * How the count is produced (Phase 5.1b): POLLED, not streamed.
+ * The original design streamed every heartbeat to every other
+ * viewer's onSnapshot listener, so Firestore reads grew with the
+ * SQUARE of the audience (≈ 432 × N² per match — the cost model
+ * showed Spark's daily read cap dying at ~10 concurrent viewers).
+ * Now each client polls a server-side count() aggregation every
+ * VIEWER_COUNT_POLL_MS. Aggregation queries are billed at roughly
+ * 1 read per 1,000 index entries scanned, so one poll costs ~1
+ * read regardless of how many viewers are being counted — total
+ * presence read cost is linear in the number of POLLING clients,
+ * not quadratic in heartbeats. The displayed count may lag real
+ * arrivals/departures by up to one poll interval; that is an
+ * acceptable trade for a viewer counter.
+ *
  * Design constraints, same as the rest of the live stack:
  * - Presence must NEVER break the broadcast page: every write and
- *   subscription is wrapped, failures are swallowed silently.
+ *   poll is wrapped, failures are swallowed silently.
  * - Viewers who vanish without a cleanup write (phone died, tab
  *   killed) age out by staleness: a heartbeat counts for
  *   VIEWER_STALE_MS after it was written.
@@ -24,11 +39,10 @@ import {
   collection,
   deleteDoc,
   doc,
-  limit,
-  onSnapshot,
-  orderBy,
+  getCountFromServer,
   query,
   setDoc,
+  where,
 } from 'firebase/firestore';
 import { checkFirebaseConfigured, firestore } from '../auth/firebase';
 
@@ -36,10 +50,19 @@ const COLLECTION = 'live_matches';
 const VIEWERS_SUBCOLLECTION = 'viewers';
 const VIEWER_ID_KEY = 'csp:liveViewerId';
 
-/** Heartbeat write cadence while a broadcast page is open. */
-export const VIEWER_HEARTBEAT_MS = 25_000;
-/** A heartbeat counts as "watching" for this long after its ts. */
-export const VIEWER_STALE_MS = 90_000;
+/** Heartbeat write cadence while a broadcast page is open.
+ * Phase 5.1b: slowed from 25 s to 60 s — heartbeat writes per
+ * viewer per 3 h match fall from 432 to 180. */
+export const VIEWER_HEARTBEAT_MS = 60_000;
+/** A heartbeat counts as "watching" for this long after its ts.
+ * Phase 5.1b: widened from 90 s alongside the slower heartbeat.
+ * The old pair (90 s window / 25 s beat) tolerated ≈ 3.6 missed
+ * beats before a viewer dropped out of the count; 180 s at a
+ * 60 s cadence tolerates 3 full missed beats, which keeps the
+ * displayed count from flickering between beats while a viewer
+ * is still present (one lost/delayed heartbeat write must not
+ * make a real viewer vanish and reappear). */
+export const VIEWER_STALE_MS = 180_000;
 /** Bug Hunt 5 (C5-1): a heartbeat stamped further than this far
  * ahead of the viewer's clock is not a plausible clock skew — it
  * is a forged far-future ts (the rules allow up to +900 s). Such
@@ -50,43 +73,68 @@ export const VIEWER_STALE_MS = 90_000;
  * ahead of every honest heartbeat. With the exclusion, a forged
  * doc buys its writer no more presence than an honest heartbeat
  * would — it must be re-written to stay counted, like a real
- * viewer's. */
+ * viewer's. Phase 5.1b: the exclusion is now enforced by the
+ * count query's upper bound (see viewerCountWindow). */
 export const MAX_FUTURE_SKEW_MS = 120_000;
-/** Local re-count cadence so counts decay even when no new
- * snapshot event arrives (a departed viewer's doc never changes
- * again, so onSnapshot alone would freeze the count). */
-const RECOUNT_MS = 15_000;
-/** Bug Hunt 4 (D-MED-2, client half): the count listener is
- * bounded to the newest MAX_COUNTED_VIEWERS heartbeat docs. The
- * viewers subcollection is public-write by design, so a flood of
- * forged viewer docs would otherwise be delivered in full to
- * every watching client on every change, amplifying Firestore
- * read cost without bound. The displayed count therefore caps at
- * this many simultaneous viewers — far above any real audience
- * for a local broadcast. (The write-flood vector itself is a
- * rules / platform matter, handled outside this service.) */
-export const MAX_COUNTED_VIEWERS = 200;
+/** Phase 5.1b: how often each client re-polls the server count.
+ * The displayed count can lag reality by up to this long. */
+export const VIEWER_COUNT_POLL_MS = 30_000;
 
 /**
- * Pure staleness count (unit-tested): how many heartbeat docs are
- * fresh at `now`. A ts modestly ahead of the viewer's clock (a
- * fast-clock device, up to MAX_FUTURE_SKEW_MS) is clamped to
- * `now` — the same D-M1 future-timestamp clamp the watch service
- * applies — and ages out from the clamped value like any other
- * heartbeat once writes stop. A ts further ahead than that is
- * excluded outright (Bug Hunt 5, C5-1): it is not a clock skew
- * but a forgery, and clamping it would let it pin a phantom
- * viewer for its whole lead time.
+ * The admission window for the viewer count at time `now`, as
+ * Firestore query bounds on `ts`: a heartbeat doc is counted iff
+ * `afterExclusive < ts <= upToInclusive`. This is exactly the
+ * admission the old client-side staleness count applied:
+ * - lower bound EXCLUSIVE: a doc whose age is exactly
+ *   VIEWER_STALE_MS has aged out (age < VIEWER_STALE_MS counts);
+ * - upper bound INCLUSIVE at now + MAX_FUTURE_SKEW_MS: a doc
+ *   stamped modestly ahead (an honest fast clock) counts, while
+ *   anything further ahead is a forgery and is excluded (BH5
+ *   C5-1) — it enters the window only when real time catches up
+ *   to within the skew bound, and ages out VIEWER_STALE_MS after
+ *   its stamp, exactly like an honest heartbeat.
+ * Both bounds are range filters on the single `ts` field, so the
+ * count query needs no composite index.
  */
-export function countActiveViewers(docs: readonly { ts?: unknown }[], now: number): number {
-  let count = 0;
-  for (const d of docs) {
-    if (typeof d.ts !== 'number' || !Number.isFinite(d.ts)) continue;
-    if (d.ts - now > MAX_FUTURE_SKEW_MS) continue;
-    const age = now - Math.min(d.ts, now);
-    if (age >= 0 && age < VIEWER_STALE_MS) count += 1;
+export function viewerCountWindow(now: number): {
+  afterExclusive: number;
+  upToInclusive: number;
+} {
+  return {
+    afterExclusive: now - VIEWER_STALE_MS,
+    upToInclusive: now + MAX_FUTURE_SKEW_MS,
+  };
+}
+
+/**
+ * One polled server count of the viewers of a match whose
+ * heartbeats fall inside the admission window at `now`. Returns
+ * null when Firebase is unconfigured or the query fails, so the
+ * UI can hide the chip instead of showing a wrong zero. The count
+ * is EXACT — the old 200-doc streaming bound (Bug Hunt 4 D-MED-2)
+ * is gone, because an aggregation reads no documents: billing is
+ * ~1 read per 1,000 index entries scanned, independent of the
+ * number of viewers counted.
+ */
+export async function fetchViewerCount(
+  matchId: string,
+  now: number = Date.now(),
+): Promise<number | null> {
+  if (!checkFirebaseConfigured()) return null;
+  try {
+    const { afterExclusive, upToInclusive } = viewerCountWindow(now);
+    const viewersQuery = query(
+      collection(firestore, COLLECTION, matchId, VIEWERS_SUBCOLLECTION),
+      where('ts', '>', afterExclusive),
+      where('ts', '<=', upToInclusive),
+    );
+    const snap = await getCountFromServer(viewersQuery);
+    return snap.data().count;
+  } catch {
+    // Presence is decorative — a failed poll must never surface
+    // on the broadcast page; the next poll may still succeed.
+    return null;
   }
-  return count;
 }
 
 function randomViewerId(): string {
@@ -164,11 +212,17 @@ export function registerViewerPresence(matchId: string): () => void {
 }
 
 /**
- * Subscribe to the live viewer count for a match. The callback
- * receives null when presence is unavailable (Firebase
- * unconfigured / subscription error) so the UI can hide the chip
- * instead of showing a wrong zero. A listener error is terminal:
- * null is reported once and the local re-count stops with it.
+ * Subscribe to the live viewer count for a match (Phase 5.1b:
+ * a POLL, not a listener — see the header). The callback receives
+ * the server count immediately and then every
+ * VIEWER_COUNT_POLL_MS; it receives null when presence is
+ * unavailable (Firebase unconfigured / a poll failed) so the UI
+ * can hide the chip instead of showing a wrong zero. Unlike the
+ * old streaming listener, a failed poll is NOT terminal: the
+ * next poll delivers a fresh server count if it succeeds (the
+ * value is re-fetched, never a resurrected stale one). The
+ * returned function stops polling; a poll already in flight is
+ * discarded.
  */
 export function subscribeViewerCount(
   matchId: string,
@@ -178,53 +232,26 @@ export function subscribeViewerCount(
     onCount(null);
     return () => {};
   }
-  let lastDocs: { ts?: unknown }[] = [];
   let stopped = false;
-  // Bug Hunt 4 (C-LOW-1): a Firestore onSnapshot error is terminal
-  // — the listener never delivers again. Once errored, the local
-  // re-count must stop too: it would otherwise keep recomputing
-  // from the frozen lastDocs and overwrite the reported null with
-  // a stale count on the next tick, resurrecting a chip the error
-  // had correctly hidden.
-  let errored = false;
-  const recount = setInterval(() => {
-    if (!stopped && !errored) onCount(countActiveViewers(lastDocs, Date.now()));
-  }, RECOUNT_MS);
-  const viewersQuery = query(
-    collection(firestore, COLLECTION, matchId, VIEWERS_SUBCOLLECTION),
-    orderBy('ts', 'desc'),
-    limit(MAX_COUNTED_VIEWERS),
-  );
-  const unsub = onSnapshot(
-    viewersQuery,
-    (snap) => {
-      if (stopped || errored) return;
-      // Newest-first from the bounded query; the slice keeps the
-      // cap a local invariant even if a backend ever returned
-      // more docs than the limit asked for.
-      lastDocs = snap.docs
-        .slice(0, MAX_COUNTED_VIEWERS)
-        .map((d) => d.data() as { ts?: unknown });
-      onCount(countActiveViewers(lastDocs, Date.now()));
-    },
-    () => {
-      errored = true;
-      clearInterval(recount);
-      if (!stopped) onCount(null);
-    },
-  );
+  const poll = (): void => {
+    void fetchViewerCount(matchId).then((count) => {
+      if (!stopped) onCount(count);
+    });
+  };
+  poll();
+  const interval = setInterval(poll, VIEWER_COUNT_POLL_MS);
   return () => {
     stopped = true;
-    clearInterval(recount);
-    unsub();
+    clearInterval(interval);
   };
 }
 
 /**
  * React hook: the live viewer count for a match, or null while
  * unknown/unavailable. With `register` (the broadcast page) this
- * tab also heartbeats its own presence; without it (Home cards)
- * the hook is count-only.
+ * tab also heartbeats its own presence; without it (Home cards,
+ * tournament hub) the hook is count-only — those clients poll the
+ * count but never write heartbeats.
  */
 export function useLiveViewerCount(
   matchId: string | null,

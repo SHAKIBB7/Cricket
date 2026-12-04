@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 /**
- * Bug Hunt 4 fix wave C (2026-12-02) — LiveNowSection regressions:
+ * Bug Hunt 4 fix wave C (2026-12-02) — LiveNowSection regressions.
+ * Phase 5.2b: the component under test is now LiveNowSectionLive
+ * (the Firestore-backed implementation); LiveNowSection is the
+ * idle-deferring shell, covered by live-now-section-deferral.test.tsx.
  *  - C-LOW-4: when both teams of a live match share one display
  *    name, the Home card must show BOTH innings' scores (the
  *    second row used to repeat the first innings because rows
@@ -49,7 +52,7 @@ vi.mock('next/link', () => ({
   ),
 }));
 
-import { LiveNowSection } from '@/components/live/LiveNowSection';
+import { LiveNowSectionLive } from '@/components/live/LiveNowSectionLive';
 
 function innings(over: Record<string, unknown>) {
   return {
@@ -187,7 +190,7 @@ function superOverDoc(): LiveMatchDocument {
   } as unknown as LiveMatchDocument;
 }
 
-describe('LiveNowSection — Bug Hunt 4 fix wave C', () => {
+describe('LiveNowSectionLive — Bug Hunt 4 fix wave C', () => {
   let container: HTMLDivElement;
   let root: Root;
 
@@ -207,7 +210,7 @@ describe('LiveNowSection — Bug Hunt 4 fix wave C', () => {
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     try {
       act(() => {
-        root.render(<LiveNowSection />);
+        root.render(<LiveNowSectionLive />);
       });
       expect(watch.cb).toBeTypeOf('function');
       act(() => {
@@ -229,7 +232,7 @@ describe('LiveNowSection — Bug Hunt 4 fix wave C', () => {
 
   it('Bug Hunt 5 C5-2: a super-over innings is the row score — the stale first innings no longer poses as live', () => {
     act(() => {
-      root.render(<LiveNowSection />);
+      root.render(<LiveNowSectionLive />);
     });
     expect(watch.cb).toBeTypeOf('function');
     act(() => {

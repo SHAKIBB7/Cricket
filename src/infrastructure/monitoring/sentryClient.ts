@@ -8,6 +8,14 @@
  * owner creates the Sentry project and sets the DSN later; no code
  * change is needed to switch monitoring on.
  *
+ * Phase 5.2b (performance trims): the SDK itself is now loaded with
+ * a dynamic import() INSIDE the env check. Previously this module
+ * statically imported @sentry/nextjs, which put the ~52 KB gz SDK
+ * chunk in every route's initial bundle even though it could never
+ * initialise without a DSN. With no DSN configured the import never
+ * fires and the SDK chunk is fetched by nobody; with a DSN it loads
+ * a beat later from ErrorReporterMount's effect, exactly as before.
+ *
  * Error-only capture by design: no performance tracing
  * (tracesSampleRate 0) and no session replay (both replay rates 0) —
  * privacy for users and headroom on the free-tier quota.
@@ -17,26 +25,37 @@
  * buffer stays on-device for support sessions, Sentry is the
  * aggregate production view.
  */
-import * as Sentry from '@sentry/nextjs';
 
-let initialised = false;
+let initStarted = false;
 
 /**
  * Initialise Sentry in the browser. Idempotent and browser-only:
  * calling it on the server, twice, or without a DSN is a no-op.
+ * Async since Phase 5.2b (the SDK is dynamic-imported); callers
+ * fire-and-forget from an effect.
  */
-export function initSentryClient(): void {
-  if (initialised) return;
+export async function initSentryClient(): Promise<void> {
+  if (initStarted) return;
   if (typeof window === 'undefined') return;
   const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
   if (!dsn) return;
-  Sentry.init({
-    dsn,
-    // Error-only: no tracing, no replay (see header).
-    tracesSampleRate: 0,
-    replaysSessionSampleRate: 0,
-    replaysOnErrorSampleRate: 0,
-    environment: process.env.NODE_ENV,
-  });
-  initialised = true;
+  // Set the guard BEFORE the await: an async function's body runs
+  // synchronously up to its first await, so two back-to-back calls
+  // still initialise exactly once.
+  initStarted = true;
+  try {
+    const Sentry = await import('@sentry/nextjs');
+    Sentry.init({
+      dsn,
+      // Error-only: no tracing, no replay (see header).
+      tracesSampleRate: 0,
+      replaysSessionSampleRate: 0,
+      replaysOnErrorSampleRate: 0,
+      environment: process.env.NODE_ENV,
+    });
+  } catch {
+    // Monitoring must never break the app: a failed chunk load
+    // (offline first visit) simply leaves Sentry off for the
+    // session, like the unconfigured case.
+  }
 }

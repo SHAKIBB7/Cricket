@@ -62,7 +62,6 @@ import {
   isSharedWithUser,
 } from '@/domain/cricket/matchSharing';
 import {
-  MatchScorersPanel,
   ScoringClaimBanner,
   sharingReasonKey,
 } from '@/components/scoring/MatchScorersPanel';
@@ -119,6 +118,15 @@ const DlsModal = dynamic(
 );
 const OutModal = dynamic(
   () => import('@/components/modals/OutModal').then((mod) => mod.OutModal),
+  { ssr: false }
+);
+// Phase 5.2b: the Scorers panel renders only inside the Match
+// Info modal — dynamic-import it (with the MatchSharingService
+// chain) instead of carrying it in the score route's initial
+// bundle. The claim banner stays static: it is a first-paint
+// element for shared scorers.
+const MatchScorersPanel = dynamic(
+  () => import('@/components/scoring/MatchScorersPanelBody').then((mod) => mod.MatchScorersPanel),
   { ssr: false }
 );
 const PlayerSelectionModal = dynamic(

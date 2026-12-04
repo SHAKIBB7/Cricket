@@ -9,6 +9,12 @@
  *      in a server (window-less) environment.
  * Hermetic: @sentry/nextjs is mocked and modules are re-imported
  * fresh per case so the modules' idempotency flags reset.
+ *
+ * Phase 5.2b: init is async — the SDK is dynamic-imported inside
+ * the env check — so every case awaits the init call before
+ * asserting on the mock. The behavioural contract is unchanged:
+ * no DSN → the SDK module is never even imported (asserted via
+ * the init mock staying silent); DSN → exactly one init.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -37,7 +43,7 @@ describe('Sentry monitoring (Phase 0.4, env-gated)', () => {
     const { initSentryClient } = await import(
       '@/infrastructure/monitoring/sentryClient'
     );
-    initSentryClient();
+    await initSentryClient();
     expect(await sentryInitMock()).not.toHaveBeenCalled();
   });
 
@@ -47,7 +53,7 @@ describe('Sentry monitoring (Phase 0.4, env-gated)', () => {
     const { initSentryServer } = await import(
       '@/infrastructure/monitoring/sentryServer'
     );
-    initSentryServer();
+    await initSentryServer();
     expect(await sentryInitMock()).not.toHaveBeenCalled();
   });
 
@@ -56,7 +62,7 @@ describe('Sentry monitoring (Phase 0.4, env-gated)', () => {
     const { initSentryClient } = await import(
       '@/infrastructure/monitoring/sentryClient'
     );
-    initSentryClient();
+    await initSentryClient();
     const init = await sentryInitMock();
     expect(init).toHaveBeenCalledTimes(1);
     expect(init).toHaveBeenCalledWith(
@@ -75,7 +81,7 @@ describe('Sentry monitoring (Phase 0.4, env-gated)', () => {
     const { initSentryServer } = await import(
       '@/infrastructure/monitoring/sentryServer'
     );
-    initSentryServer();
+    await initSentryServer();
     const init = await sentryInitMock();
     expect(init).toHaveBeenCalledTimes(1);
     expect(init).toHaveBeenCalledWith(
@@ -94,7 +100,7 @@ describe('Sentry monitoring (Phase 0.4, env-gated)', () => {
     const { initSentryServer } = await import(
       '@/infrastructure/monitoring/sentryServer'
     );
-    initSentryServer();
+    await initSentryServer();
     const init = await sentryInitMock();
     expect(init).toHaveBeenCalledTimes(1);
     expect(init).toHaveBeenCalledWith(
@@ -107,8 +113,8 @@ describe('Sentry monitoring (Phase 0.4, env-gated)', () => {
     const { initSentryClient } = await import(
       '@/infrastructure/monitoring/sentryClient'
     );
-    initSentryClient();
-    initSentryClient();
+    await initSentryClient();
+    await initSentryClient();
     expect(await sentryInitMock()).toHaveBeenCalledTimes(1);
   });
 
@@ -118,7 +124,7 @@ describe('Sentry monitoring (Phase 0.4, env-gated)', () => {
     const { initSentryClient } = await import(
       '@/infrastructure/monitoring/sentryClient'
     );
-    initSentryClient();
+    await initSentryClient();
     expect(await sentryInitMock()).not.toHaveBeenCalled();
   });
 });
