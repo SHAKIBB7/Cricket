@@ -93,6 +93,11 @@ export interface ZonedBallPayload {
   isWicket?: boolean;
   dismissedBatter?: string;
   dismissalType?: string;
+  /** Phase 1 (Player ID): stable saved-team ids stamped by the
+   * engine at emit time when known. Absent on legacy payloads —
+   * aggregations key by `strikerPlayerId ?? name`. */
+  strikerPlayerId?: string;
+  dismissedPlayerId?: string;
   /** Who was dismissed on a wicket ball: false means the
    * NON-striker (e.g. a run out at the other end). scoreBall
    * stamps it inside every ball's ballInput; editHistoricalBall
@@ -160,19 +165,31 @@ export function addBallToWagon(agg: WagonAggregate, p: ZonedBallPayload): WagonA
  * name variants. Without it, every batter is aggregated together.
  * Returns null when no zoned shot exists at all, so callers can
  * hide the section entirely.
+ *
+ * Phase 1 (Player ID): when `batterIds` is also given (the player's
+ * stable saved-team id), a payload carrying a `strikerPlayerId`
+ * stamp matches on the ID — a same-named teammate's stamped balls
+ * never fold in, even though his name matches. Payloads without a
+ * stamp (legacy logs) fall back to the name set, so callers that
+ * pass names only see exactly the old behaviour.
  */
 export function aggregateWagonFromEvents(
   events: readonly DomainEvent[],
   batterNames?: ReadonlySet<string>,
+  batterIds?: ReadonlySet<string>,
 ): WagonAggregate | null {
   const wanted = batterNames
     ? new Set([...batterNames].map((n) => cleanPlayerName(n).toLowerCase()))
     : null;
+  const wantedIds = batterIds && batterIds.size > 0 ? batterIds : null;
   const agg = emptyWagonAggregate();
   for (const ev of events) {
     if (ev.type !== 'BALL_SCORED') continue;
     const p = (ev.payload ?? {}) as ZonedBallPayload;
-    if (wanted) {
+    if (wantedIds && p.strikerPlayerId) {
+      // Stamped ball: identity decides, the name set does not.
+      if (!wantedIds.has(p.strikerPlayerId)) continue;
+    } else if (wanted) {
       const striker = cleanPlayerName(p.striker ?? '').toLowerCase();
       if (!striker || !wanted.has(striker)) continue;
     }
@@ -291,6 +308,7 @@ export function aggregateWagonFromEventsForTeam(
   events: readonly DomainEvent[],
   batterNames: ReadonlySet<string>,
   teamName: string,
+  batterIds?: ReadonlySet<string>,
 ): WagonAggregate | null {
   const teamKey = cleanTeamKey(teamName);
   if (!teamKey) return null;
@@ -318,7 +336,7 @@ export function aggregateWagonFromEventsForTeam(
     const n = typeof p.inningsNumber === 'number' ? p.inningsNumber : currentInnings;
     if (ownInnings.has(n)) scoped.push(ev);
   }
-  return aggregateWagonFromEvents(scoped, batterNames);
+  return aggregateWagonFromEvents(scoped, batterNames, batterIds);
 }
 
 /** Per-batter wagon aggregates for one innings' ball payloads (the
@@ -326,6 +344,9 @@ export function aggregateWagonFromEventsForTeam(
  * in first-appearance order. Returns null when nobody has one. */
 export interface WagonBatterAggregate {
   name: string;
+  /** Phase 1 (Player ID): stable saved-team id of the batter whose
+   * spell this is, when the payloads carried the stamp. */
+  playerId?: string;
   runsByZone: number[];
   /** Zoned deliveries per zone, always length 8. */
   shotsByZone: number[];
@@ -337,32 +358,41 @@ export function aggregateWagonByBatter(
 ): WagonBatterAggregate[] | null {
   // Bug hunt 4 B-LOW-5: keying by name alone merged two DISTINCT
   // same-named batters of one innings into a single entry. The
-  // payloads carry no player id, but they do carry the dismissal:
-  // a batter who is out cannot bat again in the innings, so when
-  // a name is dismissed its spell closes and the name's next zoned
-  // ball opens a NEW entry (duplicate display names, mirroring
-  // the scorecard's two lines for the two players). A retired-hurt
-  // batter is the exception — not out, may resume — so a hurt
-  // retirement never closes a spell. One refinement (bug hunt 5
-  // D5-7): a same-name NON-striker run out does not close the
-  // striker's spell — the payload's isStrikerOut flag says the
-  // striker was not the man out. Two same-named batters at the
-  // crease TOGETHER, alternating strike with no dismissal between
-  // their balls, remain indistinguishable from name-only payloads
-  // and still share an entry; separating those needs player ids
-  // in the payload, which the live view does not carry.
-  const entries: { name: string; agg: WagonAggregate }[] = [];
-  const currentByName = new Map<string, WagonAggregate>();
-  const dismissedNames = new Set<string>();
+  // payloads carry the dismissal: a batter who is out cannot bat
+  // again in the innings, so when a name is dismissed its spell
+  // closes and the name's next zoned ball opens a NEW entry
+  // (duplicate display names, mirroring the scorecard's two lines
+  // for the two players). A retired-hurt batter is the exception
+  // — not out, may resume — so a hurt retirement never closes a
+  // spell. One refinement (bug hunt 5 D5-7): a same-name
+  // NON-striker run out does not close the striker's spell — the
+  // payload's isStrikerOut flag says the striker was not the man
+  // out. Two same-named batters at the crease TOGETHER, alternating
+  // strike with no dismissal between their balls, were
+  // indistinguishable from name-only payloads and shared an entry;
+  // Phase 1 payload stamps (strikerPlayerId) separate exactly
+  // that case, and unstamped payloads keep the name behaviour.
+  // Phase 1 (Player ID): the spell-tracking keys are now
+  // `strikerPlayerId ?? name` / `dismissedPlayerId ?? name` — the
+  // spell-split logic itself is unchanged, so two same-named
+  // batters carrying DIFFERENT stable ids hold separate entries
+  // even at the crease together, while unstamped (legacy) payloads
+  // key by name exactly as before.
+  const entries: { name: string; playerId?: string; agg: WagonAggregate }[] = [];
+  const currentByKey = new Map<string, WagonAggregate>();
+  const dismissedKeys = new Set<string>();
   for (const p of payloads) {
     const name = (p.striker ?? '').trim();
     if (name && zonedBatRuns(p) !== null) {
-      let agg = currentByName.get(name);
-      if (!agg || dismissedNames.has(name)) {
+      const spellKey = p.strikerPlayerId ?? name;
+      let agg = currentByKey.get(spellKey);
+      if (!agg || dismissedKeys.has(spellKey)) {
         agg = emptyWagonAggregate();
-        entries.push({ name, agg });
-        currentByName.set(name, agg);
-        dismissedNames.delete(name);
+        const entry: { name: string; playerId?: string; agg: WagonAggregate } = { name, agg };
+        if (p.strikerPlayerId) entry.playerId = p.strikerPlayerId;
+        entries.push(entry);
+        currentByKey.set(spellKey, agg);
+        dismissedKeys.delete(spellKey);
       }
       addBallToWagon(agg, p);
     }
@@ -382,22 +412,33 @@ export function aggregateWagonByBatter(
           // name-only payloads — the documented limit above.) When
           // the flag is absent (pre-stamp payloads) the name-only
           // behaviour stands and the dismissal closes the name.
+          // Phase 1: the guard is expressed on the spell KEYS —
+          // the striker's spell is spared only when the key about
+          // to close IS the striker's own key. With ids stamped, a
+          // same-named non-striker's dismissal carries his own id,
+          // so it closes his own spell and never the striker's.
           const strikerName = (p.striker ?? '').trim();
+          const dismissedKey = p.dismissedPlayerId ?? dismissed;
+          const strikerKey = p.strikerPlayerId ?? strikerName;
           const strikerWasOut = p.isStrikerOut ?? p.ballInput?.isStrikerOut;
-          if (!(dismissed === strikerName && strikerWasOut === false)) {
-            dismissedNames.add(dismissed);
+          if (!(dismissedKey === strikerKey && strikerWasOut === false)) {
+            dismissedKeys.add(dismissedKey);
           }
         }
       }
     }
   }
   if (entries.length === 0) return null;
-  return entries.map((e) => ({
-    name: e.name,
-    runsByZone: e.agg.runsByZone,
-    shotsByZone: e.agg.shotsByZone,
-    shots: e.agg.totalShots,
-  }));
+  return entries.map((e) => {
+    const out: WagonBatterAggregate = {
+      name: e.name,
+      runsByZone: e.agg.runsByZone,
+      shotsByZone: e.agg.shotsByZone,
+      shots: e.agg.totalShots,
+    };
+    if (e.playerId) out.playerId = e.playerId;
+    return out;
+  });
 }
 
 /** The strongest zone of an aggregate (most runs; ties break to

@@ -4,10 +4,13 @@
  * Career stats aggregate from scorecards, but shot zones live in
  * the ball-event logs (Dexie `match_events`), so the wagon loads
  * separately: for every match the player appeared in, fetch its
- * events and fold the player's zoned shots (matched by recorded
- * name variants — BALL_SCORED payloads carry names, not ids) into
- * one aggregate. Returns null when the player has no zoned shot
- * anywhere, so the profile hides the section entirely.
+ * events and fold the player's zoned shots into one aggregate.
+ * Matching is by recorded name variants, upgraded by Phase 1:
+ * when the career player carries a stable id, payloads stamped
+ * with `strikerPlayerId` match on the id (unstamped legacy balls
+ * still fall back to the name variants). Returns null when the
+ * player has no zoned shot anywhere, so the profile hides the
+ * section entirely.
  *
  * Bug hunt 4 D-MED-3: the fold is scoped to the innings the
  * player's OWN team batted in that match (the appearance's
@@ -40,6 +43,9 @@ export async function loadCareerWagon(
     '@/infrastructure/storage/MatchRepository'
   );
   const names = new Set(player.nameVariants);
+  // Phase 1: the career player knows its stable id — pass it so
+  // stamped payloads match by identity, not by name.
+  const ids = player.playerId ? new Set([player.playerId]) : undefined;
   let total: WagonAggregate | null = null;
   for (const app of player.appearances) {
     // Without the player's team for this match there is no way to
@@ -48,7 +54,7 @@ export async function loadCareerWagon(
     try {
       const matchEvents = await MatchRepository.getEventsForMatch(app.matchId);
       if (!matchEvents || matchEvents.length === 0) continue;
-      const agg = aggregateWagonFromEventsForTeam(matchEvents, names, app.teamFor);
+      const agg = aggregateWagonFromEventsForTeam(matchEvents, names, app.teamFor, ids);
       if (!agg) continue;
       total = total
         ? mergeWagonAggregate(total, agg)

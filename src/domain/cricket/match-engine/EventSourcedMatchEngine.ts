@@ -122,6 +122,14 @@ export class EventSourcedMatchEngine {
  strikerName?: string;
  nonStrikerName?: string;
  bowlerName?: string;
+ // Phase 1 (Player ID): stable ids of the SELECTED innings-1
+ // openers/bowler when the caller knows them. Forwarded to
+ // createEmptyInnings as openerIds and stamped onto the
+ // MATCH_CREATED payload so fromEvents replay restores them;
+ // absent ids keep the legacy squad name lookup exactly.
+ strikerPlayerId?: string;
+ nonStrikerPlayerId?: string;
+ bowlerPlayerId?: string;
  strikerHand?: BattingHand;
  nonStrikerHand?: BattingHand;
  venue?: string;
@@ -237,7 +245,12 @@ export class EventSourcedMatchEngine {
       config.nonStrikerName,
       config.bowlerName,
       config.strikerHand,
-      config.nonStrikerHand
+      config.nonStrikerHand,
+      {
+        strikerPlayerId: config.strikerPlayerId,
+        nonStrikerPlayerId: config.nonStrikerPlayerId,
+        bowlerPlayerId: config.bowlerPlayerId,
+      }
     );
   }
 
@@ -265,6 +278,9 @@ export class EventSourcedMatchEngine {
       strikerName: config.strikerName,
       nonStrikerName: config.nonStrikerName,
       bowlerName: config.bowlerName,
+      ...(config.strikerPlayerId ? { strikerPlayerId: config.strikerPlayerId } : {}),
+      ...(config.nonStrikerPlayerId ? { nonStrikerPlayerId: config.nonStrikerPlayerId } : {}),
+      ...(config.bowlerPlayerId ? { bowlerPlayerId: config.bowlerPlayerId } : {}),
       strikerHand: config.strikerHand,
       nonStrikerHand: config.nonStrikerHand,
       venue: this.venue,
@@ -286,6 +302,9 @@ export class EventSourcedMatchEngine {
  strikerName?: string;
  nonStrikerName?: string;
  bowlerName?: string;
+ strikerPlayerId?: string;
+ nonStrikerPlayerId?: string;
+ bowlerPlayerId?: string;
  strikerHand?: BattingHand;
  nonStrikerHand?: BattingHand;
  venue?: string;
@@ -337,7 +356,12 @@ export class EventSourcedMatchEngine {
  config.nonStrikerName,
  config.bowlerName,
  config.strikerHand,
- config.nonStrikerHand
+ config.nonStrikerHand,
+ {
+  strikerPlayerId: config.strikerPlayerId,
+  nonStrikerPlayerId: config.nonStrikerPlayerId,
+  bowlerPlayerId: config.bowlerPlayerId,
+ }
 );
 
   engine.emitEvent('INNINGS_STARTED', {
@@ -350,6 +374,9 @@ export class EventSourcedMatchEngine {
   strikerName: config.strikerName,
   nonStrikerName: config.nonStrikerName,
   bowlerName: config.bowlerName,
+  ...(config.strikerPlayerId ? { strikerPlayerId: config.strikerPlayerId } : {}),
+  ...(config.nonStrikerPlayerId ? { nonStrikerPlayerId: config.nonStrikerPlayerId } : {}),
+  ...(config.bowlerPlayerId ? { bowlerPlayerId: config.bowlerPlayerId } : {}),
   strikerHand: config.strikerHand,
   nonStrikerHand: config.nonStrikerHand,
   venue: config.venue,
@@ -466,7 +493,17 @@ export class EventSourcedMatchEngine {
  nonStrikerName?: string,
  bowlerName?: string,
  strikerHand?: BattingHand,
- nonStrikerHand?: BattingHand
+ nonStrikerHand?: BattingHand,
+ // Phase 1 (Player ID): stable ids of the SELECTED openers/bowler
+ // when the caller knows them (INNINGS_STARTED payload stamps).
+ // Present ids win over the squad name lookup, so two same-named
+ // squad members no longer share the first one's id; absent ids
+ // keep the legacy name-lookup behaviour exactly.
+ openerIds?: {
+  strikerPlayerId?: string;
+  nonStrikerPlayerId?: string;
+  bowlerPlayerId?: string;
+ }
 ): InningsData {
  const totalPlayers = this.maxPlayers;
  const players: Player[] = [];
@@ -474,9 +511,15 @@ export class EventSourcedMatchEngine {
  for (let i = 0; i < totalPlayers; i++) {
  const openerName =
   i === 0 ? strikerName?.trim() || 'Batter 1' : i === 1 ? nonStrikerName?.trim() || 'Batter 2' : '';
+ const openerId =
+  i === 0
+   ? openerIds?.strikerPlayerId || this.squadPlayerId(battingTeam, openerName)
+   : i === 1
+    ? openerIds?.nonStrikerPlayerId || this.squadPlayerId(battingTeam, openerName)
+    : undefined;
  players.push({
  id: `p_${inningsNumber}_${i + 1}`,
- playerId: i < 2 ? this.squadPlayerId(battingTeam, openerName) : undefined,
+ playerId: openerId,
  name: openerName,
  battingHand:
   i === 0 ? strikerHand || 'Right-hand Batsman' : i === 1 ? nonStrikerHand || 'Right-hand Batsman' : 'Right-hand Batsman',
@@ -496,7 +539,7 @@ export class EventSourcedMatchEngine {
  const bowlers: Bowler[] = [
  {
  id: `b_${inningsNumber}_1`,
- playerId: this.squadPlayerId(bowlingTeam, bowlerName?.trim() || 'Bowler 1'),
+ playerId: openerIds?.bowlerPlayerId || this.squadPlayerId(bowlingTeam, bowlerName?.trim() || 'Bowler 1'),
  name: bowlerName?.trim() || 'Bowler 1',
  ballsBowled: 0,
  maidens: 0,
@@ -527,6 +570,8 @@ export class EventSourcedMatchEngine {
  currentPartnership: {
  batter1: players[0].name,
  batter2: players[1].name,
+ ...(players[0].playerId ? { batter1Id: players[0].playerId } : {}),
+ ...(players[1].playerId ? { batter2Id: players[1].playerId } : {}),
  runs: 0,
  balls: 0,
  },
@@ -539,6 +584,23 @@ export class EventSourcedMatchEngine {
  isOverComplete: false,
  isFreeHit: false,
  };
+ }
+
+ /**
+  * Phase 1 (Player ID): refresh the current partnership's pair
+  * from the crease records — names (as before) plus the stable
+  * playerIds when the records carry them, so partnership
+  * consumers can key by `batterId ?? name`. Ids are assigned
+  * (possibly undefined) rather than deleted so a resumed/rotated
+  * pair never keeps a previous occupant's id.
+  */
+ private syncPartnershipPair(inn: InningsData): void {
+ const striker = inn.players[inn.strikerIdx];
+ const nonStriker = inn.players[inn.nonStrikerIdx];
+ inn.currentPartnership.batter1 = striker.name;
+ inn.currentPartnership.batter2 = nonStriker.name;
+ inn.currentPartnership.batter1Id = striker.playerId;
+ inn.currentPartnership.batter2Id = nonStriker.playerId;
  }
 
  public saveSnapshot(): void {
@@ -636,6 +698,7 @@ export class EventSourcedMatchEngine {
   const DERIVED_FIELDS = [
    'overNumber', 'ballNumber', 'totalRunsGained', 'isLegalBall',
    'score', 'wickets', 'overs', 'striker', 'bowler', 'dismissedBatter',
+   'strikerPlayerId', 'bowlerPlayerId', 'dismissedPlayerId',
   ] as const;
   for (const n of [1, 2] as const) {
    const storedBalls = this.events.filter(
@@ -765,6 +828,7 @@ export class EventSourcedMatchEngine {
   const DERIVED_FIELDS = [
    'overNumber', 'ballNumber', 'totalRunsGained', 'isLegalBall',
    'score', 'wickets', 'overs', 'striker', 'bowler', 'dismissedBatter',
+   'strikerPlayerId', 'bowlerPlayerId', 'dismissedPlayerId',
   ] as const;
   for (const n of [1, 2] as const) {
    const storedBalls = this.events.filter(
@@ -873,18 +937,48 @@ export class EventSourcedMatchEngine {
   });
  }
 
- public validateBowlerSelection(bowlerName: string): { allowed: boolean; reason?: string } {
+ /**
+  * Phase 1 (Player ID): resolve a bowler record index id-first.
+  * With a stable id supplied, an exact playerId match wins; a
+  * same-named record with NO id yet is the same person (the
+  * pre-threading case) and may be claimed; a same-named record
+  * carrying a DIFFERENT id is a different person and is never
+  * merged into (-1 → caller creates a fresh record). Without an
+  * id this is exactly the legacy name lookup.
+  */
+ private resolveBowlerIndex(inn: InningsData, formatted: string, bowlerPlayerId?: string): number {
+  if (bowlerPlayerId) {
+   const byId = inn.bowlers.findIndex((b) => !!b.playerId && b.playerId === bowlerPlayerId);
+   if (byId !== -1) return byId;
+   const byName = inn.bowlers.findIndex(
+    (b) => b.name.trim().toLowerCase() === formatted.toLowerCase()
+   );
+   if (byName !== -1 && !inn.bowlers[byName].playerId) return byName;
+   return -1;
+  }
+  return inn.bowlers.findIndex((b) => b.name.trim().toLowerCase() === formatted.toLowerCase());
+ }
+
+ public validateBowlerSelection(
+  bowlerName: string,
+  bowlerPlayerId?: string
+ ): { allowed: boolean; reason?: string } {
   const formatted = bowlerName.trim();
   if (!formatted) {
    return { allowed: false, reason: 'Bowler name cannot be empty.' };
   }
   const inn = this.currentInnings;
-  const isBackToBack = (
-   inn.lastCompletedOverBowlerIdx >= 0 &&
-   inn.lastCompletedOverBowlerIdx < inn.bowlers.length &&
-   inn.bowlers[inn.lastCompletedOverBowlerIdx].name.trim().toLowerCase() === formatted.toLowerCase()
+  const lastBowler =
+   inn.lastCompletedOverBowlerIdx >= 0 && inn.lastCompletedOverBowlerIdx < inn.bowlers.length
+    ? inn.bowlers[inn.lastCompletedOverBowlerIdx]
+    : undefined;
+  const isBackToBack = !!lastBowler && (
+   bowlerPlayerId && lastBowler.playerId
+    ? lastBowler.playerId === bowlerPlayerId
+    : lastBowler.name.trim().toLowerCase() === formatted.toLowerCase()
   );
-  const existing = inn.bowlers.find((b) => b.name.trim().toLowerCase() === formatted.toLowerCase());
+  const existingIdx = this.resolveBowlerIndex(inn, formatted, bowlerPlayerId);
+  const existing = existingIdx !== -1 ? inn.bowlers[existingIdx] : undefined;
   const ballsBowled = existing ? existing.ballsBowled : 0;
 
   return BowlingLimiter.validateBowler(
@@ -899,11 +993,14 @@ export class EventSourcedMatchEngine {
   return this.validateBowlerSelection(bowlerName).allowed;
  }
 
- public changeBowler(newBowlerName: string): { success: boolean; reason?: string } {
+ public changeBowler(
+  newBowlerName: string,
+  bowlerPlayerId?: string
+ ): { success: boolean; reason?: string } {
   const formatted = newBowlerName.trim();
   if (!formatted) return { success: false, reason: 'Bowler name cannot be empty.' };
 
-  const validation = this.validateBowlerSelection(formatted);
+  const validation = this.validateBowlerSelection(formatted, bowlerPlayerId);
   if (!validation.allowed) {
    return { success: false, reason: validation.reason };
   }
@@ -911,20 +1008,21 @@ export class EventSourcedMatchEngine {
   this.saveSnapshot();
   const inn = this.currentInnings;
 
-  const existingIdx = inn.bowlers.findIndex(
-   (b) => b.name.toLowerCase() === formatted.toLowerCase()
-  );
+  // Phase 1: id-first resolution — a supplied stable id selects
+  // THAT bowler's record even when a same-named record exists.
+  const existingIdx = this.resolveBowlerIndex(inn, formatted, bowlerPlayerId);
 
   if (existingIdx !== -1) {
    inn.currentBowlerIdx = existingIdx;
    // F9-β3: backfill identity for records created before threading.
    if (!inn.bowlers[existingIdx].playerId) {
-    inn.bowlers[existingIdx].playerId = this.squadPlayerId(inn.bowlingTeam, formatted);
+    inn.bowlers[existingIdx].playerId =
+     bowlerPlayerId || this.squadPlayerId(inn.bowlingTeam, formatted);
    }
   } else {
    inn.bowlers.push({
     id: `b_${inn.inningsNumber}_${inn.bowlers.length + 1}`,
-    playerId: this.squadPlayerId(inn.bowlingTeam, formatted),
+    playerId: bowlerPlayerId || this.squadPlayerId(inn.bowlingTeam, formatted),
     name: formatted,
     ballsBowled: 0,
     maidens: 0,
@@ -945,7 +1043,10 @@ export class EventSourcedMatchEngine {
   inn.isOverComplete = false;
   this.updatedAt = new Date().toISOString();
 
-  this.emitEvent('BOWLER_CHANGED', { bowlerName: formatted });
+  this.emitEvent('BOWLER_CHANGED', {
+   bowlerName: formatted,
+   ...(bowlerPlayerId ? { bowlerPlayerId } : {}),
+  });
   return { success: true };
  }
 
@@ -1166,6 +1267,12 @@ export class EventSourcedMatchEngine {
  inn.pastPartnerships.push({
  batter1: inn.players[inn.strikerIdx].name,
  batter2: inn.players[inn.nonStrikerIdx].name,
+ ...(inn.players[inn.strikerIdx].playerId
+  ? { batter1Id: inn.players[inn.strikerIdx].playerId }
+  : {}),
+ ...(inn.players[inn.nonStrikerIdx].playerId
+  ? { batter2Id: inn.players[inn.nonStrikerIdx].playerId }
+  : {}),
  runs: inn.currentPartnership.runs,
  balls: inn.currentPartnership.balls,
  });
@@ -1197,8 +1304,7 @@ export class EventSourcedMatchEngine {
   inn.nextPlayerIdx++;
  }
 
- inn.currentPartnership.batter1 = inn.players[inn.strikerIdx].name;
- inn.currentPartnership.batter2 = inn.players[inn.nonStrikerIdx].name;
+ this.syncPartnershipPair(inn);
 
  this.updatedAt = new Date().toISOString();
  }
@@ -1226,6 +1332,12 @@ export class EventSourcedMatchEngine {
  inn.pastPartnerships.push({
  batter1: inn.players[inn.strikerIdx].name,
  batter2: inn.players[inn.nonStrikerIdx].name,
+ ...(inn.players[inn.strikerIdx].playerId
+  ? { batter1Id: inn.players[inn.strikerIdx].playerId }
+  : {}),
+ ...(inn.players[inn.nonStrikerIdx].playerId
+  ? { batter2Id: inn.players[inn.nonStrikerIdx].playerId }
+  : {}),
  runs: inn.currentPartnership.runs,
  balls: inn.currentPartnership.balls,
  });
@@ -1263,8 +1375,7 @@ export class EventSourcedMatchEngine {
   inn.nextPlayerIdx++;
  }
 
- inn.currentPartnership.batter1 = inn.players[inn.strikerIdx].name;
- inn.currentPartnership.batter2 = inn.players[inn.nonStrikerIdx].name;
+ this.syncPartnershipPair(inn);
 
  this.updatedAt = new Date().toISOString();
  this.emitEvent('BATTER_RETIRED', { player: retiredPlayer.name, type, isStriker });
@@ -1348,8 +1459,7 @@ export class EventSourcedMatchEngine {
  } else {
   inn.nonStrikerIdx = resumeIdx;
  }
- inn.currentPartnership.batter1 = inn.players[inn.strikerIdx].name;
- inn.currentPartnership.batter2 = inn.players[inn.nonStrikerIdx].name;
+ this.syncPartnershipPair(inn);
  this.updatedAt = new Date().toISOString();
  this.emitEvent('BATTER_RESUMED', {
   player: inn.players[resumeIdx].name,
@@ -1430,6 +1540,11 @@ export class EventSourcedMatchEngine {
   // striker, so the live feed credited odd runs to the partner and
   // wickets to the incoming batter.
   const facerName = inn.players[inn.strikerIdx]?.name;
+  // Phase 1 (Player ID): the same pre-mutation capture for the
+  // stable identities — the BALL_SCORED payload stamps these so
+  // payload-reading aggregators can key by id instead of name.
+  const facerPlayerId = inn.players[inn.strikerIdx]?.playerId;
+  const bowlerPlayerId = inn.bowlers[inn.currentBowlerIdx]?.playerId;
 
  let {
  runsScored,
@@ -1441,6 +1556,7 @@ export class EventSourcedMatchEngine {
  dismissalType,
  fielderName,
  newBatsmanName,
+ newBatsmanId,
  isStrikerOut = true,
  } = input;
 
@@ -1612,11 +1728,13 @@ export class EventSourcedMatchEngine {
 
  // ── WICKET HANDLING ──
  let dismissedBatterName: string | undefined;
+ let dismissedPlayerId: string | undefined;
  if (isWicket) {
  const outIdx = isStrikerOut ? inn.strikerIdx : inn.nonStrikerIdx;
  inn.players[outIdx] = { ...inn.players[outIdx] };
  const dismissedPlayer = inn.players[outIdx];
  dismissedBatterName = dismissedPlayer.name;
+ dismissedPlayerId = dismissedPlayer.playerId;
  const fielder = fielderName?.trim();
 
  let dismissalText = dismissalType || '';
@@ -1644,6 +1762,12 @@ export class EventSourcedMatchEngine {
  inn.pastPartnerships.push({
  batter1: inn.players[inn.strikerIdx].name,
  batter2: inn.players[inn.nonStrikerIdx].name,
+ ...(inn.players[inn.strikerIdx].playerId
+  ? { batter1Id: inn.players[inn.strikerIdx].playerId }
+  : {}),
+ ...(inn.players[inn.nonStrikerIdx].playerId
+  ? { batter2Id: inn.players[inn.nonStrikerIdx].playerId }
+  : {}),
  runs: inn.currentPartnership.runs,
  balls: inn.currentPartnership.balls,
  });
@@ -1702,9 +1826,11 @@ export class EventSourcedMatchEngine {
   inn.players[inn.nextPlayerIdx] = {
    ...inn.players[inn.nextPlayerIdx],
    name: incomingName,
-   // F9-β3: stamp the stable identity when the incoming batter is a
-   // squad member; free-typed names keep no playerId.
-   playerId: this.squadPlayerId(inn.team, incomingName),
+   // Phase 1: an explicitly selected incoming batter's stable id
+   // wins; otherwise F9-β3 applies — stamp the identity when the
+   // incoming batter is a squad member; free-typed names keep
+   // no playerId.
+   playerId: newBatsmanId || this.squadPlayerId(inn.team, incomingName),
   };
 
  if (isStrikerOut) {
@@ -1716,8 +1842,7 @@ export class EventSourcedMatchEngine {
   }
  }
 
- inn.currentPartnership.batter1 = inn.players[inn.strikerIdx].name;
- inn.currentPartnership.batter2 = inn.players[inn.nonStrikerIdx].name;
+ this.syncPartnershipPair(inn);
 
  // MCC Law 18.11: On Caught, the incoming batter always faces the next delivery
  const isCaught = dismissalType === 'Caught';
@@ -1785,6 +1910,12 @@ export class EventSourcedMatchEngine {
  striker: facerName,
  dismissedBatter: dismissedBatterName,
  bowler: inn.bowlers[inn.currentBowlerIdx].name,
+ // Phase 1 (Player ID): stable-id stamps, present only when the
+ // record carries one (never an empty string, never the
+ // positional p_…/b_… id) — legacy/guest balls stay name-only.
+ ...(facerPlayerId ? { strikerPlayerId: facerPlayerId } : {}),
+ ...(bowlerPlayerId ? { bowlerPlayerId } : {}),
+ ...(dismissedPlayerId ? { dismissedPlayerId } : {}),
  score: inn.totalRuns,
  wickets: inn.totalWickets,
  overs: inn.oversString,
@@ -1799,6 +1930,7 @@ export class EventSourcedMatchEngine {
   dismissalType,
   fielderName,
   newBatsmanName,
+  newBatsmanId,
   isStrikerOut,
   ...(retireHurtTargetIdx >= 0 ? { isRetiredHurt: true } : {}),
   ...(shotZone !== undefined ? { shotZone } : {}),
@@ -1904,7 +2036,14 @@ export class EventSourcedMatchEngine {
  nonStrikerName?: string,
  bowlerName?: string,
  strikerHand?: BattingHand,
- nonStrikerHand?: BattingHand
+ nonStrikerHand?: BattingHand,
+ // Phase 1 (Player ID): stable ids of the selected openers/bowler
+ // when known (see createEmptyInnings' openerIds).
+ openerIds?: {
+  strikerPlayerId?: string;
+  nonStrikerPlayerId?: string;
+  bowlerPlayerId?: string;
+ }
 ): void {
  if (this.currentInningsNumber !== 1) return;
 
@@ -1927,7 +2066,8 @@ export class EventSourcedMatchEngine {
  nonStrikerName,
  bowlerName,
  strikerHand,
- nonStrikerHand
+ nonStrikerHand,
+ openerIds
  );
 
  // Bug hunt C-2: penalty runs awarded against the first-innings
@@ -1948,6 +2088,9 @@ export class EventSourcedMatchEngine {
  bowlerName,
  strikerHand,
  nonStrikerHand,
+ ...(openerIds?.strikerPlayerId ? { strikerPlayerId: openerIds.strikerPlayerId } : {}),
+ ...(openerIds?.nonStrikerPlayerId ? { nonStrikerPlayerId: openerIds.nonStrikerPlayerId } : {}),
+ ...(openerIds?.bowlerPlayerId ? { bowlerPlayerId: openerIds.bowlerPlayerId } : {}),
  });
  }
 
@@ -2611,6 +2754,9 @@ export class EventSourcedMatchEngine {
    strikerName: chaseEvent.payload.strikerName || p.strikerName,
    nonStrikerName: chaseEvent.payload.nonStrikerName || p.nonStrikerName,
    bowlerName: chaseEvent.payload.bowlerName || p.bowlerName,
+   strikerPlayerId: chaseEvent.payload.strikerPlayerId,
+   nonStrikerPlayerId: chaseEvent.payload.nonStrikerPlayerId,
+   bowlerPlayerId: chaseEvent.payload.bowlerPlayerId,
    strikerHand: chaseEvent.payload.strikerHand || p.strikerHand,
    nonStrikerHand: chaseEvent.payload.nonStrikerHand || p.nonStrikerHand,
    venue: p.venue,
@@ -2636,6 +2782,9 @@ export class EventSourcedMatchEngine {
    strikerName: p.strikerName,
    nonStrikerName: p.nonStrikerName,
    bowlerName: p.bowlerName,
+   strikerPlayerId: p.strikerPlayerId,
+   nonStrikerPlayerId: p.nonStrikerPlayerId,
+   bowlerPlayerId: p.bowlerPlayerId,
    strikerHand: p.strikerHand,
    nonStrikerHand: p.nonStrikerHand,
    venue: p.venue,
@@ -2668,7 +2817,12 @@ export class EventSourcedMatchEngine {
      ev.payload.nonStrikerName,
      ev.payload.bowlerName,
      ev.payload.strikerHand,
-     ev.payload.nonStrikerHand
+     ev.payload.nonStrikerHand,
+     {
+      strikerPlayerId: ev.payload.strikerPlayerId,
+      nonStrikerPlayerId: ev.payload.nonStrikerPlayerId,
+      bowlerPlayerId: ev.payload.bowlerPlayerId,
+     }
     );
    }
    engine.events.push(ev);
@@ -2687,6 +2841,7 @@ export class EventSourcedMatchEngine {
     dismissalType: ev.payload.dismissalType,
     fielderName: ev.payload.fielderName,
     newBatsmanName: ev.payload.newBatsmanName,
+    newBatsmanId: ev.payload.newBatsmanId,
     isStrikerOut: ev.payload.isStrikerOut,
    };
 
@@ -2701,7 +2856,7 @@ export class EventSourcedMatchEngine {
   }
 
   if (ev.type === 'BOWLER_CHANGED') {
-   engine.changeBowler(ev.payload.bowlerName);
+   engine.changeBowler(ev.payload.bowlerName, ev.payload.bowlerPlayerId);
    continue;
   }
 
@@ -2955,6 +3110,18 @@ export class EventSourcedMatchEngine {
    ? undefined
    : normalizeShotZone(updatedInput.shotZone ?? storedBallInput.shotZone);
 
+  // Phase 1 (Player ID): same preservation logic for the incoming
+  // batter's stable id — an edit that keeps the same incoming
+  // batter keeps his id (the edit UI may not supply one); an edit
+  // that changes who came in drops the stored id so replay falls
+  // back to the squad name lookup for the new name.
+  const preservedBatsmanId =
+   updatedInput.newBatsmanId ??
+   ((updatedInput.newBatsmanName ?? storedBallInput.newBatsmanName) ===
+   storedBallInput.newBatsmanName
+    ? storedBallInput.newBatsmanId
+    : undefined);
+
   const normalizedInput: BallInput = {
    runsScored: updatedInput.runsScored,
    isWide: updatedInput.isWide ?? false,
@@ -2967,6 +3134,7 @@ export class EventSourcedMatchEngine {
     : updatedInput.dismissalType,
    fielderName: updatedInput.fielderName,
    newBatsmanName: updatedInput.newBatsmanName,
+   newBatsmanId: preservedBatsmanId,
    isStrikerOut: updatedInput.isStrikerOut ?? true,
    ...(preserveRetiredHurt ? { isRetiredHurt: true } : {}),
    ...(preservedZone !== undefined ? { shotZone: preservedZone } : {}),
@@ -3032,6 +3200,7 @@ export class EventSourcedMatchEngine {
   const DERIVED_FIELDS = [
    'overNumber', 'ballNumber', 'totalRunsGained', 'isLegalBall',
    'score', 'wickets', 'overs', 'striker', 'bowler', 'dismissedBatter',
+   'strikerPlayerId', 'bowlerPlayerId', 'dismissedPlayerId',
   ] as const;
   for (const n of [1, 2] as const) {
    const storedBalls = this.events.filter(

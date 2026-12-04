@@ -44,6 +44,10 @@ export interface BallInput {
   dismissalType?: DismissalType;
   fielderName?: string;
   newBatsmanName?: string;
+  /** Phase 1 (Player ID): stable saved-team id of the incoming
+   * batter when the scorer selected one explicitly. Absent = the
+   * engine falls back to the squad name lookup (legacy behaviour). */
+  newBatsmanId?: string;
   isStrikerOut?: boolean;
   /** Bug hunt 2026-11-26 C-M6: set on the stored ballInput when the
    * delivery carried a Retired Hurt conversion, so replaying the log
@@ -127,6 +131,10 @@ export interface FallOfWicket {
 export interface Partnership {
  batter1: string;
  batter2: string;
+ /** Phase 1 (Player ID): stable saved-team ids of the pair when
+  *  known (optional; legacy/guest partnerships carry names only). */
+ batter1Id?: string;
+ batter2Id?: string;
  runs: number;
  balls: number;
 }
@@ -219,34 +227,6 @@ export interface CricketGround {
   namingSource?: NamingSource;
   confidenceScore?: number;
   detectionRadiusMeters?: number;
-}
-
-export interface BallPayload {
- overNumber: number;
- ballNumber: number;
- strikerId: string;
- strikerName: string;
- nonStrikerId: string;
- nonStrikerName: string;
- bowlerId: string;
- bowlerName: string;
- runsScored: number;
- isWide: boolean;
- isNoBall: boolean;
- isByes: boolean;
- isLegByes: boolean;
- isWicket: boolean;
- dismissalType?: DismissalType;
- isStrikerOut?: boolean;
- fielderName?: string;
- newBatsmanName?: string;
- isLegalDelivery: boolean;
- totalRunsGained: number;
- penaltyAdded: number;
- isFreeHit: boolean;
- /** Wagon Wheel (Phase 4): semantic shot zone 0–7 when the scorer
-  * recorded one for this delivery; absent otherwise. */
- shotZone?: number;
 }
 
 export type DomainEventType =

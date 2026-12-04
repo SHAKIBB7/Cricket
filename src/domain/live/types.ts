@@ -11,6 +11,10 @@
 
 export interface LiveBatterLine {
   name: string;
+  /** Phase 1 (Player ID): stable saved-team id of the batter when
+   * the innings record carries one. Absent for legacy/guest
+   * players — consumers match by `playerId ?? name`. */
+  playerId?: string;
   runs: number;
   balls: number;
   fours: number;
@@ -23,6 +27,9 @@ export interface LiveBatterLine {
 
 export interface LiveBowlerLine {
   name: string;
+  /** Phase 1 (Player ID): stable saved-team id when known
+   * (see LiveBatterLine.playerId). */
+  playerId?: string;
   oversText: string;
   ballsBowled: number;
   maidens: number;
@@ -50,11 +57,20 @@ export interface LiveFallOfWicket {
   /** Broadcast over notation, e.g. "3.4". */
   overText: string;
   player: string;
+  /** Phase 1 (Player ID): the dismissed batter's STABLE saved-team
+   * id, resolved through the innings Player record. (The domain
+   * FallOfWicket.playerId is POSITIONAL and is never copied here.)
+   * Absent when the batter has no stable identity. */
+  playerId?: string;
 }
 
 export interface LivePartnership {
   batter1: string;
   batter2: string;
+  /** Phase 1 (Player ID): stable saved-team ids of the pair when
+   * the domain Partnership carries them. */
+  batter1Id?: string;
+  batter2Id?: string;
   runs: number;
   balls: number;
   /** True for the unbroken partnership of the innings in progress. */
@@ -64,6 +80,9 @@ export interface LivePartnership {
 /** Phase 2: one batter's runs split by over (Manhattan source). */
 export interface LiveBatterOvers {
   name: string;
+  /** Phase 1 (Player ID): stable saved-team id of the batter whose
+   * spell this is, when the ball payloads carried the stamp. */
+  playerId?: string;
   /** Runs credited to the batter in each over of the innings,
    * index 0 = over 1; length = overs the innings lasted. */
   runsByOver: number[];
@@ -74,6 +93,9 @@ export interface LiveBatterOvers {
  * at least one zoned shot appear. */
 export interface LiveWagonBatter {
   name: string;
+  /** Phase 1 (Player ID): stable saved-team id of the batter whose
+   * spell this is, when the ball payloads carried the stamp. */
+  playerId?: string;
   /** Runs off the bat per zone, always length 8 (zone index =
    * semantic zone: 0 Third Man … 7 Fine Leg). */
   runsByZone: number[];
@@ -207,6 +229,15 @@ export interface LiveCurrentState {
   striker: LiveBatterLine | null;
   nonStriker: LiveBatterLine | null;
   bowler: LiveBowlerLine | null;
+  /** Phase 1 (Player ID): stable saved-team ids of the two crease
+   * batters and the current bowler, copied from the innings
+   * records. The nested lines above carry the same ids; these
+   * top-level keys let the viewer key crease state directly.
+   * Absent when a record has no stable identity — consumers match
+   * by `playerId ?? name`. */
+  strikerPlayerId?: string;
+  nonStrikerPlayerId?: string;
+  bowlerPlayerId?: string;
   /** Last 10 ball tokens of the current innings, chronological. */
   recentBalls: string[];
   /** Last 30 balls of the current innings, newest first. */

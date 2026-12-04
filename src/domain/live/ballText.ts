@@ -26,6 +26,13 @@ export interface BallScoredPayload {
    * back to the striker stamp. */
   dismissedBatter?: string;
   bowler?: string;
+  /** Phase 1 (Player ID): stable saved-team ids stamped by the
+   * engine at emit time when the records carry them. Absent on
+   * legacy events and for guest players — consumers key by
+   * `playerId ?? name`. */
+  strikerPlayerId?: string;
+  bowlerPlayerId?: string;
+  dismissedPlayerId?: string;
   /** Wagon Wheel Phase 4: semantic shot zone 0–7 when the scorer
    * recorded one (top-level stamp, mirrored in ballInput). */
   shotZone?: number;

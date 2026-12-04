@@ -37,12 +37,14 @@ import { strongestZone } from '@/domain/cricket/wagonWheel';
 import { WagonWheelFigure, WagonZoneBars } from '@/components/wagon/WagonWheel';
 import type {
   LiveBatterLine,
+  LiveBatterOvers,
   LiveBowlerLine,
   LiveFeedItem,
   LiveInningsSummary,
   LiveKeyMoment,
   LiveMatchDocument,
   LiveOverSummary,
+  LiveWagonBatter,
 } from '@/domain/live/types';
 
 type Tab = 'live' | 'scorecard' | 'overs' | 'graphs' | 'info';
@@ -136,17 +138,30 @@ function SheetLabel({ children }: { children: React.ReactNode }) {
 function CreaseTable({
   lines,
   creaseName,
+  creasePlayerId,
   t,
 }: {
   lines: LiveBatterLine[];
   /** Striker's name — gets the 🏏 marker. */
   creaseName?: string | null;
+  /** Phase 1 (Player ID): the striker's stable id when the
+   * snapshot carries one — matched BEFORE the name so two
+   * same-named crease batters mark the right row. */
+  creasePlayerId?: string | null;
   t: TFn;
 }) {
   // Live Pro bug hunt L4: duplicate names are legal (two players
   // sharing a name) — the striker marker belongs to the FIRST row
   // carrying the crease name, not every row with that name.
-  const creaseIdx = creaseName ? lines.findIndex((b) => b.name === creaseName) : -1;
+  // Phase 1: an id match wins over the name match; the name path
+  // (legacy / id-less snapshots) is exactly the L4 behaviour.
+  const creaseIdx = (() => {
+    if (creasePlayerId) {
+      const byId = lines.findIndex((b) => b.playerId === creasePlayerId);
+      if (byId >= 0) return byId;
+    }
+    return creaseName ? lines.findIndex((b) => b.name === creaseName) : -1;
+  })();
   return (
     <div>
       <div className="grid grid-cols-[1fr_64px_30px_30px_52px] items-baseline border-b border-slate-200/80 pb-1.5 text-[12.5px] font-semibold text-slate-400 dark:border-white/10">
@@ -184,16 +199,28 @@ function CreaseTable({
 function BattingTable({
   lines,
   creaseName,
+  creasePlayerId,
   t,
 }: {
   lines: LiveBatterLine[];
   /** Striker's name — gets the 🏏 marker (current innings only). */
   creaseName?: string | null;
+  /** Phase 1 (Player ID): the striker's stable id when the
+   * snapshot carries one — matched BEFORE the name (see
+   * CreaseTable). */
+  creasePlayerId?: string | null;
   t: TFn;
 }) {
   // Live Pro bug hunt L4: duplicate names are legal — the striker
   // marker belongs to the FIRST row carrying the crease name.
-  const creaseIdx = creaseName ? lines.findIndex((b) => b.name === creaseName) : -1;
+  // Phase 1: id match first, name fallback (legacy behaviour).
+  const creaseIdx = (() => {
+    if (creasePlayerId) {
+      const byId = lines.findIndex((b) => b.playerId === creasePlayerId);
+      if (byId >= 0) return byId;
+    }
+    return creaseName ? lines.findIndex((b) => b.name === creaseName) : -1;
+  })();
   return (
     <div>
       <div className="grid grid-cols-[1fr_38px_30px_30px_30px_52px] items-baseline border-b border-slate-200/80 pb-1.5 text-[12.5px] font-semibold text-slate-400 dark:border-white/10">
@@ -620,16 +647,22 @@ function RatesSection({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
  * pre-Phase-2 documents. */
 function BatsmanManhattan({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
   const [innIdx, setInnIdx] = useState<number | null>(null);
-  const [batName, setBatName] = useState<string | null>(null);
+  // Phase 1 (Player ID): the selection state holds the entry's
+  // stable key (`playerId ?? name`), never the bare name — two
+  // same-named batters stay independently selectable and the
+  // chart shows the SELECTED person's overs. Id-less entries key
+  // by name, exactly the pre-Phase-1 behaviour.
+  const [batKey, setBatKey] = useState<string | null>(null);
   const innings = inningsWithOvers(doc).filter((i) => i.batterOvers && i.batterOvers.length > 0);
   if (innings.length === 0) return null;
   const sel =
     innIdx != null && innIdx >= 0 && innIdx < innings.length ? innIdx : innings.length - 1;
   const inn = innings[sel];
   const batters = inn.batterOvers ?? [];
+  const keyOf = (b: LiveBatterOvers) => b.playerId ?? b.name;
   const totalOf = (b: { runsByOver: number[] }) => b.runsByOver.reduce((s, r) => s + r, 0);
   const topScorer = batters.reduce((a, b) => (totalOf(b) > totalOf(a) ? b : a), batters[0]);
-  const batter = batters.find((b) => b.name === batName) ?? topScorer;
+  const batter = batters.find((b) => keyOf(b) === batKey) ?? topScorer;
   if (!batter) return null;
   const W = 340;
   const H = 132;
@@ -652,7 +685,7 @@ function BatsmanManhattan({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
               type="button"
               onClick={() => {
                 setInnIdx(i);
-                setBatName(null);
+                setBatKey(null);
               }}
               className={`rounded-full border-[1.5px] px-3 py-1 text-[12px] font-bold transition-all active:scale-95 ${
                 i === sel
@@ -668,11 +701,11 @@ function BatsmanManhattan({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
       <div className="flex flex-wrap gap-1.5 pb-2">
         {batters.map((b) => (
           <button
-            key={b.name}
+            key={keyOf(b)}
             type="button"
-            onClick={() => setBatName(b.name)}
+            onClick={() => setBatKey(keyOf(b))}
             className={`rounded-full border-[1.5px] px-2.5 py-1 text-[12px] font-bold transition-all active:scale-95 ${
-              b.name === batter.name
+              keyOf(b) === keyOf(batter)
                 ? 'border-[#1B7A4E] bg-[#1B7A4E] text-white'
                 : 'border-slate-300 bg-transparent text-slate-600 dark:border-slate-600 dark:text-slate-300'
             }`}
@@ -726,16 +759,20 @@ function BatsmanManhattan({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
  * published before Phase 4 and on innings with no zoned shot. */
 function LiveWagonWheel({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
   const [innIdx, setInnIdx] = useState<number | null>(null);
-  const [batName, setBatName] = useState<string | null>(null);
+  // Phase 1 (Player ID): selection keyed by `playerId ?? name`,
+  // as in BatsmanManhattan above — same-named batters stay
+  // independently selectable; id-less entries key by name.
+  const [batKey, setBatKey] = useState<string | null>(null);
   const innings = inningsWithOvers(doc).filter((i) => i.wagon && i.wagon.length > 0);
   if (innings.length === 0) return null;
   const sel =
     innIdx != null && innIdx >= 0 && innIdx < innings.length ? innIdx : innings.length - 1;
   const inn = innings[sel];
   const batters = inn.wagon ?? [];
+  const keyOf = (b: LiveWagonBatter) => b.playerId ?? b.name;
   const totalOf = (b: { runsByZone: number[] }) => b.runsByZone.reduce((s, r) => s + r, 0);
   const topBatter = batters.reduce((a, b) => (totalOf(b) > totalOf(a) ? b : a), batters[0]);
-  const batter = batters.find((b) => b.name === batName) ?? topBatter;
+  const batter = batters.find((b) => keyOf(b) === batKey) ?? topBatter;
   if (!batter) return null;
   const totalRuns = totalOf(batter);
   const strongest = strongestZone({
@@ -756,7 +793,7 @@ function LiveWagonWheel({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
               type="button"
               onClick={() => {
                 setInnIdx(i);
-                setBatName(null);
+                setBatKey(null);
               }}
               className={`rounded-full border-[1.5px] px-3 py-1 text-[12px] font-bold transition-all active:scale-95 ${
                 i === sel
@@ -772,11 +809,11 @@ function LiveWagonWheel({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
       <div className="flex flex-wrap gap-1.5 pb-2">
         {batters.map((b) => (
           <button
-            key={b.name}
+            key={keyOf(b)}
             type="button"
-            onClick={() => setBatName(b.name)}
+            onClick={() => setBatKey(keyOf(b))}
             className={`rounded-full border-[1.5px] px-2.5 py-1 text-[12px] font-bold transition-all active:scale-95 ${
-              b.name === batter.name
+              keyOf(b) === keyOf(batter)
                 ? 'border-[#1B7A4E] bg-[#1B7A4E] text-white'
                 : 'border-slate-300 bg-transparent text-slate-600 dark:border-slate-600 dark:text-slate-300'
             }`}
@@ -1043,7 +1080,14 @@ export default function LiveMatchPage() {
     ? (curInn.partnerships.find((p) => p.active) ?? curInn.partnerships[curInn.partnerships.length - 1])
     : undefined;
   const lastWkt = curInn?.fallOfWickets?.[curInn.fallOfWickets.length - 1];
-  const lastWktBat = lastWkt ? curInn?.batting.find((b) => b.name === lastWkt.player) : undefined;
+  // Phase 1 (Player ID): the FoW entry carries the dismissed
+  // batter's stable id — match the batting line by id first so a
+  // same-named pair shows the RIGHT batter's figures; name
+  // fallback keeps legacy documents behaving as before.
+  const lastWktBat = lastWkt
+    ? (curInn?.batting.find((b) => lastWkt.playerId != null && b.playerId === lastWkt.playerId) ??
+      curInn?.batting.find((b) => b.name === lastWkt.player))
+    : undefined;
 
   // Toss winner for the strip ("Toss: TEAM") — the published
   // tossText is a full sentence ("X won the toss & elected to …");
@@ -1434,6 +1478,7 @@ export default function LiveMatchPage() {
               <CreaseTable
                 lines={[cur.striker, cur.nonStriker].filter((b): b is LiveBatterLine => b !== null)}
                 creaseName={cur.striker?.name}
+                creasePlayerId={cur.strikerPlayerId ?? cur.striker?.playerId ?? null}
                 t={t}
               />
               {(activePship || lastWkt) && (
@@ -1590,6 +1635,11 @@ export default function LiveMatchPage() {
                         <BattingTable
                           lines={scInn.batting}
                           creaseName={isCurrentInn ? (cur?.striker?.name ?? null) : null}
+                          creasePlayerId={
+                            isCurrentInn
+                              ? (cur?.strikerPlayerId ?? cur?.striker?.playerId ?? null)
+                              : null
+                          }
                           t={t}
                         />
                         {extras && (

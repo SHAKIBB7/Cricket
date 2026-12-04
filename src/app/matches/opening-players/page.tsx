@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Play, Clock, MapPin } from 'lucide-react';
 import { EventSourcedMatchEngine } from '@/domain/cricket/match-engine/EventSourcedMatchEngine';
 import { MatchRepository } from '@/infrastructure/storage/MatchRepository';
-import { normalizeSquadPlayers, teamPlayerNames } from '@/domain/teams/playerIdentity';
+import { normalizeSquadPlayers, teamPlayerNames, type TeamPlayer } from '@/domain/teams/playerIdentity';
 import { FeatureHubRepository } from '@/infrastructure/storage/FeatureHubRepository';
 import { TeamBadgeIcon } from '@/components/common/TeamBadgeIcon';
 import { BackButton } from '@/components/navigation';
@@ -14,6 +14,27 @@ import { preloadImages } from '@/lib/preload-images';
 import { CompactDropdown } from '@/components/common/CompactDropdown';
 import { Skeleton } from '@/components/common/Skeleton';
 import { useLanguage } from '@/context/LanguageContext';
+
+/**
+ * Phase 1 (Player ID): the stable id for a picked name, but ONLY when
+ * the squad entries make it unambiguous — exactly one distinct
+ * non-empty id among the entries carrying that name. The pickers on
+ * this page are name-valued (the dropdown doubles as a free-text
+ * input), so two same-named entries with different ids cannot be
+ * told apart at selection time; those resolve to '' here and the
+ * engine keeps its legacy name lookup rather than stamping a
+ * guessed id. (The quick-pick chips below are per-entry and DO
+ * carry the exact entry's id.)
+ */
+function uniqueSquadPlayerId(players: TeamPlayer[], name: string): string {
+  const key = name.trim().toLowerCase();
+  if (!key) return '';
+  const ids = new Set<string>();
+  for (const p of players) {
+    if (p.id && p.name.trim().toLowerCase() === key) ids.add(p.id);
+  }
+  return ids.size === 1 ? Array.from(ids)[0] : '';
+}
 
 export default function OpeningPlayersPage() {
   preloadImages('/assets/illustrations/strike_batsman.png', '/assets/illustrations/non_strike_batsman.png', '/assets/illustrations/opening_bowler.png');
@@ -31,6 +52,16 @@ export default function OpeningPlayersPage() {
 
   const [battingTeamSquad, setBattingTeamSquad] = useState<string[]>([]);
   const [bowlingTeamSquad, setBowlingTeamSquad] = useState<string[]>([]);
+
+  // Phase 1 (Player ID): the squad ENTRIES behind the name lists
+  // above, plus the stable ids of the current selections. '' means
+  // unknown (guest / ambiguous duplicate) — then nothing is passed
+  // to the engine and behaviour is exactly as before.
+  const [battingTeamPlayers, setBattingTeamPlayers] = useState<TeamPlayer[]>([]);
+  const [bowlingTeamPlayers, setBowlingTeamPlayers] = useState<TeamPlayer[]>([]);
+  const [strikerId, setStrikerId] = useState('');
+  const [nonStrikerId, setNonStrikerId] = useState('');
+  const [bowlerId, setBowlerId] = useState('');
 
   const handOptions = [
     { value: 'Right-hand Batsman', label: 'RHB', badge: 'RHB' },
@@ -104,8 +135,15 @@ export default function OpeningPlayersPage() {
           // until β3 threads ids into matches.
           const batNames = teamPlayerNames(foundBatTeam.players);
           setBattingTeamSquad(batNames);
+          // Phase 1: keep the entries too (same order as the name
+          // projection — both skip empty names). The defaults are
+          // specific entries, so their ids are known exactly.
+          const batPlayers = normalizeSquadPlayers(foundBatTeam.players);
+          setBattingTeamPlayers(batPlayers);
           setStriker(batNames[0] || '');
+          setStrikerId(batPlayers[0]?.id || '');
           setNonStriker(batNames[1] || '');
+          setNonStrikerId(batPlayers[1]?.id || '');
         } else {
           setStriker('');
           setNonStriker('');
@@ -114,7 +152,10 @@ export default function OpeningPlayersPage() {
         if (foundBowlTeam && foundBowlTeam.players.length >= 1) {
           const bowlNames = teamPlayerNames(foundBowlTeam.players);
           setBowlingTeamSquad(bowlNames);
+          const bowlPlayers = normalizeSquadPlayers(foundBowlTeam.players);
+          setBowlingTeamPlayers(bowlPlayers);
           setBowler(bowlNames[0] || '');
+          setBowlerId(bowlPlayers[0]?.id || '');
         } else {
           setBowler('');
         }
@@ -221,6 +262,12 @@ export default function OpeningPlayersPage() {
             strikerName: cleanStriker,
             nonStrikerName: cleanNonStriker,
             bowlerName: cleanBowler,
+            // Phase 1 (Player ID): the selected entries' stable ids
+            // when known (createChaseMatch forwards them into the
+            // INNINGS_STARTED payload). Absent = legacy name lookup.
+            ...(strikerId ? { strikerPlayerId: strikerId } : {}),
+            ...(nonStrikerId ? { nonStrikerPlayerId: nonStrikerId } : {}),
+            ...(bowlerId ? { bowlerPlayerId: bowlerId } : {}),
             strikerHand,
             nonStrikerHand,
             venue: setup.venue,
@@ -239,6 +286,13 @@ export default function OpeningPlayersPage() {
             strikerName: cleanStriker,
             nonStrikerName: cleanNonStriker,
             bowlerName: cleanBowler,
+            // Phase 1 (Player ID): the selected entries' stable ids
+            // when known (the constructor forwards them into the
+            // innings-1 opener records and the MATCH_CREATED
+            // payload). Absent = legacy name lookup.
+            ...(strikerId ? { strikerPlayerId: strikerId } : {}),
+            ...(nonStrikerId ? { nonStrikerPlayerId: nonStrikerId } : {}),
+            ...(bowlerId ? { bowlerPlayerId: bowlerId } : {}),
             strikerHand,
             nonStrikerHand,
             venue: setup.venue,
@@ -338,7 +392,11 @@ export default function OpeningPlayersPage() {
                     <CompactDropdown
                       value={striker}
                       options={strikerOptions}
-                      onChange={(val) => setStriker(String(val))}
+                      onChange={(val) => {
+                        const v = String(val);
+                        setStriker(v);
+                        setStrikerId(uniqueSquadPlayerId(battingTeamPlayers, v));
+                      }}
                       allowCustomInput
                       required
                       placeholder={language === 'bn' ? 'স্ট্রাইকার ব্যাটারের নাম' : 'Striker batter name'}
@@ -367,18 +425,21 @@ export default function OpeningPlayersPage() {
                   {language === 'bn' ? t('quick_squad_pick') : 'Quick Squad Pick'}:
                 </span>
                 <div className="flex flex-wrap gap-1">
-                  {battingTeamSquad.slice(0, 6).map((name) => (
+                  {battingTeamPlayers.slice(0, 6).map((player, idx) => (
                     <button
-                      key={name}
+                      key={`${player.id || 'guest'}-${idx}`}
                       type="button"
-                      onClick={() => setStriker(name)}
+                      onClick={() => {
+                        setStriker(player.name);
+                        setStrikerId(player.id || '');
+                      }}
                       className={`font-semibold transition-colors px-2.5 rounded-lg text-caption py-0.5 border ${
-                        striker === name
+                        striker === player.name
                           ? 'bg-emerald-600 text-white border-emerald-600'
                           : 'bg-[var(--muted)] hover:bg-emerald-500/10 text-[var(--foreground)] border-[var(--border)]'
                       }`}
                     >
-                      {name}
+                      {player.name}
                     </button>
                   ))}
                 </div>
@@ -404,7 +465,11 @@ export default function OpeningPlayersPage() {
                     <CompactDropdown
                       value={nonStriker}
                       options={nonStrikerOptions}
-                      onChange={(val) => setNonStriker(String(val))}
+                      onChange={(val) => {
+                        const v = String(val);
+                        setNonStriker(v);
+                        setNonStrikerId(uniqueSquadPlayerId(battingTeamPlayers, v));
+                      }}
                       allowCustomInput
                       required
                       placeholder={language === 'bn' ? 'নন-স্ট্রাইকার ব্যাটারের নাম' : 'Non-striker batter name'}
@@ -433,18 +498,21 @@ export default function OpeningPlayersPage() {
                   {language === 'bn' ? t('quick_squad_pick') : 'Quick Squad Pick'}:
                 </span>
                 <div className="flex flex-wrap gap-1">
-                  {battingTeamSquad.slice(0, 6).map((name) => (
+                  {battingTeamPlayers.slice(0, 6).map((player, idx) => (
                     <button
-                      key={name}
+                      key={`${player.id || 'guest'}-${idx}`}
                       type="button"
-                      onClick={() => setNonStriker(name)}
+                      onClick={() => {
+                        setNonStriker(player.name);
+                        setNonStrikerId(player.id || '');
+                      }}
                       className={`font-semibold transition-colors px-2.5 rounded-lg text-caption py-0.5 border ${
-                        nonStriker === name
+                        nonStriker === player.name
                           ? 'bg-emerald-600 text-white border-emerald-600'
                           : 'bg-[var(--muted)] hover:bg-emerald-500/10 text-[var(--foreground)] border-[var(--border)]'
                       }`}
                     >
-                      {name}
+                      {player.name}
                     </button>
                   ))}
                 </div>
@@ -484,7 +552,11 @@ export default function OpeningPlayersPage() {
                   <CompactDropdown
                     value={bowler}
                     options={bowlerOptions}
-                    onChange={(val) => setBowler(String(val))}
+                    onChange={(val) => {
+                      const v = String(val);
+                      setBowler(v);
+                      setBowlerId(uniqueSquadPlayerId(bowlingTeamPlayers, v));
+                    }}
                     allowCustomInput
                     required
                     placeholder={language === 'bn' ? 'উদ্বোধনী বোলারের নাম' : 'Opening bowler name'}
@@ -502,18 +574,21 @@ export default function OpeningPlayersPage() {
                     {language === 'bn' ? t('quick_squad_pick') : 'Quick Squad Pick'}:
                   </span>
                   <div className="flex flex-wrap gap-1">
-                    {bowlingTeamSquad.slice(0, 6).map((name) => (
+                    {bowlingTeamPlayers.slice(0, 6).map((player, idx) => (
                       <button
-                        key={name}
+                        key={`${player.id || 'guest'}-${idx}`}
                         type="button"
-                        onClick={() => setBowler(name)}
+                        onClick={() => {
+                          setBowler(player.name);
+                          setBowlerId(player.id || '');
+                        }}
                         className={`font-semibold transition-colors px-2.5 rounded-lg text-caption py-0.5 border ${
-                          bowler === name
+                          bowler === player.name
                             ? 'bg-blue-600 text-white border-blue-600'
                             : 'bg-[var(--muted)] hover:bg-blue-500/10 text-[var(--foreground)] border-[var(--border)]'
                         }`}
                       >
-                        {name}
+                        {player.name}
                       </button>
                     ))}
                   </div>

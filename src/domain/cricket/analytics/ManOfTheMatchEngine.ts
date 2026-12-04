@@ -498,8 +498,12 @@ export class ManOfTheMatchEngine {
 
     const benchmarks = this.getBenchmarks(actualOvers, totalRunsInMatch, totalBallsInMatch);
 
-    // Extract fielding events across the match
-    const fieldingRecords = this.extractFieldingRecords(...allInningsList);
+    // Extract fielding events across the match. The options MUST be
+    // forwarded: without them, extractFieldingRecords' third source
+    // (domain events, keyed by dismissedPlayerId ?? name) never
+    // receives events through this public API and event-sourced
+    // fielding credit silently never lands.
+    const fieldingRecords = this.extractFieldingRecords(...allInningsList, options);
     const hasFieldingData = fieldingRecords.totalEvents > 0;
 
     // Collate all participating players across all innings with strict team separation
@@ -957,7 +961,13 @@ export class ManOfTheMatchEngine {
     for (const inn of allInnings) {
       for (const p of inn.players || []) {
         const pName = cleanPlayerName(p.name).toLowerCase();
-        const matchesId = ms.playerId && p.id && ms.playerId === p.id;
+        // Phase 1: the stored playerId is the candidate's stable id
+        // when one exists (evaluateCandidate emits stableId || id),
+        // so match the record's stable playerId as well as the
+        // positional id the legacy check used.
+        const matchesId =
+          (ms.playerId && p.id && ms.playerId === p.id) ||
+          (ms.playerId && p.playerId && ms.playerId === p.playerId);
         const matchesName = pName === msName && (!msTeam || !inn.team || inn.team.toLowerCase() === msTeam);
         if (matchesId || matchesName) {
           found = true;
@@ -967,7 +977,9 @@ export class ManOfTheMatchEngine {
       }
       for (const b of inn.bowlers || []) {
         const bName = cleanPlayerName(b.name).toLowerCase();
-        const matchesId = ms.playerId && b.id && ms.playerId === b.id;
+        const matchesId =
+          (ms.playerId && b.id && ms.playerId === b.id) ||
+          (ms.playerId && b.playerId && ms.playerId === b.playerId);
         const matchesName = bName === msName && (!msTeam || !inn.bowlingTeam || inn.bowlingTeam.toLowerCase() === msTeam);
         if (matchesId || matchesName) {
           found = true;
@@ -1001,7 +1013,7 @@ export class ManOfTheMatchEngine {
    */
   private static bowlerDotBallsWithPartialOver(
     bowler: Bowler | undefined,
-    candidate: { name: string; team: string },
+    candidate: { name: string; team: string; stableId?: string },
     inningsList: (InningsData | undefined)[]
   ): number {
     if (!bowler) return 0;
@@ -1011,10 +1023,16 @@ export class ManOfTheMatchEngine {
       if ((inn.bowlingTeam || '').toLowerCase() !== (candidate.team || '').toLowerCase()) continue;
       const idx = inn.currentBowlerIdx;
       const current = inn.bowlers[idx];
-      if (
+      // Phase 1: when both the candidate and the current-bowler
+      // record carry stable ids, identity decides (two same-named
+      // bowlers must not borrow each other's partial over); the
+      // name match remains the fallback for id-less records.
+      const matches =
         current &&
-        cleanPlayerName(current.name).toLowerCase() === cleanPlayerName(candidate.name).toLowerCase()
-      ) {
+        (candidate.stableId && current.playerId
+          ? current.playerId === candidate.stableId
+          : cleanPlayerName(current.name).toLowerCase() === cleanPlayerName(candidate.name).toLowerCase());
+      if (matches) {
         partial = DotBallAnalytics.partialOverLogForBowler(inn, idx);
         if (partial) break;
       }
@@ -1408,7 +1426,7 @@ export class ManOfTheMatchEngine {
     const er = economyRate(runsConceded, ballsBowled);
     const dotBalls = this.bowlerDotBallsWithPartialOver(
       bowler,
-      { name: bowler.name, team: params.team },
+      { name: bowler.name, team: params.team, stableId: bowler.playerId },
       [firstInnings, secondInnings]
     );
 
@@ -2096,8 +2114,29 @@ export class ManOfTheMatchEngine {
       const fieldingTeam = inn.bowlingTeam;
       if (!fieldingTeam) return;
 
-      // Track uniquely processed dismissals per batter in this innings to prevent double-counting across sources
+      // Track uniquely processed dismissals per batter in this innings to prevent double-counting across sources.
+      // Phase 1 (Player ID): the dedupe key is the dismissed batter's
+      // STABLE id when resolvable (`id:<playerId>`), else the cleaned
+      // name as before — two same-named dismissed batters must not
+      // suppress each other's fielding credit. Fielding CREDITS
+      // themselves stay name-keyed (no fielder identity exists).
       const processedDismissedBatters = new Set<string>();
+      const dedupeKeyFor = (stableId: string | undefined, nameKey: string): string =>
+        stableId ? `id:${stableId}` : nameKey;
+      // A fall-of-wicket's stable id resolves through the innings
+      // Player records: FallOfWicket.playerId is POSITIONAL, so match
+      // the record by positional id first, else by cleaned name.
+      const stableIdForFow = (f: { playerId?: string; player?: string }): string | undefined => {
+        const players = inn.players || [];
+        const record =
+          (f.playerId ? players.find((p) => p.id === f.playerId) : undefined) ??
+          players.find(
+            (p) =>
+              cleanPlayerName(p.name).toLowerCase() ===
+              cleanPlayerName(f.player ?? '').toLowerCase(),
+          );
+        return record?.playerId;
+      };
 
       const addFieldingEvent = (rawFielder: string, dType?: DismissalType | string) => {
         if (!rawFielder) return;
@@ -2128,13 +2167,22 @@ export class ManOfTheMatchEngine {
       for (const p of inn.players || []) {
         if (!p.isDismissed) continue;
         const bName = cleanPlayerName(p.name);
-        const batterKey = bName ? bName.toLowerCase() : p.id;
+        const batterKey = p.playerId
+          ? dedupeKeyFor(p.playerId, '')
+          : bName
+            ? bName.toLowerCase()
+            : p.id;
 
-        // Find corresponding fallOfWicket if present to resolve missing fielder names
-        const matchingFow = (inn.fallOfWickets || []).find((f) => {
-          if (bName && cleanPlayerName(f.player).toLowerCase() === bName.toLowerCase()) return true;
-          return false;
-        });
+        // Find corresponding fallOfWicket if present to resolve missing fielder names.
+        // Prefer the positional-id match (FallOfWicket.playerId is the
+        // batter's Player.id), else the name — with two same-named
+        // dismissed batters the name alone can pick the wrong wicket.
+        const matchingFow =
+          (inn.fallOfWickets || []).find((f) => !!p.id && !!f.playerId && f.playerId === p.id) ??
+          (inn.fallOfWickets || []).find((f) => {
+            if (bName && cleanPlayerName(f.player).toLowerCase() === bName.toLowerCase()) return true;
+            return false;
+          });
 
         const fielder = p.fielderName || matchingFow?.fielder;
         const dType = p.dismissalType || matchingFow?.dismissalType || (p.dismissalText && /run out/i.test(p.dismissalText) ? 'Run Out' : p.dismissalText && /stumped/i.test(p.dismissalText) ? 'Stumped' : 'Caught');
@@ -2149,9 +2197,14 @@ export class ManOfTheMatchEngine {
       for (const fow of inn.fallOfWickets || []) {
         if (!fow.fielder) continue;
         const bName = cleanPlayerName(fow.player);
-        const fowKey = bName ? bName.toLowerCase() : `wicket_${fow.wicket}`;
+        const fowStableId = stableIdForFow(fow);
+        const fowKey = fowStableId
+          ? dedupeKeyFor(fowStableId, '')
+          : bName
+            ? bName.toLowerCase()
+            : `wicket_${fow.wicket}`;
 
-        if (bName && processedDismissedBatters.has(fowKey)) {
+        if (processedDismissedBatters.has(fowKey)) {
           // Already recorded from player dismissal record
           continue;
         }
@@ -2161,14 +2214,18 @@ export class ManOfTheMatchEngine {
       }
 
       // 3. Process domain events if provided and not already captured
-      const events = options?.events || (options?.match as unknown as { events?: Array<{ type?: string; payload?: { isWicket?: boolean; fielderName?: string; inningsNumber?: number; dismissedPlayer?: string; strikerName?: string; dismissalType?: string } }> } | undefined)?.events;
+      const events = options?.events || (options?.match as unknown as { events?: Array<{ type?: string; payload?: { isWicket?: boolean; fielderName?: string; inningsNumber?: number; dismissedPlayer?: string; strikerName?: string; dismissalType?: string; dismissedPlayerId?: string } }> } | undefined)?.events;
       if (Array.isArray(events)) {
         for (const ev of events) {
           if (ev.type === 'BALL_SCORED' && ev.payload?.isWicket && ev.payload?.fielderName) {
             const evInnNum = ev.payload.inningsNumber ?? 1;
             if (evInnNum === inn.inningsNumber) {
               const dName = cleanPlayerName(ev.payload.dismissedPlayer || ev.payload.strikerName);
-              const dKey = dName.toLowerCase();
+              // Phase 1: a stamped payload dedupes on the dismissed
+              // batter's stable id, matching sources 1–2.
+              const dKey = ev.payload.dismissedPlayerId
+                ? dedupeKeyFor(ev.payload.dismissedPlayerId, '')
+                : dName.toLowerCase();
               if (dKey && !processedDismissedBatters.has(dKey)) {
                 addFieldingEvent(ev.payload.fielderName, ev.payload.dismissalType);
                 processedDismissedBatters.add(dKey);

@@ -23,6 +23,7 @@ import type {
 } from './types';
 import { predictChaseWinPct } from './winPredictor';
 import { isBowlerCredited } from '../cricket/dismissals';
+import { cleanPlayerName } from '../cricket/formatters';
 import { aggregateWagonByBatter } from '../cricket/wagonWheel';
 import { getBattedPlayers, getDidNotBatNames } from '../cricket/battingCard';
 import { teamPlayerNames } from '../teams/playerIdentity';
@@ -61,6 +62,11 @@ function batterLine(p: InningsData['players'][number]): LiveBatterLine {
     sr: p.balls > 0 ? round2((p.runs * 100) / p.balls) : 0,
     out: !!p.isDismissed,
   };
+  // Phase 1 (Player ID): carry the record's stable id when known.
+  // The key is ABSENT otherwise (same Firestore undefined rule as
+  // dismissalText below) so id-less records publish byte-identical
+  // lines to before.
+  if (p.playerId) line.playerId = p.playerId;
   // 2026-11-30 live-publish fix: a not-out batter has no dismissal
   // text, and the key must be ABSENT — not `undefined`. Firestore
   // rejects any document containing an undefined value (the SDK
@@ -74,7 +80,7 @@ function batterLine(p: InningsData['players'][number]): LiveBatterLine {
 }
 
 function bowlerLine(b: InningsData['bowlers'][number]): LiveBowlerLine {
-  return {
+  const line: LiveBowlerLine = {
     name: b.name,
     oversText: oversTextFromBalls(b.ballsBowled),
     ballsBowled: b.ballsBowled,
@@ -83,6 +89,10 @@ function bowlerLine(b: InningsData['bowlers'][number]): LiveBowlerLine {
     wickets: b.wickets,
     econ: b.ballsBowled > 0 ? round2((b.runs * 6) / b.ballsBowled) : 0,
   };
+  // Phase 1 (Player ID): stable id when the record carries one
+  // (absent otherwise — see batterLine).
+  if (b.playerId) line.playerId = b.playerId;
+  return line;
 }
 
 /** Ball + penalty events of one innings merged into display feed
@@ -180,16 +190,18 @@ function replayDetail(
   // Bug hunt 4 B-LOW-5 (Manhattan half): keying the per-over runs
   // by striker NAME alone merged two DISTINCT same-named batters
   // of one innings into a single Manhattan entry. Payloads carry
-  // no player id, but they do carry the dismissal — a dismissed
-  // batter cannot bat again in the innings, so a dismissal of a
-  // name closes its current spell and the name's next ball opens
-  // a NEW entry (duplicate display names, mirroring the
-  // scorecard's two lines and aggregateWagonByBatter's spell
-  // split). A retired-hurt batter is the exception — not out, may
-  // resume — so a hurt retirement never closes a spell. Two
-  // same-named batters at the crease TOGETHER with no dismissal
-  // of that name between their balls remain indistinguishable
-  // from name-only payloads and still share an entry.
+  // the dismissal — a dismissed batter cannot bat again in the
+  // innings, so a dismissal closes its current spell and the
+  // batter's next ball opens a NEW entry (duplicate display
+  // names, mirroring the scorecard's two lines and
+  // aggregateWagonByBatter's spell split). A retired-hurt batter
+  // is the exception — not out, may resume — so a hurt retirement
+  // never closes a spell. Phase 1 (Player ID): the spell keys are
+  // now `strikerPlayerId ?? name` (dismissals close by
+  // `dismissedPlayerId ?? name`), so two same-named batters at
+  // the crease TOGETHER hold separate entries whenever the
+  // payloads are stamped; unstamped payloads keep the name-only
+  // behaviour (and its documented limit) exactly.
   // Bug Hunt 5 (B5-1): the fifty/hundred milestone machinery
   // lives on the SPELL too, not on the name. It was name-keyed
   // when the Manhattan split landed, so two same-named batters
@@ -202,6 +214,9 @@ function replayDetail(
   // (and its count), exactly as the per-over runs behave.
   interface BatterSpell {
     name: string;
+    /** Phase 1: the spell-opening payload's strikerPlayerId stamp,
+     * when it carried one. */
+    playerId?: string;
     byOver: Map<number, number>;
     cumRuns: number;
     cumBalls: number;
@@ -209,8 +224,8 @@ function replayDetail(
     hundredDone: boolean;
   }
   const batterSpells: BatterSpell[] = [];
-  const currentSpellByName = new Map<string, BatterSpell>();
-  const dismissedBatterNames = new Set<string>();
+  const currentSpellByKey = new Map<string, BatterSpell>();
+  const dismissedKeys = new Set<string>();
   const bowlerWickets = new Map<string, number>();
   const moments: LiveKeyMoment[] = [];
   const winSeries: number[] = [];
@@ -300,8 +315,11 @@ function replayDetail(
       const credited = !p.isWide && !p.isByes && !p.isLegByes ? (p.runsScored ?? 0) : 0;
       const dismissedHere = p.isWicket && (p.dismissedBatter ?? striker) === striker;
       if (faced || credited > 0 || dismissedHere) {
-        let spell = currentSpellByName.get(striker);
-        if (!spell || dismissedBatterNames.has(striker)) {
+        // Phase 1: key the spell by the payload's stable stamp
+        // when present, the striker name otherwise.
+        const spellKey = p.strikerPlayerId ?? striker;
+        let spell = currentSpellByKey.get(spellKey);
+        if (!spell || dismissedKeys.has(spellKey)) {
           spell = {
             name: striker,
             byOver: new Map(),
@@ -310,9 +328,10 @@ function replayDetail(
             fiftyDone: false,
             hundredDone: false,
           };
+          if (p.strikerPlayerId) spell.playerId = p.strikerPlayerId;
           batterSpells.push(spell);
-          currentSpellByName.set(striker, spell);
-          dismissedBatterNames.delete(striker);
+          currentSpellByKey.set(spellKey, spell);
+          dismissedKeys.delete(spellKey);
         }
         if (credited > 0) spell.byOver.set(over, (spell.byOver.get(over) ?? 0) + credited);
         if (faced) spell.cumBalls += 1;
@@ -352,8 +371,11 @@ function replayDetail(
       // `!dismissalType || isBowlerCredited(...)`, treats a missing
       // dismissalType (legacy events) as credited.
       if (p.bowler && isBowlerCredited(p.dismissalType as DismissalType | undefined)) {
-        const n = (bowlerWickets.get(p.bowler) ?? 0) + 1;
-        bowlerWickets.set(p.bowler, n);
+        // Phase 1: two same-named bowlers count their five-fer
+        // race separately when the payloads carry the stamp.
+        const bowlerKey = p.bowlerPlayerId ?? p.bowler;
+        const n = (bowlerWickets.get(bowlerKey) ?? 0) + 1;
+        bowlerWickets.set(bowlerKey, n);
         if (n === 5) {
           moments.push({
             overText: v.overText,
@@ -366,11 +388,14 @@ function replayDetail(
       // Manhattan spell (see the batterSpells note above). For a
       // non-striker run out this names the non-striker, so the
       // striker's own spell is untouched; a hurt retirement never
-      // closes a spell.
+      // closes a spell. Phase 1: the closed key is the payload's
+      // dismissedPlayerId stamp when present, so a stamped
+      // non-striker dismissal never closes the striker's spell
+      // even when the two share a name.
       const dismissalType = p.dismissalType ?? '';
       if (dismissalType !== 'Retired Hurt' && dismissalType !== 'Retire Hurt') {
         const dismissed = p.dismissedBatter ?? striker;
-        if (dismissed) dismissedBatterNames.add(dismissed);
+        if (dismissed) dismissedKeys.add(p.dismissedPlayerId ?? dismissed);
       }
     }
 
@@ -388,10 +413,14 @@ function replayDetail(
     batterOvers:
       batterSpells.length === 0
         ? null
-        : batterSpells.map(({ name, byOver }) => ({
-            name,
-            runsByOver: Array.from({ length: maxOver }, (_, i) => byOver.get(i + 1) ?? 0),
-          })),
+        : batterSpells.map((spell) => {
+            const line: LiveBatterOvers = {
+              name: spell.name,
+              runsByOver: Array.from({ length: maxOver }, (_, i) => spell.byOver.get(i + 1) ?? 0),
+            };
+            if (spell.playerId) line.playerId = spell.playerId;
+            return line;
+          }),
     keyMoments: moments.length > 0 ? moments : null,
   };
 }
@@ -428,13 +457,24 @@ function inningsSummary(
   // Schema v2 partnerships: completed stands are never active; the
   // current partnership is appended (active) only for the innings
   // actually in progress, and only once both batters are named.
-  const partnerships = (inn.pastPartnerships ?? []).map((p) => ({
-    batter1: p.batter1 ?? '',
-    batter2: p.batter2 ?? '',
-    runs: p.runs,
-    balls: p.balls,
-    active: false,
-  }));
+  // Phase 1: the domain Partnership's stable batter ids ride along
+  // when present (keys absent otherwise).
+  const partnershipLine = (
+    p: { batter1?: string; batter2?: string; batter1Id?: string; batter2Id?: string; runs: number; balls: number },
+    active: boolean,
+  ) => {
+    const line: LiveInningsSummary['partnerships'][number] = {
+      batter1: p.batter1 ?? '',
+      batter2: p.batter2 ?? '',
+      runs: p.runs,
+      balls: p.balls,
+      active,
+    };
+    if (p.batter1Id) line.batter1Id = p.batter1Id;
+    if (p.batter2Id) line.batter2Id = p.batter2Id;
+    return line;
+  };
+  const partnerships = (inn.pastPartnerships ?? []).map((p) => partnershipLine(p, false));
   const cp = inn.currentPartnership;
   if (
     isCurrentInnings &&
@@ -443,7 +483,7 @@ function inningsSummary(
     (cp.batter1 ?? '').trim() !== '' &&
     (cp.batter2 ?? '').trim() !== ''
   ) {
-    partnerships.push({ batter1: cp.batter1, batter2: cp.batter2, runs: cp.runs, balls: cp.balls, active: true });
+    partnerships.push(partnershipLine(cp, true));
   }
   return {
     inningsNumber: inn.inningsNumber,
@@ -468,12 +508,31 @@ function inningsSummary(
       legByes: inn.lbRuns ?? 0,
       penalties: inn.penaltyRuns ?? 0,
     },
-    fallOfWickets: (inn.fallOfWickets ?? []).map((f) => ({
-      score: f.score,
-      wicket: f.wicket,
-      overText: f.over,
-      player: f.player,
-    })),
+    // Phase 1 (Player ID): the snapshot FoW playerId is the
+    // dismissed batter's STABLE id. The domain FallOfWicket.playerId
+    // is POSITIONAL (the batter's Player.id at the time) and must
+    // never be copied here — resolve through the innings Player
+    // records instead: match by positional id first, else by
+    // (cleaned) name, and take that record's stable playerId.
+    fallOfWickets: (inn.fallOfWickets ?? []).map((f) => {
+      const line: LiveInningsSummary['fallOfWickets'][number] = {
+        score: f.score,
+        wicket: f.wicket,
+        overText: f.over,
+        player: f.player,
+      };
+      const record =
+        (f.playerId
+          ? safeInn.players.find((pl) => pl.id === f.playerId)
+          : undefined) ??
+        safeInn.players.find(
+          (pl) =>
+            cleanPlayerName(pl.name).toLowerCase() ===
+            cleanPlayerName(f.player ?? '').toLowerCase(),
+        );
+      if (record?.playerId) line.playerId = record.playerId;
+      return line;
+    }),
     partnerships,
     yetToBat: getDidNotBatNames(safeInn),
     feed: detail.feed,
@@ -747,6 +806,18 @@ export function buildLiveSnapshot(
             })
           : null,
     };
+
+    // Phase 1 (Player ID): top-level crease ids for the viewer.
+    // Keys stay ABSENT when the innings records carry no stable id
+    // (the same Firestore undefined discipline as batterLine), so
+    // id-less matches publish a byte-identical `current` block.
+    // bowlerPlayerId follows the published bowler line: it is only
+    // set when that line exists (bowler selected AND has bowled).
+    if (strikerP?.playerId) current.strikerPlayerId = strikerP.playerId;
+    if (nonStrikerP?.playerId) current.nonStrikerPlayerId = nonStrikerP.playerId;
+    if (bowlerB && bowlerB.ballsBowled > 0 && bowlerB.playerId) {
+      current.bowlerPlayerId = bowlerB.playerId;
+    }
 
     if (completed) {
       statusLine =

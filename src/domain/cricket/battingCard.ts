@@ -1,5 +1,6 @@
 import { InningsData, Player } from './types';
 import { cleanPlayerName } from './formatters';
+import type { TeamPlayer } from '../teams/playerIdentity';
 
 /**
  * Batting-card classification — the single source of truth for
@@ -66,38 +67,70 @@ export function getBattedPlayers(inn: InningsData): Player[] {
  * Players who have not batted. Returns Player entries (synthesised for
  * squad members who never got an innings slot) so existing scoreboard /
  * PDF rendering code can treat every entry uniformly.
+ *
+ * Phase 1 (Player ID): the dedupe keys are dual — a record or squad
+ * entry carrying a stable id keys by `id:<stableId>`, everything else
+ * by cleaned name, exactly as before. Player records contribute BOTH
+ * their id key and their name key to the batted/all sets, so a
+ * name-only squad entry for a batted player is still suppressed,
+ * while an id-carrying squad entry is judged on its own identity —
+ * a same-named squad member who has NOT batted is no longer hidden
+ * just because his namesake did. The squad list may carry plain
+ * names (legacy callers) or TeamPlayer entries (which carry ids).
  */
-export function getDidNotBatPlayers(inn: InningsData, squadNames?: string[]): Player[] {
+export function getDidNotBatPlayers(
+  inn: InningsData,
+  squad?: ReadonlyArray<string | TeamPlayer>,
+): Player[] {
   const result: Player[] = [];
   const seen = new Set<string>();
+  const nameKeyOf = (name: string) => cleanPlayerName(name).toLowerCase();
+  const idKeyOf = (playerId?: string) => (playerId ? `id:${playerId}` : null);
+  // The key a record/entry is judged by: its stable id when it
+  // carries one, else its cleaned name (the pre-Phase-1 behaviour).
+  const judgeKeyOf = (playerId: string | undefined, name: string) =>
+    idKeyOf(playerId) ?? nameKeyOf(name);
 
   inn.players.forEach((p, i) => {
     if (!isRealName(p.name)) return;
     if (playerHasBatted(p, i, inn)) return;
-    const key = cleanPlayerName(p.name).toLowerCase();
+    const key = judgeKeyOf(p.playerId, p.name);
     if (seen.has(key)) return;
     seen.add(key);
     result.push(p);
   });
 
   // Squad members who never received a player slot in this innings.
-  const battedKeys = new Set(
-    inn.players
-      .filter((p, i) => playerHasBatted(p, i, inn))
-      .map((p) => cleanPlayerName(p.name).toLowerCase())
-  );
-  const allPlayerKeys = new Set(
-    inn.players.map((p) => cleanPlayerName(p.name).toLowerCase()).filter(Boolean)
-  );
+  // Records add both key forms so name-only squad entries keep the
+  // old suppression behaviour against id-carrying records.
+  const battedKeys = new Set<string>();
+  const allPlayerKeys = new Set<string>();
+  inn.players.forEach((p, i) => {
+    const nameKey = nameKeyOf(p.name);
+    if (nameKey) allPlayerKeys.add(nameKey);
+    const idKey = idKeyOf(p.playerId);
+    if (idKey) allPlayerKeys.add(idKey);
+    if (playerHasBatted(p, i, inn)) {
+      if (nameKey) battedKeys.add(nameKey);
+      if (idKey) battedKeys.add(idKey);
+    }
+  });
 
-  for (const rawName of squadNames ?? []) {
+  for (const entry of squad ?? []) {
+    const rawName = typeof entry === 'string' ? entry : entry?.name;
+    const entryId = typeof entry === 'string' ? undefined : entry?.id;
     if (!isRealName(rawName)) continue;
-    const key = cleanPlayerName(rawName).toLowerCase();
+    const key = judgeKeyOf(entryId, rawName as string);
     if (seen.has(key) || battedKeys.has(key) || allPlayerKeys.has(key)) continue;
     seen.add(key);
-    result.push({
-      id: `squad-dnb-${key.replace(/[^a-z0-9]/g, '_')}`,
-      name: cleanPlayerName(rawName),
+    const synthesised = {
+      // An id-carrying entry synthesises a per-person id (two
+      // same-named members get distinct entries); a name-only
+      // entry keeps the historical name-derived id.
+      id: entryId
+        ? `squad-dnb-${entryId}`
+        : `squad-dnb-${key.replace(/[^a-z0-9]/g, '_')}`,
+      name: cleanPlayerName(rawName as string),
       battingHand: 'Right-hand Batsman',
       runs: 0,
       balls: 0,
@@ -108,13 +141,18 @@ export function getDidNotBatPlayers(inn: InningsData, squadNames?: string[]): Pl
       bowlersFaced: {},
       runsVsBowler: {},
       isDismissed: false,
-    } as Player);
+    } as Player;
+    if (entryId) synthesised.playerId = entryId;
+    result.push(synthesised);
   }
 
   return result;
 }
 
 /** Convenience: just the display names, e.g. for PDF scorecards. */
-export function getDidNotBatNames(inn: InningsData, squadNames?: string[]): string[] {
-  return getDidNotBatPlayers(inn, squadNames).map((p) => cleanPlayerName(p.name));
+export function getDidNotBatNames(
+  inn: InningsData,
+  squad?: ReadonlyArray<string | TeamPlayer>,
+): string[] {
+  return getDidNotBatPlayers(inn, squad).map((p) => cleanPlayerName(p.name));
 }

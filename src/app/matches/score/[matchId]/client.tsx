@@ -63,7 +63,7 @@ import ShotZonePicker from '@/components/scoring/ShotZonePicker';
 import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { UnifiedModal } from '@/components/overlay/UnifiedModal';
 import { resolveEditTargetIndex } from '@/lib/overLogEdit';
-import { teamPlayerNames } from '@/domain/teams/playerIdentity';
+import { normalizeSquadPlayers, teamPlayerNames, type TeamPlayer } from '@/domain/teams/playerIdentity';
 import { useLongPress } from '@/hooks/useLongPress';
 import { useRecentBallsAutoSlide } from '@/hooks/useRecentBallsAutoSlide';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -206,6 +206,33 @@ const OverBallButton = React.forwardRef<HTMLButtonElement, OverBallButtonProps>(
     );
   }
 );
+
+/**
+ * Phase 1 (Player ID): resolve the stable id for a player the scorer
+ * picked BY NAME in a modal, from the identity sources the client
+ * actually holds — the innings records (Player/Bowler.playerId) and
+ * the squad entries (TeamPlayer.id). The id is returned ONLY when
+ * every matching source agrees on exactly one distinct id. A
+ * duplicate name carrying different ids is genuinely ambiguous from
+ * a name-only pick, so it resolves to undefined and the engine keeps
+ * its legacy name lookup — a guessed identity is never stamped.
+ */
+function resolvePickedPlayerId(
+  pickedName: string,
+  records: Array<{ name: string; playerId?: string }>,
+  squadPlayers: TeamPlayer[]
+): string | undefined {
+  const key = cleanPlayerName(pickedName).trim().toLowerCase();
+  if (!key) return undefined;
+  const ids = new Set<string>();
+  for (const r of records) {
+    if (r.playerId && cleanPlayerName(r.name).trim().toLowerCase() === key) ids.add(r.playerId);
+  }
+  for (const p of squadPlayers) {
+    if (p.id && p.name.trim().toLowerCase() === key) ids.add(p.id);
+  }
+  return ids.size === 1 ? Array.from(ids)[0] : undefined;
+}
 
 export default function LiveScoringPage() {
   preloadImages('/assets/illustrations/chase_batsman.png');
@@ -743,6 +770,46 @@ export default function LiveScoringPage() {
     return [];
   }, [engine, savedTeams]);
 
+  // Phase 1 (Player ID): the squad ENTRIES behind battingSquad /
+  // bowlingSquad — same source selection as those name projections,
+  // but keeping the stable ids so a scorer's pick can be resolved to
+  // an identity (see resolvePickedPlayerId).
+  const battingSquadPlayers = useMemo<TeamPlayer[]>(() => {
+    if (!engine) return [];
+    const currentInn = engine.currentInnings;
+    const found = savedTeams.find(
+      (t) => t.name.trim().toLowerCase() === currentInn.team.trim().toLowerCase()
+    );
+    if (found && Array.isArray(found.players) && found.players.length > 0) {
+      return normalizeSquadPlayers(found.players);
+    }
+    if (currentInn.team === engine.teamA && engine.advancedSettings?.teamASquad) {
+      return normalizeSquadPlayers(engine.advancedSettings.teamASquad);
+    }
+    if (currentInn.team === engine.teamB && engine.advancedSettings?.teamBSquad) {
+      return normalizeSquadPlayers(engine.advancedSettings.teamBSquad);
+    }
+    return [];
+  }, [engine, savedTeams]);
+
+  const bowlingSquadPlayers = useMemo<TeamPlayer[]>(() => {
+    if (!engine) return [];
+    const currentInn = engine.currentInnings;
+    const found = savedTeams.find(
+      (t) => t.name.trim().toLowerCase() === currentInn.bowlingTeam.trim().toLowerCase()
+    );
+    if (found && Array.isArray(found.players) && found.players.length > 0) {
+      return normalizeSquadPlayers(found.players);
+    }
+    if (currentInn.bowlingTeam === engine.teamA && engine.advancedSettings?.teamASquad) {
+      return normalizeSquadPlayers(engine.advancedSettings.teamASquad);
+    }
+    if (currentInn.bowlingTeam === engine.teamB && engine.advancedSettings?.teamBSquad) {
+      return normalizeSquadPlayers(engine.advancedSettings.teamBSquad);
+    }
+    return [];
+  }, [engine, savedTeams]);
+
   const availableSquadMembers = useMemo(() => {
     if (!engine) return [];
     const currentInn = engine.currentInnings;
@@ -834,7 +901,10 @@ export default function LiveScoringPage() {
     ).filter(Boolean);
 
     allBowlers.forEach((name) => {
-      const validation = engine.validateBowlerSelection(name);
+      const validation = engine.validateBowlerSelection(
+        name,
+        resolvePickedPlayerId(name, currentInn.bowlers, bowlingSquadPlayers)
+      );
       if (!validation.allowed) {
         const existing = currentInn.bowlers.find(
           (b) => cleanPlayerName(b.name).toLowerCase() === cleanPlayerName(name).toLowerCase()
@@ -850,7 +920,7 @@ export default function LiveScoringPage() {
     });
 
     return list;
-  }, [engine, bowlingSquad]);
+  }, [engine, bowlingSquad, bowlingSquadPlayers]);
 
   const bowlerFiguresMap = useMemo(() => {
     if (!engine) return {};
@@ -1066,12 +1136,21 @@ export default function LiveScoringPage() {
       return;
     }
 
+    // Phase 1 (Player ID): stamp the incoming batter's stable id
+    // when the identity sources agree on exactly one (see
+    // resolvePickedPlayerId); when they don't, newBatsmanId stays
+    // undefined and the engine's legacy name lookup applies.
+    const newBatsmanId = payload.newBatsmanName
+      ? resolvePickedPlayerId(payload.newBatsmanName, engine.currentInnings.players, battingSquadPlayers)
+      : undefined;
+
     const scoreResult = engine.scoreBall({
       runsScored: payload.runsScored,
       isWicket: true,
       dismissalType: payload.dismissalType,
       fielderName: payload.fielderName,
       newBatsmanName: payload.newBatsmanName,
+      newBatsmanId,
       isStrikerOut: payload.isStrikerOut,
       isWide: payload.isWide,
       isNoBall: payload.isNoBall,
@@ -1138,14 +1217,19 @@ export default function LiveScoringPage() {
     const formatted = cleanPlayerName(bowlerName).trim();
     if (!formatted) return;
 
-    const validation = engine.validateBowlerSelection(formatted);
+    // Phase 1 (Player ID): the picked bowler's stable id when
+    // unambiguous, so validation and the change resolve id-first
+    // (two same-named bowlers no longer share one spell record).
+    const bowlerPlayerId = resolvePickedPlayerId(formatted, engine.currentInnings.bowlers, bowlingSquadPlayers);
+
+    const validation = engine.validateBowlerSelection(formatted, bowlerPlayerId);
     if (!validation.allowed) {
       setBowlerError(validation.reason || 'This bowler is not permitted to bowl.');
       setToastMessage(validation.reason || 'This bowler is not permitted to bowl.');
       return;
     }
 
-    const res = engine.changeBowler(formatted);
+    const res = engine.changeBowler(formatted, bowlerPlayerId);
     if (!res.success) {
       setBowlerError(res.reason || 'Unable to assign bowler.');
       setToastMessage(res.reason || 'Unable to assign bowler.');
