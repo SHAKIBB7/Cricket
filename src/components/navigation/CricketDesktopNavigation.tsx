@@ -98,7 +98,7 @@ export function CricketDesktopNavigation({
       <div
         role="menubar"
         aria-orientation="vertical"
-        aria-label="Primary Navigation"
+        aria-label={t('nav_primary_label')}
         className="bg-[var(--card)] rounded-3xl border border-[var(--border)] shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06),0_2px_6px_rgba(15,23,42,0.03)] dark:shadow-[0_4px_20px_-4px_rgba(0,0,0,0.5)] p-2 lg:p-2.5 space-y-1.5"
       >
         {primaryNavItems.map((item) => {

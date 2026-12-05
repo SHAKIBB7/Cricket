@@ -26,6 +26,7 @@ import { showAppToast } from '@/components/common/AppToast';
 import { useLanguage } from '@/context/LanguageContext';
 import { useAuth } from '@/context/AuthContext';
 import { SharedMatchBadge } from '@/components/common/SharedMatchBadge';
+import { RematchButton } from '@/components/scoring/RematchButton';
 import { useLoadReveal } from '@/hooks/useLoadReveal';
 import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
 
@@ -742,6 +743,13 @@ export default function MatchHistoryPage() {
  >
   <FileText className="w-4 h-4" />
  </button>
+ {/* Rematch (Wave U1, audit #14): the list holds summaries, so
+     the full record is fetched on tap — same pattern as PDF. */}
+ <RematchButton
+  iconOnly
+  loadMatch={async () => (await MatchRepository.getMatch(m.id)) ?? null}
+  className="bg-[#181868]/10 hover:bg-[#181868]/15 flex items-center justify-center p-2.5 rounded-xl text-[#181868] dark:bg-white/10 dark:hover:bg-white/15 dark:text-slate-100 min-h-[40px] min-w-[40px] active:scale-95 transition-transform"
+ />
  <span className="flex-1" />
  <button
  onClick={(e) => handleDeleteSingle(m.id, e)}

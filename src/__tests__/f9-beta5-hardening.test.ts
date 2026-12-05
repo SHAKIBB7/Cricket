@@ -37,8 +37,10 @@ describe('Drive round-trip (β5)', () => {
     });
 
     const payload = await GoogleDriveService.createBackupPayload('user_1');
-    const backedUp = payload.teams.find((t: any) => t.id === 'team_rt');
-    expect(backedUp.players).toEqual(teamPlayers);
+    // Wave Y1: BackupPayload.teams is SavedTeam[] now (was any[]),
+    // so the find result is honestly optional.
+    const backedUp = payload.teams.find((t) => t.id === 'team_rt');
+    expect(backedUp?.players).toEqual(teamPlayers);
 
     await db.teams.clear();
     await GoogleDriveService.restoreToIndexedDb(payload, { mode: 'replace' });

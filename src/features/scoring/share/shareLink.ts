@@ -19,6 +19,37 @@ export function buildMatchCenterPath(matchId: string): string {
   return `/matches/center/${matchId}`;
 }
 
+/**
+ * Shared-link entry marker (Wave U1, audit #18). Links that leave
+ * the device through shareMatchCenterLink carry `?src=share` so
+ * the match center can tell a recipient arriving from a shared
+ * link apart from an in-app navigation: when the match cannot be
+ * loaded for them (a private match is owner/scorer-only on the
+ * backend), the recipient gets the dedicated "this match is
+ * private" state instead of the bare not-found wall. The
+ * canonical buildMatchCenterUrl stays marker-free — only the
+ * URL that actually leaves via the share flow is marked.
+ */
+export const SHARE_ENTRY_PARAM = 'src';
+export const SHARE_ENTRY_VALUE = 'share';
+
+export function withShareEntryMarker(url: string): string {
+  const sep = url.includes('?') ? '&' : '?';
+  return `${url}${sep}${SHARE_ENTRY_PARAM}=${SHARE_ENTRY_VALUE}`;
+}
+
+/** True when a query string marks the shared-link entry path. */
+export function isShareEntrySearch(search: string): boolean {
+  try {
+    return (
+      new URLSearchParams(search).get(SHARE_ENTRY_PARAM) ===
+      SHARE_ENTRY_VALUE
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function buildMatchCenterUrl(matchId: string, origin?: string): string {
   const path = buildMatchCenterPath(matchId);
   if (origin) return `${origin.replace(/\/+$/, '')}${path}`;
@@ -86,7 +117,7 @@ export async function shareMatchCenterLink(
   match: MatchScorecard,
   origin?: string
 ): Promise<ShareLinkResult> {
-  const url = buildMatchCenterUrl(match.id, origin);
+  const url = withShareEntryMarker(buildMatchCenterUrl(match.id, origin));
   const base: Omit<ShareLinkResult, 'outcome'> = {
     url,
     isPrivate: isPrivateMatch(match),

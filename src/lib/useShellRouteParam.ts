@@ -49,7 +49,8 @@ import {
 export const REDIRECT_PATH_STORAGE_KEY = 'csp:redirect-path';
 
 export function useShellRouteParam(paramName: string, segmentIndex: number): string | undefined {
-  let params: Record<string, string | string[]> | null = null;
+  // Next 15 types: useParams values may be undefined.
+  let params: Record<string, string | string[] | undefined> | null = null;
   try {
     // eslint-disable-next-line react-hooks/rules-of-hooks -- called unconditionally on every render, in the same order; the guard only covers partial test mocks
     params = typeof NextNav.useParams === 'function' ? NextNav.useParams() : null;

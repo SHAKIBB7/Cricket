@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef } from 'react';
+import { useLanguage } from '@/context/LanguageContext';
 import type { AnimationItem } from 'lottie-web';
 export interface PlaneLottieAnimationProps {
   /** Accent color to glow visiting airplane (defaults to Away Blue #3B82F6) */
@@ -37,6 +38,7 @@ export const PlaneLottieAnimation = React.memo(
     animateGlow = true,
     priority = false,
   }: PlaneLottieAnimationProps) {
+    const { t } = useLanguage();
     const containerRef = useRef<HTMLDivElement | null>(null);
 
     useEffect(() => {
@@ -145,8 +147,8 @@ export const PlaneLottieAnimation = React.memo(
       <div
         className={`relative inline-flex items-center justify-center shrink-0 select-none pointer-events-none ${sizeClass} ${className}`}
         role="img"
-        aria-label="Plane Animation"
-        title="Visiting Team / Flight Indicator"
+        aria-label={t('anim_plane', 'Plane Animation')}
+        title={t('anim_plane_title', 'Visiting Team / Flight Indicator')}
       >
         <div
           ref={containerRef}

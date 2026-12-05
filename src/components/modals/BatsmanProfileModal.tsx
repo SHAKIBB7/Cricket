@@ -10,6 +10,7 @@ import { X, Target, Zap, Shield, Flame, Activity, TrendingUp, Info, Pencil, Chec
 import { motion, AnimatePresence } from 'framer-motion';
 import { MODAL_VARIANTS, BACKDROP_VARIANTS } from '@/lib/animations';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { useLanguage } from '@/context/LanguageContext';
 import { MotionNumber } from '@/components/common/MotionNumber';
 import { BackButton } from '@/components/navigation';
 import { shareProfileCardImage, type BatsmanCardInput } from '@/features/scoring/share/ProfileShareCard';
@@ -105,6 +106,7 @@ function BatsmanProfileModalContent({
 }: any) {
  // Focus trap (Phase 2D): bespoke dark shell kept by design; the trap
  // completes its accessibility set (portal + dialog + Escape + lock).
+ const { t } = useLanguage();
  const trapRef = useFocusTrap<HTMLDivElement>(true);
  const initialName = cleanPlayerName(player.name);
  const [currentName, setCurrentName] = React.useState(initialName);
@@ -356,19 +358,19 @@ function BatsmanProfileModalContent({
        showLabel={false}
        size="sm"
        variant="tinted"
-       title="Close Player Profile"
+       title={t('modal_close_player_profile', 'Close Player Profile')}
        className="w-9 h-9 p-0 rounded-full bg-slate-800/70 border border-slate-700/60 hover:bg-slate-700/70 shrink-0"
      />
      <span className="font-extrabold text-sm text-slate-100 truncate tracking-tight">
-       Player Profile
+       {t('modal_player_profile', 'Player Profile')}
      </span>
    </div>
    <button
      type="button"
      onClick={handleShareProfile}
      disabled={isSharing}
-     aria-label="Share profile as image"
-     title="Share profile as image"
+     aria-label={t('modal_share_profile_image', 'Share profile as image')}
+     title={t('modal_share_profile_image', 'Share profile as image')}
      className="w-9 h-9 rounded-full bg-slate-800/70 border border-slate-700/60 hover:bg-slate-700/70 flex items-center justify-center shrink-0 text-slate-200 disabled:opacity-60 transition-colors"
    >
      {isSharing ? <Loader2 className="w-4 h-4 animate-spin" /> : shareFailed ? <X className="w-4 h-4 text-red-400" /> : <Share2 className="w-4 h-4" />}
@@ -412,7 +414,7 @@ function BatsmanProfileModalContent({
    <div className="flex items-center gap-1.5 min-w-0 group cursor-pointer" onClick={() => setIsEditing(true)}>
      <h2
        className="font-extrabold tracking-tight truncate text-h3 max-w-none group-hover:text-emerald-400 transition-colors"
-       title="Click to edit player name"
+       title={t('modal_edit_player_name_click', 'Click to edit player name')}
      >
        {name}
      </h2>
@@ -423,8 +425,8 @@ function BatsmanProfileModalContent({
          setIsEditing(true);
        }}
        className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors shrink-0"
-       title="Edit player name"
-       aria-label="Edit player name"
+       title={t('modal_edit_player_name', 'Edit player name')}
+       aria-label={t('modal_edit_player_name', 'Edit player name')}
      >
        <Pencil className="w-4 h-4 text-slate-400 group-hover:text-emerald-400" />
      </button>
@@ -446,7 +448,7 @@ function BatsmanProfileModalContent({
            if (e.key === 'Enter') handleSaveRename();
            if (e.key === 'Escape') handleCancelRename();
          }}
-         placeholder="Player name"
+         placeholder={t('modal_player_name_placeholder', 'Player name')}
          autoFocus
          maxLength={50}
          className="bg-slate-800/90 border border-emerald-500/70 focus:border-emerald-400 rounded-lg px-2.5 py-1 text-sm font-bold text-white outline-none ring-1 ring-emerald-500/30 flex-1 min-w-0"
@@ -456,20 +458,20 @@ function BatsmanProfileModalContent({
          onClick={handleSaveRename}
          disabled={isSaving}
          className="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold px-2.5 py-1 rounded-lg text-xs flex items-center gap-1 shadow-sm shrink-0 transition-transform cursor-pointer"
-         title="Save player name"
+         title={t('modal_save_player_name', 'Save player name')}
        >
          <Check className="w-3.5 h-3.5" />
-         <span>Save</span>
+         <span>{t('save', 'Save')}</span>
        </button>
        <button
          type="button"
          onClick={handleCancelRename}
          disabled={isSaving}
          className="bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-300 font-bold px-2 py-1 rounded-lg text-xs flex items-center gap-1 shrink-0 transition-transform cursor-pointer"
-         title="Cancel"
+         title={t('cancel', 'Cancel')}
        >
          <X className="w-3.5 h-3.5" />
-         <span>Cancel</span>
+         <span>{t('cancel', 'Cancel')}</span>
        </button>
      </div>
      {validationError && (
@@ -490,18 +492,18 @@ function BatsmanProfileModalContent({
  <span>•</span>
  <span className={`min-w-0 break-words ${player.isDismissed ? 'text-red-400 font-medium' : 'text-emerald-400 font-semibold'}`}>
  {player.isDismissed
- ? player.dismissalText || fow?.dismissal || 'Dismissed'
+ ? player.dismissalText || fow?.dismissal || t('modal_dismissed', 'Dismissed')
  : player.dismissalType === 'Retire Hurt' || player.dismissalType === 'Retired Hurt'
- ? 'Retired Hurt (Not Out)'
+ ? t('modal_retired_hurt_not_out', 'Retired Hurt (Not Out)')
  : balls > 0 || runs > 0 || isStriker || isNonStriker
- ? 'Not Out*'
- : 'Yet to bat'}
+ ? t('modal_not_out', 'Not Out*')
+ : t('live_yet_to_bat', 'Yet to bat')}
  </span>
  {(isStriker || isNonStriker) && (
  <>
  <span>•</span>
  <span className={`font-bold tracking-wide ${isStriker ? 'text-emerald-400' : 'text-blue-400'}`}>
- {isStriker ? '★ STRIKER' : 'NON-STRIKER'}
+ {isStriker ? t('modal_striker_badge', '★ STRIKER') : t('modal_non_striker_badge', 'NON-STRIKER')}
  </span>
  </>
 )}
@@ -526,18 +528,18 @@ function BatsmanProfileModalContent({
  <div className="min-w-0">
  <div className="flex items-center flex-wrap gap-2">
  <span className="uppercase font-extrabold tracking-wider text-caption">
- Batting Intent
+ {t('modal_batting_intent', 'Batting Intent')}
  </span>
  <span className={`text-caption px-2 py-0.5 rounded-full font-black uppercase ${intentConfig.text} bg-slate-900/80`}>
  {intent}
  </span>
  </div>
  <p className="line-clamp-2 sm:line-clamp-none text-caption mt-0.5">
- {intent === 'Finisher' && 'High-velocity boundary hitting with elevated strike rate'}
- {intent === 'Attacking' && 'Dominant strokeplay putting regular pressure on bowlers'}
- {intent === 'Anchor' && 'Steadies the innings with disciplined strike rotation'}
- {intent === 'Balanced' && 'Controlled tempo with balanced dot control and boundaries'}
- {intent === 'Defensive' && 'Careful risk aversion and wicket preservation mode'}
+ {intent === 'Finisher' && t('modal_intent_finisher', 'High-velocity boundary hitting with elevated strike rate')}
+ {intent === 'Attacking' && t('modal_intent_attacking', 'Dominant strokeplay putting regular pressure on bowlers')}
+ {intent === 'Anchor' && t('modal_intent_anchor', 'Steadies the innings with disciplined strike rotation')}
+ {intent === 'Balanced' && t('modal_intent_balanced', 'Controlled tempo with balanced dot control and boundaries')}
+ {intent === 'Defensive' && t('modal_intent_defensive', 'Careful risk aversion and wicket preservation mode')}
  </p>
  </div>
  </div>
@@ -560,7 +562,7 @@ function BatsmanProfileModalContent({
  <div className="grid grid-cols-[0.9fr_1.1fr_1.3fr_0.75fr_0.75fr] gap-px bg-slate-700/60 border border-slate-700/60 rounded-xl overflow-hidden text-center">
  <div className="bg-slate-800/60 py-4 px-1 flex flex-col justify-center items-center min-w-0">
  <span className="text-caption font-medium text-slate-400 uppercase tracking-wider block">
- Runs
+ {t('runs', 'Runs')}
  </span>
  <p className="font-extrabold num-font text-xl sm:text-2xl text-slate-100 my-1 leading-none">
  <MotionNumber value={runs} />
@@ -569,7 +571,7 @@ function BatsmanProfileModalContent({
  </div>
  <div className="bg-slate-800/60 py-4 px-1 flex flex-col justify-center items-center min-w-0">
  <span className="text-caption font-medium text-slate-400 uppercase tracking-wider block">
- Balls Faced
+ {t('modal_balls_faced', 'Balls Faced')}
  </span>
  <p className="font-extrabold num-font text-xl sm:text-2xl text-slate-100 my-1 leading-none">
  <MotionNumber value={balls} />
@@ -578,7 +580,7 @@ function BatsmanProfileModalContent({
  </div>
  <div className="bg-slate-800/60 py-4 px-1 flex flex-col justify-center items-center min-w-0">
  <span className="text-caption font-medium text-slate-400 uppercase tracking-wider block">
- Strike Rate
+ {t('analytics_strike_rate', 'Strike Rate')}
  </span>
  <p className="font-extrabold num-font text-xl sm:text-2xl text-slate-100 my-1 leading-none">
  <MotionNumber value={sr.toFixed(1)} mode="decimal" />
@@ -593,7 +595,7 @@ function BatsmanProfileModalContent({
  <MotionNumber value={fours} />
  </p>
  <span className="text-caption text-slate-500 font-normal block">
- {fours * 4} runs
+ {fours * 4} {t('modal_runs_word', 'runs')}
  </span>
  </div>
  <div className="bg-slate-800/60 py-4 px-1 flex flex-col justify-center items-center min-w-0">
@@ -604,7 +606,7 @@ function BatsmanProfileModalContent({
  <MotionNumber value={sixes} />
  </p>
  <span className="text-caption text-slate-500 font-normal block">
- {sixes * 6} runs
+ {sixes * 6} {t('modal_runs_word', 'runs')}
  </span>
  </div>
  </div>
@@ -612,15 +614,15 @@ function BatsmanProfileModalContent({
  {/* Runs Source Distribution: Boundary vs Running */}
  <div className="bg-slate-800/40 border border-slate-700/50 rounded-xl space-y-3 p-4">
  <div className="flex items-center justify-between min-h-[22px] font-bold text-caption leading-none">
- <span className="flex items-center leading-none">Run Production Sources</span>
- <span className="text-slate-400">{runs} Total Runs</span>
+ <span className="flex items-center leading-none">{t('modal_run_production_title', 'Run Production Sources')}</span>
+ <span className="text-slate-400">{runs} {t('modal_total_runs_suffix', 'Total Runs')}</span>
  </div>
 
  {/* Stacked Progress Bar */}
  <div
   className="bg-slate-800 overflow-hidden flex rounded-full h-3 w-full"
   role="progressbar"
-  aria-label="Run Production Sources Distribution"
+  aria-label={t('modal_run_production', 'Run Production Sources Distribution')}
   aria-valuenow={Math.round(boundaryRunsPct)}
   aria-valuemin={0}
   aria-valuemax={100}
@@ -647,7 +649,7 @@ function BatsmanProfileModalContent({
  aria-hidden="true"
  className="object-contain shrink-0 w-4 h-4"
  />
- <span className="text-slate-300 truncate">Boundaries</span>
+ <span className="text-slate-300 truncate">{t('analytics_boundaries', 'Boundaries')}</span>
  </div>
  <span className="font-extrabold text-emerald-400">
  {runsByBoundary}r ({boundaryRunsPct.toFixed(0)}%)
@@ -661,7 +663,7 @@ function BatsmanProfileModalContent({
  aria-hidden="true"
  className="object-contain shrink-0 w-4 h-4"
  />
- <span className="text-slate-300 truncate">Running</span>
+ <span className="text-slate-300 truncate">{t('modal_running', 'Running')}</span>
  </div>
  <span className="font-extrabold text-blue-400">
  {runsByRunning}r ({runningRunsPct.toFixed(0)}%)
@@ -675,52 +677,52 @@ function BatsmanProfileModalContent({
  <div className="bg-slate-800/40 border border-slate-700/50 rounded-xl space-y-2 p-3">
  <div className="flex items-center justify-between min-h-[22px] text-caption leading-none">
  <span className="uppercase font-semibold tracking-wider text-caption text-slate-300 flex items-center leading-none">
- Dot Ball &amp; Shot Control Analysis
+ {t('modal_dot_shot_title', 'Dot Ball & Shot Control Analysis')}
  </span>
  </div>
  <div className="-mx-3 grid grid-cols-4 gap-px bg-slate-800 border-y border-slate-800 text-center">
  <div className="bg-slate-900/60 py-3 px-0.5 flex flex-col justify-center items-center min-w-0">
  <span className="text-caption font-medium text-slate-400 uppercase tracking-wide block">
- Dot Balls
+ {t('modal_dot_balls', 'Dot Balls')}
  </span>
  <p className="font-extrabold num-font text-xl sm:text-2xl text-slate-100 my-1 leading-none">
  {dotBalls}
  </p>
  <span className="text-caption text-slate-500 font-normal block">
- {dotBallPercent.toFixed(0)}% of balls
+ {dotBallPercent.toFixed(0)}% {t('modal_of_balls_suffix', 'of balls')}
  </span>
  </div>
  <div className="bg-slate-900/60 py-3 px-0.5 flex flex-col justify-center items-center min-w-0">
  <span className="text-caption font-medium text-slate-400 uppercase tracking-wide block">
- Scoring Balls
+ {t('modal_scoring_balls', 'Scoring Balls')}
  </span>
  <p className="font-extrabold num-font text-xl sm:text-2xl text-slate-100 my-1 leading-none">
  {scoringBalls}
  </p>
  <span className="text-caption text-slate-500 font-normal block">
- {(100 - dotBallPercent).toFixed(0)}% score rate
+ {(100 - dotBallPercent).toFixed(0)}% {t('modal_score_rate_suffix', 'score rate')}
  </span>
  </div>
  <div className="bg-slate-900/60 py-3 px-0.5 flex flex-col justify-center items-center min-w-0">
  <span className="text-caption font-medium text-slate-400 uppercase tracking-wide block">
- Shot Control
+ {t('modal_shot_control', 'Shot Control')}
  </span>
  <p className="font-extrabold num-font text-xl sm:text-2xl text-slate-100 my-1 leading-none">
  {shotControl.toFixed(0)}%
  </p>
  <span className="text-caption text-slate-500 font-normal block">
- non-dot ratio
+ {t('modal_non_dot_ratio', 'non-dot ratio')}
  </span>
  </div>
  <div className="bg-slate-900/60 py-3 px-0.5 flex flex-col justify-center items-center min-w-0">
  <span className="text-caption font-medium text-slate-400 uppercase tracking-wide block">
- Max Dot Streak
+ {t('modal_max_dot_streak', 'Max Dot Streak')}
  </span>
  <p className="font-extrabold num-font text-xl sm:text-2xl text-slate-100 my-1 leading-none">
  {longestStreak}
  </p>
  <span className="text-caption text-slate-500 font-normal block">
- balls in a row
+ {t('modal_balls_in_row', 'balls in a row')}
  </span>
  </div>
  </div>
@@ -734,35 +736,35 @@ function BatsmanProfileModalContent({
  {/* Box Header: Vertically centered on baseline & line-height */}
  <div className="flex items-center justify-between min-h-[22px] text-caption leading-none">
  <span className="uppercase font-extrabold tracking-wider text-slate-300 flex items-center leading-none">
- Encounter vs Bowlers
+ {t('modal_encounter_bowlers', 'Encounter vs Bowlers')}
  </span>
  <span className="text-slate-500 font-medium flex items-center text-caption leading-none">
- Sorted by runs scored
+ {t('modal_sorted_by_runs', 'Sorted by runs scored')}
  </span>
  </div>
 
  {/* Head-to-Head Bowlers Grid */}
  <div className="overflow-x-auto no-scrollbar table-scroll-container">
- <div role="table" aria-label="Encounter vs Bowlers" className="min-w-[320px] text-caption flex flex-col w-full">
+ <div role="table" aria-label={t('modal_encounter_bowlers', 'Encounter vs Bowlers')} className="min-w-[320px] text-caption flex flex-col w-full">
  {/* Header Row */}
  <div
  role="row"
  className="grid grid-cols-12 items-center border-b border-slate-700/80 text-slate-400 uppercase font-bold py-2 px-2 min-h-[32px] leading-none select-none"
  >
  <div role="columnheader" className="col-span-4 flex items-center justify-start text-left">
- Bowler
+ {t('modal_bowler_col', 'Bowler')}
  </div>
  <div role="columnheader" className="col-span-2 flex items-center justify-center text-center">
- Runs
+ {t('runs', 'Runs')}
  </div>
  <div role="columnheader" className="col-span-2 flex items-center justify-center text-center">
- Balls
+ {t('modal_balls_col', 'Balls')}
  </div>
  <div role="columnheader" className="col-span-2 flex items-center justify-center text-center">
- Econ
+ {t('center_econ', 'Econ')}
  </div>
  <div role="columnheader" className="col-span-2 flex items-center justify-end text-right">
- Strike Rate
+ {t('analytics_strike_rate', 'Strike Rate')}
  </div>
  </div>
 
@@ -802,9 +804,9 @@ function BatsmanProfileModalContent({
  <div className="bg-slate-800/40 border border-slate-700/50 rounded-xl space-y-2.5 p-3 sm:p-3.5">
  <div className="flex items-center justify-between min-h-[22px] text-caption leading-none">
  <span className="uppercase font-extrabold tracking-wider text-slate-300 flex items-center leading-none">
- Deliveries Faced ({player.ballLog.length})
+ {t('modal_deliveries_faced', 'Deliveries Faced')} ({player.ballLog.length})
  </span>
- <span className="text-slate-500 font-medium flex items-center text-caption leading-none">Chronological</span>
+ <span className="text-slate-500 font-medium flex items-center text-caption leading-none">{t('modal_chronological', 'Chronological')}</span>
  </div>
  <div className="flex flex-wrap overflow-y-auto bg-slate-950/40 gap-1.5 max-h-36 rounded-lg p-1">
  {player.ballLog.map((token: string, idx: number) => (
@@ -813,7 +815,7 @@ function BatsmanProfileModalContent({
  className={`w-7 h-7 rounded-full flex items-center justify-center text-caption font-bold border ${getBallCircleStyle(
  token
 )} shadow-xs`}
- title={`Ball ${idx + 1}: ${token}`}
+ title={`${t('modal_ball_word', 'Ball')} ${idx + 1}: ${token}`}
  >
  {token === '0' ? '0' : token}
  </div>

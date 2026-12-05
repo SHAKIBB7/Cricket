@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useMemo } from 'react';
+import { useLanguage } from '@/context/LanguageContext';
 import { useReducedMotion } from 'framer-motion';
 import type { AnimationItem } from 'lottie-web';
 interface StrikerLottieAnimationProps {
@@ -94,6 +95,7 @@ export const StrikerLottieAnimation = React.memo(
     accentColor = '#34C759',
     className = '',
   }: StrikerLottieAnimationProps) {
+    const { t } = useLanguage();
     const containerRef = useRef<HTMLDivElement | null>(null);
     const shouldReduceMotion = useReducedMotion();
 
@@ -188,8 +190,8 @@ export const StrikerLottieAnimation = React.memo(
         className={`relative inline-flex items-center justify-center shrink-0 w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7 select-none pointer-events-none ${className}`}
         style={{ filter: `drop-shadow(0 0 3px ${accentColor}70)` }}
         role="img"
-        aria-label="Active Striker Animation"
-        title="Active Striker Indicator"
+        aria-label={t('anim_striker', 'Active Striker Animation')}
+        title={t('anim_striker_title', 'Active Striker Indicator')}
       >
         <div
           ref={containerRef}

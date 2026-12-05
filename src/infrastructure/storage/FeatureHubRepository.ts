@@ -12,6 +12,23 @@ export class FeatureHubRepository {
     return db.teams.count();
   }
 
+  /**
+   * Wave P (audit #22): teams half of the career-stats archive
+   * fingerprint. The teams table is squad-sized (a handful of
+   * records), so reading it to find the newest stamp is cheap —
+   * the expensive scan this fingerprint exists to skip is the
+   * matches table's full scorecards (see MatchRepository).
+   */
+  static async getTeamsFingerprint(): Promise<{ count: number; maxUpdatedAt: string }> {
+    const teams = await db.teams.toArray();
+    let maxUpdatedAt = '';
+    for (const t of teams) {
+      const stamp = t.updatedAt || t.createdAt || '';
+      if (stamp > maxUpdatedAt) maxUpdatedAt = stamp;
+    }
+    return { count: teams.length, maxUpdatedAt };
+  }
+
   static async saveTeam(team: SavedTeam): Promise<void> {
     team.syncStatus = 'PENDING';
     team.updatedAt = new Date().toISOString();

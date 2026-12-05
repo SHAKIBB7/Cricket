@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { FileText, Check, AlertCircle, RotateCcw, X } from 'lucide-react';
 import { BACKDROP_VARIANTS, MODAL_VARIANTS } from '@/lib/animations';
+import { useLanguage } from '@/context/LanguageContext';
 import clsx from 'clsx';
 
 export type PdfGenerationStep = 'preparing' | 'generating' | 'finalizing' | 'ready';
@@ -22,18 +23,27 @@ export interface PdfLoadingOverlayProps {
   usePortal?: boolean;
 }
 
-const STEPS: { id: PdfGenerationStep; label: string; actionLabel: string }[] = [
-  { id: 'preparing', label: 'Preparing match details', actionLabel: 'Preparing match details...' },
-  { id: 'generating', label: 'Compiling player performances', actionLabel: 'Compiling player performances...' },
-  { id: 'finalizing', label: 'Generating PDF', actionLabel: 'Generating PDF...' },
-  { id: 'ready', label: 'Opening your report', actionLabel: 'Opening your report...' },
+// Wave U1 (#16): step copy lives in the i18n catalogues — the
+// steps carry catalogue keys + their English fallbacks, resolved
+// through useLanguage at render.
+const STEPS: {
+  id: PdfGenerationStep;
+  labelKey: string;
+  labelFallback: string;
+  actionKey: string;
+  actionFallback: string;
+}[] = [
+  { id: 'preparing', labelKey: 'pdf_step_preparing', labelFallback: 'Preparing match details', actionKey: 'pdf_step_preparing_action', actionFallback: 'Preparing match details...' },
+  { id: 'generating', labelKey: 'pdf_step_generating', labelFallback: 'Compiling player performances', actionKey: 'pdf_step_generating_action', actionFallback: 'Compiling player performances...' },
+  { id: 'finalizing', labelKey: 'pdf_step_finalizing', labelFallback: 'Generating PDF', actionKey: 'pdf_step_finalizing_action', actionFallback: 'Generating PDF...' },
+  { id: 'ready', labelKey: 'pdf_step_ready', labelFallback: 'Opening your report', actionKey: 'pdf_step_ready_action', actionFallback: 'Opening your report...' },
 ];
 
-const STAGE_ACTION_LABELS: Record<PdfGenerationStep, string> = {
-  preparing: 'Preparing match details...',
-  generating: 'Compiling player performances...',
-  finalizing: 'Generating PDF...',
-  ready: 'Opening your report...',
+const STAGE_ACTION_KEYS: Record<PdfGenerationStep, { key: string; fallback: string }> = {
+  preparing: { key: 'pdf_step_preparing_action', fallback: 'Preparing match details...' },
+  generating: { key: 'pdf_step_generating_action', fallback: 'Compiling player performances...' },
+  finalizing: { key: 'pdf_step_finalizing_action', fallback: 'Generating PDF...' },
+  ready: { key: 'pdf_step_ready_action', fallback: 'Opening your report...' },
 };
 
 const STEP_ORDER: Record<PdfGenerationStep, number> = {
@@ -64,6 +74,7 @@ export function PdfLoadingOverlay({
   message,
   usePortal = true,
 }: PdfLoadingOverlayProps) {
+  const { t } = useLanguage();
   const shouldReduceMotion = useReducedMotion();
   const [mounted, setMounted] = useState(false);
 
@@ -85,20 +96,21 @@ export function PdfLoadingOverlay({
   const effectiveTitle =
     title ||
     (status === 'success'
-      ? 'PDF Ready!'
+      ? t('pdf_title_success', 'PDF Ready!')
       : status === 'error'
-      ? 'Generation Failed'
-      : 'Creating Your Match Report...');
+      ? t('pdf_title_error', 'Generation Failed')
+      : t('pdf_title_loading', 'Creating Your Match Report...'));
 
-  const currentAction = STAGE_ACTION_LABELS[stage] ?? 'Generating PDF...';
+  const stageAction = STAGE_ACTION_KEYS[stage] ?? STAGE_ACTION_KEYS.finalizing;
+  const currentAction = t(stageAction.key, stageAction.fallback);
 
   const effectiveSubtitle =
     message ||
     (status === 'success'
-      ? 'Your official match scorecard has been downloaded successfully.'
+      ? t('pdf_success_desc', 'Your official match scorecard has been downloaded successfully.')
       : status === 'error'
-      ? errorMessage || 'Unable to generate PDF scorecard. Please check your connection or try again.'
-      : `${currentAction} Preparing your official match scorecard.`);
+      ? errorMessage || t('pdf_error_desc', 'Unable to generate PDF scorecard. Please check your connection or try again.')
+      : `${currentAction} ${t('pdf_desc_suffix', 'Preparing your official match scorecard.')}`);
 
   const overlayContent = (
     <AnimatePresence>
@@ -112,7 +124,7 @@ export function PdfLoadingOverlay({
           role="status"
           aria-live="polite"
           aria-busy={status === 'loading'}
-          aria-label="Generating PDF Scorecard"
+          aria-label={t('pdf_aria_generating', 'Generating PDF Scorecard')}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 dark:bg-slate-950/60 backdrop-blur-md select-none touch-none"
         >
           <motion.div
@@ -132,7 +144,7 @@ export function PdfLoadingOverlay({
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Close dialog"
+                aria-label={t('pdf_close_dialog', 'Close dialog')}
                 className="absolute top-3.5 right-3.5 p-1.5 rounded-xl text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--muted)] transition-colors"
               >
                 <X className="w-4 h-4" />
@@ -241,7 +253,7 @@ export function PdfLoadingOverlay({
             {/* ── 2. HEADINGS & ACCESSIBLE CONTEXT ── */}
             <div className="flex flex-col items-center gap-1.5 w-full">
               {/* Screen reader text for test & accessibility parity */}
-              <span className="sr-only">Generating PDF...</span>
+              <span className="sr-only">{t('pdf_sr_generating', 'Generating PDF...')}</span>
               <h3 className="font-extrabold text-base sm:text-lg text-[var(--foreground)] tracking-tight leading-snug">
                 {effectiveTitle}
               </h3>
@@ -326,10 +338,10 @@ export function PdfLoadingOverlay({
                       </div>
                     )}
                     <div className="flex flex-col min-w-0 flex-1">
-                      <span className="truncate">{stepItem.label}</span>
+                      <span className="truncate">{t(stepItem.labelKey, stepItem.labelFallback)}</span>
                       {isActive && (
                         <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium animate-pulse motion-reduce:animate-none">
-                          {stepItem.actionLabel}
+                          {t(stepItem.actionKey, stepItem.actionFallback)}
                         </span>
                       )}
                     </div>
@@ -347,7 +359,7 @@ export function PdfLoadingOverlay({
                     onClick={onClose}
                     className="flex-1 py-2.5 px-4 rounded-xl border border-[var(--border)] hover:bg-[var(--muted)] text-[var(--foreground)] font-bold text-xs transition-all active:scale-95"
                   >
-                    Close
+                    {t('pdf_close', 'Close')}
                   </button>
                 )}
                 {onRetry && (
@@ -357,7 +369,7 @@ export function PdfLoadingOverlay({
                     className="flex-1 py-2.5 px-4 rounded-xl bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] font-extrabold text-xs shadow-md transition-all active:scale-95 flex items-center justify-center gap-1.5"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Retry</span>
+                    <span>{t('pdf_retry', 'Retry')}</span>
                   </button>
                 )}
               </div>
@@ -371,7 +383,7 @@ export function PdfLoadingOverlay({
                   className="w-full py-2.5 px-4 rounded-xl bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] font-extrabold text-xs shadow-md transition-all active:scale-95 flex items-center justify-center gap-1.5"
                 >
                   <Check className="w-3.5 h-3.5" />
-                  <span>Download Complete</span>
+                  <span>{t('pdf_download_complete', 'Download Complete')}</span>
                 </button>
               </div>
             )}

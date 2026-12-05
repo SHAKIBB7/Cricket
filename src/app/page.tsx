@@ -1,7 +1,7 @@
 'use client';
 
 import { teamDisplayName } from '@/lib/teamDisplayName';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -23,6 +23,12 @@ import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
 import { MediaReveal, RevealImg } from '@/components/motion/MediaReveal';
 import { preloadImages } from '@/lib/preload-images';
 import { LiveNowSection } from '@/components/live/LiveNowSection';
+import { QuickStartCard } from '@/components/home/QuickStartCard';
+
+/** Wave U2 (#13): local flag for the first-run Quick Start card —
+ *  same `csp_*_v1` localStorage pattern as the grounds heal flag.
+ *  (Module-local: page files may not export arbitrary constants.) */
+const QUICKSTART_DISMISSED_KEY = 'csp_quickstart_dismissed_v1';
 
 const StadiumLottieAnimation = dynamic(
   () =>
@@ -50,6 +56,30 @@ export default function HomePage() {
   const [teamCount, setTeamCount] = useState<number>(0);
   const [tournamentCount, setTournamentCount] = useState<number>(0);
   const [isDashboardLoading, setIsDashboardLoading] = useState(true);
+  // Wave U2 (#13): Quick Start dismissal — read from localStorage
+  // in an effect only (never during render), so the first paint
+  // matches the server exactly; the card additionally gates on
+  // the finished load, so it cannot flash for existing users.
+  const [quickStartDismissed, setQuickStartDismissed] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(QUICKSTART_DISMISSED_KEY)) {
+        setQuickStartDismissed(true);
+      }
+    } catch {
+      // Storage unavailable — the card simply stays available.
+    }
+  }, []);
+
+  const dismissQuickStart = useCallback(() => {
+    setQuickStartDismissed(true);
+    try {
+      window.localStorage.setItem(QUICKSTART_DISMISSED_KEY, '1');
+    } catch {
+      // Best-effort persistence; the in-memory dismissal stands.
+    }
+  }, []);
   // Motion system (TAIMUR, 2026-11-11): fast dashboard loads render
   // plainly; slow ones show skeletons past 150ms and arm a one-shot
   // staggered scale-in reveal for the loaded sections.
@@ -275,6 +305,17 @@ export default function HomePage() {
           </RevealItem>
         </RevealGroup>
       ) : null}
+
+      {/* ── QUICK START (Wave U2, audit #13) ──
+          First-run onboarding: shown only once the dashboard has
+          loaded with ZERO matches on this device and the user has
+          not dismissed it. Gating on the finished load (not just
+          the zero count, which is also the pre-load value) keeps
+          the card from ever flashing for an existing user; once
+          the user has a match it never returns. */}
+      {!isDashboardLoading && totalMatches === 0 && !quickStartDismissed && (
+        <QuickStartCard onDismiss={dismissQuickStart} />
+      )}
 
       {/* ── HERO ACTION CARDS ── */}
         <RevealGroup active={reveal} className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">

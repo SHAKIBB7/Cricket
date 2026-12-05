@@ -24,7 +24,7 @@ import { polarPoint, wedgePath } from '@/components/wagon/WagonWheel';
 
 type TFn = (key: string, fallback?: string) => string;
 
-export default function ShotZonePicker({
+function ShotZonePicker({
   runs,
   strikerName,
   leftHanded,
@@ -68,7 +68,7 @@ export default function ShotZonePicker({
         </div>
         {/* Orientation toggle: the recorded zone stays semantic;
             this only flips the drawing for a left-handed striker. */}
-        <div className="flex shrink-0 rounded-full border border-[var(--border)] overflow-hidden" role="group" aria-label="Batting hand">
+        <div className="flex shrink-0 rounded-full border border-[var(--border)] overflow-hidden" role="group" aria-label={t('shotzone_batting_hand', 'Batting hand')}>
           {(['R', 'L'] as const).map((h) => {
             const active = (h === 'L') === lh;
             return (
@@ -191,3 +191,9 @@ export default function ShotZonePicker({
     </div>
   );
 }
+
+// Wave P (audit #21): memoized — the score page re-renders on
+// every ball, and the picker's props (runs, strikerName,
+// leftHanded, selected, stable callbacks, t) only change when the
+// prompt itself changes.
+export default React.memo(ShotZonePicker);

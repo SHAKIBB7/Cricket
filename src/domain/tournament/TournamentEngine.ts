@@ -5,6 +5,7 @@
  */
 
 import { Tournament, TournamentFixture, TournamentStanding, TournamentFormat } from './types';
+import { BYE_TEAM, isKnockoutFormat, isKnockoutTournament, isLeagueTournament } from './shared';
 import { NetRunRateEngine } from './NetRunRateEngine';
 import { MatchScorecard } from '../cricket/types';
 
@@ -38,7 +39,7 @@ export class TournamentEngine {
  }
 
  if (
- params.format === 'knockout' &&
+ isKnockoutFormat(params.format) &&
  cleanPairings &&
  this.hasDuplicateTeam(cleanPairings)
 ) {
@@ -51,12 +52,12 @@ export class TournamentEngine {
  let fixtures: TournamentFixture[] = [];
  if (!cleanPairings) {
  fixtures =
- params.format === 'knockout'
+ isKnockoutFormat(params.format)
  ? this.knockoutFixtures(cleanTeams, 1)
  : this.leagueFixtures(cleanTeams, leagueMeetings);
  } else {
  fixtures =
- params.format === 'knockout'
+ isKnockoutFormat(params.format)
  ? this.knockoutFixturesFromPairings(cleanPairings, 1)
  : this.leagueFixturesFromPairings(cleanPairings, leagueMeetings);
  }
@@ -99,11 +100,11 @@ export class TournamentEngine {
  };
  });
 
- if (params.tournament.format === 'knockout' && changedRound !== undefined) {
+ if (isKnockoutTournament(params.tournament) && changedRound !== undefined) {
  fixtures = fixtures.filter((f) => f.round <= changedRound!);
  }
 
- if (params.tournament.format === 'league') {
+ if (isLeagueTournament(params.tournament)) {
  fixtures = this.pruneLeagueFixturesAfterChange(fixtures, changedStage);
  return this.advanceLeagueTournament(
  {
@@ -145,7 +146,7 @@ export class TournamentEngine {
  };
  });
 
- if (params.tournament.format === 'league') {
+ if (isLeagueTournament(params.tournament)) {
  fixtures = this.pruneLeagueFixturesAfterChange(fixtures, changedStage);
  return this.advanceLeagueTournament(
  {
@@ -163,7 +164,7 @@ export class TournamentEngine {
  // used to leave the already-generated final naming the old
  // winner, which could then be decided and crown a champion
  // of a semi it did not win.
- if (params.tournament.format === 'knockout' && changedRound !== undefined) {
+ if (isKnockoutTournament(params.tournament) && changedRound !== undefined) {
  fixtures = fixtures.filter((f) => f.round <= changedRound!);
  return this.advanceKnockout({
  ...params.tournament,
@@ -201,7 +202,7 @@ export class TournamentEngine {
  };
  });
 
- if (params.tournament.format === 'league') {
+ if (isLeagueTournament(params.tournament)) {
  const pruned = this.pruneLeagueFixturesAfterChange(fixtures, changedStage);
  return this.advanceLeagueTournament(
  {
@@ -213,7 +214,7 @@ export class TournamentEngine {
  );
  }
 
- if (params.tournament.format === 'knockout' && changedRound !== undefined) {
+ if (isKnockoutTournament(params.tournament) && changedRound !== undefined) {
  const kept = fixtures.filter((f) => f.round <= changedRound!);
  return this.advanceKnockout({
  ...params.tournament,
@@ -252,7 +253,7 @@ export class TournamentEngine {
  };
  });
 
- if (params.tournament.format === 'knockout') {
+ if (isKnockoutTournament(params.tournament)) {
  let fixtures = cleared;
  if (changedRound !== undefined) {
  fixtures = fixtures.filter((f) => f.round <= changedRound!);
@@ -299,7 +300,7 @@ export class TournamentEngine {
 
  for (const fixture of tournament.fixtures) {
  if (
- tournament.format === 'league' &&
+ isLeagueTournament(tournament) &&
  fixture.stage !== 'league'
 ) {
  continue;
@@ -439,7 +440,7 @@ export class TournamentEngine {
  // Playoff matches never move the league table: the points
  // loop already ignores non-league fixtures, and their
  // innings must not move league NRR either.
- if (tournament.format === 'league' && linkedFixture.stage !== 'league') {
+ if (isLeagueTournament(tournament) && linkedFixture.stage !== 'league') {
  continue;
  }
  } else if (
@@ -638,9 +639,8 @@ export class TournamentEngine {
  // The pairing set is unchanged: every pair meets once per
  // meeting, venues reversed on alternate meetings.
  const fixtures: TournamentFixture[] = [];
- const BYE = null as unknown as string;
- const ring: string[] = [...teams];
- if (ring.length % 2 === 1) ring.push(BYE);
+  const ring: string[] = [...teams];
+ if (ring.length % 2 === 1) ring.push(BYE_TEAM);
  const slots = ring.length;
  const roundsPerMeeting = slots - 1;
 
@@ -651,7 +651,7 @@ export class TournamentEngine {
  for (let i = 0; i < slots / 2; i++) {
  const a = positions[i];
  const b = positions[slots - 1 - i];
- if (a === BYE || b === BYE) continue;
+ if (a === BYE_TEAM || b === BYE_TEAM) continue;
  const flip = meeting % 2 === 1;
  fixtures.push({
  id: this.newId(`fixture-m${meeting + 1}-r${round}-${i + 1}`),

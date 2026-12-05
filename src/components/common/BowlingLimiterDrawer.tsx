@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { ChevronDown, Lock } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { BowlingLimitMode } from '@/domain/cricket/bowling-limiter/BowlingLimiter';
+import { useLanguage } from '@/context/LanguageContext';
 
 export interface BowlingLimiterDrawerProps {
   overs: number;
@@ -40,6 +41,7 @@ export function BowlingLimiterDrawer({
   onToggle,
   elevated = true,
 }: BowlingLimiterDrawerProps) {
+  const { t } = useLanguage();
   const [internalExpanded, setInternalExpanded] = useState(defaultExpanded);
   const isExpanded = controlledExpanded !== undefined ? controlledExpanded : internalExpanded;
 
@@ -51,13 +53,14 @@ export function BowlingLimiterDrawer({
     }
   };
 
+  const perBowler = t('bowling_overs_per_bowler', 'Overs/Bowler');
   const statusLabel = isUnder10Overs
-    ? '4 Overs/Bowler'
+    ? `4 ${perBowler}`
     : bowlingLimitMode === 'international'
-    ? `${effectiveMaxOvers} Overs/Bowler`
+    ? `${effectiveMaxOvers} ${perBowler}`
     : bowlingLimitMode === 'default'
-    ? '4 Overs/Bowler'
-    : `${customOverLimit} Overs/Bowler`;
+    ? `4 ${perBowler}`
+    : `${customOverLimit} ${perBowler}`;
 
   return (
     <div className={`floating-card overflow-hidden${elevated ? ' shadow-elev1' : ''}`}>
@@ -72,7 +75,7 @@ export function BowlingLimiterDrawer({
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-sm select-none shrink-0 leading-none">⚾</span>
           <span className="font-bold text-body-small text-[var(--foreground)] truncate">
-            Bowling Limiter
+            {t('bowling_limiter_title', 'Bowling Limiter')}
           </span>
         </div>
 
@@ -108,19 +111,19 @@ export function BowlingLimiterDrawer({
                 /* UNDER 10 OVERS EXPANDED STATE */
                 <div className="space-y-2" data-testid="bowling-limiter-under-10-section">
                   <div className="flex items-center justify-between text-body-small">
-                    <span className="text-[var(--muted-foreground)] text-caption">Match Overs</span>
+                    <span className="text-[var(--muted-foreground)] text-caption">{t('bowling_match_overs', 'Match Overs')}</span>
                     <span className="font-bold text-[var(--foreground)]" data-testid="bowling-limiter-match-overs">
-                      {overs} Overs
+                      {overs} {t('overs', 'Overs')}
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-body-small">
-                    <span className="text-[var(--muted-foreground)] text-caption">Rule</span>
-                    <span className="font-bold text-[var(--foreground)]">Default</span>
+                    <span className="text-[var(--muted-foreground)] text-caption">{t('bowling_rule', 'Rule')}</span>
+                    <span className="font-bold text-[var(--foreground)]">{t('bowling_rule_default', 'Default')}</span>
                   </div>
                   <div className="flex items-center justify-between text-body-small">
-                    <span className="text-[var(--muted-foreground)] text-caption">Maximum / Bowler</span>
+                    <span className="text-[var(--muted-foreground)] text-caption">{t('bowling_max_per_bowler', 'Maximum / Bowler')}</span>
                     <span className="font-extrabold text-emerald-600 dark:text-emerald-400" data-testid="bowling-limiter-max-display">
-                      4 Overs
+                      4 {t('overs', 'Overs')}
                     </span>
                   </div>
                   <div className="pt-0.5">
@@ -129,7 +132,7 @@ export function BowlingLimiterDrawer({
                       data-testid="bowling-limiter-auto-applied"
                     >
                       <Lock className="w-3.5 h-3.5 shrink-0" />
-                      <span>Automatically applied</span>
+                      <span>{t('bowling_auto_applied', 'Automatically applied')}</span>
                     </div>
                   </div>
                 </div>
@@ -137,14 +140,14 @@ export function BowlingLimiterDrawer({
                 /* 10+ OVERS EXPANDED STATE */
                 <div className="space-y-2.5" data-testid="bowling-limiter-10-plus-section">
                   <div className="flex items-center justify-between text-body-small">
-                    <span className="text-[var(--muted-foreground)] text-caption">Match Overs</span>
+                    <span className="text-[var(--muted-foreground)] text-caption">{t('bowling_match_overs', 'Match Overs')}</span>
                     <span className="font-bold text-[var(--foreground)]" data-testid="bowling-limiter-match-overs">
-                      {overs} Overs
+                      {overs} {t('overs', 'Overs')}
                     </span>
                   </div>
 
                   <div className="flex items-center justify-between gap-3 text-body-small">
-                    <span className="text-[var(--muted-foreground)] text-caption shrink-0">Limit Mode</span>
+                    <span className="text-[var(--muted-foreground)] text-caption shrink-0">{t('bowling_limit_mode', 'Limit Mode')}</span>
                     <div className="relative">
                       <select
                         value={bowlingLimitMode}
@@ -152,16 +155,16 @@ export function BowlingLimiterDrawer({
                         className="appearance-none bg-[var(--card)] hover:bg-[var(--muted)] text-[var(--foreground)] border border-[var(--border)] font-bold text-caption rounded-lg pl-3 pr-7 py-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer text-right sm:text-left"
                         data-testid="bowling-limiter-mode-select"
                       >
-                        <option value="international">International Rule</option>
-                        <option value="default">Default Rule</option>
-                        <option value="custom">Custom Rule</option>
+                        <option value="international">{t('bowling_mode_international', 'International Rule')}</option>
+                        <option value="default">{t('bowling_mode_default', 'Default Rule')}</option>
+                        <option value="custom">{t('bowling_mode_custom', 'Custom Rule')}</option>
                       </select>
                       <ChevronDown className="w-3.5 h-3.5 text-[var(--muted-foreground)] pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" />
                     </div>
                   </div>
 
                   <div className="flex items-center justify-between gap-3 text-body-small">
-                    <span className="text-[var(--muted-foreground)] text-caption shrink-0">Maximum / Bowler</span>
+                    <span className="text-[var(--muted-foreground)] text-caption shrink-0">{t('bowling_max_per_bowler', 'Maximum / Bowler')}</span>
                     {bowlingLimitMode === 'custom' ? (
                       <div className="relative">
                         <select
@@ -172,7 +175,7 @@ export function BowlingLimiterDrawer({
                         >
                           {Array.from({ length: Math.min(overs, 50) }, (_, i) => i + 1).map((val) => (
                             <option key={val} value={val}>
-                              {val} {val === 1 ? 'Over' : 'Overs'}
+                              {val} {val === 1 ? t('bowling_over', 'Over') : t('overs', 'Overs')}
                             </option>
                           ))}
                         </select>
@@ -183,7 +186,7 @@ export function BowlingLimiterDrawer({
                         className="font-extrabold text-emerald-600 dark:text-emerald-400 text-caption"
                         data-testid="bowling-limiter-max-display"
                       >
-                        {bowlingLimitMode === 'international' ? 'Auto' : `${effectiveMaxOvers} Overs`}
+                        {bowlingLimitMode === 'international' ? t('bowling_auto', 'Auto') : `${effectiveMaxOvers} ${t('overs', 'Overs')}`}
                       </span>
                     )}
                   </div>

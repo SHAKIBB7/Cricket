@@ -123,9 +123,13 @@ describe('View Full Score & Match Summary Vertical Alignment Verification', () =
 
   describe('3. IntegratedScoreboard Table Alignment Consistency', () => {
     it('applies align-middle across batting and bowling table cells in IntegratedScoreboard', () => {
-      expect(integratedContent).toContain('<th className="py-2 px-3 text-left align-middle">Batter</th>');
+      // Wave U2 (#16): the header TEXT moved into the i18n catalogue
+      // (scoreboard_batter_col / bowler) — the alignment classes this
+      // test exists to pin are unchanged, so the pins follow the new
+      // t() call form.
+      expect(integratedContent).toContain('<th className="py-2 px-3 text-left align-middle">{t(\'scoreboard_batter_col\', \'Batter\')}</th>');
       expect(integratedContent).toContain('<td className="py-2.5 px-3 text-left align-middle">');
-      expect(integratedContent).toContain('<th className="py-2 px-3 text-left align-middle">Bowler</th>');
+      expect(integratedContent).toContain('<th className="py-2 px-3 text-left align-middle">{t(\'bowler\', \'Bowler\')}</th>');
       expect(integratedContent).toContain('<td className="py-2.5 px-3 text-left align-middle">');
     });
   });

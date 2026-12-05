@@ -1,7 +1,22 @@
-import { db } from '../database/dexie-db';
+import { db, type SavedTeam } from '../database/dexie-db';
 import { GoogleDriveAuthSpec } from '../auth/google-drive-auth-spec';
 import { normalizeTeamPlayers } from '@/domain/teams/playerIdentity';
+import type {
+  CricketGround,
+  DomainEvent,
+  MatchScorecard,
+} from '@/domain/cricket/types';
+import type { Tournament } from '@/domain/tournament/types';
 import { isEmbeddedWebView } from '@/lib/platform';
+import {
+  clampRecordTimestamps,
+  isRecordLike,
+  isValidBackupGround,
+  isValidBackupTeam,
+  isValidBackupTournament,
+  recordUidOf,
+  stripEmbeddedSharingFields,
+} from './backupRecords';
 
 export interface DriveBackupFile {
   id: string;
@@ -39,11 +54,50 @@ export interface BackupPayload {
     matchEventsCount: number;
     groundsCount?: number;
   };
-  matches: any[];
-  matchEvents: any[];
-  teams: any[];
-  tournaments: any[];
-  grounds?: any[];
+  // Wave Y1 (audit #24 / audit A#2): the payload arrays carry
+  // the real record types — they were `any[]`, so restored data
+  // flowed into Dexie with no type barrier at all. Restore
+  // narrows unknown input through the backupRecords guards
+  // before anything is written.
+  matches: MatchScorecard[];
+  matchEvents: DomainEvent[];
+  teams: SavedTeam[];
+  tournaments: Tournament[];
+  grounds?: CricketGround[];
+}
+
+/** The unvalidated shape of a downloaded Drive backup before
+ * restoreToIndexedDb narrows it (Wave Y1). */
+interface RawDriveBackup {
+  app?: unknown;
+  version?: unknown;
+  schemaVersion?: unknown;
+  exportedAt?: unknown;
+  userUid?: unknown;
+  matches?: unknown;
+  matchEvents?: unknown;
+  teams?: unknown;
+  tournaments?: unknown;
+  grounds?: unknown;
+}
+
+/** Drive backups from older app versions can carry partial
+ * match/event records (pre-DomainEvent-union event shapes,
+ * matches with only an id + teamA). The Drive restore's
+ * long-standing contract accepts them — the Dexie tables'
+ * record types are the storage contract — so these two guards
+ * check identity only. The FILE import (the sharing vector) is
+ * the strict path; see StorageManagerService.parseBackup. */
+function isDriveMatchRecord(value: unknown): value is MatchScorecard {
+  return isRecordLike(value) && typeof value.id === 'string' && value.id.trim() !== '';
+}
+
+function isDriveEventRecord(value: unknown): value is DomainEvent {
+  return (
+    isRecordLike(value) &&
+    typeof value.eventId === 'string' &&
+    typeof value.matchId === 'string'
+  );
 }
 
 declare global {
@@ -269,25 +323,21 @@ export class GoogleDriveService {
     ]);
 
     // Apply strict user isolation if userUid is provided:
-    const filteredMatches = userUid
-      ? matches.filter((m: any) => !m.userId && !m.user_id ? true : (m.userId === userUid || m.user_id === userUid))
-      : matches;
-
-    const filteredTeams = userUid
-      ? teams.filter((t: any) => !t.userId && !t.user_id ? true : (t.userId === userUid || t.user_id === userUid))
-      : teams;
-
-    const filteredTournaments = userUid
-      ? tournaments.filter((trn: any) => !trn.userId && !trn.user_id ? true : (trn.userId === userUid || trn.user_id === userUid))
-      : tournaments;
-
-    const filteredGrounds = userUid
-      ? grounds.filter((g: any) => !g.userId && !g.user_id ? true : (g.userId === userUid || g.user_id === userUid))
-      : grounds;
+    // a record with no owner stamp is unclaimed (included);
+    // a record stamped with another uid is excluded.
+    const ownedByCaller = (record: { userId?: string }): boolean => {
+      if (!userUid) return true;
+      const owner = recordUidOf(record);
+      return !owner || owner === userUid;
+    };
+    const filteredMatches = matches.filter(ownedByCaller);
+    const filteredTeams = teams.filter(ownedByCaller);
+    const filteredTournaments = tournaments.filter(ownedByCaller);
+    const filteredGrounds = grounds.filter(ownedByCaller);
 
     // Only include match events belonging to the included matches
-    const allowedMatchIds = new Set(filteredMatches.map((m: any) => m.id));
-    const filteredMatchEvents = matchEvents.filter((e: any) => allowedMatchIds.has(e.matchId));
+    const allowedMatchIds = new Set(filteredMatches.map((m) => m.id));
+    const filteredMatchEvents = matchEvents.filter((e) => allowedMatchIds.has(e.matchId));
 
     return {
       app: 'Cric Scorer Pro',
@@ -479,19 +529,19 @@ export class GoogleDriveService {
    * `incomingTimestamps` supplies pre-mutation ages for records
    * whose updatedAt gets backfilled during validation.
    */
-  private static async mergeRecordsByTimestamp(
-    table: { toArray: () => Promise<any[]>; bulkPut: (records: any[]) => Promise<unknown> },
-    incoming: any[],
+  private static async mergeRecordsByTimestamp<T extends { id: string; updatedAt?: string; createdAt?: string }>(
+    table: { toArray: () => Promise<T[]>; bulkPut: (records: T[]) => Promise<unknown> },
+    incoming: T[],
     options?: {
       incomingTimestamps?: Map<string, number>;
-      prepare?: (record: any, local?: any) => any;
+      prepare?: (record: T, local?: T) => T;
     },
-  ): Promise<{ written: any[]; added: number; updated: number; skipped: number }> {
+  ): Promise<{ written: T[]; added: number; updated: number; skipped: number }> {
     if (incoming.length === 0) {
       return { written: [], added: 0, updated: 0, skipped: 0 };
     }
-    const localById = new Map((await table.toArray()).map((r: any) => [r.id, r]));
-    const toPut: any[] = [];
+    const localById = new Map((await table.toArray()).map((r) => [r.id, r]));
+    const toPut: T[] = [];
     let added = 0;
     let updated = 0;
     let skipped = 0;
@@ -524,37 +574,42 @@ export class GoogleDriveService {
    * Validates schemaVersion, structural integrity, and user authorization before committing.
    */
   static async restoreToIndexedDb(
-    backupData: any,
+    backupData: unknown,
     options?: { mode?: 'merge' | 'replace'; expectedUserUid?: string }
   ): Promise<DriveRestoreSummary> {
     if (!backupData || typeof backupData !== 'object') {
       throw new Error('Invalid backup file format: Payload is empty or corrupted.');
     }
+    // Wave Y1 (audit #24 / A#2): the payload arrives as unknown
+    // and is narrowed record-by-record through the
+    // backupRecords guards below — nothing reaches a Dexie
+    // write as an untyped value any more.
+    const raw = backupData as RawDriveBackup;
 
     if (
-      !Array.isArray(backupData.matches) &&
-      !Array.isArray(backupData.teams) &&
-      !Array.isArray(backupData.tournaments) &&
-      !Array.isArray(backupData.grounds)
+      !Array.isArray(raw.matches) &&
+      !Array.isArray(raw.teams) &&
+      !Array.isArray(raw.tournaments) &&
+      !Array.isArray(raw.grounds)
     ) {
       throw new Error('Invalid Cric Scorer Pro backup structure: No matches, teams, tournaments, or grounds found.');
     }
 
-    if (backupData.app && backupData.app !== 'Cric Scorer Pro' && backupData.app !== 'cric-scorer-pro') {
-      throw new Error(`Invalid Cric Scorer Pro backup structure: Unknown application signature (${backupData.app}).`);
+    if (raw.app && raw.app !== 'Cric Scorer Pro' && raw.app !== 'cric-scorer-pro') {
+      throw new Error(`Invalid Cric Scorer Pro backup structure: Unknown application signature (${raw.app}).`);
     }
 
     // Schema version check and migration support (support v1, v2, and v3)
-    const schemaVersion = backupData.schemaVersion ?? 1;
+    const schemaVersion = raw.schemaVersion ?? 1;
     if (typeof schemaVersion === 'number' && schemaVersion > 3) {
       throw new Error(`Unsupported backup schema version (${schemaVersion}). Please update Cric Scorer Pro.`);
     }
 
     // User ownership verification: prevent cross-account data pollution
     if (options?.expectedUserUid) {
-      if (backupData.userUid && backupData.userUid !== options.expectedUserUid) {
+      if (raw.userUid && raw.userUid !== options.expectedUserUid) {
         throw new Error(
-          `Unauthorized backup: This backup belongs to another user (${backupData.userUid}). Cannot restore to account (${options.expectedUserUid}).`
+          `Unauthorized backup: This backup belongs to another user (${raw.userUid}). Cannot restore to account (${options.expectedUserUid}).`
         );
       }
       // Bug hunt 3 D3-3: the per-record check used to cover
@@ -562,25 +617,25 @@ export class GoogleDriveService {
       // grounds passed and were re-uploaded under the current
       // account. Every entity type is checked now (the file
       // import in StorageManagerService checks identically).
-      const ownershipChecked: any[] = [
-        ...(Array.isArray(backupData.matches) ? backupData.matches : []),
-        ...(Array.isArray(backupData.teams) ? backupData.teams : []),
-        ...(Array.isArray(backupData.tournaments) ? backupData.tournaments : []),
-        ...(Array.isArray(backupData.grounds) ? backupData.grounds : []),
+      const ownershipChecked: unknown[] = [
+        ...(Array.isArray(raw.matches) ? raw.matches : []),
+        ...(Array.isArray(raw.teams) ? raw.teams : []),
+        ...(Array.isArray(raw.tournaments) ? raw.tournaments : []),
+        ...(Array.isArray(raw.grounds) ? raw.grounds : []),
       ];
       for (const record of ownershipChecked) {
-        const recordUid = record?.userId || record?.user_id;
+        const recordUid = recordUidOf(record);
         if (recordUid && recordUid !== options.expectedUserUid) {
           throw new Error('Unauthorized backup: Payload contains records belonging to a different user.');
         }
       }
     }
 
-    const rawMatches = Array.isArray(backupData.matches) ? backupData.matches : [];
-    const rawTeams = Array.isArray(backupData.teams) ? backupData.teams : [];
-    const rawTournaments = Array.isArray(backupData.tournaments) ? backupData.tournaments : [];
-    const rawEvents = Array.isArray(backupData.matchEvents) ? backupData.matchEvents : [];
-    const rawGrounds = Array.isArray(backupData.grounds) ? backupData.grounds : [];
+    const rawMatches: unknown[] = Array.isArray(raw.matches) ? raw.matches : [];
+    const rawTeams: unknown[] = Array.isArray(raw.teams) ? raw.teams : [];
+    const rawTournaments: unknown[] = Array.isArray(raw.tournaments) ? raw.tournaments : [];
+    const rawEvents: unknown[] = Array.isArray(raw.matchEvents) ? raw.matchEvents : [];
+    const rawGrounds: unknown[] = Array.isArray(raw.grounds) ? raw.grounds : [];
 
     // Bug hunt 3 D3-2: sync conflict branches
     // (`<id>_local_conflict_<ts>`, syncStatus 'CONFLICT') are
@@ -590,18 +645,34 @@ export class GoogleDriveService {
     // "(Local Conflict)" record and was queued for upload as a
     // phantom duplicate cloud record. Drop branches of every
     // entity type here too, with the branch matches' events.
-    const isConflictBranch = (r: any): boolean =>
-      !!r &&
+    const isConflictBranch = (r: unknown): boolean =>
+      isRecordLike(r) &&
       typeof r.id === 'string' &&
       (r.id.includes('_local_conflict_') || r.syncStatus === 'CONFLICT');
     const conflictMatchIds = new Set(
-      rawMatches.filter(isConflictBranch).map((m: any) => m.id as string)
+      rawMatches
+        .filter(isConflictBranch)
+        .map((m) => (m as { id: string }).id),
     );
 
-    // Structural integrity validation & v1 -> v2 -> v3 migration
-    const validMatches = rawMatches.filter(
-      (m: any) => m && typeof m === 'object' && typeof m.id === 'string' && m.id.trim() !== '' && !isConflictBranch(m)
+    // Structural integrity validation & v1 -> v2 -> v3 migration.
+    // Wave Y1: matches/events keep the Drive path's legacy
+    // identity-only contract (see isDriveMatchRecord); teams,
+    // tournaments and grounds now pass the same structural
+    // guards as the file import. Kept matches are sanitised
+    // like the file import's: embedded sharing fields stripped
+    // (a backup must never install a scorer list or claim) and
+    // timestamps clamped to the restore instant BEFORE the
+    // P3-M2 age capture, so a future-dated record cannot win
+    // every merge by default.
+    const validMatches: MatchScorecard[] = rawMatches.filter(
+      (m): m is MatchScorecard => isDriveMatchRecord(m) && !isConflictBranch(m),
     );
+    const nowIso = new Date().toISOString();
+    for (const m of validMatches) {
+      stripEmbeddedSharingFields(m);
+      clampRecordTimestamps(m, nowIso);
+    }
     // P3-M2: capture each match's age BEFORE the updatedAt backfill
     // below — backfilling a missing updatedAt with "now" would make
     // every legacy backup record look brand-new and defeat the
@@ -616,10 +687,11 @@ export class GoogleDriveService {
       }
     }
 
-    const validTeams = rawTeams.filter(
-      (t: any) => t && typeof t === 'object' && typeof t.id === 'string' && t.id.trim() !== '' && !isConflictBranch(t)
+    const validTeams: SavedTeam[] = rawTeams.filter(
+      (t): t is SavedTeam => isValidBackupTeam(t) && !isConflictBranch(t),
     );
     for (const t of validTeams) {
+      clampRecordTimestamps(t, nowIso);
       // F9-β2: storage is object-form — normalise restored players,
       // preserving the ids recorded in the backup (string-era backups
       // gain fresh ids here and keep them via the Dexie v4 upgrade's
@@ -638,24 +710,26 @@ export class GoogleDriveService {
     for (const m of validMatches) m.syncStatus = 'PENDING';
     for (const t of validTeams) t.syncStatus = 'PENDING';
 
-    const validTournaments = rawTournaments.filter(
-      (tr: any) => tr && typeof tr === 'object' && typeof tr.id === 'string' && tr.id.trim() !== '' && !isConflictBranch(tr)
+    const validTournaments: Tournament[] = rawTournaments.filter(
+      (tr): tr is Tournament => isValidBackupTournament(tr) && !isConflictBranch(tr),
     );
-    const validMatchEvents = rawEvents.filter(
-      (e: any) => e && typeof e === 'object' && typeof e.eventId === 'string' && typeof e.matchId === 'string' && !conflictMatchIds.has(e.matchId)
+    for (const tr of validTournaments) clampRecordTimestamps(tr, nowIso);
+    const validMatchEvents: DomainEvent[] = rawEvents.filter(
+      (e): e is DomainEvent => isDriveEventRecord(e) && !conflictMatchIds.has(e.matchId),
     );
-    const validGrounds = rawGrounds.filter(
-      (g: any) => g && typeof g === 'object' && typeof g.id === 'string' && g.id.trim() !== '' && !isConflictBranch(g)
+    const validGrounds: CricketGround[] = rawGrounds.filter(
+      (g): g is CricketGround => isValidBackupGround(g) && !isConflictBranch(g),
     );
+    for (const g of validGrounds) clampRecordTimestamps(g, nowIso);
     // D-3 (continued from above): tournaments and grounds get
     // the same PENDING treatment once they exist.
     for (const tr of validTournaments) tr.syncStatus = 'PENDING';
     for (const g of validGrounds) g.syncStatus = 'PENDING';
 
-    let writtenMatches: any[] = [];
-    let writtenTeams: any[] = [];
-    let writtenTournaments: any[] = [];
-    let writtenGrounds: any[] = [];
+    let writtenMatches: MatchScorecard[] = [];
+    let writtenTeams: SavedTeam[] = [];
+    let writtenTournaments: Tournament[] = [];
+    let writtenGrounds: CricketGround[] = [];
     let writtenMatchEventsCount = 0;
     let writtenTeamsCount = 0;
     let writtenTournamentsCount = 0;
@@ -712,8 +786,8 @@ export class GoogleDriveService {
         writtenMatches = matchResult.written;
 
         // Match events follow the matches actually written (P6 semantics).
-        const writtenMatchIds = new Set(writtenMatches.map((m: any) => m.id));
-        const eventsToWrite = validMatchEvents.filter((e: any) => writtenMatchIds.has(e.matchId));
+        const writtenMatchIds = new Set(writtenMatches.map((m) => m.id));
+        const eventsToWrite = validMatchEvents.filter((e) => writtenMatchIds.has(e.matchId));
         if (eventsToWrite.length > 0) {
           await db.match_events.bulkPut(eventsToWrite);
         }
@@ -747,7 +821,7 @@ export class GoogleDriveService {
         const teamResult = await this.mergeRecordsByTimestamp(db.teams, validTeams, {
           // Preserve stable player ids from the local copy on merge,
           // exactly as the file-import merge does.
-          prepare: (record: any, local: any) => ({
+          prepare: (record, local) => ({
             ...record,
             players: normalizeTeamPlayers(record.players, local?.players),
           }),
@@ -772,7 +846,7 @@ export class GoogleDriveService {
 
       // If an ongoing match was actually restored, update active match pointer
       if (writtenMatches.length > 0) {
-        const ongoingMatch = writtenMatches.find((m: any) => m.status === 'ONGOING');
+        const ongoingMatch = writtenMatches.find((m) => m.status === 'ONGOING');
         if (ongoingMatch) {
           await db.app_metadata.put({
             key: 'last_active_match_id',
@@ -814,10 +888,10 @@ export class GoogleDriveService {
    * restore.
    */
   private static async enqueueRestoredForSync(written: {
-    matches: any[];
-    teams: any[];
-    tournaments: any[];
-    grounds: any[];
+    matches: MatchScorecard[];
+    teams: SavedTeam[];
+    tournaments: Tournament[];
+    grounds: CricketGround[];
   }): Promise<void> {
     const total =
       written.matches.length +

@@ -20,6 +20,7 @@ import {
   BarChart2,
   Shield,
   CloudRain,
+  Keyboard,
 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { EventSourcedMatchEngine } from '@/domain/cricket/match-engine/EventSourcedMatchEngine';
@@ -44,16 +45,13 @@ import { DotBallAnalytics } from '@/domain/cricket/analytics/DotBallAnalytics';
 import { HapticFeedbackService } from '@/infrastructure/haptics/HapticFeedbackService';
 import { NumericInput } from '@/components/common/NumericInput';
 import { useScoringView } from '@/context/ScoringViewContext';
+import { mapScoringKey, shouldHandleScoringKey } from '@/features/scoring/keyboardScoring';
 import { useAuth } from '@/context/AuthContext';
 import { buildLiveSnapshot } from '@/domain/live/buildLiveSnapshot';
 import type { LivePointsTableRow } from '@/domain/live/types';
 import { TournamentEngine } from '@/domain/tournament/TournamentEngine';
-import {
-  publishLiveMatch,
-  subscribeLivePublishHealth,
-  unpublishLiveMatch,
-  type LivePublishHealth,
-} from '@/infrastructure/live/LivePublishService';
+import type { LivePublishHealth } from '@/infrastructure/live/LivePublishService';
+import { loadLivePublishService } from '@/infrastructure/live/loadLivePublishService';
 import { getLiveBroadcastFlag, setLiveBroadcastFlag } from '@/infrastructure/live/liveBroadcastFlag';
 import { MatchSharingService } from '@/infrastructure/storage/MatchSharingService';
 import {
@@ -144,7 +142,10 @@ interface OverBallButtonProps {
   isDesktop?: boolean;
 }
 
-const OverBallButton = React.forwardRef<HTMLButtonElement, OverBallButtonProps>(
+// Wave P (audit #21): memoized — the over strip re-rendered every
+// ball on every render of the page; with a stable onEdit (see
+// handleOpenEditBallStable) an unchanged ball now skips entirely.
+const OverBallButton = React.memo(React.forwardRef<HTMLButtonElement, OverBallButtonProps>(
   function OverBallButton(
     { ball, idx, onEdit, isDesktop = false }: OverBallButtonProps,
     ref
@@ -175,16 +176,20 @@ const OverBallButton = React.forwardRef<HTMLButtonElement, OverBallButtonProps>(
       ? 'bg-[var(--muted)] text-[var(--foreground)] border-[var(--border)]'
       : 'bg-emerald-600 text-white border-emerald-500 shadow-emerald-600/20';
 
+    // Wave U2 (audit #17): 44px touch targets (h-11 / w-11 /
+    // min-w-11) on both viewports — mirrors the shared
+    // components/scoring/OverBallButton sizing; the over strip
+    // scrolls horizontally, so 393px layout is unaffected.
     const sizeClasses = isDesktop
-      ? `h-9 ${
+      ? `h-11 ${
           isMultiChar
-            ? 'min-w-[36px] px-2.5 text-xs'
-            : 'w-9 aspect-square text-sm'
+            ? 'min-w-11 px-2.5 text-xs'
+            : 'w-11 aspect-square text-sm'
         }`
-      : `h-8 sm:h-9 ${
+      : `h-11 ${
           isMultiChar
-            ? 'min-w-[32px] sm:min-w-[36px] px-2 text-[11px] sm:text-xs'
-            : 'w-8 sm:w-9 aspect-square text-xs sm:text-sm'
+            ? 'min-w-11 px-2 text-[11px] sm:text-xs'
+            : 'w-11 aspect-square text-xs sm:text-sm'
         }`;
 
     const titleText = isDesktop
@@ -224,7 +229,7 @@ const OverBallButton = React.forwardRef<HTMLButtonElement, OverBallButtonProps>(
       </motion.button>
     );
   }
-);
+));
 
 /**
  * Phase 1 (Player ID): resolve the stable id for a player the scorer
@@ -343,27 +348,68 @@ export default function LiveScoringPage() {
   // Squad Player Selection Modal State
   const [showPlayerSelectModal, setShowPlayerSelectModal] = useState(false);
   const [playerSelectType, setPlayerSelectType] = useState<'batter' | 'bowler'>('batter');
-  const [playerSelectTitle, setPlayerSelectTitle] = useState('Select Player');
+  const [playerSelectTitle, setPlayerSelectTitle] = useState(() => t('score_select_player', 'Select Player'));
   const [batterSlotTarget, setBatterSlotTarget] = useState<'striker' | 'nonStriker' | 'incoming'>('striker');
 
-  const openBatterSelector = (slot: 'striker' | 'nonStriker' | 'incoming') => {
+  // Wave P (audit #21): these two are useCallbacks (deps: the
+  // language-stable `t` + state setters) because the memoized
+  // ActiveBatsmenTable / ActiveBowlerTable receive them — a fresh
+  // function identity per render defeated their React.memo on
+  // every ball.
+  const openBatterSelector = useCallback((slot: 'striker' | 'nonStriker' | 'incoming') => {
     setBatterSlotTarget(slot);
     setPlayerSelectType('batter');
     setPlayerSelectTitle(
       slot === 'striker'
-        ? 'Select Striker'
+        ? t('score_select_striker', 'Select Striker')
         : slot === 'nonStriker'
-        ? 'Select Non-Striker'
-        : 'Select Next Batter'
+        ? t('score_select_non_striker', 'Select Non-Striker')
+        : t('score_select_next_batter', 'Select Next Batter')
     );
     setShowPlayerSelectModal(true);
-  };
+  }, [t]);
 
-  const openBowlerSelector = () => {
+  const openBowlerSelector = useCallback(() => {
     setPlayerSelectType('bowler');
-    setPlayerSelectTitle('Select Bowler');
+    setPlayerSelectTitle(t('select_bowler', 'Select Bowler'));
     setShowPlayerSelectModal(true);
-  };
+  }, [t]);
+
+  /** Stable boolean adapter for ActiveBatsmenTable's
+   * onOpenBatterSelector (the table speaks booleans, the modal
+   * speaks slots). */
+  const handleOpenBatterSelector = useCallback((isStriker: boolean) => {
+    openBatterSelector(isStriker ? 'striker' : 'nonStriker');
+  }, [openBatterSelector]);
+
+  /** Wave P (#21): the scoreboard view's close action, extracted
+   * from an inline prop on the memoized IntegratedScoreboard. */
+  const handleCloseScoreboard = useCallback(() => {
+    setSelectedBatsman(null);
+    setSelectedBowler(null);
+    closeView();
+  }, [closeView]);
+
+  // Wave P (#21): stable delegates for handlers that are defined
+  // AFTER the loading early-return (handleOpenEditBall,
+  // handleZoneConfirm, handleZoneSkip) and so cannot be
+  // useCallbacks themselves — the same ref-mirror pattern as
+  // handlersRef below. The impls are re-assigned on every render
+  // next to their definitions; these wrappers never change
+  // identity, so memoized children (OverBallButton,
+  // ShotZonePicker) can actually skip re-renders.
+  const openEditBallImplRef = useRef<(idx: number) => void>(() => {});
+  const handleOpenEditBallStable = useCallback((idx: number) => {
+    openEditBallImplRef.current(idx);
+  }, []);
+  const zoneConfirmImplRef = useRef<() => void>(() => {});
+  const zoneSkipImplRef = useRef<() => void>(() => {});
+  const handleZoneConfirmStable = useCallback(() => {
+    zoneConfirmImplRef.current();
+  }, []);
+  const handleZoneSkipStable = useCallback(() => {
+    zoneSkipImplRef.current();
+  }, []);
 
   const [bowlerError, setBowlerError] = useState<string | null>(null);
 
@@ -540,17 +586,29 @@ export default function LiveScoringPage() {
     // never waits for it.
     void refreshLivePointsTable(sc);
     try {
-      publishLiveMatch(
-        uid,
-        buildLiveSnapshot(sc, evts, {
-          tournamentName: liveTournamentNameRef.current,
-          // M3: only this match's own table may ride on its
-          // snapshot — a cached table tagged with a different
-          // match id is dropped, never leaked into this publish.
-          pointsTable:
-            livePointsTableRef.current?.matchId === sc.id ? livePointsTableRef.current.rows : null,
-        }),
-      );
+      const snapshot = buildLiveSnapshot(sc, evts, {
+        tournamentName: liveTournamentNameRef.current,
+        // M3: only this match's own table may ride on its
+        // snapshot — a cached table tagged with a different
+        // match id is dropped, never leaked into this publish.
+        pointsTable:
+          livePointsTableRef.current?.matchId === sc.id ? livePointsTableRef.current.rows : null,
+      });
+      // Wave P (audit #23): the publish service (and with it the
+      // Firestore SDK chunk) loads on first need — Go Live armed
+      // or the first publish attempt. The loader caches one module
+      // promise, so queued publishes attach in call order and the
+      // service's own throttle/latest-snapshot semantics are
+      // unchanged once it lands. A failed chunk load is logged
+      // like a failed publish and retried by the next call (the
+      // loader clears its cache on rejection).
+      void loadLivePublishService()
+        .then((svc) => {
+          svc.publishLiveMatch(uid, snapshot);
+        })
+        .catch((err) => {
+          console.error('Live publish failed:', err);
+        });
     } catch (err) {
       console.error('Live publish failed:', err);
     }
@@ -574,9 +632,27 @@ export default function LiveScoringPage() {
   // bar below. Read-only: the Go Live switch stays in the modal.
   const [liveHealth, setLiveHealth] = useState<LivePublishHealth | null>(null);
   useEffect(() => {
-    if (!matchId) return;
-    return subscribeLivePublishHealth(matchId, setLiveHealth);
-  }, [matchId]);
+    // Wave P (audit #23): the subscription lives behind the lazy
+    // loader and is only opened while broadcasting — health is
+    // rendered exclusively under `liveOn` (the warning strip and
+    // the Match Info status lines), and no health record can exist
+    // before the first publish, which itself loads the service.
+    if (!matchId || !liveOn) return;
+    let unsubscribe: (() => void) | undefined;
+    let cancelled = false;
+    void loadLivePublishService()
+      .then((svc) => {
+        if (!cancelled) unsubscribe = svc.subscribeLivePublishHealth(matchId, setLiveHealth);
+      })
+      .catch(() => {
+        // Chunk unavailable (offline first visit): no health to
+        // show; the next publish attempt retries the load.
+      });
+    return () => {
+      cancelled = true;
+      unsubscribe?.();
+    };
+  }, [matchId, liveOn]);
 
   const handleToggleLive = useCallback((): void => {
     if (!matchId) return;
@@ -584,7 +660,19 @@ export default function LiveScoringPage() {
       liveOnRef.current = false;
       setLiveOn(false);
       setLiveBroadcastFlag(matchId, false, liveUidRef.current);
-      void unpublishLiveMatch(matchId);
+      // Wave P (#23): unpublish through the lazy loader (the
+      // service is already loaded if this session published; the
+      // load also covers a page reload where the flag was on but
+      // nothing has published yet). The health record the old
+      // subscription would have cleared to null is mirrored here.
+      void loadLivePublishService()
+        .then((svc) => svc.unpublishLiveMatch(matchId))
+        .catch(() => {
+          // Chunk unavailable: the service queues failed deletes
+          // persistently once loaded; the staleness age-out is the
+          // backstop, exactly as before this split.
+        });
+      setLiveHealth(null);
       showAppToast(language === 'bn' ? 'লাইভ সম্প্রচার বন্ধ হয়েছে' : 'Live broadcast stopped');
       return;
     }
@@ -634,6 +722,27 @@ export default function LiveScoringPage() {
   // instead of silently clobbering.
   const matchChannelRef = useRef<BroadcastChannel | null>(null);
   const [crossTabWarning, setCrossTabWarning] = useState(false);
+  // Wave U2 (#19): keyboard-shortcuts legend (desktop header).
+  const [showKbdLegend, setShowKbdLegend] = useState(false);
+  // Wave U2 (#19): "a dialog owns the keyboard" mirror for the
+  // mount-once keydown listener — true while any modal/dialog is
+  // open, while a player profile/selection is up, while a ball is
+  // being edited, or while a page-replacing view (matches /
+  // analytics / scoreboard) has replaced the scoring tree.
+  const padBlockedRef = useRef(false);
+  padBlockedRef.current =
+    showWicketModal ||
+    showRetireModal ||
+    showPenaltyModal ||
+    showInningsTransitionModal ||
+    showMatchInfoModal ||
+    showDlsModal ||
+    showPlayerSelectModal ||
+    selectedBatsman !== null ||
+    selectedBowler !== null ||
+    editingBallInfo !== null ||
+    crossTabWarning ||
+    activeView !== null;
 
   const persistState = useCallback(async (eng: EventSourcedMatchEngine): Promise<void> => {
     pendingPersistEngineRef.current = eng;
@@ -762,9 +871,21 @@ export default function LiveScoringPage() {
     handleScoreRun?: (runs: number) => void;
     handleUndo?: () => void;
     handleSwapStrike?: () => void;
+    toggleExtraFlag?: (flag: ExtraFlag) => void;
   }>({});
 
-  // Keyboard Shortcuts Hook Attached once on mount, cleaned up once on unmount
+  // Keyboard Shortcuts Hook Attached once on mount, cleaned up once on unmount.
+  // Wave U2 (#19): the key→action map and the guards live in the
+  // pure, unit-tested features/scoring/keyboardScoring module;
+  // every action dispatches to the SAME handler the pad button
+  // calls (handleScoreRun / the modifier toggle / handleUndo /
+  // handleSwapStrike) — no parallel scoring path. Changes from
+  // the original inline map: D (dot), Y (wide), N (no ball) and
+  // Backspace (undo) added; W now TOGGLES the wicket modifier
+  // exactly like the pad's Wicket button (was: arm-only); presses
+  // are ignored while any dialog is open, while Ctrl/Cmd/Alt is
+  // held, and while the pad is disabled (claim held by another
+  // scorer — the handlers refuse too, this is the first gate).
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') {
@@ -777,29 +898,41 @@ export default function LiveScoringPage() {
         setSelectedBowler(null);
         setEditingBallInfo(null);
         setShowDlsModal(false);
+        setShowKbdLegend(false);
         return;
       }
 
-      if (['INPUT', 'SELECT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName)) {
-        return;
-      }
+      const action = mapScoringKey(e.key);
+      if (!action) return;
 
+      const target = e.target as HTMLElement | null;
       const currentEng = engineRef.current;
-      if (!currentEng || currentEng.isInningsOver || currentEng.currentInnings.isOverComplete) return;
+      const allowed = shouldHandleScoringKey({
+        targetTagName: target?.tagName ?? null,
+        isContentEditable: !!target?.isContentEditable,
+        modalOpen: padBlockedRef.current,
+        hasModifier: e.ctrlKey || e.metaKey || e.altKey,
+        scoringLocked: scoringLockedRef.current,
+        hasEngine: !!currentEng,
+        inningsOver: !!currentEng?.isInningsOver,
+        overComplete: !!currentEng?.currentInnings.isOverComplete,
+      });
+      if (!allowed) return;
 
-      const key = e.key.toLowerCase();
-      if (['0', '1', '2', '3', '4', '6'].includes(key)) {
-        e.preventDefault();
-        handlersRef.current.handleScoreRun?.(parseInt(key, 10));
-      } else if (key === 'w') {
-        e.preventDefault();
-        setExtraFlag('wicket');
-      } else if (key === 'u') {
-        e.preventDefault();
-        handlersRef.current.handleUndo?.();
-      } else if (key === 's') {
-        e.preventDefault();
-        handlersRef.current.handleSwapStrike?.();
+      e.preventDefault();
+      switch (action.type) {
+        case 'runs':
+          handlersRef.current.handleScoreRun?.(action.runs);
+          break;
+        case 'toggleExtra':
+          handlersRef.current.toggleExtraFlag?.(action.flag);
+          break;
+        case 'undo':
+          handlersRef.current.handleUndo?.();
+          break;
+        case 'swapStrike':
+          handlersRef.current.handleSwapStrike?.();
+          break;
       }
     }
 
@@ -1159,6 +1292,11 @@ export default function LiveScoringPage() {
     clearZonePrompt();
   };
 
+  // Wave P (#21): keep the stable delegates pointed at the current
+  // implementations (see the hooks-region note).
+  zoneConfirmImplRef.current = handleZoneConfirm;
+  zoneSkipImplRef.current = handleZoneSkip;
+
   // Scoring Handler
   // NOTE: there is deliberately NO time-based lockout here. A shared 200 ms
   // lockout across score/confirm-out/undo silently discarded legitimate
@@ -1317,11 +1455,24 @@ export default function LiveScoringPage() {
     persistState(cloned);
   };
 
+  // Wave U2 (#19): the ONE modifier-toggle implementation — the
+  // pad buttons in both trees call it, and the keyboard handler
+  // dispatches to it, so a key press and a tap can never diverge.
+  // Tapping the armed flag again disarms it (the buttons' original
+  // inline behaviour, preserved verbatim). A plain function like
+  // its neighbours (handlersRef is re-synced every render anyway);
+  // a useCallback here trips rules-of-hooks because this handler
+  // block sits after the component's loading early-return.
+  const handleToggleExtraFlag = (flag: ExtraFlag) => {
+    setExtraFlag((prev) => (prev === flag ? 'none' : flag));
+  };
+
   // Synchronize keyboard handlers ref on every render without reattaching listeners
   handlersRef.current = {
     handleScoreRun,
     handleUndo,
     handleSwapStrike,
+    toggleExtraFlag: handleToggleExtraFlag,
   };
 
   const handleChangeBowler = (bowlerName: string) => {
@@ -1610,6 +1761,10 @@ export default function LiveScoringPage() {
     }
   };
 
+  // Wave P (#21): keep the stable delegate pointed at the current
+  // implementation (see the hooks-region note).
+  openEditBallImplRef.current = handleOpenEditBall;
+
   // F4-A: flip spectator visibility and persist through the normal path
   // (engine carries isPublic into toScorecard → Dexie → SyncEngine).
   const handleToggleMatchVisibility = () => {
@@ -1748,11 +1903,7 @@ export default function LiveScoringPage() {
         <IntegratedScoreboard
           engine={engine}
           selectedTheme={selectedTheme}
-          onClose={() => {
-            setSelectedBatsman(null);
-            setSelectedBowler(null);
-            closeView();
-          }}
+          onClose={handleCloseScoreboard}
           onSelectBatsman={setSelectedBatsman}
           onSelectBowler={setSelectedBowler}
           initialInnings={engine.currentInningsNumber as 1 | 2}
@@ -1905,12 +2056,12 @@ export default function LiveScoringPage() {
                 <div className="flex items-center gap-1.5 flex-wrap pb-0.5">
                   {engine.advancedSettings?.isSuperOver && (
                     <span className="bg-purple-600 text-white font-black text-[9px] px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0 animate-pulse shadow-xs">
-                      ⚡ Super Over
+                      {t('score_super_over_badge', '⚡ Super Over')}
                     </span>
                   )}
                   {inn.isFreeHit && (
                     <span className="bg-[#FF3B30] text-white font-bold text-[10px] uppercase tracking-wider animate-bounce inline-block px-2 py-0.5 rounded-full shadow-xs">
-                      FREE HIT
+                      {t('free_hit', 'FREE HIT')}
                     </span>
                   )}
                 </div>
@@ -1986,9 +2137,9 @@ export default function LiveScoringPage() {
                       <span className="font-bold num-font text-white [font-variant-numeric:tabular-nums]">{liveDls.parScore}</span>
                       <span className="text-white/40">•</span>
                       {inn.totalRuns > liveDls.parScore ? (
-                        <span className="font-bold text-emerald-400">+{inn.totalRuns - liveDls.parScore} Ahead</span>
+                        <span className="font-bold text-emerald-400">+{inn.totalRuns - liveDls.parScore} {t('score_ahead', 'Ahead')}</span>
                       ) : inn.totalRuns < liveDls.parScore ? (
-                        <span className="font-bold text-rose-400">{inn.totalRuns - liveDls.parScore} Behind</span>
+                        <span className="font-bold text-rose-400">{inn.totalRuns - liveDls.parScore} {t('score_behind', 'Behind')}</span>
                       ) : (
                         <span className="font-bold text-amber-300">{t('score_level', 'Level')}</span>
                       )}
@@ -2064,7 +2215,7 @@ export default function LiveScoringPage() {
                     {remainingBalls}
                   </span>
                   <span className="text-[8px] font-bold tracking-widest text-emerald-200/90 uppercase leading-none mt-0.5">
-                    BALLS LEFT
+                    {t('score_balls_left', 'Balls Left')}
                   </span>
                 </div>
               </div>
@@ -2129,7 +2280,7 @@ export default function LiveScoringPage() {
           >
             {inn.thisOverLog.length === 0 ? (
               <span className="italic truncate text-[var(--muted-foreground)] text-xs sm:text-[13px] px-1 select-none">
-                Awaiting first ball...
+                {t('score_awaiting_first_ball', 'Awaiting first ball...')}
               </span>
             ) : (
               <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 pr-1">
@@ -2139,7 +2290,7 @@ export default function LiveScoringPage() {
                       key={`over_ball_${idx}_${ball}`}
                       ball={ball}
                       idx={idx}
-                      onEdit={handleOpenEditBall}
+                      onEdit={handleOpenEditBallStable}
                     />
                   ))}
                 </AnimatePresence>
@@ -2176,14 +2327,14 @@ export default function LiveScoringPage() {
           {inn.isOverComplete && (
             <div className="bg-amber-500/15 border border-amber-500/40 flex items-center justify-between shrink-0 px-3 rounded-xl py-2 gap-2 mt-1">
               <span className="font-extrabold dark:text-amber-400 truncate text-amber-600 text-sm">
-                Over complete! Select new bowler.
+                {t('score_over_complete', 'Over complete! Select new bowler.')}
               </span>
               <button
                 type="button"
                 onClick={openBowlerModal}
                 className="btn-primary !bg-amber-500 hover:!bg-amber-400 !text-slate-950 !py-1.5 !px-3 text-xs font-black shrink-0 shadow-none"
               >
-                Select Bowler
+                {t('select_bowler', 'Select Bowler')}
               </button>
             </div>
           )}
@@ -2202,9 +2353,7 @@ export default function LiveScoringPage() {
               key={item.id}
               type="button"
               disabled={scoringLocked}
-              onClick={() =>
-                setExtraFlag(extraFlag === item.id ? 'none' : (item.id as ExtraFlag))
-              }
+              onClick={() => handleToggleExtraFlag(item.id as ExtraFlag)}
               className={`py-2 px-1 xs:px-1.5 rounded-xl text-xs font-extrabold min-h-btn transition-all duration-150 border text-center active:scale-[0.97] leading-tight flex items-center justify-center break-words select-none disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 ${
                 extraFlag === item.id
                   ? item.id === 'wicket'
@@ -2251,8 +2400,8 @@ export default function LiveScoringPage() {
             leftHanded={zonePrompt.leftHanded}
             selected={zoneSelected}
             onSelect={setZoneSelected}
-            onConfirm={handleZoneConfirm}
-            onSkip={handleZoneSkip}
+            onConfirm={handleZoneConfirmStable}
+            onSkip={handleZoneSkipStable}
             t={t}
           />
         )}
@@ -2290,7 +2439,7 @@ export default function LiveScoringPage() {
                 title={t('summary_download_pdf', 'Download PDF Scorecard')}
               >
                 <FileText className="w-3.5 h-3.5" />
-                <span className="truncate">{isExportingPdf ? 'Generating...' : 'PDF'}</span>
+                <span className="truncate">{isExportingPdf ? t('center_generating', 'Generating...') : 'PDF'}</span>
               </button>
             ) : (
               <button
@@ -2343,12 +2492,12 @@ export default function LiveScoringPage() {
               <div className="flex items-center gap-2 text-left pb-0.5">
                 {engine.advancedSettings?.isSuperOver && (
                   <span className="bg-purple-600 font-extrabold tracking-wider shadow-xs shrink-0 py-0.5 rounded-full text-xs px-2.5 text-white animate-pulse">
-                    ⚡ SUPER OVER
+                    {t('score_super_over_badge', '⚡ Super Over')}
                   </span>
                 )}
                 {inn.isFreeHit && (
                   <span className="bg-[#FF3B30] font-bold uppercase tracking-wider animate-bounce shadow-md shrink-0 py-0.5 rounded-full text-xs px-2.5 text-white">
-                    FREE HIT
+                    {t('free_hit', 'FREE HIT')}
                   </span>
                 )}
               </div>
@@ -2425,9 +2574,9 @@ export default function LiveScoringPage() {
                     <span className="font-bold num-font text-white [font-variant-numeric:tabular-nums]">{liveDls.parScore}</span>
                     <span className="text-white/40">•</span>
                     {inn.totalRuns > liveDls.parScore ? (
-                      <span className="font-bold text-emerald-400">+{inn.totalRuns - liveDls.parScore} Ahead</span>
+                      <span className="font-bold text-emerald-400">+{inn.totalRuns - liveDls.parScore} {t('score_ahead', 'Ahead')}</span>
                     ) : inn.totalRuns < liveDls.parScore ? (
-                      <span className="font-bold text-rose-400">{inn.totalRuns - liveDls.parScore} Behind</span>
+                      <span className="font-bold text-rose-400">{inn.totalRuns - liveDls.parScore} {t('score_behind', 'Behind')}</span>
                     ) : (
                       <span className="font-bold text-amber-300">{t('score_level', 'Level')}</span>
                     )}
@@ -2449,8 +2598,21 @@ export default function LiveScoringPage() {
 
           {/*  RIGHT SECTION: FROSTED GLASS MAIN SCORE (6/1) & OVER 0.5 | 5 BALLS LEFT  */}
           <div className="flex flex-col justify-between items-center min-w-[240px] lg:min-w-[280px] bg-emerald-950/40 dark:bg-black/35 border border-emerald-400/20 rounded-2xl p-4 shadow-[inset_0_1px_1px_rgba(255,255,255,0.08),0_4px_16px_rgba(0,0,0,0.25)] relative">
-            {/* Top Controls: Theme Picker */}
-            <div className="flex justify-end w-full mb-1 z-10">
+            {/* Top Controls: Theme Picker (+ keyboard legend, U2 #19) */}
+            <div className="flex justify-end items-start w-full mb-1 z-10 gap-2">
+              <button
+                type="button"
+                onClick={() => setShowKbdLegend((v) => !v)}
+                aria-expanded={showKbdLegend}
+                data-testid="keyboard-shortcuts-toggle"
+                title={t('score_keyboard_shortcuts', 'Keyboard shortcuts')}
+                className="mr-auto flex items-center justify-center gap-1.5 min-h-11 min-w-11 px-2.5 rounded-xl bg-black/40 border border-emerald-400/30 text-white hover:bg-black/60 transition-colors active:scale-95"
+              >
+                <Keyboard className="w-4 h-4 text-white/80" />
+                <span className="hidden xl:inline text-xs font-bold">
+                  {t('score_keyboard_shortcuts', 'Keyboard shortcuts')}
+                </span>
+              </button>
               <div className="w-32">
                 <CompactDropdown
                   value={selectedTheme.id}
@@ -2461,7 +2623,7 @@ export default function LiveScoringPage() {
                   }}
                   icon={<Palette className="w-3.5 h-3.5 text-white/80" />}
                   size="sm"
-                  buttonClassName="!bg-black/40 !border-emerald-400/30 !text-white hover:!bg-black/60 !py-1 !px-2.5 !rounded-xl !min-h-[28px]"
+                  buttonClassName="!bg-black/40 !border-emerald-400/30 !text-white hover:!bg-black/60 !py-2 !px-2.5 !rounded-xl !min-h-11"
                   dropdownClassName="!bg-slate-900 !border-emerald-500/20 !text-white !min-w-[140px] shadow-2xl"
                   testId="scoreboard-theme-picker"
                 />
@@ -2504,7 +2666,7 @@ export default function LiveScoringPage() {
                   {remainingBalls}
                 </span>
                 <span className="text-[9px] font-bold tracking-widest text-emerald-200/90 uppercase leading-none mt-0.5">
-                  BALLS LEFT
+                  {t('score_balls_left', 'Balls Left')}
                 </span>
               </div>
             </div>
@@ -2533,6 +2695,56 @@ export default function LiveScoringPage() {
         </div>
       </div>
 
+      {/* Keyboard shortcuts legend (Wave U2, #19) — toggled from
+          the banner's keyboard button; desktop tree only. */}
+      {showKbdLegend && (
+        <div
+          data-testid="keyboard-shortcuts-legend"
+          className="bg-[var(--card)] border border-[var(--border)] shadow-elev1 rounded-xl p-4"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-bold text-sm flex items-center gap-2">
+              <Keyboard className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              {t('score_keyboard_shortcuts', 'Keyboard shortcuts')}
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowKbdLegend(false)}
+              aria-label={t('dismiss', 'Dismiss')}
+              className="flex items-center justify-center min-h-11 min-w-11 -mr-2 -my-2 rounded-full text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--muted)] transition-colors active:scale-95"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-2 mt-2 text-sm">
+            {[
+              { keys: ['0', '1', '2', '3', '4', '6'], label: t('score_kbd_runs', 'Runs') },
+              { keys: ['D'], label: t('score_kbd_dot', 'Dot ball') },
+              { keys: ['W'], label: t('score_kbd_wicket', 'Wicket — arm, then press the runs') },
+              { keys: ['Y'], label: t('score_kbd_wide', 'Wide') },
+              { keys: ['N'], label: t('score_kbd_noball', 'No Ball') },
+              { keys: ['U', '⌫'], label: t('score_kbd_undo', 'Undo last ball') },
+              { keys: ['S'], label: t('score_kbd_swap', 'Swap strike') },
+              { keys: ['Esc'], label: t('score_kbd_esc', 'Close dialog') },
+            ].map((row) => (
+              <div key={row.label} className="flex items-center gap-2 min-h-8">
+                <dt className="flex items-center gap-1 shrink-0">
+                  {row.keys.map((k) => (
+                    <kbd
+                      key={k}
+                      className="inline-flex items-center justify-center min-w-7 px-1.5 py-0.5 rounded-md border border-[var(--border)] bg-[var(--muted)] font-mono text-xs font-bold text-[var(--foreground)]"
+                    >
+                      {k}
+                    </kbd>
+                  ))}
+                </dt>
+                <dd className="text-[var(--muted-foreground)] font-medium">{row.label}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
+
       {/* OVER DELIVERIES TIMELINE STRIP */}
       <div className="bg-[var(--card)] border border-[var(--border)] flex items-center justify-between shadow-elev1 p-3 rounded-xl gap-3">
         <div className="flex items-center font-bold shrink-0 text-sm text-[var(--foreground)]">
@@ -2546,7 +2758,7 @@ export default function LiveScoringPage() {
         >
           {inn.thisOverLog.length === 0 ? (
             <span className="italic text-xs sm:text-sm text-[var(--muted-foreground)] select-none">
-              Awaiting first delivery of this over...
+              {t('score_awaiting_first_delivery', 'Awaiting first delivery of this over...')}
             </span>
           ) : (
             <div className="flex items-center gap-2 justify-center shrink-0 pr-1">
@@ -2557,7 +2769,7 @@ export default function LiveScoringPage() {
                     ball={ball}
                     idx={idx}
                     isDesktop
-                    onEdit={handleOpenEditBall}
+                    onEdit={handleOpenEditBallStable}
                   />
                 ))}
               </AnimatePresence>
@@ -2589,9 +2801,7 @@ export default function LiveScoringPage() {
               strikerIdx={inn.strikerIdx}
               nonStrikerIdx={inn.nonStrikerIdx}
               onSelectBatsman={setSelectedBatsman}
-              onOpenBatterSelector={(isStriker) =>
-                openBatterSelector(isStriker ? 'striker' : 'nonStriker')
-              }
+              onOpenBatterSelector={handleOpenBatterSelector}
               accentColor={selectedTheme.primary}
             />
 
@@ -2599,7 +2809,7 @@ export default function LiveScoringPage() {
             <div className="border-t border-[var(--border)] flex items-center justify-between text-caption pt-1.5 px-1 text-[var(--muted-foreground)]">
               <span>{t('score_partnership', 'Partnership:')}</span>
               <span className="font-bold num-font text-[var(--foreground)]">
-                {inn.currentPartnership.runs} runs ({inn.currentPartnership.balls} balls)
+                {inn.currentPartnership.runs} {t('modal_runs_word', 'runs')} ({inn.currentPartnership.balls} {t('balls', 'balls')})
               </span>
             </div>
           </div>
@@ -2625,7 +2835,7 @@ export default function LiveScoringPage() {
                   <div className="flex items-center gap-3 min-w-0">
                     <AlertTriangle className="shrink-0 text-amber-500 w-6 h-6" />
                     <span className="font-bold dark:text-amber-400 leading-tight text-sm">
-                      Over complete. Select new bowler.
+                      {t('score_over_complete', 'Over complete! Select new bowler.')}
                     </span>
                   </div>
                   <button
@@ -2633,7 +2843,7 @@ export default function LiveScoringPage() {
                     onClick={openBowlerModal}
                     className="btn-primary !bg-amber-500 hover:!bg-amber-400 !text-slate-950 !py-2 !px-4 text-sm font-black shrink-0 shadow-none"
                   >
-                    Select Bowler
+                    {t('select_bowler', 'Select Bowler')}
                   </button>
                 </div>
               )}
@@ -2668,26 +2878,24 @@ export default function LiveScoringPage() {
                     onClick={() => setExtraFlag('none')}
                     className="font-bold hover:underline text-red-500 text-sm"
                   >
-                    Clear Flag
+                    {t('score_clear_flag', 'Clear Flag')}
                   </button>
                 )}
               </div>
 
               <div className="grid gap-3 grid-cols-5">
                 {[
-                  { id: 'wide', label: 'Wide' },
-                  { id: 'no_ball', label: 'No Ball' },
-                  { id: 'bye', label: 'Byes' },
-                  { id: 'leg_bye', label: 'Leg Byes' },
-                  { id: 'wicket', label: 'Wicket' },
+                  { id: 'wide', label: language === 'bn' ? t('wide') : 'Wide' },
+                  { id: 'no_ball', label: language === 'bn' ? t('no_ball') : 'No Ball' },
+                  { id: 'bye', label: language === 'bn' ? t('bye') : 'Byes' },
+                  { id: 'leg_bye', label: language === 'bn' ? t('leg_bye') : 'Leg Byes' },
+                  { id: 'wicket', label: language === 'bn' ? t('out') : 'Wicket' },
                 ].map((item) => (
                   <button
                     key={item.id}
                     type="button"
                     disabled={scoringLocked}
-                    onClick={() =>
-                      setExtraFlag(extraFlag === item.id ? 'none' : (item.id as ExtraFlag))
-                    }
+                    onClick={() => handleToggleExtraFlag(item.id as ExtraFlag)}
                     className={`py-2.5 sm:py-3 px-2 sm:px-3 rounded-xl text-xs sm:text-sm font-bold sm:font-extrabold min-h-[48px] sm:min-h-[52px] transition-all duration-150 border text-center select-none disabled:opacity-40 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 ${
                       extraFlag === item.id
                         ? item.id === 'wicket'
@@ -2738,8 +2946,8 @@ export default function LiveScoringPage() {
                 leftHanded={zonePrompt.leftHanded}
                 selected={zoneSelected}
                 onSelect={setZoneSelected}
-                onConfirm={handleZoneConfirm}
-                onSkip={handleZoneSkip}
+                onConfirm={handleZoneConfirmStable}
+                onSkip={handleZoneSkipStable}
                 t={t}
               />
             )}
@@ -2823,7 +3031,7 @@ export default function LiveScoringPage() {
                   className="btn-primary !py-3 !rounded-xl text-base gap-2 min-h-[52px] px-4 disabled:opacity-60"
                 >
                   <FileText className="w-5 h-5" />
-                  <span>{isExportingPdf ? 'Generating PDF...' : 'Generate PDF'}</span>
+                  <span>{isExportingPdf ? t('summary_generating_pdf', 'Generating PDF...') : t('score_generate_pdf', 'Generate PDF')}</span>
                 </button>
               ) : (
                 <button
@@ -2844,7 +3052,7 @@ export default function LiveScoringPage() {
           {/* Batting Card */}
           <div className="bg-[var(--card)] border border-[var(--border)] shadow-elev1 p-5 md:p-6 rounded-2xl space-y-4">
             <span className="font-bold uppercase tracking-wider text-sm">
-              Scorecard Overview
+              {t('score_scorecard_overview', 'Scorecard Overview')}
             </span>
 
             <div className="overflow-y-auto space-y-2 max-h-56 text-sm">
@@ -2862,7 +3070,7 @@ export default function LiveScoringPage() {
 
             {/* Extras breakdown */}
             <div className="border-t border-[var(--border)] flex justify-between text-sm pt-3">
-              <span>Extras:</span>
+              <span>{t('score_extras_label', 'Extras:')}</span>
               <span className="font-bold num-font text-[var(--foreground)]">
                 {inn.wideRuns + inn.nbRuns + inn.byeRuns + inn.lbRuns + inn.penaltyRuns} (w {inn.wideRuns}, nb {inn.nbRuns}, b {inn.byeRuns}, lb {inn.lbRuns})
               </span>
@@ -3346,7 +3554,7 @@ export default function LiveScoringPage() {
                 onChange={(e) => setInn2Striker(e.target.value)}
                 className="input-field w-full font-bold shadow-inset focus:shadow-elev1"
               />
-              <div className="flex gap-2" role="group" aria-label="Striker batting hand">
+              <div className="flex gap-2" role="group" aria-label={t('score_striker_hand', 'Striker batting hand')}>
                 {(['Right-hand Batsman', 'Left-hand Batsman'] as const).map((hand) => (
                   <button
                     key={hand}
@@ -3366,7 +3574,7 @@ export default function LiveScoringPage() {
                 onChange={(e) => setInn2NonStriker(e.target.value)}
                 className="input-field w-full font-bold shadow-inset focus:shadow-elev1"
               />
-              <div className="flex gap-2" role="group" aria-label="Non-striker batting hand">
+              <div className="flex gap-2" role="group" aria-label={t('score_nonstriker_hand', 'Non-striker batting hand')}>
                 {(['Right-hand Batsman', 'Left-hand Batsman'] as const).map((hand) => (
                   <button
                     key={hand}

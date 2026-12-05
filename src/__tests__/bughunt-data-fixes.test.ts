@@ -511,7 +511,14 @@ describe('D-8/D-9 — migration default, rules caps, backup version set', () => 
     // the marker is stamped only after the transaction commits —
     // the D-4/D-9 guarantee (a completed clear is never
     // resurrected by a pull) is unchanged.
-    const page = fs.readFileSync(path.join(repoRoot, 'src/app/profile/page.tsx'), 'utf8');
+    // Wave Y1 (audit #25) pin move: the wipe implementation was
+    // extracted verbatim from the profile page into
+    // LocalDatabaseWipe.ts so AccountDeletionService reuses it;
+    // the page delegates (handleClearDatabase → wipeLocalDatabase).
+    // The ordering invariants are pinned against the new home.
+    const page = fs.readFileSync(path.join(repoRoot, 'src/infrastructure/storage/LocalDatabaseWipe.ts'), 'utf8');
+    const profilePage = fs.readFileSync(path.join(repoRoot, 'src/app/profile/page.tsx'), 'utf8');
+    expect(profilePage).toContain('wipeLocalDatabase');
     const markerAt = page.indexOf("localStorage.setItem('csp_db_cleared_at'");
     const queueClearAt = page.indexOf('await db.sync_queue.clear()');
     const wipeAt = page.indexOf('await db.matches.clear()');

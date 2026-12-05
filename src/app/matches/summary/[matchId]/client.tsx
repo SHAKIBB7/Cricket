@@ -35,6 +35,7 @@ import { scorecardToCsv, downloadCsv, scorecardCsvFilename } from '@/features/sc
 import { shareScoreCardImage } from '@/features/scoring/share/ScoreShareCard';
 import { showAppToast } from '@/components/common/AppToast';
 import { BackButton } from '@/components/navigation';
+import { RematchButton } from '@/components/scoring/RematchButton';
 
 const BatsmanProfileModal = dynamic(
   () => import('@/components/modals/BatsmanProfileModal').then((mod) => mod.BatsmanProfileModal),
@@ -997,6 +998,11 @@ export default function MatchSummaryPage() {
           <Download className="text-amber-500 w-4 h-4 shrink-0" />
           <span className="leading-none">{t('export_csv', 'Export CSV')}</span>
         </button>
+
+        <RematchButton
+          match={match}
+          className="w-full bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--muted)] font-bold inline-flex items-center justify-center active:scale-[0.99] transition-all py-3 rounded-xl min-h-btn text-body-small gap-2 text-[var(--foreground)] [&>svg]:text-emerald-600 [&>svg]:dark:text-emerald-400"
+        />
 
         <Link
           href="/"

@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { useLanguage } from '@/context/LanguageContext';
 
 export interface TargetChessModeButtonProps {
   isActive: boolean;
@@ -13,6 +14,7 @@ export function TargetChessModeButton({
   onToggle,
   className = '',
 }: TargetChessModeButtonProps) {
+  const { t } = useLanguage();
   // Multicolor AI liquid gradient spectrum (Cyan -> Blue -> Purple/Violet -> Magenta/Pink -> Stadium Emerald -> Cyan)
   const aiMulticolorGradient =
     'conic-gradient(from 0deg, #06b6d4 0%, #3b82f6 18%, #8b5cf6 36%, #ec4899 54%, #10b981 74%, #06b6d4 100%)';
@@ -58,7 +60,7 @@ export function TargetChessModeButton({
           type="button"
           onClick={onToggle}
           aria-pressed={isActive}
-          title="Toggle Target Chess Mode"
+          title={t('chess_toggle', 'Toggle Target Chess Mode')}
           className={`relative z-10 flex items-center justify-center gap-1.5 px-3 py-1 sm:px-3.5 sm:py-1 rounded-full font-bold text-[11px] sm:text-xs select-none transition-all duration-200 active:scale-[0.98] ${
             isActive
               ? 'bg-gradient-to-r from-emerald-100/90 via-teal-100/80 to-emerald-100/90 dark:from-[#0d2a1d]/90 dark:via-[#103425]/85 dark:to-[#0d2a1d]/90 text-emerald-950 dark:text-emerald-100 border border-emerald-400/50 shadow-elev1'
@@ -68,10 +70,10 @@ export function TargetChessModeButton({
           <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-500 via-purple-500 to-pink-500 font-black text-xs leading-none select-none">
             ✦
           </span>
-          <span className="tracking-tight whitespace-nowrap">Target Chess Mode</span>
+          <span className="tracking-tight whitespace-nowrap">{t('chess_mode', 'Target Chess Mode')}</span>
           {isActive && (
             <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] uppercase tracking-wider font-black bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-400/40 leading-none">
-              Active
+              {t('chess_active', 'Active')}
             </span>
           )}
         </button>

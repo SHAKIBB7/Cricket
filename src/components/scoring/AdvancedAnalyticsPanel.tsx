@@ -249,7 +249,7 @@ export function AdvancedAnalyticsPanel({ engine, onClose }: AdvancedAnalyticsPan
       {selectedBatter?.runsVsBowler && Object.keys(selectedBatter.runsVsBowler).length > 0 && (
         <motion.div variants={REVEAL_CHILD_VARIANTS} className="bg-[var(--card)] border border-[var(--border)] shadow-elev1 p-card rounded-card flex flex-col gap-card-gap">
           <span className="font-bold uppercase tracking-wider text-caption">
- Head-to-Head vs Bowlers (This Match)
+ {t('analytics_head_to_head_match', 'Head-to-Head vs Bowlers (This Match)')}
  </span>
 
  <div className="overflow-x-auto table-scroll-container">

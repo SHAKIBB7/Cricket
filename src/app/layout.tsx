@@ -133,16 +133,16 @@ export default function RootLayout({
             The manifest/metadata icon references are unchanged. */}
         <link
           rel="preload"
-          href="/fonts/NotoSansBengali-Bold.ttf"
+          href="/fonts/NotoSansBengali-Bold.woff2"
           as="font"
-          type="font/ttf"
+          type="font/woff2"
           crossOrigin="anonymous"
         />
         <link
           rel="preload"
-          href="/fonts/NotoSansBengali-Regular.ttf"
+          href="/fonts/NotoSansBengali-Regular.woff2"
           as="font"
-          type="font/ttf"
+          type="font/woff2"
           crossOrigin="anonymous"
         />
         {/* Anti-FOUC & Zero-Restyle Theme Script */}
@@ -158,14 +158,14 @@ export default function RootLayout({
             __html: `
               @font-face {
                 font-family: 'Noto Sans Bengali';
-                src: url('/fonts/NotoSansBengali-Regular.ttf') format('truetype');
+                src: url('/fonts/NotoSansBengali-Regular.woff2') format('woff2');
                 font-weight: 400;
                 font-style: normal;
                 font-display: swap;
               }
               @font-face {
                 font-family: 'Noto Sans Bengali';
-                src: url('/fonts/NotoSansBengali-Bold.ttf') format('truetype');
+                src: url('/fonts/NotoSansBengali-Bold.woff2') format('woff2');
                 font-weight: 700;
                 font-style: normal;
                 font-display: swap;

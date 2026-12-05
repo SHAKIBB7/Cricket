@@ -23,6 +23,15 @@
  *    stale match 422, server-side fan-out over the REST list
  *    (topic filter, decrypt, bounded sends, 410 → document
  *    deleted, counts-only response);
+ *  - Wave S (2026-12-05): the notify POST is authenticated
+ *    (client attaches the publisher's ID token; the core answers
+ *    401 unverified / 403 neither-owner-nor-claim-holder, the
+ *    claim read from matches/{id}/sharing/state with the
+ *    caller's token), requests use kind+params rendered
+ *    server-side per subscription `lang` (EN templates identical
+ *    to the old client builders; BN with Bengali digits), the
+ *    legacy payload shape still delivers as-is, and subscription
+ *    documents stamp `lang` from the saved language preference;
  *  - the firestore.rules push blocks and the sw.js push handlers
  *    (repo file pins, same style as Phase 1).
  */
@@ -48,9 +57,18 @@ vi.mock('firebase/firestore', () => ({
   deleteDoc: fsMock.deleteDoc,
 }));
 
+/** Wave S #5: the notify POST carries the publisher's ID token.
+ * Tests run signed-in by default; the no-auth test clears this. */
+const authMock = vi.hoisted(() => ({
+  currentUser: { getIdToken: async () => 'test-id-token' } as {
+    getIdToken: () => Promise<string>;
+  } | null,
+}));
+
 vi.mock('../infrastructure/auth/firebase', () => ({
   firestore: { isMock: true },
   checkFirebaseConfigured: vi.fn().mockReturnValue(true),
+  auth: authMock,
 }));
 
 import * as push from '../infrastructure/live/LivePushService';
@@ -58,8 +76,11 @@ import {
   handlePushNotify,
   validatePushNotifyBody,
   parseLiveDocUpdatedAtMs,
+  parseLiveDocState,
   parsePushSubscriptionsListPage,
   decryptPushSubscriptionEnc,
+  renderPushNotification,
+  verifyFirebaseIdToken,
   type PushSendDeps,
 } from '../infrastructure/live/pushSendCore';
 import type { LiveMatchSnapshot } from '@/domain/live/types';
@@ -347,6 +368,7 @@ describe('notifyPublishedSnapshot — server-side fan-out trigger', () => {
 
   beforeEach(() => {
     push.resetLivePushNotifyState();
+    authMock.currentUser = { getIdToken: async () => 'test-id-token' };
     fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
@@ -372,12 +394,32 @@ describe('notifyPublishedSnapshot — server-side fan-out trigger', () => {
     expect(bodies.map((b) => b.topic).sort()).toEqual(['team:HUNGRY XI', 'team:SULTANPUR']);
     for (const body of bodies) {
       expect(body.matchId).toBe('m-fan-1');
-      expect(Object.keys(body).sort()).toEqual(['matchId', 'payload', 'topic']);
-      const payload = body.payload as Record<string, unknown>;
-      expect(Object.keys(payload).sort()).toEqual(['body', 'tag', 'title']);
-      expect(payload.title).toContain('🔴 LIVE');
+      // Wave S #15: kind+params — the server renders the text.
+      expect(Object.keys(body).sort()).toEqual(['kind', 'matchId', 'params', 'topic']);
+      expect(body.kind).toBe('start');
+      const params = body.params as Record<string, unknown>;
+      expect(params.teamA).toBe('SULTANPUR');
+      expect(params.teamB).toBe('HUNGRY XI');
+      expect(params.tournamentName).toBe('NARSINGDI TOPY');
     }
     expect(fetchMock.mock.calls[0][0]).toBe('/api/push/send');
+    // Wave S #5: every POST carries the publisher's ID token.
+    for (const call of fetchMock.mock.calls) {
+      const headers = (call[1] as { headers: Record<string, string> }).headers;
+      expect(headers.Authorization).toBe('Bearer test-id-token');
+    }
+  });
+
+  it('Wave S #5: with no signed-in user the send is skipped, never unauthenticated', async () => {
+    authMock.currentUser = null;
+    const snap = snapshot({ matchId: 'm-fan-noauth' });
+    await push.notifyPublishedSnapshot('m-fan-noauth', snap);
+    expect(fetchMock).not.toHaveBeenCalled();
+    // The transition stays unconsumed: once signed in, the same
+    // publish announces (the start event fires then).
+    authMock.currentUser = { getIdToken: async () => 'test-id-token' };
+    await push.notifyPublishedSnapshot('m-fan-noauth', snap);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('wicket: fires on the increase, not again on the next ordinary publish', async () => {
@@ -386,7 +428,11 @@ describe('notifyPublishedSnapshot — server-side fan-out trigger', () => {
     await push.notifyPublishedSnapshot('m-fan-2', wicketSnapshot('m-fan-2', 2, 'SAKIB'));
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(postedBodies()[0].topic).toBe('match:m-fan-2');
-    expect((postedBodies()[0].payload as Record<string, unknown>).title).toBe('WICKET');
+    // Wave S #15: the wicket goes out as kind+params.
+    expect(postedBodies()[0].kind).toBe('wicket');
+    const wicketParams = postedBodies()[0].params as Record<string, unknown>;
+    expect(wicketParams.battingTeam).toBe('SULTANPUR');
+    expect(wicketParams.dismissal).toContain('SAKIB');
     fetchMock.mockClear();
     await push.notifyPublishedSnapshot(
       'm-fan-2',
@@ -409,7 +455,7 @@ describe('notifyPublishedSnapshot — server-side fan-out trigger', () => {
     // The next publish re-attempts the same wicket event.
     await push.notifyPublishedSnapshot('m-fan-8', wicketSnap);
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect((postedBodies()[1].payload as Record<string, unknown>).title).toBe('WICKET');
+    expect(postedBodies()[1].kind).toBe('wicket');
   });
 
   it('a non-OK POST response also leaves the transition unconsumed', async () => {
@@ -437,7 +483,8 @@ describe('notifyPublishedSnapshot — server-side fan-out trigger', () => {
     await push.notifyPublishedSnapshot('m-fan-5', done);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(postedBodies()[0].topic).toBe('match:m-fan-5');
-    expect((postedBodies()[0].payload as Record<string, unknown>).body).toBe(
+    expect(postedBodies()[0].kind).toBe('result');
+    expect((postedBodies()[0].params as Record<string, unknown>).resultText).toBe(
       'HUNGRY XI won by 3 wickets',
     );
     await push.notifyPublishedSnapshot('m-fan-5', done);
@@ -690,14 +737,17 @@ describe('subscription document writes', () => {
     vi.unstubAllGlobals();
   });
 
-  it('addTopics writes ONE document { topics, enc, updatedAtMs } under the sha256 id', async () => {
+  it('addTopics writes ONE document { topics, enc, updatedAtMs, lang } under the sha256 id', async () => {
     fsMock.getDoc.mockResolvedValue({ exists: () => false });
     await expect(push.addTopics(['match:m-add-1'])).resolves.toBe('ok');
     expect(fsMock.setDoc).toHaveBeenCalledTimes(1);
     const [ref, record] = fsMock.setDoc.mock.calls[0];
     const expectedId = createHash('sha256').update(ENDPOINT).digest('hex');
     expect(ref).toEqual({ path: ['push_subscriptions', expectedId] });
-    expect(Object.keys(record).sort()).toEqual(['enc', 'topics', 'updatedAtMs']);
+    // Wave S #15: the document also carries the recipient
+    // language (default 'en' — no saved preference in this env).
+    expect(Object.keys(record).sort()).toEqual(['enc', 'lang', 'topics', 'updatedAtMs']);
+    expect(record.lang).toBe('en');
     expect(record.topics).toEqual(['match:m-add-1']);
     expect(typeof record.updatedAtMs).toBe('number');
     // The stored enc decrypts (server-side) to the exact browser
@@ -707,6 +757,29 @@ describe('subscription document writes', () => {
       endpoint: ENDPOINT,
       keys: { p256dh: P256DH, auth: AUTH },
     });
+  });
+
+  it('Wave S #15: addTopics stamps lang from the saved language preference', async () => {
+    // Re-stub window with a localStorage carrying the Bengali
+    // preference (LanguageContext's `preferred_language` key).
+    const notification = {
+      permission: 'granted' as NotificationPermission,
+      requestPermission: vi.fn().mockResolvedValue('granted' as NotificationPermission),
+    };
+    vi.stubGlobal('window', {
+      PushManager: class {},
+      Notification: notification,
+      localStorage: {
+        getItem: (k: string) => (k === 'preferred_language' ? 'bn' : null),
+        setItem: () => undefined,
+        removeItem: () => undefined,
+      },
+    });
+    expect(push.currentPushLang()).toBe('bn');
+    fsMock.getDoc.mockResolvedValue({ exists: () => false });
+    await expect(push.addTopics(['match:m-add-bn'])).resolves.toBe('ok');
+    const record = fsMock.setDoc.mock.calls[0][1];
+    expect(record.lang).toBe('bn');
   });
 
   it('addTopics merges with existing topics, new ones first (healing a legacy doc)', async () => {
@@ -848,19 +921,39 @@ function notifyBody(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function restDoc(updatedAtMs: number) {
-  return { fields: { updatedAtMs: { integerValue: String(updatedAtMs) } } };
+function restDoc(updatedAtMs: number, ownerUid = 'uid-owner') {
+  return {
+    fields: {
+      updatedAtMs: { integerValue: String(updatedAtMs) },
+      ownerUid: { stringValue: ownerUid },
+    },
+  };
 }
 
-function restSubDoc(id: string, topics: string[], enc: string) {
+function restSubDoc(id: string, topics: string[], enc: string, lang?: string) {
   return {
     name: `projects/proj/databases/(default)/documents/push_subscriptions/${id}`,
     fields: {
       topics: { arrayValue: { values: topics.map((t) => ({ stringValue: t })) } },
       enc: { stringValue: enc },
       updatedAtMs: { integerValue: '1' },
+      ...(lang ? { lang: { stringValue: lang } } : {}),
     },
   };
+}
+
+/** Wave S #5 test verifier: three known tokens, everything else
+ * fails verification. 'tok-owner' owns the fixture live doc;
+ * 'tok-scorer' is a co-scorer; 'tok-stranger' is signed-in but
+ * has no relation to the match. */
+const TEST_TOKEN_UIDS: Record<string, string> = {
+  'tok-owner': 'uid-owner',
+  'tok-scorer': 'uid-scorer',
+  'tok-stranger': 'uid-stranger',
+};
+
+async function testVerifyIdToken(token: string): Promise<string | null> {
+  return TEST_TOKEN_UIDS[token] ?? null;
 }
 
 /** Test decryptor: `enc:<name>` decrypts to a subscription on
@@ -878,6 +971,9 @@ function makeNotifyDeps(overrides: Partial<PushSendDeps> = {}): PushSendDeps {
     vapid: { subject: 'mailto:test@example.com', publicKey: 'pub', privateKey: 'priv' },
     wrapPrivateKey: WRAP_PRIVATE_B64,
     firebase: { apiKey: 'api-key', projectId: 'proj' },
+    // Wave S #5: authenticated as the live doc's owner by default.
+    idToken: 'tok-owner',
+    verifyIdToken: testVerifyIdToken,
     fetcher: vi.fn(async (url: string) => {
       if (url.includes('/live_matches/')) {
         return { ok: true, json: async () => restDoc(NOW) };
@@ -971,7 +1067,8 @@ describe('parsePushSubscriptionsListPage', () => {
       ],
       nextPageToken: 'tok',
     });
-    expect(page.docs).toEqual([{ id: 'abc', topics: ['match:m1'], enc: 'enc:abc' }]);
+    // Wave S #15: parsed docs carry lang ('en' when absent).
+    expect(page.docs).toEqual([{ id: 'abc', topics: ['match:m1'], enc: 'enc:abc', lang: 'en' }]);
     expect(page.nextPageToken).toBe('tok');
     expect(parsePushSubscriptionsListPage(null)).toEqual({ docs: [], nextPageToken: null });
   });
@@ -1160,6 +1257,276 @@ describe('handlePushNotify', () => {
       keys: { p256dh: MATERIAL.p256dh, auth: MATERIAL.auth },
     });
   });
+
+  // ------------------------------------------------------------------
+  // Wave S #5 — authentication + authorization
+  // ------------------------------------------------------------------
+
+  it('Wave S #5: 401 when no ID token is presented, before any fan-out', async () => {
+    const deps = makeNotifyDeps({
+      idToken: null,
+      fetcher: listFetcher([restSubDoc('s1', ['match:m-push-1'], 'enc:s1')]),
+    });
+    const result = await handlePushNotify(notifyBody(), deps);
+    expect(result).toEqual({ status: 401, body: { error: 'unauthorized' } });
+    expect(deps.sender).not.toHaveBeenCalled();
+  });
+
+  it('Wave S #5: 401 when the token fails verification', async () => {
+    const deps = makeNotifyDeps({
+      idToken: 'tok-forged',
+      fetcher: listFetcher([restSubDoc('s1', ['match:m-push-1'], 'enc:s1')]),
+    });
+    const result = await handlePushNotify(notifyBody(), deps);
+    expect(result).toEqual({ status: 401, body: { error: 'unauthorized' } });
+    expect(deps.sender).not.toHaveBeenCalled();
+  });
+
+  it('Wave S #5: 403 for a signed-in stranger (not owner, not claim holder)', async () => {
+    const deps = makeNotifyDeps({
+      idToken: 'tok-stranger',
+      fetcher: listFetcher([restSubDoc('s1', ['match:m-push-1'], 'enc:s1')]),
+    });
+    const result = await handlePushNotify(notifyBody(), deps);
+    expect(result).toEqual({ status: 403, body: { error: 'forbidden' } });
+    expect(deps.sender).not.toHaveBeenCalled();
+  });
+
+  it('Wave S #5: 403 when the sharing state names a DIFFERENT claim holder', async () => {
+    const fetcher = vi.fn(
+      async (url: string, init?: { headers?: Record<string, string> }) => {
+        if (url.includes('/live_matches/')) {
+          return { ok: true, json: async () => restDoc(NOW) };
+        }
+        if (url.includes('/sharing/state')) {
+          // The claim belongs to someone else entirely.
+          return {
+            ok: true,
+            json: async () => ({
+              fields: { activeScorerUid: { stringValue: 'uid-other-scorer' } },
+            }),
+          };
+        }
+        if (url.includes('/push_subscriptions')) {
+          return {
+            ok: true,
+            json: async () => ({ documents: [restSubDoc('s1', ['match:m-push-1'], 'enc:s1')] }),
+          };
+        }
+        return { ok: false, json: async () => ({}) };
+      },
+    );
+    const deps = makeNotifyDeps({ idToken: 'tok-scorer', fetcher });
+    const result = await handlePushNotify(notifyBody(), deps);
+    expect(result.status).toBe(403);
+    expect(deps.sender).not.toHaveBeenCalled();
+  });
+
+  it('Wave S #5: the claim-holding scorer (via the sharing state) may announce', async () => {
+    const seenAuth: (string | undefined)[] = [];
+    const fetcher = vi.fn(
+      async (url: string, init?: { headers?: Record<string, string>; method?: string }) => {
+        if (init?.method === 'DELETE') return { ok: true, json: async () => ({}) };
+        if (url.includes('/live_matches/')) {
+          return { ok: true, json: async () => restDoc(NOW) };
+        }
+        if (url.includes('/sharing/state')) {
+          // The state read must carry the CALLER's token — the
+          // rules admit it only to owner/listed readers.
+          seenAuth.push(init?.headers?.Authorization);
+          return {
+            ok: true,
+            json: async () => ({
+              fields: { activeScorerUid: { stringValue: 'uid-scorer' } },
+            }),
+          };
+        }
+        if (url.includes('/push_subscriptions')) {
+          return {
+            ok: true,
+            json: async () => ({ documents: [restSubDoc('s1', ['match:m-push-1'], 'enc:s1')] }),
+          };
+        }
+        return { ok: false, json: async () => ({}) };
+      },
+    );
+    const deps = makeNotifyDeps({ idToken: 'tok-scorer', fetcher });
+    const result = await handlePushNotify(notifyBody(), deps);
+    expect(result).toEqual({ status: 200, body: { sent: 1, gone: 0, skipped: 0 } });
+    expect(seenAuth).toEqual(['Bearer tok-scorer']);
+  });
+
+  // ------------------------------------------------------------------
+  // Wave S #15 — kind mode: per-language rendering + grouping
+  // ------------------------------------------------------------------
+
+  function kindBody(overrides: Record<string, unknown> = {}) {
+    return {
+      matchId: 'm-push-1',
+      topic: 'match:m-push-1',
+      kind: 'wicket',
+      params: {
+        battingTeam: 'SULTANPUR',
+        runs: 62,
+        wickets: 2,
+        dismissal: 'SAKIB — c SHAKIB b HIMO',
+      },
+      ...overrides,
+    };
+  }
+
+  it('Wave S #15: kind mode fans out per-language payloads (missing lang = en)', async () => {
+    const deps = makeNotifyDeps({
+      fetcher: listFetcher([
+        restSubDoc('en1', ['match:m-push-1'], 'enc:en1'),
+        restSubDoc('bn1', ['match:m-push-1'], 'enc:bn1', 'bn'),
+      ]),
+    });
+    const result = await handlePushNotify(kindBody(), deps);
+    expect(result.body).toEqual({ sent: 2, gone: 0, skipped: 0 });
+    const sender = deps.sender as ReturnType<typeof vi.fn>;
+    const byEndpoint = new Map(
+      sender.mock.calls.map((c) => [(c[0] as { endpoint: string }).endpoint, JSON.parse(c[1] as string)]),
+    );
+    const en = byEndpoint.get('https://push.example/en1');
+    expect(en.title).toBe('WICKET');
+    expect(en.body).toBe('SULTANPUR 62/2 — SAKIB — c SHAKIB b HIMO');
+    expect(en.tag).toBe('live-wicket-m-push-1');
+    expect(en.url).toBe('/live/m-push-1');
+    const bn = byEndpoint.get('https://push.example/bn1');
+    expect(bn.title).toBe('উইকেট');
+    expect(bn.body).toBe('SULTANPUR ৬২/২ — SAKIB — c SHAKIB b HIMO');
+    expect(bn.tag).toBe('live-wicket-m-push-1');
+  });
+
+  it('Wave S #15: kind validation rejects unknown kinds and incomplete params', async () => {
+    const deps = makeNotifyDeps();
+    expect(validatePushNotifyBody(kindBody({ kind: 'milestone' }))).toEqual({
+      ok: false,
+      error: 'bad-kind',
+    });
+    expect(
+      validatePushNotifyBody(kindBody({ params: { battingTeam: 'SULTANPUR', wickets: 2 } })),
+    ).toEqual({ ok: false, error: 'bad-params' });
+    expect(
+      validatePushNotifyBody(kindBody({ params: { battingTeam: 'SULTANPUR', runs: -1, wickets: 2 } })),
+    ).toEqual({ ok: false, error: 'bad-params' });
+    expect(
+      validatePushNotifyBody({ matchId: 'm-push-1', topic: 'match:m-push-1', kind: 'start', params: { teamA: 'A' } }),
+    ).toEqual({ ok: false, error: 'bad-params' });
+    const rejected = await handlePushNotify(kindBody({ kind: 'milestone' }), deps);
+    expect(rejected.status).toBe(400);
+    expect(deps.sender).not.toHaveBeenCalled();
+  });
+});
+
+describe('renderPushNotification — server templates (Wave S #15)', () => {
+  it('EN templates reproduce the pre-Wave-S client builders verbatim', () => {
+    expect(
+      renderPushNotification(
+        'start',
+        {
+          teamA: 'SULTANPUR',
+          teamB: 'HUNGRY XI',
+          tournamentName: 'NARSINGDI TOPY',
+          venue: 'SULTANPUR HIGH SCHOOL Ground',
+          statusLine: 'SULTANPUR 62/1 (3.4 ov)',
+        },
+        'en',
+        'm-push-1',
+      ),
+    ).toEqual({
+      title: '🔴 LIVE: SULTANPUR vs HUNGRY XI',
+      body: 'NARSINGDI TOPY · SULTANPUR HIGH SCHOOL Ground',
+      tag: 'live-start-m-push-1',
+    });
+    expect(
+      renderPushNotification(
+        'result',
+        { teamA: 'SULTANPUR', teamB: 'HUNGRY XI', resultText: 'HUNGRY XI won by 3 wickets' },
+        'en',
+        'm-push-1',
+      ),
+    ).toEqual({
+      title: 'SULTANPUR vs HUNGRY XI',
+      body: 'HUNGRY XI won by 3 wickets',
+      tag: 'live-result-m-push-1',
+    });
+  });
+
+  it('BN templates translate the framing and convert digits', () => {
+    const start = renderPushNotification(
+      'start',
+      { teamA: 'SULTANPUR', teamB: 'HUNGRY XI', statusLine: 'Match 12 of the league' },
+      'bn',
+      'm-push-1',
+    );
+    expect(start.title).toBe('🔴 লাইভ: SULTANPUR বনাম HUNGRY XI');
+    expect(start.body).toBe('Match ১২ of the league');
+    const result = renderPushNotification(
+      'result',
+      { teamA: 'SULTANPUR', teamB: 'HUNGRY XI', resultText: 'HUNGRY XI won by 3 wickets' },
+      'bn',
+      'm-push-1',
+    );
+    expect(result.title).toBe('SULTANPUR বনাম HUNGRY XI');
+    expect(result.body).toBe('HUNGRY XI won by ৩ wickets');
+  });
+});
+
+describe('verifyFirebaseIdToken — identitytoolkit lookup (Wave S #5)', () => {
+  it('POSTs the token to accounts:lookup and returns users[0].localId', async () => {
+    const seen: { url: string; body?: string }[] = [];
+    const fetcher = vi.fn(async (url: string, init?: { body?: string }) => {
+      seen.push({ url, body: init?.body });
+      return { ok: true, json: async () => ({ users: [{ localId: 'uid-lookup' }] }) };
+    });
+    await expect(
+      verifyFirebaseIdToken('the-token', { apiKey: 'api-key', projectId: 'proj' }, fetcher),
+    ).resolves.toBe('uid-lookup');
+    expect(seen[0].url).toContain('identitytoolkit.googleapis.com/v1/accounts:lookup');
+    expect(seen[0].url).toContain('key=api-key');
+    expect(JSON.parse(seen[0].body ?? '{}')).toEqual({ idToken: 'the-token' });
+  });
+
+  it('any failure — bad token response, empty users, network — verifies to null', async () => {
+    const firebase = { apiKey: 'api-key', projectId: 'proj' };
+    await expect(
+      verifyFirebaseIdToken(
+        'x',
+        firebase,
+        vi.fn(async () => ({ ok: false, json: async () => ({}) })),
+      ),
+    ).resolves.toBeNull();
+    await expect(
+      verifyFirebaseIdToken(
+        'x',
+        firebase,
+        vi.fn(async () => ({ ok: true, json: async () => ({ users: [] }) })),
+      ),
+    ).resolves.toBeNull();
+    await expect(
+      verifyFirebaseIdToken(
+        'x',
+        firebase,
+        vi.fn(async () => {
+          throw new Error('network down');
+        }),
+      ),
+    ).resolves.toBeNull();
+    await expect(verifyFirebaseIdToken('', firebase, vi.fn())).resolves.toBeNull();
+  });
+
+  it('parseLiveDocState reads ownerUid alongside the freshness stamp', () => {
+    expect(parseLiveDocState(restDoc(123, 'uid-z'))).toEqual({
+      updatedAtMs: 123,
+      ownerUid: 'uid-z',
+    });
+    expect(
+      parseLiveDocState({ fields: { updatedAtMs: { integerValue: '5' } } }),
+    ).toEqual({ updatedAtMs: 5, ownerUid: null });
+    expect(parseLiveDocState({ fields: {} })).toBeNull();
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -1169,9 +1536,11 @@ describe('handlePushNotify', () => {
 describe('firestore.rules — encrypted push model (repo file pin)', () => {
   const rules = fs.readFileSync(path.join(process.cwd(), 'firestore.rules'), 'utf8');
 
-  it('locks the subscription document to exactly { topics, enc, updatedAtMs }', () => {
+  it('locks the subscription document to { topics, enc, updatedAtMs } + optional lang', () => {
     expect(rules).toContain('match /push_subscriptions/{subscriptionId}');
-    expect(rules).toContain("data.keys().hasOnly(['topics', 'enc', 'updatedAtMs'])");
+    // Wave S #15: `lang` joins the allowlist, guarded to en/bn.
+    expect(rules).toContain("data.keys().hasOnly(['topics', 'enc', 'updatedAtMs', 'lang'])");
+    expect(rules).toContain("(data.lang == 'en' || data.lang == 'bn')");
     expect(rules).toContain('data.topics.size() <= 20');
     expect(rules).toContain("data.topics.join(' ').size() <= 1819");
     expect(rules).toContain('data.enc.size() >= 100');

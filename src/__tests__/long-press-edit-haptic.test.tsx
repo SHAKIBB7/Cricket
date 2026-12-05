@@ -420,7 +420,9 @@ describe('Long Press to Edit with Haptic Feedback Suite', () => {
       );
 
       expect(html).toContain('Wd');
-      expect(html).toContain('min-w-[32px]');
+      // Wave U2 (#17): the multi-char min-width is now the uniform
+      // 44px touch-target minimum (min-w-11), up from 32px.
+      expect(html).toContain('min-w-11');
       expect(html).toContain('bg-amber-500');
     });
 

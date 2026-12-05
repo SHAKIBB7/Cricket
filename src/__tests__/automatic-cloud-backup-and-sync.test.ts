@@ -19,7 +19,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 // In-memory Firestore store for simulating multi-device cloud backend (hoisted for vi.mock)
-const { firestoreStore } = vi.hoisted(() => {
+const { firestoreStore, subStore } = vi.hoisted(() => {
   return {
     firestoreStore: {
       matches: {} as Record<string, any>,
@@ -28,6 +28,15 @@ const { firestoreStore } = vi.hoisted(() => {
       grounds: {} as Record<string, any>,
       users: {} as Record<string, any>,
     } as Record<string, Record<string, any>>,
+    // Wave Y2 harness extension: subcollection documents
+    // (matches/{id}/sharing/state, matches/{id}/eventChunks/*)
+    // live in a path-keyed store. The original mock modelled
+    // only top-level collections — its doc()/collection()
+    // ignored every segment past the second, which would have
+    // made a chunk write land ON the match document itself.
+    // Two-segment calls keep the legacy shape exactly; longer
+    // paths are path-aware.
+    subStore: {} as Record<string, any>,
   };
 });
 
@@ -37,6 +46,7 @@ function resetFirestoreStore() {
   firestoreStore.tournaments = {};
   firestoreStore.grounds = {};
   firestoreStore.users = {};
+  for (const key of Object.keys(subStore)) delete subStore[key];
 }
 
 vi.mock('firebase/firestore', async (importOriginal) => {
@@ -44,11 +54,31 @@ vi.mock('firebase/firestore', async (importOriginal) => {
   return {
     ...actual,
     getFirestore: vi.fn().mockReturnValue({ isMockFirestore: true }),
-    collection: vi.fn((_db, collectionName) => ({ type: 'collection', name: collectionName })),
-    doc: vi.fn((_db, collectionName, id) => ({ type: 'doc', collection: collectionName, id })),
+    collection: vi.fn((_db, ...segments: string[]) =>
+      segments.length <= 1
+        ? { type: 'collection', name: segments[0] }
+        : { type: 'collection', path: segments.join('/'), name: segments[segments.length - 1] },
+    ),
+    doc: vi.fn((_db, ...segments: string[]) =>
+      segments.length <= 2
+        ? { type: 'doc', collection: segments[0], id: segments[1] }
+        : {
+            type: 'doc',
+            path: segments.join('/'),
+            collection: segments[segments.length - 2],
+            id: segments[segments.length - 1],
+          },
+    ),
     where: vi.fn((field, op, val) => ({ field, op, val })),
     query: vi.fn((colRef, ...filters) => ({ type: 'query', colRef, filters })),
     setDoc: vi.fn(async (docRef, data, options) => {
+      if (docRef.path) {
+        subStore[docRef.path] =
+          options?.merge && subStore[docRef.path]
+            ? { ...subStore[docRef.path], ...data }
+            : { ...data };
+        return;
+      }
       const col = docRef.collection || 'matches';
       const id = docRef.id;
       if (!firestoreStore[col]) firestoreStore[col] = {};
@@ -59,6 +89,15 @@ vi.mock('firebase/firestore', async (importOriginal) => {
       }
     }),
     getDoc: vi.fn(async (docRef) => {
+      if (docRef.path) {
+        const data = subStore[docRef.path];
+        return {
+          exists: () => !!data,
+          data: () => data,
+          id: docRef.id,
+          ref: docRef,
+        };
+      }
       const col = docRef.collection;
       const id = docRef.id;
       const data = firestoreStore[col]?.[id];
@@ -69,6 +108,22 @@ vi.mock('firebase/firestore', async (importOriginal) => {
       };
     }),
     getDocs: vi.fn(async (queryOrCol) => {
+      const ref = queryOrCol.type === 'query' ? queryOrCol.colRef : queryOrCol;
+      if (ref?.path) {
+        const prefix = `${ref.path}/`;
+        const paths = Object.keys(subStore).filter(
+          (p) => p.startsWith(prefix) && p.split('/').length === ref.path.split('/').length + 1,
+        );
+        return {
+          docs: paths.map((p) => ({
+            id: p.split('/').pop(),
+            data: () => subStore[p],
+            ref: { type: 'doc', path: p, id: p.split('/').pop() },
+          })),
+          size: paths.length,
+          empty: paths.length === 0,
+        };
+      }
       let colName = '';
       let filterField: string | null = null;
       let filterVal: any = null;
@@ -100,6 +155,10 @@ vi.mock('firebase/firestore', async (importOriginal) => {
       };
     }),
     deleteDoc: vi.fn(async (docRef) => {
+      if (docRef.path) {
+        delete subStore[docRef.path];
+        return;
+      }
       const col = docRef.collection;
       const id = docRef.id;
       if (firestoreStore[col]) {
@@ -339,9 +398,19 @@ describe('Automatic Cloud Backup & Cross-Device Data Sync Suite', () => {
       vi.spyOn(SyncEngine, 'getAuthenticatedSession').mockResolvedValue(sessionA);
       await SyncEngine.syncNow();
 
-      // Check cloud snapshot has events attached
-      expect(firestoreStore.matches[matchId].scorecard_data.events).toHaveLength(1);
-      expect(firestoreStore.matches[matchId].scorecard_data.events[0].runsScored).toBe(6);
+      // Wave Y2 pin update: the Firestore match document is
+      // LIGHT now — the event log no longer rides inside
+      // scorecard_data; it lives in the eventChunks
+      // subcollection. The contract this criterion guards
+      // (events replicate across devices) is unchanged and is
+      // still asserted end-to-end on Device B below.
+      expect(firestoreStore.matches[matchId].scorecard_data.events).toBeUndefined();
+      const chunkPaths = Object.keys(subStore).filter((p) =>
+        p.startsWith(`matches/${matchId}/eventChunks/`),
+      );
+      expect(chunkPaths).toHaveLength(1);
+      expect(subStore[chunkPaths[0]].events).toHaveLength(1);
+      expect(subStore[chunkPaths[0]].events[0].runsScored).toBe(6);
 
       // 2. Clear Dexie to simulate Device B
       await db.matches.clear();

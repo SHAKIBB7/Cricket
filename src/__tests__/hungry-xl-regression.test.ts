@@ -1,9 +1,23 @@
-import { describe, it } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { ManOfTheMatchEngine } from '../domain/cricket/analytics/ManOfTheMatchEngine';
 import { InningsData, Player, Bowler, MatchScorecard } from '../domain/cricket/types';
 
-describe('Regression Diagnostic: HUNGRY XL vs PALASH', () => {
-  it('diagnoses candidate evaluations', () => {
+/**
+ * Regression: HUNGRY XL vs PALASH (real match shape, 10 overs).
+ *
+ * Wave P (audit #28): this file used to be a console.log diagnostic
+ * with ZERO assertions — it passed even if the MoM engine picked
+ * the wrong player. It now pins the cricket-correct outcome:
+ *
+ *   TAIMUR (HUNGRY XL, winners) — 73* off 27 (SR 270, 47% of the
+ *   team's 155) setting the target, PLUS 2-0-15-0 with the ball —
+ *   the most economical spell of the match (7.50 RPO against a par
+ *   of ~11.7) while defending. That all-round, winning-side
+ *   performance beats MAMUN's 61* off 25 and ALAMIN's 75* off 35,
+ *   both made in PALASH's losing chase (they fell 19 short).
+ */
+describe('Regression: HUNGRY XL vs PALASH', () => {
+  it('awards MoM to TAIMUR for the decisive all-round performance', () => {
     // Innings 1: HUNGRY XL batting, PALASH bowling
     const inn1: InningsData = {
       inningsNumber: 1,
@@ -299,20 +313,47 @@ describe('Regression Diagnostic: HUNGRY XL vs PALASH', () => {
     };
 
     const res = ManOfTheMatchEngine.resolveForMatch(match);
-    console.log('=== MOTM WINNER ===');
-    console.log('Selected:', res?.name, 'Points:', res?.totalPoints, 'FinalScore:', res?.finalScore, 'Role:', res?.role);
-    console.log('Breakdown:', res?.breakdown);
-    console.log('Reason:', res?.reason);
+
+    // The winner: TAIMUR's 73* (27b) + 0/15 (2 overs) for the
+    // winning side — see the file header for why this is the
+    // correct cricket outcome.
+    expect(res).not.toBeNull();
+    expect(res?.name).toBe('TAIMUR');
+    expect(res?.team).toBe('HUNGRY XL');
+    expect(res?.role).toBe('All-rounder');
+    expect(res?.runs).toBe(73);
+    expect(res?.balls).toBe(27);
+    expect(res?.fours).toBe(6);
+    expect(res?.sixes).toBe(6);
+    expect(res?.wickets).toBe(0);
+    expect(res?.bowlingRuns).toBe(15);
+    expect(res?.ballsBowled).toBe(12);
+    expect(res?.finalScore).toBeCloseTo(90.2, 1);
+    expect(res?.totalPoints).toBeCloseTo(90.2, 1);
+    // Both disciplines contributed — it is the all-round shape,
+    // not a batting-only landslide, that wins this award.
+    expect(res?.breakdown?.battingImpact).toBeGreaterThan(0);
+    expect(res?.breakdown?.bowlingImpact).toBeGreaterThan(0);
+    expect(res?.reason).toContain('TAIMUR');
+
+    // Runner-up is MAMUN (61* off 25 in the losing chase); the
+    // chase's top scorer ALAMIN (75*) ranks third — a bigger raw
+    // score on the losing side must not outrank either.
+    expect(res?.runnerUp?.playerName).toBe('MAMUN');
+    expect(res?.runnerUp?.finalScore).toBeCloseTo(85.6, 1);
 
     const evalResult = ManOfTheMatchEngine.evaluateMatch(match);
-    console.log('\n=== ALL CANDIDATES ===');
-    for (const c of evalResult?.allCandidates || []) {
-      console.log(`Player: ${c.playerName} (${c.team}) | Final: ${c.finalScore} | Base: ${c.baseScore} | CtxMod: ${c.contextModifier} | Role: ${c.role}`);
-      console.log(`   Weights: bat=${c.weights.batting}, bowl=${c.weights.bowling}, prs=${c.weights.pressure}, res=${c.weights.result}`);
-      console.log(`   Breakdown: bat=${c.breakdown.battingImpact}, bowl=${c.breakdown.bowlingImpact}, prs=${c.breakdown.pressureImpact}, res=${c.breakdown.resultImpact}`);
-      console.log(`   Stats: runs=${c.stats.runs}(${c.stats.balls}), wkts=${c.stats.wickets}/${c.stats.bowlingRuns}(${c.stats.ballsBowled}b)`);
-      console.log(`   Details: teamShare=${c.details.teamRunsShare}, srDiff=${c.details.strikeRateDiff}, econDiff=${c.details.economyDiff}`);
-      console.log(`   Evidence:`, c.rawEvidence);
+    const candidates = evalResult?.allCandidates ?? [];
+    expect(candidates.length).toBeGreaterThanOrEqual(3);
+    expect(candidates[0]?.playerName).toBe('TAIMUR');
+    expect(candidates[0]?.team).toBe('HUNGRY XL');
+    expect(candidates[0]?.finalScore).toBeCloseTo(90.2, 1);
+    expect(candidates[1]?.playerName).toBe('MAMUN');
+    expect(candidates[2]?.playerName).toBe('ALAMIN');
+    expect(candidates[2]?.stats.runs).toBe(75);
+    // Strictly descending scores down the ranking.
+    for (let i = 1; i < candidates.length; i++) {
+      expect(candidates[i - 1].finalScore).toBeGreaterThanOrEqual(candidates[i].finalScore);
     }
   });
 });

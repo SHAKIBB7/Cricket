@@ -343,7 +343,7 @@ export function Navigation({ children }: { children: React.ReactNode }) {
         </Link>
 
         {/* Desktop Cricket Navigation & Enterprise Tools & Accounts Panel */}
-        <nav className="flex-1 flex flex-col min-h-0" aria-label="Desktop Navigation">
+        <nav className="flex-1 flex flex-col min-h-0" aria-label={t('nav_desktop_label', 'Desktop Navigation')}>
           <CricketDesktopNavigation
             pathname={pathname}
             isScoringScreen={isScoringScreen}
@@ -361,7 +361,7 @@ export function Navigation({ children }: { children: React.ReactNode }) {
       <main ref={mainRef} onScroll={handleMainScroll} className={`flex-1 flex flex-col min-w-0 ${isScoringScreen ? 'h-full overflow-y-auto overflow-x-hidden pb-0' : 'min-h-0 md:h-full md:overflow-y-auto md:overflow-x-hidden pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:pb-0'}`}>
         {/* Top Header Navigation (Cricket Scorer Pro → SCOREBOARD → • → Theme) */}
         <header className={`${isScoringScreen ? 'flex' : 'flex md:hidden'} items-center justify-between border-b border-[var(--border)] bg-[var(--card)] sticky top-0 z-30 shadow-elev1 px-3 sm:px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top,0px))] min-h-btn shrink-0`}>
-          <Link href="/" className="flex items-center shrink gap-2 min-w-0" title="Home">
+          <Link href="/" className="flex items-center shrink gap-2 min-w-0" title={t('home', 'Home')}>
             <div className="bg-slate-900 border border-emerald-500/30 flex items-center justify-center overflow-hidden shrink-0 shadow-xs rounded-md p-0.5 w-6 h-6">
               <img src="/assets/icon/cricket.png" alt="" aria-hidden="true" className="object-contain w-full h-full" width={24} height={24} decoding="async" />
             </div>
@@ -380,7 +380,7 @@ export function Navigation({ children }: { children: React.ReactNode }) {
                     ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-xs font-black'
                     : 'bg-[var(--muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--border)]'
                 }`}
-                title="Toggle Scoreboard"
+                title={t('nav_toggle_scoreboard', 'Toggle Scoreboard')}
               >
                 {language === 'bn' ? t('scoreboard') : 'SCOREBOARD'}
               </button>
@@ -392,7 +392,7 @@ export function Navigation({ children }: { children: React.ReactNode }) {
               onClick={toggleTheme}
               suppressHydrationWarning
               className="bg-[var(--muted)] hover:text-[var(--foreground)] transition-all active:scale-95 duration-150 p-2 sm:p-2.5 rounded-xl text-[var(--muted-foreground)] min-w-[40px] sm:min-w-[44px] min-h-[40px] sm:min-h-[44px] flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 relative before:content-[''] before:absolute before:-inset-1 before:min-w-[44px] before:min-h-[44px]"
-              aria-label="Toggle theme"
+              aria-label={t('nav_toggle_theme', 'Toggle theme')}
               title={
                 currentTheme === 'sunlight'
                   ? 'Switch to Light Mode'
@@ -412,8 +412,8 @@ export function Navigation({ children }: { children: React.ReactNode }) {
             <Link
               href="/profile"
               className="bg-[var(--muted)] hover:text-[var(--foreground)] transition-all active:scale-95 duration-150 p-2 sm:p-2.5 rounded-xl text-[var(--muted-foreground)] min-w-[40px] sm:min-w-[44px] min-h-[40px] sm:min-h-[44px] flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 relative before:content-[''] before:absolute before:-inset-1 before:min-w-[44px] before:min-h-[44px]"
-              aria-label="Profile and Sync"
-              title="Profile & Sync"
+              aria-label={t('nav_profile_sync_label', 'Profile and Sync')}
+              title={t('nav_profile_sync_title', 'Profile & Sync')}
             >
               <User className="w-4 h-4 stroke-[2] transition-transform duration-150" />
             </Link>

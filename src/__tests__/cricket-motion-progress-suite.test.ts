@@ -238,8 +238,9 @@ describe('Cricket Motion Progress & Celebration Suite', () => {
 
       expect(content).toContain('function OverBallButton(');
       expect(content).toContain('isMultiChar');
-      expect(content).toContain('min-w-[32px]');
-      expect(content).toContain('min-w-[36px]');
+      // Wave U2 (#17): 32/36px min-widths replaced by the uniform
+      // 44px touch-target minimum (min-w-11).
+      expect(content).toContain('min-w-11');
     });
 
     it('verifies score page mounts TargetProgressBar and MatchProgressBar, and does NOT mount BoundaryCelebrationBanner', () => {

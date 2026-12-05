@@ -8,6 +8,19 @@
  * method round-robin) and a simple top-4 single-elimination
  * bracket (SF 1v4, SF 2v3, Final).
  *
+ * WAVE T (2026-12-05 audit #20) — ONE knockout truth per
+ * tournament, gated on the tournament's format via the shared
+ * predicate in `@/domain/tournament/shared`:
+ * - LEAGUE tournaments: the IPL Playoffs on the engine's
+ *   `tournament.fixtures` are the only knockout path. This module
+ *   never generates SF/F for a league (the page does not offer
+ *   it) and `resolveSchedule` — when handed the league format —
+ *   never advances a schedule bracket: SEMI/FINAL entries that
+ *   carry a recorded result are kept untouched as the legacy
+ *   historical record; entries without a result are dropped.
+ * - KNOCKOUT tournaments: this top-4 bracket remains the
+ *   schedule's knockout system, generated and resolved as before.
+ *
  * Persistence: the schedule lives on the tournament record under
  * the additive optional `schedule` field. Dexie records are
  * schemaless, and the sync layer writes explicit field lists to
@@ -18,7 +31,8 @@
  */
 
 import type { MatchScorecard } from '@/domain/cricket/types';
-import type { Tournament } from '@/domain/tournament/types';
+import type { Tournament, TournamentFormat } from '@/domain/tournament/types';
+import { BYE_TEAM, isLeagueFormat } from '@/domain/tournament/shared';
 
 export type ScheduleStage = 'LEAGUE' | 'SEMI' | 'FINAL';
 export type ScheduleFixtureStatus = 'SCHEDULED' | 'COMPLETED';
@@ -108,9 +122,8 @@ export function generateRoundRobinFixtures(
   }
 
   // Pad to an even count with a bye sentinel.
-  const BYE = null as unknown as string;
   const ring: string[] = [...cleaned];
-  if (ring.length % 2 === 1) ring.push(BYE);
+  if (ring.length % 2 === 1) ring.push(BYE_TEAM);
   const m = ring.length;
   const rounds = m - 1;
 
@@ -123,11 +136,11 @@ export function generateRoundRobinFixtures(
     for (let i = 0; i < m / 2; i++) {
       const a = positions[i];
       const b = positions[m - 1 - i];
-      if (a === BYE && b === BYE) continue;
+      if (a === BYE_TEAM && b === BYE_TEAM) continue;
       // Alternate orientation so no team is always "home".
       const flip = (r + i) % 2 === 1;
-      const home = a === BYE ? b : b === BYE ? a : flip ? b : a;
-      const away = a === BYE || b === BYE ? undefined : flip ? a : b;
+      const home = a === BYE_TEAM ? b : b === BYE_TEAM ? a : flip ? b : a;
+      const away = a === BYE_TEAM || b === BYE_TEAM ? undefined : flip ? a : b;
       fixtures.push({
         id: `${prefix}-r${round}-${pairingIndex}`,
         round,
@@ -150,6 +163,13 @@ export function generateRoundRobinFixtures(
  * SF2 = seed 2 vs seed 3, then a Final whose teams stay as
  * "Winner SF1" / "Winner SF2" placeholders until the semis are
  * decided (see resolveKnockoutAdvancement).
+ *
+ * KNOCKOUT-format tournaments only (WAVE T): a league
+ * tournament's knockout stage is the IPL Playoffs, so no caller
+ * may generate this bracket for one — the tournament page gates
+ * the action on the shared format predicate, and
+ * `resolveSchedule` refuses to advance (and drops unresulted)
+ * SEMI/FINAL entries for the league format as the backstop.
  */
 export function generateKnockoutFixtures(
   seededTopFour: string[],
@@ -333,16 +353,40 @@ export function resolveKnockoutAdvancement(
   return resetFinal(sf1.winner, sf2.winner);
 }
 
+/** A schedule entry carries a recorded result once a completed
+ * match has been linked onto it (or a winner otherwise stands). */
+function hasRecordedResult(fixture: ScheduleFixture): boolean {
+  return fixture.status === 'COMPLETED' || !!fixture.winner;
+}
+
 /**
  * Full load-time resolution: link played matches, advance the
  * bracket, then link again so a decided final pairing can pick
  * up its played match in the same pass.
+ *
+ * WAVE T: the `format` argument is the shared gate from
+ * `@/domain/tournament/shared`, and the tournament page always
+ * passes it. For a LEAGUE tournament the schedule bracket is
+ * never advanced — a league's knockout stage is the IPL
+ * Playoffs on the engine fixtures, full stop. League SEMI/FINAL
+ * entries are legacy: linking still runs so recorded results
+ * stay attached to their matches, entries WITH a recorded
+ * result are kept byte-for-byte as the historical record, and
+ * entries without one are dropped. Omitting `format` preserves
+ * the historical knockout behaviour for legacy callers/tests.
  */
 export function resolveSchedule(
   schedule: ScheduleFixture[],
   matches: MatchScorecard[],
-  tournamentId: string
+  tournamentId: string,
+  format?: TournamentFormat
 ): ScheduleFixture[] {
+  if (format !== undefined && isLeagueFormat(format)) {
+    const linked = linkScheduleToMatches(schedule, matches, tournamentId);
+    return linked.filter(
+      (f) => f.stage === 'LEAGUE' || hasRecordedResult(f)
+    );
+  }
   const linked = linkScheduleToMatches(schedule, matches, tournamentId);
   const advanced = resolveKnockoutAdvancement(linked);
   return linkScheduleToMatches(advanced, matches, tournamentId);

@@ -28,6 +28,8 @@ import { CompactDropdown } from '@/components/common/CompactDropdown';
 import { BowlingLimiterDrawer } from '@/components/common/BowlingLimiterDrawer';
 import { NumericInput } from '@/components/common/NumericInput';
 import { CricketGround, MatchLocationMetadata } from '@/domain/cricket/types';
+import type { TeamPlayer } from '@/domain/teams/playerIdentity';
+import { consumeRematchPrefill } from '@/features/scoring/rematch/rematchPrefill';
 import { AutoGpsLocationService, GpsLocationResult } from '@/infrastructure/gps/AutoGpsLocationService';
 import { useLanguage } from '@/context/LanguageContext';
 import { Skeleton } from '@/components/common/Skeleton';
@@ -130,6 +132,18 @@ export default function NewMatchPage() {
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   }, [showTeamModal]);
+
+  // Rematch prefill (Wave U1, audit #14): squads carried by the
+  // handoff, used at submit only when the team names still match
+  // the prefilled ones (a saved team's current squad wins when
+  // the team is picked from the library).
+  const [rematchSquads, setRematchSquads] = useState<{
+    teamA: string;
+    teamB: string;
+    a: TeamPlayer[];
+    b: TeamPlayer[];
+  } | null>(null);
+  const [rematchApplied, setRematchApplied] = useState(false);
 
   // Chase Mode State (from Flutter ChaseSetupScreen)
   const [isChaseMode, setIsChaseMode] = useState(false);
@@ -383,6 +397,44 @@ export default function NewMatchPage() {
         });
       }
 
+      // Rematch prefill (Wave U1, audit #14): one-shot consume of
+      // the sessionStorage handoff stashed by RematchButton. Toss
+      // and playing-XI selection stay fresh; tournament linkage
+      // is never carried (the prefill type has no such fields).
+      if (searchParams.get('prefill') === 'rematch') {
+        const prefill = consumeRematchPrefill();
+        if (prefill) {
+          setHomeTeam(prefill.teamA);
+          setAwayTeam(prefill.teamB);
+          setOvers(prefill.overs);
+          setPlayers(prefill.players);
+          setWideBall(prefill.wideBall);
+          setWideReball(prefill.wideReball);
+          setWideRun(prefill.wideRun);
+          setNoBall(prefill.noBall);
+          setNoBallReball(prefill.noBallReball);
+          setNoBallRun(prefill.noBallRun);
+          setBowlingLimitMode(prefill.bowlingLimitMode);
+          setCustomOverLimit(prefill.customOverLimit);
+          if (prefill.venue) setVenue(prefill.venue);
+          if (prefill.groundId) {
+            loadGroundRepository().then((GroundRepository) => GroundRepository.getGround(prefill.groundId!)).then((g) => {
+              if (g) {
+                setSelectedGround(g);
+                setVenue(g.name);
+              }
+            });
+          }
+          setRematchSquads({
+            teamA: prefill.teamA,
+            teamB: prefill.teamB,
+            a: prefill.teamASquad,
+            b: prefill.teamBSquad,
+          });
+          setRematchApplied(true);
+        }
+      }
+
       // F4: ground healing is a one-time migration, not a per-mount
       // full-archive scan + write pass. Run it only when the
       // one-time flag is absent (flag is set first so a crash cannot
@@ -499,8 +551,21 @@ export default function NewMatchPage() {
     );
     // F9-β3: setup carries the saved squads as TeamPlayer[] so the
     // engine can stamp stable playerIds from the first ball.
-    const teamASquad = foundTeamA?.players ?? [];
-    const teamBSquad = foundTeamB?.players ?? [];
+    // Wave U1: a rematch handoff's squads fill in only when the
+    // team was not found in the saved library AND the names still
+    // match the prefilled ones (the user may have edited them).
+    const rematchA =
+      rematchSquads &&
+      homeTeam.trim().toLowerCase() === rematchSquads.teamA.trim().toLowerCase()
+        ? rematchSquads.a
+        : undefined;
+    const rematchB =
+      rematchSquads &&
+      awayTeam.trim().toLowerCase() === rematchSquads.teamB.trim().toLowerCase()
+        ? rematchSquads.b
+        : undefined;
+    const teamASquad = foundTeamA?.players ?? rematchA ?? [];
+    const teamBSquad = foundTeamB?.players ?? rematchB ?? [];
 
     const setupData = {
       teamA: homeTeam.trim() || '',
@@ -544,6 +609,16 @@ export default function NewMatchPage() {
 
   return (
     <div className="w-full max-w-6xl 2xl:max-w-7xl mx-auto flex flex-col gap-4 short:gap-3 pb-safe pb-8">
+      {rematchApplied && (
+        <div
+          data-testid="rematch-applied-banner"
+          className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-caption font-semibold"
+          role="status"
+        >
+          <RotateCw className="w-4 h-4 shrink-0" />
+          <span>{tr('newm_rematch_applied', 'Rematch setup loaded — choose the toss and opening players to begin.')}</span>
+        </div>
+      )}
       {/* ── RESPONSIVE FLOATING WORKSPACE FORM ── */}
       <form onSubmit={handleNext} className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-start">
         {/* LEFT COLUMN: TEAMS & OVERS (7 cols on Desktop) */}

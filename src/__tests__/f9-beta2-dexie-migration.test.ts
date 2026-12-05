@@ -60,7 +60,11 @@ describe('Dexie v4 player-identity upgrade', () => {
   it('assigns stable pl_ ids once; re-opening never re-keys', async () => {
     const { db } = await import('../infrastructure/database/dexie-db');
     await db.open();
-    expect(db.verno).toBe(4);
+    // Wave Y2 pin update: the app schema is v5 now (additive
+    // sync_meta store). The v3→v4 upgrade this suite guards
+    // still runs on the way up — the assertions below are the
+    // actual contract; the verno simply tracks the current tip.
+    expect(db.verno).toBe(5);
 
     const legacy = await db.teams.get('team_legacy');
     expect(legacy).toBeDefined();

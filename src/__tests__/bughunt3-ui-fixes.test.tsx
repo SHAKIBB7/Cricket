@@ -175,7 +175,18 @@ describe('D3-8 / D3-10 — profile page source pins', () => {
   });
 
   it('D3-10: Clear Database wipes inside one transaction, outbox first, tombstone after', () => {
-    const clearFn = page.slice(page.indexOf('async function handleClearDatabase'));
+    // Wave Y1 (audit #25) pin move: the wipe body was extracted
+    // verbatim into LocalDatabaseWipe.ts (the page's
+    // handleClearDatabase delegates to it) so the account
+    // deletion flow reuses the identical wipe. The ordering
+    // invariants below are unchanged; they are pinned against
+    // the implementation's new home.
+    expect(page).toContain('wipeLocalDatabase');
+    const wipeSource = fs.readFileSync(
+      path.resolve(__dirname, '../infrastructure/storage/LocalDatabaseWipe.ts'),
+      'utf8',
+    );
+    const clearFn = wipeSource.slice(wipeSource.indexOf('export async function wipeLocalDatabase'));
     expect(clearFn).toContain('await db.transaction(');
     const queueClearAt = clearFn.indexOf('await db.sync_queue.clear()');
     const matchesClearAt = clearFn.indexOf('await db.matches.clear()');

@@ -356,11 +356,11 @@ export default function GroundsPage() {
           <div className="min-w-0">
             <strong className="block font-bold">{t('grounds_no_key_title', 'Google Maps API Key Not Configured')}</strong>
             <span>
-              Google Maps tiles and Places search require a key. Add{' '}
+              {t('grounds_no_key_body_1', 'Google Maps tiles and Places search require a key. Add')}{' '}
               <code className="font-mono px-1 py-0.5 rounded bg-black/10 dark:bg-white/10">
                 NEXT_PUBLIC_GOOGLE_MAPS_API_KEY
               </code>{' '}
-              to <code className="font-mono">.env.local</code> (for local development) or your Vercel Project Environment Variables. All your saved grounds, match records, and custom offline grounds remain fully functional below.
+              {t('grounds_no_key_body_2', 'to')} <code className="font-mono">.env.local</code> {t('grounds_no_key_body_3', '(for local development) or your Vercel Project Environment Variables. All your saved grounds, match records, and custom offline grounds remain fully functional below.')}
             </span>
           </div>
         </div>
@@ -373,7 +373,7 @@ export default function GroundsPage() {
             <strong className="block font-bold">{t('grounds_billing_title', 'Google Maps Platform Authentication / Billing Notice')}</strong>
             <span>
               {mapsError ||
-                'Google Maps could not be loaded right now. Please check your connection and try again later. All your saved grounds, match records, and custom offline grounds remain fully functional below.'}
+                t('grounds_maps_error_default', 'Google Maps could not be loaded right now. Please check your connection and try again later. All your saved grounds, match records, and custom offline grounds remain fully functional below.')}
             </span>
             <div className="text-[11px] opacity-90 pt-0.5">
               <span>{t('grounds_tip', 'Tip: All saved grounds and match stats remain 100% accessible. You can also add custom grounds manually below.')}</span>

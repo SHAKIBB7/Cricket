@@ -8,6 +8,12 @@ interface DangerZoneClearButtonProps {
   isClearing?: boolean;
   className?: string;
   holdDurationMs?: number;
+  /** Wave Y1: the account-deletion flow reuses this hold-to-
+   * confirm button with its own copy and a longer hold. The
+   * defaults are the original Clear Local Database strings. */
+  label?: string;
+  busyLabel?: string;
+  ariaLabel?: string;
 }
 
 export function DangerZoneClearButton({
@@ -15,7 +21,13 @@ export function DangerZoneClearButton({
   isClearing = false,
   className = '',
   holdDurationMs = 3000,
+  label = 'Clear Local Database',
+  busyLabel = 'Clearing Database...',
+  ariaLabel,
 }: DangerZoneClearButtonProps) {
+  const holdSeconds = holdDurationMs / 1000;
+  const resolvedAriaLabel =
+    ariaLabel ?? `${label} (Press and hold for ${holdSeconds} seconds)`;
   const [holdProgress, setHoldProgress] = useState(0); // 0.0 to 1.0
   const [isHolding, setIsHolding] = useState(false);
 
@@ -128,7 +140,7 @@ export function DangerZoneClearButton({
       }}
       onDragStart={(e) => e.preventDefault()}
       disabled={isClearing}
-      aria-label="Clear Local Database (Press and hold for 3 seconds)"
+      aria-label={resolvedAriaLabel}
       aria-busy={isClearing}
       aria-pressed={isHolding}
       className={`relative overflow-hidden bg-red-600 hover:bg-red-500 text-white font-bold transition-colors rounded-xl text-caption min-h-[38px] px-4 py-2 flex items-center justify-center gap-2.5 select-none touch-none active:scale-95 ${
@@ -191,10 +203,10 @@ export function DangerZoneClearButton({
 
       <span className="relative z-10 whitespace-nowrap">
         {isClearing
-          ? 'Clearing Database...'
+          ? busyLabel
           : isHolding
-          ? `Hold to clear (${Math.max(0.1, 3 - holdProgress * 3).toFixed(1)}s)...`
-          : 'Clear Local Database'}
+          ? `Hold to clear (${Math.max(0.1, holdSeconds - holdProgress * holdSeconds).toFixed(1)}s)...`
+          : label}
       </span>
     </button>
   );

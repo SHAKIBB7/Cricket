@@ -25,8 +25,8 @@ export class ServiceWorkerManager {
    * static file and cannot import this constant, so bump both
    * places together when the SW cache version changes.
    */
-  private static readonly FALLBACK_RUNTIME_CACHE = 'cric-scorer-runtime-v2.2.34';
-  private static readonly FALLBACK_SHELL_CACHE = 'cric-scorer-shell-v2.2.34';
+  private static readonly FALLBACK_RUNTIME_CACHE = 'cric-scorer-runtime-v2.3.0';
+  private static readonly FALLBACK_SHELL_CACHE = 'cric-scorer-shell-v2.3.0';
 
   /**
    * Phase 5.2b (performance trims): chunk families kept OUT of the
@@ -306,8 +306,42 @@ export class ServiceWorkerManager {
    * rendered the app layout around an empty content area. Caching every
    * asset a route's HTML references while online fixes those navigations.
    */
+  /**
+   * Wave P (audit #27): the Network Information API's verdict on
+   * whether cross-route warming should be skipped. True only when
+   * the browser EXPLICITLY reports a data-saver preference or a
+   * slow effective connection (slow-2g / 2g / 3g). When the API is
+   * unavailable (Safari, older browsers) this returns false and
+   * warming proceeds exactly as before — absence of information
+   * must never cost offline readiness.
+   */
+  static isMeteredOrSlowConnection(): boolean {
+    if (typeof navigator === 'undefined') return false;
+    const conn = (
+      navigator as Navigator & {
+        connection?: { saveData?: boolean; effectiveType?: string };
+      }
+    ).connection;
+    if (!conn) return false;
+    if (conn.saveData === true) return true;
+    return (
+      conn.effectiveType === 'slow-2g' ||
+      conn.effectiveType === '2g' ||
+      conn.effectiveType === '3g'
+    );
+  }
+
   static async warmRouteAssets(routes: string[]): Promise<void> {
     if (typeof window === 'undefined' || typeof caches === 'undefined') return;
+    // Wave P (audit #27 — mobile-data diet): on a metered or slow
+    // connection the cross-route warm pass (~800 KB of background
+    // transfer on a first visit) is skipped entirely. The CURRENT
+    // route's own assets are unaffected — they arrive with the
+    // document the user actually opened — and the SW precache of
+    // the shell is a separate path. Offline readiness for other
+    // routes simply defers to the first visit on a better
+    // connection (setup re-runs per app start).
+    if (this.isMeteredOrSlowConnection()) return;
     try {
       const assetUrls = new Set<string>();
       await Promise.allSettled(

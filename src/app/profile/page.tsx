@@ -19,6 +19,7 @@ import { ErrorLogSection } from '@/components/profile/ErrorLogSection';
 import { ScorerIdRow } from '@/components/profile/ScorerIdRow';
 import { showAppToast } from '@/components/common/AppToast';
 import { DangerZoneClearButton } from '@/components/profile/DangerZoneClearButton';
+import { DeleteAccountSection } from '@/components/profile/DeleteAccountSection';
 import { EditProfileModal } from '@/components/profile/EditProfileModal';
 import { BackButton } from '@/components/navigation';
 import { ProfileSkeleton } from '@/components/common/Skeleton';
@@ -49,6 +50,7 @@ import {
   Camera,
   KeyRound,
   CheckCircle2,
+  CircleHelp,
 } from 'lucide-react';
 
 /**
@@ -562,61 +564,13 @@ export default function ProfilePage() {
   async function handleClearDatabase() {
     setIsClearingDatabase(true);
     try {
-      // Bug hunt 2026-11-26 D-H3/D-M6: the wipe also ends every
-      // public live broadcast (the docs would otherwise outlive
-      // the data), clears the broadcast flags, and wipes grounds,
-      // the local user profile and the last-active-match pointer
-      // — a "cleared" database that kept the profile, the grounds
-      // and a pointer to a deleted match was not cleared.
-      try {
-        const liveIds = await db.matches.toCollection().primaryKeys();
-        const live = await import('@/infrastructure/live/LivePublishService');
-        const flags = await import('@/infrastructure/live/liveBroadcastFlag');
-        for (const mid of liveIds) {
-          await live.unpublishLiveMatch(String(mid));
-        }
-        flags.clearAllLiveBroadcastFlags();
-      } catch {
-        // Live modules unavailable: the docs age out via staleness.
-      }
-      // Bug hunt 3 D3-10: the wipe used to be a sequence of
-      // independent clears with sync_queue cleared LAST and the
-      // D-4 tombstone stamped FIRST — a mid-wipe failure left a
-      // half-cleared database whose surviving queued ops could
-      // still upload records the user believed wiped, under a
-      // tombstone that made pulls delete cloud copies of records
-      // still present locally. The clears now run in ONE Dexie
-      // transaction (all-or-nothing) with the outbox cleared
-      // FIRST inside it, and the tombstone is stamped only AFTER
-      // the wipe commits — a failed wipe changes nothing and
-      // arms nothing.
-      await db.transaction(
-        'rw',
-        [db.matches, db.match_events, db.teams, db.tournaments, db.grounds, db.user_profile, db.sync_queue, db.app_metadata],
-        async () => {
-          await db.sync_queue.clear();
-          await db.matches.clear();
-          await db.match_events.clear();
-          await db.teams.clear();
-          await db.tournaments.clear();
-          await db.grounds.clear();
-          await db.user_profile.clear();
-          await db.app_metadata.delete('last_active_match_id');
-        },
-      );
-      // D-4: stamp the clear AFTER the wipe commits. The marker
-      // lives in localStorage (which this wipe does not touch)
-      // because it must survive the database it describes:
-      // SyncEngine's pull reads 'csp_db_cleared_at' and refuses
-      // to resurrect cloud records that predate the clear,
-      // queueing tombstone DELETEs for them instead — without
-      // it, the next sync silently restored everything the user
-      // just deleted.
-      try {
-        localStorage.setItem('csp_db_cleared_at', String(Date.now()));
-      } catch {
-        // Best effort — the wipe itself has already landed.
-      }
+      // Wave Y1 (audit #25): the wipe itself now lives in
+      // LocalDatabaseWipe so the account-deletion flow runs the
+      // identical steps (live unpublish → one transaction,
+      // outbox first → D-4 tombstone after commit). The ordering
+      // invariants the bug hunts pinned are preserved there.
+      const { wipeLocalDatabase } = await import('@/infrastructure/storage/LocalDatabaseWipe');
+      await wipeLocalDatabase();
       await loadLocalStats();
       handleNotify({
         type: 'success',
@@ -876,7 +830,7 @@ export default function ProfilePage() {
                 {!isGoogleUser && (
                   <div className="bg-muted/40 border border-[var(--border)] rounded-xl p-3 space-y-2 text-caption">
                     <div className="flex items-center justify-between">
-                      <span className="text-[var(--muted-foreground)]">Email Verification:</span>
+                      <span className="text-[var(--muted-foreground)]">{t('profile_email_verification', 'Email Verification:')}</span>
                       {user.emailVerified ? (
                         <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
                           <CheckCircle2 className="w-3.5 h-3.5" />
@@ -900,7 +854,7 @@ export default function ProfilePage() {
                     </div>
 
                     <div className="flex items-center justify-between pt-1 border-t border-[var(--border)]">
-                      <span className="text-[var(--muted-foreground)]">Password Security:</span>
+                      <span className="text-[var(--muted-foreground)]">{t('profile_password_security', 'Password Security:')}</span>
                       <button
                         type="button"
                         onClick={handleForgotPassword}
@@ -937,7 +891,7 @@ export default function ProfilePage() {
                   </div>
 
                   <span className="text-[11px] font-semibold text-[var(--muted-foreground)] bg-[var(--muted)] px-2 py-0.5 rounded-full border border-[var(--border)] shrink-0">
-                    Offline Active
+                    {t('profile_offline_active', 'Offline Active')}
                   </span>
                 </div>
 
@@ -1114,6 +1068,26 @@ export default function ProfilePage() {
                 </button>
               </div>
             </div>
+
+            {/* Wave U2 (#13): Help & Guide entry — the concepts
+                this app invented (Scorer ID, invites, the claim,
+                Go Live) are explained on /help. */}
+            <button
+              type="button"
+              onClick={() => router.push('/help')}
+              className="w-full flex items-center gap-2.5 pt-1 min-h-11 text-left group"
+            >
+              <CircleHelp className="w-5 h-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <span className="flex-1 min-w-0">
+                <span className="block text-caption font-semibold text-[var(--foreground)]">
+                  {t('help_title', 'Help & Guide')}
+                </span>
+                <span className="block text-[11px] text-[var(--muted-foreground)] truncate">
+                  {t('help_subtitle', 'How the main features of the app work')}
+                </span>
+              </span>
+              <ChevronRight className="w-4 h-4 shrink-0 text-[var(--muted-foreground)] group-hover:translate-x-0.5 transition-transform" />
+            </button>
           </div>
           </RevealItem>
 
@@ -1137,10 +1111,10 @@ export default function ProfilePage() {
               </div>
 
               <div className="space-y-1.5 text-[var(--muted-foreground)]">
-                <p><strong>Rules Engine:</strong> Official ICC Rules Engine • MCC Law 18.11 • Event-Sourced Architecture</p>
-                <p><strong>Local Storage:</strong> Dexie.js IndexedDB (100% Uninterrupted Offline Scoring)</p>
-                <p><strong>Cloud Backend:</strong> Firebase Authentication &amp; Firestore (Project: cricket-proo)</p>
-                <p><strong>Cloud Portability:</strong> Google Drive REST API (drive.file scope)</p>
+                <p><strong>{t('profile_diag_rules_label', 'Rules Engine:')}</strong> {t('profile_diag_rules_value', 'Official ICC Rules Engine • MCC Law 18.11 • Event-Sourced Architecture')}</p>
+                <p><strong>{t('profile_diag_storage_label', 'Local Storage:')}</strong> {t('profile_diag_storage_value', 'Dexie.js IndexedDB (100% Uninterrupted Offline Scoring)')}</p>
+                <p><strong>{t('profile_diag_cloud_label', 'Cloud Backend:')}</strong> {t('profile_diag_cloud_value', 'Firebase Authentication & Firestore (Project: cricket-proo)')}</p>
+                <p><strong>{t('profile_diag_portability_label', 'Cloud Portability:')}</strong> {t('profile_diag_portability_value', 'Google Drive REST API (drive.file scope)')}</p>
               </div>
 
               <StorageDiagnosticsSection />
@@ -1159,8 +1133,8 @@ export default function ProfilePage() {
 
               {!isConfigured && (
                 <div className="bg-amber-500/10 border border-amber-500/25 rounded-lg p-2.5 space-y-1">
-                  <p className="font-semibold text-amber-600 dark:text-amber-400">Firebase Cloud Config Notice:</p>
-                  <p>Variables not detected in environment. Scoring &amp; Google Drive backups remain functional.</p>
+                  <p className="font-semibold text-amber-600 dark:text-amber-400">{t('profile_config_notice_title', 'Firebase Cloud Config Notice:')}</p>
+                  <p>{t('profile_config_notice_body', 'Variables not detected in environment. Scoring & Google Drive backups remain functional.')}</p>
                   {configDiagnostics.missingVariables.length > 0 && (
                     <div className="flex flex-wrap gap-1 pt-0.5">
                       {configDiagnostics.missingVariables.map((v) => (
@@ -1320,13 +1294,13 @@ export default function ProfilePage() {
                 {isAuthLoading ? (
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-caption font-semibold bg-[var(--muted)] text-[var(--muted-foreground)] border border-[var(--border)]">
                     <RefreshCw className="w-3 h-3 animate-spin" />
-                    <span>Checking account…</span>
+                    <span>{t('profile_checking_account', 'Checking account…')}</span>
                   </span>
                 ) : user ? (
                   !(sharedSync?.isOnline ?? isOnline) ? (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-caption font-semibold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
                       <span className="w-2 h-2 rounded-full bg-amber-500" />
-                      <span>{t('network_offline', 'Offline')} ({sharedSync?.pendingCount ?? stats.pendingSyncCount} queued)</span>
+                      <span>{t('network_offline', 'Offline')} ({sharedSync?.pendingCount ?? stats.pendingSyncCount} {t('profile_queued_suffix', 'queued')})</span>
                     </span>
                   ) : (sharedSync?.syncState ?? syncSnapshot?.state) === 'SYNCING' ? (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-caption font-semibold bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30">
@@ -1336,12 +1310,12 @@ export default function ProfilePage() {
                   ) : syncSnapshot?.failedCount ? (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-caption font-semibold bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/30">
                       <AlertCircle className="w-3.5 h-3.5 text-red-500" />
-                      <span>{syncSnapshot.failedCount} Sync Failed</span>
+                      <span>{syncSnapshot.failedCount} {t('profile_sync_failed_suffix', 'Sync Failed')}</span>
                     </span>
                   ) : (sharedSync?.pendingCount ?? stats.pendingSyncCount) > 0 ? (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-caption font-semibold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
                       <RefreshCw className="w-3 h-3 text-amber-500" />
-                      <span>{sharedSync?.pendingCount ?? stats.pendingSyncCount} Pending Auto-Sync</span>
+                      <span>{sharedSync?.pendingCount ?? stats.pendingSyncCount} {t('profile_pending_autosync_suffix', 'Pending Auto-Sync')}</span>
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-caption font-semibold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
@@ -1353,14 +1327,14 @@ export default function ProfilePage() {
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-caption font-semibold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
                     <RefreshCw className="w-3 h-3 text-amber-500" />
                     <span>
-                      {sharedSync?.pendingCount ?? stats.pendingSyncCount} Pending — Sign In to Sync
-                      {(sharedSync?.isOnline ?? isOnline) ? '' : ' (Offline)'}
+                      {sharedSync?.pendingCount ?? stats.pendingSyncCount} {t('profile_pending_signin', 'Pending — Sign In to Sync')}
+                      {(sharedSync?.isOnline ?? isOnline) ? '' : ` ${t('profile_offline_suffix', '(Offline)')}`}
                     </span>
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-caption font-semibold bg-[var(--muted)] text-[var(--muted-foreground)] border border-[var(--border)]">
                     <span className="w-2 h-2 rounded-full bg-slate-400" />
-                    <span>Local Only{(sharedSync?.isOnline ?? isOnline) ? '' : ' (Offline)'}</span>
+                    <span>{t('profile_local_only', 'Local Only')}{(sharedSync?.isOnline ?? isOnline) ? '' : ` ${t('profile_offline_suffix', '(Offline)')}`}</span>
                   </span>
                 )}
               </div>
@@ -1372,7 +1346,7 @@ export default function ProfilePage() {
                 <AlertCircle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
                 <div className="min-w-0 flex-1">
                   <p className="text-[12px] font-semibold text-red-600 dark:text-red-400">
-                    {syncSnapshot.failedCount} item{syncSnapshot.failedCount === 1 ? '' : 's'} failed to sync
+                    {syncSnapshot.failedCount} {syncSnapshot.failedCount === 1 ? t('profile_item_failed', 'item failed to sync') : t('profile_items_failed', 'items failed to sync')}
                   </p>
                   {syncSnapshot.failedError && (
                     <p className="text-[11.5px] text-[var(--muted-foreground)] leading-relaxed break-words mt-0.5">
@@ -1398,7 +1372,7 @@ export default function ProfilePage() {
                 <AlertCircle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
                 <div className="min-w-0 flex-1">
                   <p className="text-[12px] font-semibold text-amber-600 dark:text-amber-400">
-                    A change could not be queued for sync ({queueFailure.operationType})
+                    {t('profile_queue_failed_title', 'A change could not be queued for sync')} ({queueFailure.operationType})
                   </p>
                   <p className="text-[11.5px] text-[var(--muted-foreground)] leading-relaxed break-words mt-0.5">
                     {queueFailure.error}
@@ -1440,10 +1414,10 @@ export default function ProfilePage() {
             <div className="bg-muted/30 rounded-xl p-3 border border-[var(--border)] text-caption text-[var(--muted-foreground)] space-y-1.5">
               <p className="font-medium text-[var(--foreground)] text-[12px] flex items-center gap-1.5">
                 <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
-                <span>Zero-Friction Cross-Device Synchronization</span>
+                <span>{t('profile_autosync_title', 'Zero-Friction Cross-Device Synchronization')}</span>
               </p>
               <p className="text-[11.5px] leading-relaxed">
-                Log in with the same account on any smartphone, tablet, or desktop to instantly access your restored matches, teams, and settings. Offline scores queue locally and automatically upload the moment your connection is restored.
+                {t('profile_autosync_desc', 'Log in with the same account on any smartphone, tablet, or desktop to instantly access your restored matches, teams, and settings. Offline scores queue locally and automatically upload the moment your connection is restored.')}
               </p>
               {syncSnapshot?.lastSyncedAt && (
                 <p className="text-[11px] text-[var(--muted-foreground)] pt-0.5">
@@ -1509,6 +1483,16 @@ export default function ProfilePage() {
                   isClearing={isClearingDatabase}
                 />
               </div>
+              {/* Wave Y1 (audit #25): account deletion — signed-in
+                  users only (a guest has no cloud account to
+                  erase). The local clear above stays available to
+                  everyone and remains local-only. */}
+              {user && (
+                <DeleteAccountSection
+                  onNotify={handleNotify}
+                  onDeleted={() => router.push('/')}
+                />
+              )}
             </div>
           </details>
         </div>

@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { useLanguage } from '@/context/LanguageContext';
 
 interface SkeletonProps extends React.HTMLAttributes<HTMLDivElement> {
   className?: string;
@@ -18,11 +19,12 @@ export function Skeleton({ className = '', ...props }: SkeletonProps) {
 
 // ── MATCH CARD SKELETON (Matches History & Ongoing Cards) ──
 export function MatchCardSkeleton() {
+  const { t } = useLanguage();
   return (
     <div
       role="status"
       aria-busy="true"
-      aria-label="Loading match details..."
+      aria-label={t('loading_match_details', 'Loading match details...')}
       className="floating-card p-4 sm:p-5 flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--card)] select-none"
     >
       <div className="flex items-center justify-between">
@@ -60,11 +62,12 @@ export function MatchCardSkeleton() {
 
 // ── TOURNAMENT CARD SKELETON ──
 export function TournamentCardSkeleton() {
+  const { t } = useLanguage();
   return (
     <div
       role="status"
       aria-busy="true"
-      aria-label="Loading tournament..."
+      aria-label={t('loading_tournament', 'Loading tournament...')}
       className="floating-card p-4 sm:p-5 flex flex-col justify-between rounded-2xl border border-[var(--border)] bg-[var(--card)] min-h-[166px] gap-3 select-none"
     >
       <div className="flex items-start justify-between">
@@ -90,11 +93,12 @@ export function TournamentCardSkeleton() {
 // directly with white tints (the muted Skeleton tone would be
 // invisible against the band).
 export function TeamCardSkeleton() {
+  const { t } = useLanguage();
   return (
     <div
       role="status"
       aria-busy="true"
-      aria-label="Loading squad..."
+      aria-label={t('loading_squad', 'Loading squad...')}
       className="floating-card shadow-elev1 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card)] select-none"
     >
       {/* Matchday band */}
@@ -141,11 +145,12 @@ export function TeamCardSkeleton() {
 
 // ── SCOREBOARD SKELETON (Prevents layout shift when loading Live Scoring Cockpit) ──
 export function ScoreboardSkeleton() {
+  const { t } = useLanguage();
   return (
     <div
       role="status"
       aria-busy="true"
-      aria-label="Loading live scoreboard..."
+      aria-label={t('loading_live_scoreboard', 'Loading live scoreboard...')}
       className="max-w-5xl mx-auto w-full flex flex-col gap-3 sm:gap-4 select-none min-w-0"
     >
       {/* Top Banner Skeleton */}
@@ -211,11 +216,12 @@ export function AnalyticsStatsSkeleton() {
 // trio) with the docked tab window stitched under it, then fixture
 // cards with their navy/gold strips.
 export function DetailsHeroSkeleton() {
+  const { t } = useLanguage();
   return (
     <div
       role="status"
       aria-busy="true"
-      aria-label="Loading tournament details..."
+      aria-label={t('loading_tournament_details', 'Loading tournament details...')}
       className="space-y-4 select-none"
     >
       <div className="relative">
@@ -268,11 +274,12 @@ export function DetailsHeroSkeleton() {
 // Header row (avatar + identity + account block), stat tiles and
 // the settings/account section rows of the profile page.
 export function ProfileSkeleton() {
+  const { t } = useLanguage();
   return (
     <div
       role="status"
       aria-busy="true"
-      aria-label="Loading profile..."
+      aria-label={t('loading_profile', 'Loading profile...')}
       className="space-y-4 select-none"
     >
       <div className="floating-card p-4 sm:p-5 flex items-center gap-3.5">
@@ -310,11 +317,12 @@ export function ProfileSkeleton() {
 // block. (ScoreboardSkeleton above serves the match-center and
 // summary surfaces; this one mirrors the live score page.)
 export function ScorePageSkeleton() {
+  const { t } = useLanguage();
   return (
     <div
       role="status"
       aria-busy="true"
-      aria-label="Loading score page..."
+      aria-label={t('loading_score_page', 'Loading score page...')}
       className="max-w-5xl mx-auto w-full flex flex-col gap-3 sm:gap-4 select-none min-w-0"
     >
       {/* Scoreboard card */}
@@ -359,11 +367,12 @@ export function ScorePageSkeleton() {
 // Header (avatar + name + meta), the hairline stat strip and the
 // per-section record rows.
 export function PlayerProfileSkeleton() {
+  const { t } = useLanguage();
   return (
     <div
       role="status"
       aria-busy="true"
-      aria-label="Loading player profile..."
+      aria-label={t('loading_player_profile', 'Loading player profile...')}
       className="space-y-4 select-none"
     >
       <div className="floating-card p-4 sm:p-5 flex items-center gap-4">

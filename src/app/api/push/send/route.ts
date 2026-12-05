@@ -21,6 +21,14 @@
  * 503 and every client treats push as unconfigured — the feature
  * degrades off, never broken.
  *
+ * Wave S (2026-12-05, audit #5): the caller must send
+ * `Authorization: Bearer <Firebase ID token>`; the core verifies
+ * it (identitytoolkit accounts:lookup, keyed by the app's public
+ * web API key from getFirebaseConfig — the same public-by-design
+ * value the client config uses) and authorizes the uid against
+ * the live document's owner / the match's claim-holding scorer.
+ * The per-IP limit below is now the secondary guard.
+ *
  * Server-only by construction: the Capacitor shell build moves
  * src/app/api aside before exporting, so this route exists only
  * in the production server build.
@@ -93,13 +101,23 @@ export async function POST(req: NextRequest) {
   const wrapPrivateKey = process.env.PUSH_WRAP_PRIVATE_KEY?.trim() || null;
 
   const { apiKey, projectId } = getFirebaseConfig();
+  const authHeader = req.headers.get('authorization') ?? '';
+  const idToken = authHeader.toLowerCase().startsWith('bearer ')
+    ? authHeader.slice('bearer '.length).trim() || null
+    : null;
   const deps: PushSendDeps = {
     vapid,
     wrapPrivateKey,
     firebase: { apiKey, projectId },
     now,
+    idToken,
     fetcher: async (url, init) => {
-      const res = await fetch(url, { cache: 'no-store', method: init?.method ?? 'GET' });
+      const res = await fetch(url, {
+        cache: 'no-store',
+        method: init?.method ?? 'GET',
+        headers: init?.headers,
+        body: init?.body,
+      });
       return { ok: res.ok, json: () => res.json().catch(() => ({})) as Promise<unknown> };
     },
     sender: async (subscription, payloadJson) => {

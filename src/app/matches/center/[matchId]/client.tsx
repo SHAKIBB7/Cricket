@@ -7,6 +7,7 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import {
   FileText,
+  Lock,
   Share2,
 } from 'lucide-react';
 import { MatchRepository } from '@/infrastructure/storage/MatchRepository';
@@ -25,12 +26,13 @@ import { Entrance } from '@/components/motion/Entrance';
 import { RevealImg } from '@/components/motion/MediaReveal';
 import { preloadImages } from '@/lib/preload-images';
 import { showAppToast } from '@/components/common/AppToast';
-import { shareMatchCenterLink, shareToastMessage } from '@/features/scoring/share/shareLink';
+import { shareMatchCenterLink, shareToastMessage, isShareEntrySearch } from '@/features/scoring/share/shareLink';
 import { WormChart } from '@/components/scoring/charts/WormChart';
 import { ManhattanChart } from '@/components/scoring/charts/ManhattanChart';
 import { buildOverSeries } from '@/components/scoring/charts/overSeries';
 import { usePdfDownload } from '@/features/scoring/pdf/usePdfDownload';
 import { BackButton } from '@/components/navigation';
+import { RematchButton } from '@/components/scoring/RematchButton';
 import { useLanguage } from '@/context/LanguageContext';
 
 const BatsmanProfileModal = dynamic(
@@ -54,6 +56,12 @@ export default function MatchCenterPage() {
   const [activeTab, setActiveTab] = useState<'scorecard' | 'partnerships' | 'info'>('scorecard');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  // Wave U1 (#18): set post-mount when the entry URL carries the
+  // shared-link marker (?src=share) — recipients of a PRIVATE
+  // match's link get the dedicated private state instead of the
+  // bare not-found wall. Read inside the load effect only, so
+  // first render stays hydration-safe.
+  const [enteredViaShare, setEnteredViaShare] = useState(false);
 
   // Profile Modals State
   const [selectedBatsman, setSelectedBatsman] = useState<{
@@ -89,6 +97,9 @@ export default function MatchCenterPage() {
   useEffect(() => {
     async function loadMatch() {
       if (!matchId) return;
+      if (typeof window !== 'undefined') {
+        setEnteredViaShare(isShareEntrySearch(window.location.search));
+      }
       // F4-04: the primary local fetch (and the venue resolution below)
       // must not reject unhandled — a storage failure would otherwise
       // strand this page on its skeleton forever.
@@ -360,16 +371,39 @@ export default function MatchCenterPage() {
   }
 
   if (!match) {
+    // Wave U1 (#18): a recipient who arrived through a shared link
+    // and cannot load the match is almost always looking at a
+    // PRIVATE match (owner/scorer-only on the backend) — say so,
+    // with the actionable next step, instead of a bare wall. The
+    // owner's name is not readable (users docs are owner-only),
+    // so the copy points at "the person who sent you this link".
+    // Generic entries keep the plain not-found state below.
+    if (enteredViaShare && !loadError) {
+      return (
+        <div className="text-center p-12 space-y-3" data-testid="center-private-share-state">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--muted)]">
+            <Lock className="h-7 w-7 text-[var(--muted-foreground)]" aria-hidden="true" />
+          </div>
+          <h2 className="font-bold text-h3">{t('share_private_title', 'This match is private')}</h2>
+          <p className="mx-auto max-w-sm text-caption text-[var(--muted-foreground)]">
+            {t('share_private_desc', 'Ask the person who sent you this link to make the match public, or add you as a scorer.')}
+          </p>
+          <Link href="/" className="inline-block font-bold hover:underline text-emerald-600">
+            {t('share_private_home', 'Go home')}
+          </Link>
+        </div>
+      );
+    }
     return (
       <div className="text-center p-12 space-y-3">
         <h2 className="font-bold text-h3">{loadError ? t('center_load_error', 'Could Not Load This Match') : t('center_not_found', 'Match Not Found')}</h2>
         {loadError && (
           <p className="text-caption text-[var(--muted-foreground)]">
-            Something went wrong while reading the match from this device.
+            {t('center_load_error_body', 'Something went wrong while reading the match from this device.')}
           </p>
         )}
         <Link href="/matches/history" className="font-bold hover:underline text-emerald-600">
-          Back to Matches
+          {t('center_back_to_matches', 'Back to Matches')}
         </Link>
       </div>
     );
@@ -628,7 +662,7 @@ export default function MatchCenterPage() {
                 {activeBowlers.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="py-4 text-center italic text-[var(--muted-foreground)] text-caption">
-                      No bowling data recorded
+                      {t('center_no_bowling_data', 'No bowling data recorded')}
                     </td>
                   </tr>
                 ) : (
@@ -786,6 +820,11 @@ export default function MatchCenterPage() {
             <Share2 className="text-emerald-600 w-3.5 h-3.5 shrink-0" />
             <span className="leading-none">{t('center_share', 'Share')}</span>
           </button>
+
+          <RematchButton
+            match={match}
+            className="inline-flex items-center bg-[var(--muted)] hover:bg-[var(--border)] font-bold gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl min-h-[44px] text-caption text-[var(--foreground)] leading-none border border-border/50 cursor-pointer [&>svg]:text-emerald-600 [&>svg]:w-3.5 [&>svg]:h-3.5"
+          />
 
           <button
             type="button"

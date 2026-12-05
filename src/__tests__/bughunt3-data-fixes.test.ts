@@ -207,9 +207,14 @@ function branchyBackup() {
       { id: 'm-ok', teamA: 'A', teamB: 'B', status: 'COMPLETED', createdAt: T, updatedAt: T },
       { id: 'm-ok_local_conflict_111', teamA: 'A', teamB: 'B', status: 'COMPLETED', syncStatus: 'CONFLICT', createdAt: T, updatedAt: T },
     ],
+    // Wave Y1 (audit #24) fixture note: e-ok carries the real
+    // DomainEvent shape (type + payload) — the file import's
+    // parse-time validation now drops events without them (no
+    // real export produced the shorthand form). e-branch is
+    // dropped with its conflict-branch match either way.
     matchEvents: [
-      { eventId: 'e-ok', matchId: 'm-ok' },
-      { eventId: 'e-branch', matchId: 'm-ok_local_conflict_111' },
+      { eventId: 'e-ok', matchId: 'm-ok', type: 'BALL_SCORED', payload: {} },
+      { eventId: 'e-branch', matchId: 'm-ok_local_conflict_111', type: 'BALL_SCORED', payload: {} },
     ],
     teams: [
       { id: 't-ok', name: 'Team OK', players: [], createdAt: T, updatedAt: T },
@@ -235,8 +240,9 @@ describe('D3-2 — conflict branches are dropped for every entity type, both res
 
     expect(result.success).toBe(true);
     // All four branch records (one per type) are counted as
-    // dropped (the counter also counts the branch match's event
-    // and double-counts via keepValid, as the D-L4 code did).
+    // dropped. (Wave Y1: the counter no longer double-counts
+    // via keepValid as the D-L4 code did — conflict records are
+    // counted once, from the conflict-id sets.)
     expect(result.dropped).toBeGreaterThanOrEqual(4);
     expect((await db.matches.toArray()).map((m: any) => m.id)).toEqual(['m-ok']);
     expect((await db.teams.toArray()).map((t: any) => t.id)).toEqual(['t-ok']);

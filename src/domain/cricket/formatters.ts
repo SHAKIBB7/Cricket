@@ -9,14 +9,6 @@ export function strikeRate(runs: number, balls: number): number {
  return Number(((runs / balls) * 100).toFixed(1));
 }
 
-/**
- * Truncated Strike Rate for print-ready PDF scorecards (e.g. 133 instead of 133.3)
- */
-export function pdfStrikeRate(runs: number, balls: number): number {
- if (balls <= 0) return 0;
- return Math.trunc((runs / balls) * 100);
-}
-
 export function economyRate(runs: number, balls: number): number {
  if (balls <= 0) return 0.0;
  return Number((runs / (balls / 6.0)).toFixed(2));
@@ -46,28 +38,6 @@ export function requiredRunRate(neededRuns: number, remainingBalls: number): num
  if (neededRuns <= 0) return 0.0;
  if (remainingBalls <= 0) return 99.99;
  return Number((neededRuns / (remainingBalls / 6.0)).toFixed(2));
-}
-
-export function dotBallPercentage(dotBalls: number, totalBalls: number): number {
- if (totalBalls <= 0) return 0;
- return Number(((dotBalls / totalBalls) * 100).toFixed(1));
-}
-
-export function boundaryRunsPercentage(fours: number, sixes: number, runs: number): number {
- if (runs <= 0) return 0;
- const boundaryRuns = fours * 4 + sixes * 6;
- return Number(((boundaryRuns / runs) * 100).toFixed(1));
-}
-
-export function boundaryBallsPercentage(fours: number, sixes: number, balls: number): number {
- if (balls <= 0) return 0;
- return Number((((fours + sixes) / balls) * 100).toFixed(1));
-}
-
-export function shotControlPercentage(dotBalls: number, totalBalls: number): number {
- if (totalBalls <= 0) return 0;
- const dotPct = (dotBalls / totalBalls) * 100;
- return Number(Math.max(0, 100 - dotPct).toFixed(1));
 }
 
 /**
@@ -128,24 +98,6 @@ export function cleanPlayerName(name: string | null | undefined): string {
 
  return cleaned;
 }
-
-export function comparablePlayerName(name: string | null | undefined): string {
- return cleanPlayerName(name).toLowerCase();
-}
-
-export function dismissalFromName(name: string | null | undefined): string | null {
- if (!name) return null;
- const trimmed = name.trim();
- const parenIdx = trimmed.indexOf('(');
- if (parenIdx === -1) return null;
- const endParenIdx = trimmed.indexOf(')', parenIdx);
- if (endParenIdx === -1) return null;
-
- const inside = trimmed.substring(parenIdx + 1, endParenIdx).trim();
- if (!inside || /^no\.?\s*\d+$/i.test(inside)) return null;
- return inside;
-}
-
 
 /**
  * Standard Match Result Evaluators (MCC Law 16)

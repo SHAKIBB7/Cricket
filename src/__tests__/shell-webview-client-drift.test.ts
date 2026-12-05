@@ -74,7 +74,10 @@ describe('ShellWebViewClient ↔ shellRoutes drift guard (P3-5)', () => {
     const body = initializerBody('PATTERN_PREFIXES');
     const rowCount = [...body.matchAll(/\{([^{}]*)\}/g)].length;
     expect(rowCount).toBe(DYNAMIC_ROUTE_PATTERNS.length);
-    expect(DYNAMIC_ROUTE_PATTERNS.length).toBe(7);
+    // Wave U1 (#12): 8 since the scorer-invite landing route
+    // (/matches/join/[matchId]) joined the pattern table — the
+    // Java mirror above gained the matching join rows.
+    expect(DYNAMIC_ROUTE_PATTERNS.length).toBe(8);
   });
 });
 

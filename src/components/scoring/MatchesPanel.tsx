@@ -19,6 +19,8 @@ import { MatchCardSkeleton } from '@/components/common/Skeleton';
 import { Entrance } from '@/components/motion/Entrance';
 import { MotionNumber } from '@/components/common/MotionNumber';
 import { BackButton } from '@/components/navigation';
+import { useLanguage } from '@/context/LanguageContext';
+import { RematchButton } from '@/components/scoring/RematchButton';
 
 interface MatchesPanelProps {
   currentMatchId: string;
@@ -29,6 +31,7 @@ interface MatchesPanelProps {
 export function MatchesPanel({ currentMatchId, onClose, onViewScoreboard }: MatchesPanelProps) {
   const router = useRouter();
   const { user } = useAuth();
+  const { t } = useLanguage();
   const [matches, setMatches] = useState<MatchScorecard[]>([]);
   const [filter, setFilter] = useState<'ALL' | 'COMPLETED' | 'ONGOING'>('ALL');
   const [search, setSearch] = useState('');
@@ -62,11 +65,11 @@ export function MatchesPanel({ currentMatchId, onClose, onViewScoreboard }: Matc
           <BackButton
             onClick={onClose}
             showLabel={false}
-            title="Return to live scoring cockpit"
+            title={t('panel_back_title', 'Return to live scoring cockpit')}
             size="sm"
           />
           <h2 className="font-extrabold tracking-tight truncate text-base sm:text-lg text-[var(--foreground)] leading-none">
-            Matches &amp; Archive
+            {t('panel_title', 'Matches & Archive')}
           </h2>
         </div>
 
@@ -74,7 +77,7 @@ export function MatchesPanel({ currentMatchId, onClose, onViewScoreboard }: Matc
           type="button"
           onClick={onClose}
           className="bg-muted/50 hover:text-[var(--foreground)] hover:bg-[var(--muted)] active:scale-[0.95] transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border)] rounded-xl text-[var(--muted-foreground)] p-2"
-          title="Close Matches panel"
+          title={t('panel_close_title', 'Close Matches panel')}
         >
           <X className="w-4 h-4" />
         </button>
@@ -94,7 +97,7 @@ export function MatchesPanel({ currentMatchId, onClose, onViewScoreboard }: Matc
                   : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--muted)] scale-95 hover:scale-100'
               }`}
             >
-              {tab === 'ALL' ? 'All Matches' : tab === 'COMPLETED' ? 'Completed' : 'Ongoing'}
+              {tab === 'ALL' ? t('panel_filter_all', 'All Matches') : tab === 'COMPLETED' ? t('panel_filter_completed', 'Completed') : t('panel_filter_ongoing', 'Ongoing')}
             </button>
           ))}
         </div>
@@ -103,7 +106,7 @@ export function MatchesPanel({ currentMatchId, onClose, onViewScoreboard }: Matc
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 group-focus-within:text-emerald-500 transition-colors duration-200 text-[var(--muted-foreground)] w-4 h-4" />
           <input
             type="text"
-            placeholder="Search teams or venue..."
+            placeholder={t('panel_search_placeholder', 'Search teams or venue...')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="bg-card/50 border border-[var(--border)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-emerald-500 focus-visible:ring-4 focus-visible:ring-emerald-500/10 transition-all duration-200 ease-in-out backdrop-blur-sm shadow-sm hover:border-border/80 py-2.5 rounded-xl w-full pl-10 pr-4 text-body-small"
@@ -122,11 +125,11 @@ export function MatchesPanel({ currentMatchId, onClose, onViewScoreboard }: Matc
           <div className="bg-[var(--muted)] flex items-center justify-center mx-auto rounded-2xl w-16 h-16 mb-4">
             <History className="opacity-70 text-[var(--muted-foreground)] w-8 h-8" />
           </div>
-          <h4 className="font-bold text-card-title">No matches found</h4>
+          <h4 className="font-bold text-card-title">{t('panel_no_matches', 'No matches found')}</h4>
           <p className="text-body-small max-w-sm mx-auto">
             {search
-              ? "We couldn't find any matches matching your search. Try adjusting your keywords."
-              : 'There are no recorded matches in this filter category yet.'}
+              ? t('panel_no_matches_search', "We couldn't find any matches matching your search. Try adjusting your keywords.")
+              : t('panel_no_matches_filter', 'There are no recorded matches in this filter category yet.')}
           </p>
         </Entrance>
       ) : (
@@ -149,24 +152,24 @@ export function MatchesPanel({ currentMatchId, onClose, onViewScoreboard }: Matc
                       {isCurrent ? (
                         <span className="bg-emerald-500 text-white dark:text-emerald-950 font-black uppercase tracking-wider flex items-center shadow-sm px-4 rounded-full text-caption gap-1.5 py-1">
                           <span className="bg-current animate-pulse w-1.5 h-1.5 rounded-full" />
-                          Currently Scoring
+                          {t('panel_currently_scoring', 'Currently Scoring')}
                         </span>
                       ) : m.status === 'ONGOING' ? (
                         <span className="bg-amber-500/10 dark:text-amber-400 border border-amber-500/20 font-bold uppercase tracking-wider flex items-center px-4 rounded-full text-caption gap-1.5 py-1 text-amber-600">
                           <Clock className="w-3 h-3" />
-                          Ongoing
+                          {t('panel_ongoing', 'Ongoing')}
                         </span>
                       ) : (
                         <span className="bg-blue-500/10 dark:text-blue-400 border border-blue-500/20 font-bold uppercase tracking-wider flex items-center px-4 rounded-full text-caption gap-1.5 py-1 text-blue-600">
                           <CheckCircle2 className="w-3 h-3" />
-                          Completed
+                          {t('panel_completed', 'Completed')}
                         </span>
                       )}
                       <SharedMatchBadge match={m} currentUid={user?.uid ?? null} />
                       <span className="font-medium flex items-center text-[var(--muted-foreground)] gap-1.5 text-caption">
-                        <span>{m.venue || 'Venue not set'}</span>
+                        <span>{m.venue || t('panel_venue_not_set', 'Venue not set')}</span>
                         <span className="bg-muted-foreground/50 rounded-full w-1 h-1" />
-                        <span>{m.totalOvers} Overs</span>
+                        <span>{m.totalOvers} {t('overs', 'Overs')}</span>
                       </span>
                     </div>
 
@@ -204,7 +207,7 @@ export function MatchesPanel({ currentMatchId, onClose, onViewScoreboard }: Matc
                       )}
                       {!m.firstInnings && !m.secondInnings && (
                         <span className="font-medium opacity-70 italic text-caption">
-                          Match hasn&apos;t started yet
+                          {t('panel_not_started', "Match hasn't started yet")}
                         </span>
                       )}
                     </div>
@@ -224,10 +227,10 @@ export function MatchesPanel({ currentMatchId, onClose, onViewScoreboard }: Matc
                             }
                           }}
                           className="flex-1 sm:flex-initial bg-[var(--card)] hover:bg-[var(--muted)] border border-[var(--border)] hover:border-emerald-500/40 text-[var(--foreground)] font-bold flex items-center justify-center active:scale-[0.98] transition-all duration-200 py-2.5 rounded-xl text-body-small min-h-btn px-4 gap-2 shadow-xs"
-                          title="View Scoreboard"
+                          title={t('panel_view_scoreboard', 'View Scoreboard')}
                         >
                           <FileText className="text-emerald-500 w-4 h-4" />
-                          <span>Scoreboard</span>
+                          <span>{t('panel_scoreboard', 'Scoreboard')}</span>
                         </button>
 
                         <button
@@ -236,7 +239,7 @@ export function MatchesPanel({ currentMatchId, onClose, onViewScoreboard }: Matc
                           className="flex-1 sm:flex-initial bg-[var(--primary)] hover:opacity-90 font-bold flex items-center justify-center active:scale-[0.98] transition-all duration-200 shadow-md shadow-emerald-900/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 py-2.5 rounded-xl text-body-small min-h-btn px-5 gap-2 text-[var(--primary-foreground)]"
                         >
                           <Play className="fill-current w-4 h-4" />
-                          <span>Resume Scoring</span>
+                          <span>{t('panel_resume_scoring', 'Resume Scoring')}</span>
                         </button>
                       </>
                     ) : m.status === 'ONGOING' ? (
@@ -247,7 +250,7 @@ export function MatchesPanel({ currentMatchId, onClose, onViewScoreboard }: Matc
                           className="flex-1 sm:flex-initial bg-muted/50 hover:bg-[var(--muted)] border border-border/50 hover:border-[var(--border)] font-bold flex items-center justify-center active:scale-[0.98] transition-all duration-200 py-2.5 rounded-xl min-h-btn px-4 text-body-small gap-2"
                         >
                           <FileText className="text-emerald-600 dark:text-emerald-400 w-4 h-4" />
-                          <span>Scoreboard</span>
+                          <span>{t('panel_scoreboard', 'Scoreboard')}</span>
                         </button>
 
                         <button
@@ -259,18 +262,24 @@ export function MatchesPanel({ currentMatchId, onClose, onViewScoreboard }: Matc
                           className="flex-1 sm:flex-initial bg-amber-500 hover:bg-amber-400 font-bold flex items-center justify-center active:scale-[0.98] transition-all duration-200 shadow-md shadow-amber-900/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50 py-2.5 rounded-xl text-body-small min-h-btn px-5 gap-2 text-slate-950"
                         >
                           <Play className="fill-current w-4 h-4" />
-                          <span>Switch &amp; Score</span>
+                          <span>{t('panel_switch_score', 'Switch & Score')}</span>
                         </button>
                       </>
                     ) : (
-                      <button
-                        type="button"
-                        onClick={() => router.push(`/matches/center/${m.id}`)}
-                        className="flex-1 sm:flex-initial bg-muted/50 hover:bg-[var(--muted)] border border-border/50 hover:border-[var(--border)] font-bold flex items-center justify-center active:scale-[0.98] transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border)] group/btn py-2.5 rounded-xl min-h-btn px-5 text-body-small gap-2"
-                      >
-                        <FileText className="dark:text-emerald-400 group-hover/btn:scale-110 transition-transform duration-200 text-emerald-600 w-4 h-4" />
-                        <span>View Scoreboard</span>
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => router.push(`/matches/center/${m.id}`)}
+                          className="flex-1 sm:flex-initial bg-muted/50 hover:bg-[var(--muted)] border border-border/50 hover:border-[var(--border)] font-bold flex items-center justify-center active:scale-[0.98] transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border)] group/btn py-2.5 rounded-xl min-h-btn px-5 text-body-small gap-2"
+                        >
+                          <FileText className="dark:text-emerald-400 group-hover/btn:scale-110 transition-transform duration-200 text-emerald-600 w-4 h-4" />
+                          <span>{t('panel_view_scoreboard', 'View Scoreboard')}</span>
+                        </button>
+                        <RematchButton
+                          match={m}
+                          className="flex-1 sm:flex-initial bg-muted/50 hover:bg-[var(--muted)] border border-border/50 hover:border-[var(--border)] font-bold flex items-center justify-center active:scale-[0.98] transition-all duration-200 py-2.5 rounded-xl min-h-btn px-4 text-body-small gap-2"
+                        />
+                      </>
                     )}
                   </div>
                 </div>

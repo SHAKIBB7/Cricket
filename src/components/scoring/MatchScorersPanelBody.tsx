@@ -22,9 +22,10 @@
  * profile screen's UID row.
  */
 import React, { useState } from 'react';
-import { Check, Copy, UserMinus, Users } from 'lucide-react';
+import { Check, Copy, Link2, RefreshCw, UserMinus, Users } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { showAppToast } from '@/components/common/AppToast';
+import { ConfirmationDialog } from '@/components/overlay/ConfirmationDialog';
 import { truncateUid } from '@/components/profile/ScorerIdRow';
 import type { MatchScorecard } from '@/domain/cricket/types';
 import {
@@ -68,6 +69,16 @@ export function MatchScorersPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiedUid, setCopiedUid] = useState<string | null>(null);
+  // Invite link (Wave U1, audit #12): the token lives ONLY in
+  // the cloud sharing state (Wave R2) — the panel asks the
+  // service for it on demand and keeps the built link in local
+  // component state. Creation is a direct cloud write, so an
+  // offline owner gets a retryable error instead of a dead link.
+  const [inviteLink, setInviteLink] = useState<string | null>(null);
+  const [inviteBusy, setInviteBusy] = useState(false);
+  const [inviteError, setInviteError] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [showRegenConfirm, setShowRegenConfirm] = useState(false);
 
   const ownerUid = matchOwnerUid(match);
   if (!ownerUid || !currentUid) return null;
@@ -110,6 +121,35 @@ export function MatchScorersPanel({
       'share_added',
       'Scorer added',
     ).then(() => setNewScorerUid(''));
+  };
+
+  const buildInviteLink = (token: string): string =>
+    `${window.location.origin}/matches/join/${matchId}?t=${token}`;
+
+  const runInviteOp = async (rotate: boolean) => {
+    setInviteBusy(true);
+    setInviteError(false);
+    try {
+      const result = rotate
+        ? await MatchSharingService.rotateInviteToken(matchId, currentUid)
+        : await MatchSharingService.ensureInviteToken(matchId, currentUid);
+      if (result.ok) {
+        setInviteLink(buildInviteLink(result.token));
+      } else {
+        setInviteError(true);
+      }
+    } catch {
+      setInviteError(true);
+    } finally {
+      setInviteBusy(false);
+    }
+  };
+
+  const copyInviteLink = () => {
+    if (!inviteLink || typeof navigator === 'undefined' || !navigator.clipboard) return;
+    void navigator.clipboard.writeText(inviteLink);
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 2000);
   };
 
   return (
@@ -195,6 +235,70 @@ export function MatchScorersPanel({
               {t('share_add_button', 'Add')}
             </button>
           </div>
+
+          {/* Invite link (Wave U1, audit #12): the low-friction
+              path — the UID form above stays as the advanced
+              alternative. */}
+          <div className="space-y-1.5 border-t border-[var(--border)] pt-2.5" data-testid="invite-link-block">
+            <p className="flex items-center gap-1.5 text-[11px] font-extrabold leading-tight text-[var(--foreground)]">
+              <Link2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              {t('share_invite_title', 'Invite link')}
+            </p>
+            <p className="text-[11px] font-semibold leading-snug text-[var(--muted-foreground)]">
+              {t('share_invite_desc', 'Anyone with this link can join as a scorer after signing in.')}
+            </p>
+            {inviteLink ? (
+              <>
+                <div className="flex items-center gap-2">
+                  <span
+                    data-testid="invite-link-text"
+                    className="min-w-0 flex-1 truncate rounded-lg border border-[var(--border)] bg-[var(--card)] px-2.5 py-2 text-[11px] font-mono text-[var(--foreground)]"
+                  >
+                    {inviteLink}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={copyInviteLink}
+                    className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-[var(--primary)] px-3 py-2 text-[11px] font-extrabold text-[var(--primary-foreground)] transition-all active:scale-95 cursor-pointer"
+                  >
+                    {copiedLink ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                    <span>{copiedLink ? t('copied', 'Copied!') : t('share_copy_id', 'Copy ID')}</span>
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  disabled={inviteBusy}
+                  onClick={() => setShowRegenConfirm(true)}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--muted-foreground)] hover:text-[var(--foreground)] disabled:opacity-40 cursor-pointer"
+                >
+                  <RefreshCw className="w-3 h-3" />
+                  <span>{t('share_invite_regenerate', 'Regenerate link')}</span>
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                disabled={inviteBusy}
+                onClick={() => void runInviteOp(false)}
+                className="rounded-lg bg-[var(--primary)] px-3 py-2 text-[11px] font-extrabold text-[var(--primary-foreground)] transition-all active:scale-95 disabled:opacity-40 cursor-pointer"
+              >
+                {t('share_invite_create', 'Create invite link')}
+              </button>
+            )}
+            {inviteError && (
+              <p role="alert" className="flex flex-wrap items-center gap-2 text-[11px] font-bold leading-snug text-red-600 dark:text-red-400">
+                <span>{t('share_invite_error', 'Could not create the invite link — check your connection and try again.')}</span>
+                <button
+                  type="button"
+                  disabled={inviteBusy}
+                  onClick={() => void runInviteOp(false)}
+                  className="underline underline-offset-2 disabled:opacity-40 cursor-pointer"
+                >
+                  {t('share_invite_retry', 'Try again')}
+                </button>
+              </p>
+            )}
+          </div>
         </>
       )}
 
@@ -232,6 +336,23 @@ export function MatchScorersPanel({
           </button>
         )}
       </div>
+
+      {/* Regenerating retires the old link (existing scorers
+          keep their access) — confirm before the token rotates. */}
+      <ConfirmationDialog
+        open={showRegenConfirm}
+        title={t('share_invite_regen_title', 'Regenerate invite link?')}
+        description={t(
+          'share_invite_regen_desc',
+          'The old link will stop working. Scorers who already joined keep their access.',
+        )}
+        confirmLabel={t('share_invite_regen_confirm', 'Regenerate')}
+        onConfirm={() => {
+          setShowRegenConfirm(false);
+          void runInviteOp(true);
+        }}
+        onCancel={() => setShowRegenConfirm(false)}
+      />
     </div>
   );
 }

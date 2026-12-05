@@ -16,11 +16,13 @@
  *    (activeScorerUid === their uid). Any listed scorer may
  *    take the claim over (set it to their own uid); only the
  *    owner may clear it back to null.
- *  - Firestore rules enforce the same contract on the cloud
- *    document (see firestore.rules: isValidMatch admits the
- *    fields, the matches update rule splits owner/scorer
- *    branches, and the live_matches rule lets a claim-holding
- *    scorer publish via one get() on the match document).
+ *  - Firestore rules enforce the same contract in the cloud
+ *    (see firestore.rules: since Wave R2 the state lives on
+ *    matches/{id}/sharing/state — the matches update rule
+ *    splits owner/scorer branches with membership and the
+ *    claim read from that subdocument, and the live_matches
+ *    rule lets a claim-holding scorer publish under the same
+ *    checks).
  *
  * Everything here is pure and total: malformed or absent
  * sharing state degrades to the pre-sharing owner-only

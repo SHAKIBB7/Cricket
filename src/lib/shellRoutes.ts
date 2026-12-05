@@ -27,6 +27,9 @@ export const DYNAMIC_ROUTE_PATTERNS: DynamicRoutePattern[] = [
   { prefixSegments: ['matches', 'score'], segmentIndex: 2, paramName: 'matchId', placeholderPath: '/matches/score/_/' },
   { prefixSegments: ['matches', 'center'], segmentIndex: 2, paramName: 'matchId', placeholderPath: '/matches/center/_/' },
   { prefixSegments: ['matches', 'summary'], segmentIndex: 2, paramName: 'matchId', placeholderPath: '/matches/summary/_/' },
+  // Wave U1 (#12): the scorer-invite landing route follows the
+  // same placeholder pattern as its sibling match routes.
+  { prefixSegments: ['matches', 'join'], segmentIndex: 2, paramName: 'matchId', placeholderPath: '/matches/join/_/' },
   { prefixSegments: ['players'], segmentIndex: 1, paramName: 'playerKey', placeholderPath: '/players/_/' },
   { prefixSegments: ['tournaments'], segmentIndex: 1, paramName: 'id', placeholderPath: '/tournaments/_/' },
   // The tournament hub (Phase 6, 2026-12-02) must precede the

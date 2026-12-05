@@ -11,6 +11,26 @@
  * - Observable synchronization state for non-intrusive UI indicators
  * - Multi-trigger sync: init, online, visibility change, focus, mutation queue, background sync
  * - Lifecycle resource management (zero memory or timer leaks)
+ *
+ * Wave Y2 (audit 2026-12-05 #10) — the two backends now DIVERGE
+ * deliberately in how a match's event history is stored:
+ *  - Firestore is the cap-safe, incremental store: the match
+ *    document carries a LIGHT scorecard_data (no embedded event
+ *    array), and the event log lives in
+ *    matches/{id}/eventChunks/{chunkId} documents (100 events
+ *    per version-range chunk, checksum-gated re-upload — see
+ *    eventChunks.ts). No single document can approach
+ *    Firestore's 1 MiB limit, and a quiet sync cycle uploads no
+ *    chunks at all.
+ *  - Supabase remains the FULL-PAYLOAD MIRROR, unchanged: its
+ *    scorecard_data still embeds the complete event list
+ *    (Postgres text has no 1 MiB cliff at these sizes, and the
+ *    mirror's applied schema is unverified — audit B — so its
+ *    write shape is not the place to innovate). Pulls from
+ *    Supabase therefore keep reading embedded events, while
+ *    Firestore pulls dual-read: chunks when they exist
+ *    (authoritative), embedded events when they don't
+ *    (pre-Y2 documents).
  */
 
 import type { Table } from 'dexie';
@@ -21,6 +41,13 @@ import { MatchScorecard, CricketGround } from '@/domain/cricket/types';
 import { Tournament } from '@/domain/tournament/types';
 import { normalizeTeamPlayers } from '@/domain/teams/playerIdentity';
 import { StorageManagerService } from '../storage/StorageManagerService';
+import {
+  assembleEventChunks,
+  splitEventsIntoChunks,
+  utf8ByteLength,
+  type EventChunk,
+} from './eventChunks';
+import { reportError } from '@/lib/errorReporter';
 
 export type SyncState = 'OFFLINE' | 'SYNCING' | 'SYNCED' | 'PENDING' | 'ERROR';
 
@@ -71,12 +98,14 @@ export interface SyncConflictItem {
 type SyncListener = (snapshot: SyncStatusSnapshot) => void;
 
 /**
- * Phase 3.1a: copies the sharing fields from a Firestore match
- * document's TOP LEVEL (where the rules and the shared-pull
- * query read them) onto a pulled scorecard. scorecard_data may
- * lag the top level — sharing changes travel as targeted
- * UPSERT_MATCH_SHARING writes — so the top level is the source
- * of truth when present; absent keys leave the scorecard
+ * Phase 3.1a (legacy path, Wave R2): copies the sharing fields
+ * from a Firestore match document's TOP LEVEL onto a pulled
+ * scorecard. Wave R2 moved the cloud truth to the sharing/state
+ * SUBDOCUMENT (applySharingState below); this remains ONLY as
+ * the fallback for a PRE-MIGRATION document whose subdocument
+ * does not exist yet — the owner pull migrates such a document
+ * on sight (see migrateLegacySharing), after which the top
+ * level is gone for good. Absent keys leave the scorecard
  * untouched (pre-sharing documents stay exactly as before).
  */
 export function applyCloudSharingFields(
@@ -98,6 +127,62 @@ export function applyCloudSharingFields(
   }
 }
 
+/** The only keys a sharing/state subdocument may carry (Wave
+ * R2). fetchSharingState uses the same set as a sanity guard:
+ * a document carrying any other key is not a sharing state
+ * (defensive — the rules already lock the shape on write). */
+export const SHARING_STATE_KEYS: readonly string[] = [
+  'scorerUids',
+  'activeScorerUid',
+  'activeScorerClaimedAt',
+  'inviteToken',
+  'joinToken',
+];
+
+/**
+ * Wave R2: copies sharing state from a matches/{id}/sharing/state
+ * subdocument onto a pulled scorecard. The subdocument is the
+ * ONLY cloud truth for sharing now, so — unlike the legacy
+ * top-level fallback above — a PRESENT subdocument fully
+ * determines the local fields, including clearing a claim the
+ * blob still carries (absent claim keys mean unclaimed).
+ * activeScorerClaimedAt rides the subdocument as an epoch-ms
+ * NUMBER; the local record keeps its ISO string, converted
+ * here. inviteToken/joinToken never enter the local record —
+ * the Dexie shape is unchanged by the migration.
+ */
+export function applySharingState(
+  scorecard: MatchScorecard,
+  state: Record<string, unknown>,
+): void {
+  scorecard.scorerUids = Array.isArray(state.scorerUids)
+    ? state.scorerUids.filter(
+        (entry): entry is string => typeof entry === 'string',
+      )
+    : [];
+  scorecard.activeScorerUid =
+    typeof state.activeScorerUid === 'string' ? state.activeScorerUid : null;
+  const claimedAt = state.activeScorerClaimedAt;
+  scorecard.activeScorerClaimedAt =
+    typeof claimedAt === 'number' && Number.isFinite(claimedAt) && claimedAt > 0
+      ? new Date(claimedAt).toISOString()
+      : typeof claimedAt === 'string'
+        ? claimedAt
+        : null;
+}
+
+/** True when a pulled match document still carries any of the
+ * legacy top-level sharing keys (Wave R2 migration trigger). */
+export function hasLegacyTopLevelSharing(
+  data: Record<string, unknown>,
+): boolean {
+  return (
+    'scorerUids' in data ||
+    'activeScorerUid' in data ||
+    'activeScorerClaimedAt' in data
+  );
+}
+
 /** Ball-by-ball domain events ride along on stored and synced scorecard
  * payloads without being part of the MatchScorecard type. Reads them
  * structurally so replication code never needs an any-cast. */
@@ -112,6 +197,45 @@ export function scorecardEvents(payload: unknown): unknown[] | undefined {
  * few enough that a permanently invalid operation cannot block the
  * FIFO queue for long. */
 export const MAX_SYNC_OP_ATTEMPTS = 5;
+
+/**
+ * Wave Y2 (audit #10) size guard: the Firestore match document
+ * write is refused — before any network call — when the
+ * serialized document exceeds this many bytes. With the light
+ * (event-free) scorecard_data the document is ~60 KB by
+ * construction, so the guard is a safety net, not a limit users
+ * meet: it converts a would-be opaque Firestore rejection at
+ * the 1 MiB document cap (which parked the op with a cryptic
+ * error at the end of the longest matches) into a clear,
+ * reported failure the moment anything unexpected bloats the
+ * payload. The byte count is the JSON serialization length —
+ * Firestore's own encoding differs in detail, but at this
+ * threshold the two agree on the only question that matters:
+ * "anywhere near the cap?"
+ */
+export const MATCH_DOC_SIZE_GUARD_BYTES = 800_000;
+
+/**
+ * Wave Y1 (audit #7): automatic revival of parked FAILED ops.
+ * Parking used to be a one-way street — the online / startup /
+ * visibility triggers only process PENDING ops, so an op parked
+ * during a long outage stayed parked until the user found the
+ * manual retry button on the Profile page (silent, permanent
+ * cloud divergence). syncNow now revives eligible FAILED ops
+ * before draining the queue, under a capped budget so a
+ * permanently-invalid op cannot loop forever:
+ *  - at most MAX_AUTO_REVIVES_PER_WINDOW revivals per rolling
+ *    AUTO_REVIVE_WINDOW_MS (24 h) window, counted from the op's
+ *    own autoReviveAts stamps;
+ *  - only when the last attempt is at least
+ *    AUTO_REVIVE_MIN_AGE_MS (30 min) old, so a fresh failure is
+ *    not instantly retried by the next heartbeat.
+ * The manual Profile retry (retryFailed) bypasses the budget
+ * entirely and resets the window.
+ */
+export const MAX_AUTO_REVIVES_PER_WINDOW = 3;
+export const AUTO_REVIVE_WINDOW_MS = 24 * 60 * 60 * 1000;
+export const AUTO_REVIVE_MIN_AGE_MS = 30 * 60 * 1000;
 
 /**
  * Firestore rejects `undefined` field values anywhere in a document
@@ -738,6 +862,13 @@ export class SyncEngine {
         return;
       }
 
+      // Wave Y1 (audit #7): revive eligible parked FAILED ops so
+      // the triggers that call syncNow (online, startup,
+      // visibility, heartbeat) also heal old failures instead of
+      // only ever draining PENDING work. Budgeted per op — see
+      // autoReviveFailedOps.
+      await this.autoReviveFailedOps(session.uid);
+
       // 3. Process Pending Queue in FIFO order
       const pendingOps = await db.sync_queue
         .where('status')
@@ -897,6 +1028,10 @@ export class SyncEngine {
           status: 'PENDING',
           retryCount: 0,
           errorMessage: undefined,
+          // Wave Y1: a manual retry also resets the automatic
+          // revival budget — the user has (presumably) fixed the
+          // cause, so the op deserves a fresh window.
+          autoReviveAts: [],
         });
       }
       if (failed.length > 0) {
@@ -905,6 +1040,72 @@ export class SyncEngine {
       }
     } catch {
       // Non-critical: the next scheduled sync still reports the state
+    }
+  }
+
+  /**
+   * Wave Y1 (audit #7): automatic, budgeted revival of parked
+   * FAILED ops, called by syncNow once a session exists. An op is
+   * eligible when its last attempt is at least
+   * AUTO_REVIVE_MIN_AGE_MS old and it has been auto-revived fewer
+   * than MAX_AUTO_REVIVES_PER_WINDOW times inside the rolling
+   * AUTO_REVIVE_WINDOW_MS window. Ops stamped with another user's
+   * provenance are skipped (P3-H1: they execute only under their
+   * owner's session; reviving them here would burn their budget
+   * while they can only sit held). Revived ops return to PENDING
+   * with a fresh attempt budget and drain in the same syncNow run.
+   * Returns how many ops were revived. Never throws.
+   */
+  static async autoReviveFailedOps(
+    currentUid?: string | null,
+    now: number = Date.now(),
+  ): Promise<number> {
+    try {
+      const failed = await db.sync_queue.where('status').equals('FAILED').toArray();
+      let revived = 0;
+      for (const op of failed) {
+        if (op.userId && currentUid && op.userId !== currentUid) {
+          continue;
+        }
+        // Only ops the engine itself parked are eligible: the
+        // parking path always stamps lastAttemptAt, so a FAILED
+        // row without one was not produced by the retry
+        // machinery (legacy or hand-seeded state) — leave it
+        // for the manual retry rather than guessing its age.
+        // This also preserves the P3-M3 pull protection: a
+        // parked op must still BE parked when the pull runs.
+        const lastAttemptMs = op.lastAttemptAt ? Date.parse(op.lastAttemptAt) : NaN;
+        if (!Number.isFinite(lastAttemptMs)) {
+          continue;
+        }
+        if (now - lastAttemptMs < AUTO_REVIVE_MIN_AGE_MS) {
+          continue;
+        }
+        const recentRevivals = (op.autoReviveAts ?? []).filter((stamp) => {
+          const ms = Date.parse(stamp);
+          return Number.isFinite(ms) && now - ms < AUTO_REVIVE_WINDOW_MS;
+        });
+        if (recentRevivals.length >= MAX_AUTO_REVIVES_PER_WINDOW) {
+          continue;
+        }
+        await db.sync_queue.update(op.clientOpId, {
+          status: 'PENDING',
+          retryCount: 0,
+          errorMessage: undefined,
+          autoReviveAts: [...recentRevivals, new Date(now).toISOString()],
+        });
+        revived++;
+      }
+      if (revived > 0) {
+        console.info(
+          `SyncEngine: auto-revived ${revived} parked FAILED operation(s) (audit #7 budget: ${MAX_AUTO_REVIVES_PER_WINDOW} per 24 h per op)`,
+        );
+      }
+      return revived;
+    } catch {
+      // Non-critical: parking state is unchanged and the manual
+      // Profile retry remains available.
+      return 0;
     }
   }
 
@@ -1027,6 +1228,142 @@ export class SyncEngine {
   }
 
   /**
+   * Wave Y2: uploads a match's event chunks to
+   * matches/{id}/eventChunks, uploading only what changed.
+   *
+   * The local log is split into version-range chunks
+   * (eventChunks.ts); each chunk's checksum is recomputed and
+   * compared with the checksums this device last synced (Dexie
+   * sync_meta). Differing chunks are (re)written; chunks this
+   * device previously synced that no longer exist locally (an
+   * undo emptied the range) are deleted. The stored checksums
+   * are updated ONLY after every write lands, so a failure
+   * mid-way leaves the meta stale and the next attempt redoes
+   * exactly the unfinished chunks — chunk writes are idempotent
+   * (same id, same content), so a redo is harmless.
+   *
+   * An EMPTY event list skips chunk sync entirely: the gather
+   * in UPSERT_MATCH is best-effort, and an empty result means
+   * "no log available here" — never a licence to delete the
+   * cloud's chunks. (A real log always carries MATCH_CREATED,
+   * even after every ball is undone.)
+   */
+  private static async pushEventChunks(
+    matchId: string,
+    events: unknown[],
+  ): Promise<void> {
+    if (!Array.isArray(events) || events.length === 0) return;
+    const chunks: EventChunk[] = splitEventsIntoChunks(events);
+    let stored: Record<string, string> = {};
+    try {
+      const meta = await db.sync_meta.get(matchId);
+      if (meta && meta.chunkChecksums && typeof meta.chunkChecksums === 'object') {
+        stored = meta.chunkChecksums;
+      }
+    } catch {
+      // Unreadable meta = "never synced from this device":
+      // upload everything. Safe direction.
+    }
+
+    const { doc, setDoc, deleteDoc } = await import('firebase/firestore');
+    const { firestore } = await import('../auth/firebase');
+
+    const nextChecksums: Record<string, string> = {};
+    for (const chunk of chunks) {
+      nextChecksums[chunk.chunkId] = chunk.checksum;
+      if (stored[chunk.chunkId] === chunk.checksum) continue;
+      await setDoc(
+        doc(firestore, 'matches', matchId, 'eventChunks', chunk.chunkId),
+        stripUndefinedForFirestore({
+          fromVersion: chunk.fromVersion,
+          toVersion: chunk.toVersion,
+          events: chunk.events,
+          checksum: chunk.checksum,
+          updatedAtMs: Date.now(),
+        }),
+      );
+    }
+    // Chunks this device synced before that the local log no
+    // longer produces (their whole version range was undone):
+    // delete them, or reassembly would resurrect the events.
+    for (const staleId of Object.keys(stored)) {
+      if (!(staleId in nextChecksums)) {
+        await deleteDoc(doc(firestore, 'matches', matchId, 'eventChunks', staleId));
+      }
+    }
+
+    try {
+      await db.sync_meta.put({
+        matchId,
+        chunkChecksums: nextChecksums,
+        updatedAt: new Date().toISOString(),
+      });
+    } catch {
+      // Bookkeeping only: a lost meta write costs one full
+      // chunk re-upload next cycle, never correctness.
+    }
+  }
+
+  /**
+   * Wave Y2: reads and reassembles a match's eventChunks from
+   * Firestore. Returns the reassembled list when at least one
+   * valid chunk document exists, or null when there are no
+   * chunks (a pre-Y2 document) or the read fails — callers
+   * dual-read: chunks are authoritative when present, the
+   * match document's embedded events are the fallback.
+   */
+  private static async fetchEventChunks(matchId: string): Promise<unknown[] | null> {
+    try {
+      const { collection, getDocs } = await import('firebase/firestore');
+      const { firestore } = await import('../auth/firebase');
+      const snap = await getDocs(
+        collection(firestore, 'matches', matchId, 'eventChunks'),
+      );
+      const docs = (snap?.docs ?? []).map((d: any) => {
+        try {
+          return d.data() as Record<string, unknown>;
+        } catch {
+          return null;
+        }
+      });
+      const assembled = assembleEventChunks(docs);
+      return assembled.length > 0 ? assembled : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Wave Y2 dual-read for a Firestore match document: the
+   * event list a pull (or the invite-join pull-in) should
+   * install locally. Event chunks win when they exist; the
+   * document's embedded events serve pre-Y2 documents. When
+   * chunks win, the scorecard's own embedded copy (present only
+   * on a not-yet-migrated document) is REMOVED from the passed
+   * scorecard, so the local record never carries a stale log
+   * that a later upsert would mistake for the current one (the
+   * UPSERT gather prefers an embedded list over Dexie).
+   * Returns undefined when neither source has events.
+   */
+  static async resolveCloudMatchEvents(
+    matchId: string,
+    data: Record<string, unknown>,
+    scorecard?: unknown,
+  ): Promise<unknown[] | undefined> {
+    const chunkEvents = await this.fetchEventChunks(matchId);
+    if (chunkEvents && chunkEvents.length > 0) {
+      if (scorecard && typeof scorecard === 'object') {
+        delete (scorecard as { events?: unknown }).events;
+      }
+      if (data && typeof data.scorecard_data === 'object' && data.scorecard_data !== null) {
+        delete (data.scorecard_data as { events?: unknown }).events;
+      }
+      return chunkEvents;
+    }
+    return scorecardEvents(data?.scorecard_data) || scorecardEvents(scorecard);
+  }
+
+  /**
    * Executes an individual mutation against the backend database with authenticated user ownership.
    */
   private static async executeRemoteOperation(op: SyncQueueRecord, session: AuthenticatedSession): Promise<void> {
@@ -1125,16 +1462,37 @@ export class SyncEngine {
             // listed scorer's push would otherwise rewrite
             // ownership (and Firestore rules would deny the
             // update outright, since userId is immutable).
-            // Sharing fields ride at the top level (where the
-            // rules and the shared-pull query read them) ONLY
-            // on the owner's own writes: a scorer's payload may
-            // carry a stale scorerUids snapshot, and the rules
-            // require a scorer's update to leave the list
-            // untouched — omitting the fields under merge:true
-            // does exactly that. Sharing changes themselves
-            // travel as UPSERT_MATCH_SHARING ops (below).
-            const writerIsOwner = !scorecard.userId || scorecard.userId === session.uid;
-            await setDoc(doc(firestore, 'matches', scorecard.id), stripUndefinedForFirestore({
+            // Wave R2: NO sharing fields ride this write at
+            // all — neither owner's nor scorer's. They live on
+            // the sharing/state subdocument now (the rules no
+            // longer admit them on the match document), and
+            // sharing changes travel as UPSERT_MATCH_SHARING
+            // ops (below). The scorecard_data blob still embeds
+            // the record's sharing fields — that is the LOCAL
+            // record's shape, unchanged; the subdocument is the
+            // cloud truth and wins at pull time
+            // (applySharingState).
+            //
+            // Wave Y2 (audit #10): the Firestore scorecard_data
+            // is LIGHT — the scorecard core WITHOUT the embedded
+            // event array. The events travel as eventChunks
+            // subdocuments (pushEventChunks, below), so this
+            // document stays ~60 KB no matter how long the match
+            // runs. This is also the migration: the first Y2
+            // push of a pre-Y2 match overwrites scorecard_data
+            // with the light shape (merge replaces the map
+            // wholesale — the events simply leave it; no
+            // deleteField is needed for a field inside a map
+            // value) while uploading the full chunk set, because
+            // this device has no stored checksums yet. The
+            // Supabase write above deliberately keeps the FULL
+            // payload (see the file header: mirror divergence).
+            const lightScorecardPayload: Record<string, unknown> = {
+              ...(scorecardPayload as Record<string, unknown>),
+            };
+            delete lightScorecardPayload.events;
+
+            const matchDocData = stripUndefinedForFirestore({
               id: scorecard.id,
               userId: scorecard.userId || session.uid,
               teamA: scorecard.teamA,
@@ -1147,20 +1505,49 @@ export class SyncEngine {
               targetScore: scorecard.targetScore || null,
               venue: scorecard.venue || null,
               result: serializedResult,
-              isPublic: scorecard.isPublic ?? true,
-              scorecard_data: scorecardPayload,
+              // Wave Y1 (audit #6 remainder): default PRIVATE.
+              // A record whose isPublic flag was never set is
+              // private on the cloud until the user explicitly
+              // shares it — the old `?? true` fallback silently
+              // published every unset-flag record (and, with it,
+              // its full scorecard_data) to public reads.
+              // Records carrying an explicit flag are untouched;
+              // match CREATION defaults are a separate, deliberate
+              // UX choice and are not changed here.
+              isPublic: scorecard.isPublic ?? false,
+              scorecard_data: lightScorecardPayload,
               createdAt: matchCreatedAt,
               updatedAt: scorecard.updatedAt || new Date().toISOString(),
-              ...(writerIsOwner && Array.isArray(scorecard.scorerUids)
-                ? { scorerUids: scorecard.scorerUids }
-                : {}),
-              ...(writerIsOwner && scorecard.activeScorerUid !== undefined
-                ? { activeScorerUid: scorecard.activeScorerUid }
-                : {}),
-              ...(writerIsOwner && scorecard.activeScorerClaimedAt !== undefined
-                ? { activeScorerClaimedAt: scorecard.activeScorerClaimedAt }
-                : {}),
-            }), { merge: true });
+            });
+
+            // Wave Y2 size guard (MATCH_DOC_SIZE_GUARD_BYTES):
+            // refuse the write BEFORE the network when the
+            // serialized document is anywhere near Firestore's
+            // 1 MiB cap, with a clear reason the parked op
+            // carries and the error log records — instead of an
+            // opaque server rejection. The light payload makes
+            // this a safety net; it can only trip on payload
+            // shapes nobody foresaw.
+            const matchDocBytes = utf8ByteLength(JSON.stringify(matchDocData));
+            if (matchDocBytes > MATCH_DOC_SIZE_GUARD_BYTES) {
+              const guardError = new Error(
+                `Match document for ${scorecard.id} exceeds the ${MATCH_DOC_SIZE_GUARD_BYTES}-byte sync size guard (serialized ${matchDocBytes} bytes); Firestore write skipped to avoid a server rejection at the 1 MiB document limit.`,
+              );
+              reportError(guardError, 'SyncEngine.UPSERT_MATCH.sizeGuard');
+              throw guardError;
+            }
+
+            await setDoc(doc(firestore, 'matches', scorecard.id), matchDocData, { merge: true });
+
+            // Wave Y2: the event log itself, as chunks. Runs
+            // after the document write so a pulled match always
+            // has its (light) document before its chunks are
+            // discovered; a chunk failure fails the op, whose
+            // retry redoes both writes idempotently.
+            await this.pushEventChunks(
+              scorecard.id,
+              eventsForReplication ?? [],
+            );
           } catch (fsErr) {
             console.warn('[SyncEngine] Firestore match sync notice:', fsErr);
             throw fsErr;
@@ -1170,24 +1557,38 @@ export class SyncEngine {
       }
 
       case 'UPSERT_MATCH_SHARING': {
-        // Phase 3.1a: carries ONLY the sharing fields of a
-        // match (scorerUids + the scoring claim) to the
-        // Firestore document's top level, where the rules read
-        // them. A targeted updateDoc — not a full setDoc — so
-        // a claim hand-off can never clobber scorecard content
-        // written by the current scorer, and a scorer's claim
-        // op never has to resend (or be blocked by) the list:
-        // for a claim-only change MatchSharingService sends
-        // the CURRENT list back unchanged, which is what the
-        // rules' scorer branch requires. Firestore-only: the
-        // rules are the enforcement point, and syncNow holds
-        // these ops under non-Firebase sessions. If the match
-        // document does not exist yet (its UPSERT_MATCH is
-        // still queued ahead of this op in FIFO order, or was
-        // parked), updateDoc fails and the normal retry/parking
-        // machinery applies.
+        // Phase 3.1a, relocated by Wave R2: carries ONLY the
+        // sharing fields of a match (scorerUids + the scoring
+        // claim) to the sharing/state SUBDOCUMENT, where the
+        // rules now read them — never to the match document.
+        // A merge setDoc on the subdocument alone, so a claim
+        // hand-off can never clobber scorecard content written
+        // by the current scorer, and a scorer's claim op never
+        // has to resend (or be blocked by) the list: for a
+        // claim-only change MatchSharingService sends the
+        // CURRENT list back unchanged, which is what the rules'
+        // scorer branch on the subdocument requires.
+        // Field shape on the subdocument: the claim keys are
+        // ABSENT when unclaimed (deleteField on merge), the
+        // claimed-at stamp is an epoch-ms NUMBER (the local
+        // record's ISO string, converted here), and joinToken
+        // is always cleared — a sharing write is the "next
+        // sharing write" the rules' joinToken discipline waits
+        // for (a stale join proof never survives one). The
+        // owner's inviteToken is NOT carried by this op: merge
+        // leaves it untouched.
+        // Firestore-only: the rules are the enforcement point,
+        // and syncNow holds these ops under non-Firebase
+        // sessions. A setDoc (not updateDoc) so the FIRST
+        // sharing write creates the subdocument; the rules'
+        // create branch requires the parent match document to
+        // exist and belong to the writer, which the FIFO order
+        // guarantees in practice (the match's UPSERT_MATCH is
+        // queued ahead of its sharing ops) — a violation fails
+        // into the normal retry/parking machinery.
         const sharing = op.payload as {
           id?: string;
+          ownerUid?: string | null;
           scorerUids?: string[];
           activeScorerUid?: string | null;
           activeScorerClaimedAt?: string | null;
@@ -1195,14 +1596,49 @@ export class SyncEngine {
         };
         const sharingId = sharing?.id || op.entityId;
         if (sharingId && checkFirebaseConfigured()) {
-          const { doc, updateDoc } = await import('firebase/firestore');
+          const { doc, setDoc, updateDoc, deleteField } = await import('firebase/firestore');
           const { firestore } = await import('../auth/firebase');
-          await updateDoc(doc(firestore, 'matches', sharingId), stripUndefinedForFirestore({
-            scorerUids: Array.isArray(sharing.scorerUids) ? sharing.scorerUids : [],
-            activeScorerUid: sharing.activeScorerUid ?? null,
-            activeScorerClaimedAt: sharing.activeScorerClaimedAt ?? null,
-            updatedAt: sharing.updatedAt || new Date().toISOString(),
-          }));
+          const claimedAtMs =
+            typeof sharing.activeScorerClaimedAt === 'string'
+              ? Date.parse(sharing.activeScorerClaimedAt)
+              : NaN;
+          const hasClaim =
+            typeof sharing.activeScorerUid === 'string' &&
+            sharing.activeScorerUid.length > 0;
+          await setDoc(
+            doc(firestore, 'matches', sharingId, 'sharing', 'state'),
+            stripUndefinedForFirestore({
+              scorerUids: Array.isArray(sharing.scorerUids) ? sharing.scorerUids : [],
+              activeScorerUid: hasClaim ? sharing.activeScorerUid : deleteField(),
+              activeScorerClaimedAt:
+                hasClaim && Number.isFinite(claimedAtMs) ? claimedAtMs : deleteField(),
+              joinToken: deleteField(),
+            }),
+            { merge: true },
+          );
+          // Wave R2 migration cleanup, owner executions only:
+          // strip the legacy top-level sharing keys off the
+          // match document (the pull migration does the same on
+          // sight; whichever runs first wins, the other finds
+          // nothing to do). A scorer's execution must NOT
+          // attempt it — the match-document rules admit no
+          // scorer write there outside the claim model, and a
+          // failure must not fail the subdocument write that
+          // already landed, so this is best-effort throughout.
+          if (sharing.ownerUid && sharing.ownerUid === session.uid) {
+            try {
+              await updateDoc(doc(firestore, 'matches', sharingId), {
+                scorerUids: deleteField(),
+                activeScorerUid: deleteField(),
+                activeScorerClaimedAt: deleteField(),
+              });
+            } catch {
+              // Match document absent (its UPSERT_MATCH has not
+              // landed — it will be created WITHOUT the legacy
+              // keys, so there is nothing to clean) or already
+              // migrated. Never fail the sharing op for it.
+            }
+          }
         }
         break;
       }
@@ -1234,6 +1670,29 @@ export class SyncEngine {
           }
 
           if (session.provider === 'firebase' && checkFirebaseConfigured()) {
+            // Wave Y2: the eventChunks subcollection does not
+            // die with its parent document — delete the chunks
+            // first (best-effort: a cleanup failure must not
+            // block the match delete itself; an orphaned chunk
+            // under a deleted match is inert, the R2 orphan
+            // class) and drop this device's chunk checksums.
+            try {
+              const { collection, getDocs, deleteDoc: delDoc } = await import('firebase/firestore');
+              const { firestore } = await import('../auth/firebase');
+              const chunksSnap = await getDocs(
+                collection(firestore, 'matches', id, 'eventChunks'),
+              );
+              for (const chunkDoc of chunksSnap.docs) {
+                await delDoc(chunkDoc.ref);
+              }
+            } catch {
+              // Best effort — see above.
+            }
+            try {
+              await db.sync_meta.delete(id);
+            } catch {
+              // Bookkeeping only.
+            }
             try {
               const { doc, deleteDoc } = await import('firebase/firestore');
               const { firestore } = await import('../auth/firebase');
@@ -1751,6 +2210,146 @@ export class SyncEngine {
   }
 
   /**
+   * Wave R2: reads a match's sharing/state subdocument.
+   * Returns its data, or null when the subdocument does not
+   * exist OR cannot be read (a listed scorer reading a state
+   * that was never created is denied by the rules — absence
+   * and denial both mean "no sharing state" to the pull). A
+   * document carrying keys outside SHARING_STATE_KEYS is not
+   * a sharing state and is ignored (defensive; the rules lock
+   * the shape on write, so this only fires on corruption).
+   */
+  private static async fetchSharingState(
+    matchId: string,
+  ): Promise<Record<string, unknown> | null> {
+    try {
+      const { doc, getDoc } = await import('firebase/firestore');
+      const { firestore } = await import('../auth/firebase');
+      const snap = await getDoc(
+        doc(firestore, 'matches', matchId, 'sharing', 'state'),
+      );
+      if (!snap.exists()) return null;
+      const data = snap.data() as Record<string, unknown>;
+      if (
+        Object.keys(data).some((key) => !SHARING_STATE_KEYS.includes(key))
+      ) {
+        return null;
+      }
+      return data;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Wave R2 migration: a PRE-MIGRATION match document carries
+   * the sharing fields at its top level and has no subdocument.
+   * When the OWNER's pull meets one, the values move to the
+   * subdocument (the legacy top level is the source — the same
+   * precedence applyCloudSharingFields always gave it) and the
+   * three top-level keys are deleteField()d off the match
+   * document in a dedicated updateDoc. That deleteField write
+   * is also the forcing function the R2 rules rely on: its
+   * post-write document carries no legacy keys, so it is the
+   * one update to a pre-migration document the new isValidMatch
+   * admits; any other owner write to such a document is denied
+   * (merge writes retain the keys) until the migration lands —
+   * after which every write is clean. Best-effort: any failure
+   * is swallowed and the next pull (or the next owner
+   * UPSERT_MATCH_SHARING execution, which attempts the same
+   * cleanup) retries. The deleteField update does not touch
+   * updatedAt, so the pull's LWW comparison is undisturbed.
+   */
+  private static async migrateLegacySharing(
+    matchId: string,
+    data: Record<string, unknown>,
+  ): Promise<void> {
+    try {
+      const { doc, setDoc, updateDoc, deleteField } = await import(
+        'firebase/firestore'
+      );
+      const { firestore } = await import('../auth/firebase');
+      const state: Record<string, unknown> = {
+        scorerUids: Array.isArray(data.scorerUids)
+          ? data.scorerUids.filter(
+              (entry): entry is string => typeof entry === 'string',
+            )
+          : [],
+      };
+      if (typeof data.activeScorerUid === 'string') {
+        state.activeScorerUid = data.activeScorerUid;
+        const claimedMs =
+          typeof data.activeScorerClaimedAt === 'string'
+            ? Date.parse(data.activeScorerClaimedAt)
+            : NaN;
+        if (Number.isFinite(claimedMs)) {
+          state.activeScorerClaimedAt = claimedMs;
+        }
+      }
+      await setDoc(
+        doc(firestore, 'matches', matchId, 'sharing', 'state'),
+        state,
+        { merge: true },
+      );
+      await updateDoc(doc(firestore, 'matches', matchId), {
+        scorerUids: deleteField(),
+        activeScorerUid: deleteField(),
+        activeScorerClaimedAt: deleteField(),
+      });
+    } catch {
+      // Best effort — retried by the next pull / sharing op.
+    }
+  }
+
+  /**
+   * Wave R2: converges a local record's SHARING FIELDS onto a
+   * fetched sharing/state subdocument, outside the match
+   * document's updatedAt LWW. This step is load-bearing: pre-R2
+   * the sharing op restamped the match document's updatedAt,
+   * which is what made every pull re-read the sharing fields;
+   * subdocument writes no longer move the match document at
+   * all, so without convergence a claim take or list change
+   * would never reach devices that already hold the match
+   * until the next ball was scored. Sharing state has its own
+   * channel and its own truth (the subdocument); content keeps
+   * the LWW. Skipped while the record has unsynced local
+   * changes — a queued sharing op carries its own snapshot
+   * and must not have the local record reverted under it.
+   * Bookkeeping only: never throws, never queues an op, never
+   * touches updatedAt or syncStatus.
+   */
+  private static async convergeLocalSharing(
+    local: MatchScorecard,
+    state: Record<string, unknown>,
+  ): Promise<void> {
+    try {
+      if (await this.hasUnsyncedLocalChanges(local.id, local.syncStatus)) {
+        return;
+      }
+      const probe = {} as MatchScorecard;
+      applySharingState(probe, state);
+      const sameList =
+        JSON.stringify(probe.scorerUids ?? []) ===
+        JSON.stringify(local.scorerUids ?? []);
+      if (
+        sameList &&
+        (probe.activeScorerUid ?? null) === (local.activeScorerUid ?? null) &&
+        (probe.activeScorerClaimedAt ?? null) ===
+          (local.activeScorerClaimedAt ?? null)
+      ) {
+        return;
+      }
+      await db.matches.update(local.id, {
+        scorerUids: probe.scorerUids,
+        activeScorerUid: probe.activeScorerUid,
+        activeScorerClaimedAt: probe.activeScorerClaimedAt,
+      });
+    } catch {
+      // Convergence is bookkeeping; the next pull retries it.
+    }
+  }
+
+  /**
    * Pulls remote changes and performs non-destructive conflict branching, strictly scoped to the authenticated user.
    */
   private static async pullRemoteChanges(session: AuthenticatedSession): Promise<void> {
@@ -1770,9 +2369,35 @@ export class SyncEngine {
             const remoteScorecard: MatchScorecard = data.scorecard_data || data;
             if (!remoteScorecard?.id) continue;
             remoteScorecard.userId = session.uid;
-            // Phase 3.1a: the top-level sharing fields are the
-            // source of truth (see applyCloudSharingFields).
-            applyCloudSharingFields(remoteScorecard, data);
+            // Wave R2: the sharing/state SUBDOCUMENT is the
+            // sharing truth (applySharingState). When it does
+            // not exist, fall back to a pre-migration document's
+            // top-level fields — and migrate on sight: this is
+            // the owner's pull, the one place the migration's
+            // owner-only writes are guaranteed an owner session.
+            const sharingState = await this.fetchSharingState(remoteScorecard.id);
+            if (sharingState) {
+              applySharingState(remoteScorecard, sharingState);
+            } else {
+              applyCloudSharingFields(remoteScorecard, data);
+              if (hasLegacyTopLevelSharing(data)) {
+                await this.migrateLegacySharing(remoteScorecard.id, data);
+              }
+            }
+
+            // Wave Y2 dual-read: the match's events come from
+            // its eventChunks when they exist (authoritative),
+            // else from the document's embedded list (pre-Y2
+            // documents). Resolved once here; every branch
+            // below installs the same list. When chunks win,
+            // resolveCloudMatchEvents also strips the stale
+            // embedded copy off the scorecard, so the record
+            // restored below never carries a superseded log.
+            const remoteEvents = await this.resolveCloudMatchEvents(
+              remoteScorecard.id,
+              data,
+              remoteScorecard,
+            );
 
             const local = await db.matches.get(remoteScorecard.id);
 
@@ -1789,7 +2414,6 @@ export class SyncEngine {
               remoteScorecard.syncStatus = 'SYNCED';
               await db.matches.put(remoteScorecard);
 
-              const remoteEvents = scorecardEvents(data.scorecard_data) || scorecardEvents(remoteScorecard);
               await this.applyRemoteMatchEvents(remoteScorecard.id, remoteEvents);
               continue;
             }
@@ -1813,13 +2437,11 @@ export class SyncEngine {
                 // Authoritative remote applied to primary ID
                 remoteScorecard.syncStatus = 'SYNCED';
                 await db.matches.put(remoteScorecard);
-                const remoteEvents = scorecardEvents(data.scorecard_data) || scorecardEvents(remoteScorecard);
                 await this.applyRemoteMatchEvents(remoteScorecard.id, remoteEvents);
               } else {
                 // Clean remote update
                 remoteScorecard.syncStatus = 'SYNCED';
                 await db.matches.put(remoteScorecard);
-                const remoteEvents = scorecardEvents(data.scorecard_data) || scorecardEvents(remoteScorecard);
                 await this.applyRemoteMatchEvents(remoteScorecard.id, remoteEvents);
               }
             } else if (localUpdated > remoteUpdated && !hasPendingLocalOps) {
@@ -1834,46 +2456,92 @@ export class SyncEngine {
                 createdAt: new Date().toISOString(),
               }, session);
             }
+
+            // Wave R2: sharing fields converge from the
+            // subdocument regardless of the content LWW above
+            // (see convergeLocalSharing). When the LWW just put
+            // the remote record, it already carries the state
+            // and this compares equal — a no-op.
+            if (sharingState) {
+              await this.convergeLocalSharing(local, sharingState);
+            }
           }
         } catch (fsMatchPullErr) {
           console.warn('[SyncEngine] Firestore match pull notice:', fsMatchPullErr);
         }
       }
 
-      // 1b. Phase 3.1a: pull matches shared WITH this user as a
-      // listed scorer. Firestore only: it is the rules-enforced
-      // backend, and the Supabase matches table has no scorer
-      // column to query (shared state rides inside its
-      // scorecard_data, but there is no safe server-side filter
-      // for it — documented in the Phase 3.1a design note). The
-      // merge mirrors the owner pull (updatedAt LWW, conflict
-      // branching for unsynced local work) with two deliberate
-      // differences: the record keeps the OWNER's uid in userId
-      // — never re-stamped to the session user, so list
-      // surfaces can badge it as shared and pushes preserve
-      // ownership — and a newer LOCAL copy is never pushed back
-      // from the pull: a scorer's updates travel only through
-      // their queued outbox ops, where the claim model and the
-      // P3-H1 provenance hold govern them.
+      // 1b. Phase 3.1a, discovery relocated by Wave R2: pull
+      // matches shared WITH this user as a listed scorer.
+      // Firestore only: it is the rules-enforced backend, and
+      // the Supabase matches table has no scorer column to
+      // query (shared state rides inside its scorecard_data,
+      // but there is no safe server-side filter for it —
+      // documented in the Phase 3.1a design note).
+      // DISCOVERY (R2): the sharing fields no longer sit on the
+      // match document, so the old `matches where scorerUids
+      // array-contains uid` query has nothing to bite on. The
+      // pull instead runs ONE collection-group query over the
+      // `sharing` subcollection — `where scorerUids
+      // array-contains uid`, a single-field array-contains
+      // exactly like the query it replaces (see the F10 index
+      // guard: single-field, automatic index, no composite) —
+      // whose hits ARE the sharing states; each hit's parent
+      // path names the match, which is then fetched by getDoc
+      // (admitted by the subdocument-membership branch of the
+      // matches get rule). The merge mirrors the owner pull
+      // (updatedAt LWW, conflict branching for unsynced local
+      // work) with two deliberate differences: the record keeps
+      // the OWNER's uid in userId — never re-stamped to the
+      // session user, so list surfaces can badge it as shared
+      // and pushes preserve ownership — and a newer LOCAL copy
+      // is never pushed back from the pull: a scorer's updates
+      // travel only through their queued outbox ops, where the
+      // claim model and the P3-H1 provenance hold govern them.
+      // Sharing fields additionally converge from the state
+      // document regardless of the content LWW
+      // (convergeLocalSharing), exactly as in the owner pull.
       if (session.provider === 'firebase' && checkFirebaseConfigured()) {
         try {
-          const { collection, query: fsQuery, where: fsWhere, getDocs } = await import('firebase/firestore');
+          const { collectionGroup, query: fsQuery, where: fsWhere, getDocs, getDoc } = await import('firebase/firestore');
           const { firestore } = await import('../auth/firebase');
           const sharedQ = fsQuery(
-            collection(firestore, 'matches'),
+            collectionGroup(firestore, 'sharing'),
             fsWhere('scorerUids', 'array-contains', session.uid)
           );
           const sharedSnap = await getDocs(sharedQ);
 
-          for (const docSnap of sharedSnap.docs) {
-            const data = docSnap.data();
+          for (const stateSnap of sharedSnap.docs) {
+            const stateData = stateSnap.data() as Record<string, unknown>;
+            // The state document's parent collection is
+            // matches/{matchId}/sharing — its parent is the
+            // match document reference.
+            const matchRef = stateSnap.ref.parent.parent;
+            if (!matchRef) continue;
+            let matchSnap;
+            try {
+              matchSnap = await getDoc(matchRef);
+            } catch {
+              continue;
+            }
+            if (!matchSnap.exists()) continue;
+            const data = matchSnap.data();
             // Own documents (the owner loop above owns them)
             // and ownerless legacy documents are not shares.
             if (!data?.userId || data.userId === session.uid) continue;
             const remoteScorecard: MatchScorecard = data.scorecard_data || data;
             if (!remoteScorecard?.id) continue;
             remoteScorecard.userId = data.userId;
-            applyCloudSharingFields(remoteScorecard, data);
+            applySharingState(remoteScorecard, stateData);
+
+            // Wave Y2 dual-read, exactly as in the owner pull:
+            // eventChunks when they exist, embedded events for
+            // pre-Y2 documents.
+            const remoteEvents = await this.resolveCloudMatchEvents(
+              remoteScorecard.id,
+              data,
+              remoteScorecard,
+            );
 
             const local = await db.matches.get(remoteScorecard.id);
 
@@ -1886,7 +2554,6 @@ export class SyncEngine {
               })) continue;
               remoteScorecard.syncStatus = 'SYNCED';
               await db.matches.put(remoteScorecard);
-              const remoteEvents = scorecardEvents(data.scorecard_data) || scorecardEvents(remoteScorecard);
               await this.applyRemoteMatchEvents(remoteScorecard.id, remoteEvents);
               continue;
             }
@@ -1901,12 +2568,13 @@ export class SyncEngine {
               }
               remoteScorecard.syncStatus = 'SYNCED';
               await db.matches.put(remoteScorecard);
-              const remoteEvents = scorecardEvents(data.scorecard_data) || scorecardEvents(remoteScorecard);
               await this.applyRemoteMatchEvents(remoteScorecard.id, remoteEvents);
             }
             // Local newer: deliberately no pull-push (see the
             // section header) — the scorer's outbox ops are the
-            // only push path for a shared match.
+            // only push path for a shared match. Sharing fields
+            // still converge from the state document.
+            await this.convergeLocalSharing(local, stateData);
           }
         } catch (fsSharedPullErr) {
           console.warn('[SyncEngine] Firestore shared-match pull notice:', fsSharedPullErr);

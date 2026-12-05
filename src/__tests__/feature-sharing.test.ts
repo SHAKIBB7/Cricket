@@ -256,8 +256,13 @@ describe('shareMatchCenterLink outcomes', () => {
     vi.stubGlobal('navigator', { clipboard: { writeText } });
     const result = await shareMatchCenterLink(makeScorecard(), 'https://app.test');
     expect(result.outcome).toBe('copied');
-    expect(result.url).toBe('https://app.test/matches/center/m1');
-    expect(writeText).toHaveBeenCalledWith('https://app.test/matches/center/m1');
+    // Wave U1 (#18) pin change: the URL that leaves the device now
+    // carries the `?src=share` entry marker so the match center
+    // can show recipients of a private match the dedicated
+    // private state. buildMatchCenterUrl itself stays canonical
+    // (see the builder test above — unchanged).
+    expect(result.url).toBe('https://app.test/matches/center/m1?src=share');
+    expect(writeText).toHaveBeenCalledWith('https://app.test/matches/center/m1?src=share');
   });
 
   it('prefers navigator.share and never touches the clipboard', async () => {
@@ -267,7 +272,8 @@ describe('shareMatchCenterLink outcomes', () => {
     const result = await shareMatchCenterLink(makeScorecard(), 'https://app.test');
     expect(result.outcome).toBe('shared');
     expect(share).toHaveBeenCalledWith(
-      expect.objectContaining({ url: 'https://app.test/matches/center/m1' })
+      // Wave U1 (#18): shared URL carries the ?src=share marker.
+      expect.objectContaining({ url: 'https://app.test/matches/center/m1?src=share' })
     );
     expect(writeText).not.toHaveBeenCalled();
   });

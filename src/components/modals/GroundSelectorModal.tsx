@@ -726,7 +726,7 @@ export function GroundSelectorModal({
                             setPickedLocation((prev) => ({ ...prev, name: e.target.value }))
                           }
                           placeholder="e.g. Riverside Cricket Club"
-                      aria-label="Ground name"
+                      aria-label={t('ground_name_label', 'Ground name')}
                           className="input-field"
                         />
                       </div>
@@ -740,7 +740,7 @@ export function GroundSelectorModal({
                             setPickedLocation((prev) => ({ ...prev, address: e.target.value }))
                           }
                           placeholder="e.g. North Oval, Sector 4"
-                      aria-label="Ground address"
+                      aria-label={t('ground_address_label', 'Ground address')}
                           className="input-field"
                         />
                       </div>
@@ -795,7 +795,7 @@ export function GroundSelectorModal({
                     value={customName}
                     onChange={(e) => setCustomName(e.target.value)}
                     placeholder="e.g. Village Green Cricket Ground"
-                      aria-label="Venue name"
+                      aria-label={t('ground_venue_label', 'Venue name')}
                     className="input-field"
                   />
                 </div>
@@ -821,7 +821,7 @@ export function GroundSelectorModal({
                       value={customLat}
                       onChange={(e) => setCustomLat(e.target.value)}
                       placeholder="e.g. 51.5074"
-                      aria-label="Latitude"
+                      aria-label={t('ground_latitude', 'Latitude')}
                       className="input-field font-mono"
                     />
                   </div>
@@ -837,7 +837,7 @@ export function GroundSelectorModal({
                       value={customLng}
                       onChange={(e) => setCustomLng(e.target.value)}
                       placeholder="e.g. -0.1278"
-                      aria-label="Longitude"
+                      aria-label={t('ground_longitude', 'Longitude')}
                       className="input-field font-mono"
                     />
                   </div>
@@ -850,7 +850,7 @@ export function GroundSelectorModal({
                     value={customAddress}
                     onChange={(e) => setCustomAddress(e.target.value)}
                     placeholder="e.g. Next to Community Centre"
-                      aria-label="Nearby landmark"
+                      aria-label={t('ground_landmark', 'Nearby landmark')}
                     className="input-field"
                   />
                 </div>

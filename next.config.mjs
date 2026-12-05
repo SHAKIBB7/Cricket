@@ -17,20 +17,22 @@ const nextConfig = {
   // today; the actual byte savings came from optimizing the files in
   // public/assets in place (8.4 MB -> 0.73 MB, same paths). The flag removal
   // means any future next/image adoption gets the optimizer automatically.
+  // Next 15: outputFileTracingIncludes is a stable top-level key
+  // (it lived under experimental in Next 14). The OG/Twitter
+  // share-card routes read the bundled Noto Sans Bengali TTFs from
+  // disk at runtime (Phase 0.3); without an explicit include, file
+  // tracing omits them from the serverless bundle and the card
+  // silently degrades to the Latin-only fallback font.
+  outputFileTracingIncludes: {
+    // NOTE the '*' segment: in a glob, '[matchId]' would be a
+    // character class, not the literal route directory name.
+    '/live/[matchId]/opengraph-image': ['./src/app/live/*/fonts/*.ttf'],
+    '/live/[matchId]/twitter-image': ['./src/app/live/*/fonts/*.ttf'],
+  },
   experimental: {
-    // Next 14.2 only loads src/instrumentation.ts (the Sentry server
-    // boot hook, Phase 0.4) when this flag is on.
-    instrumentationHook: true,
-    // The OG/Twitter share-card routes read the bundled Noto Sans
-    // Bengali TTFs from disk at runtime (Phase 0.3); without an explicit
-    // include, file tracing omits them from the serverless bundle and
-    // the card silently degrades to the Latin-only fallback font.
-    outputFileTracingIncludes: {
-      // NOTE the '*' segment: in a glob, '[matchId]' would be a
-      // character class, not the literal route directory name.
-      '/live/[matchId]/opengraph-image': ['./src/app/live/*/fonts/*.ttf'],
-      '/live/[matchId]/twitter-image': ['./src/app/live/*/fonts/*.ttf'],
-    },
+    // Next 15 loads src/instrumentation.ts (the Sentry server boot
+    // hook, Phase 0.4) by default — the Next 14.2-era
+    // experimental.instrumentationHook flag is gone.
     optimizePackageImports: [
       'lucide-react',
       'framer-motion',

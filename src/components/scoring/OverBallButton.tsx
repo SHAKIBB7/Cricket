@@ -44,16 +44,23 @@ export function OverBallButton({
     ? 'bg-[var(--muted)] text-[var(--foreground)] border-[var(--border)]'
     : 'bg-[var(--primary)] text-[var(--primary-foreground)] border-emerald-500 shadow-emerald-600/20';
 
+  // Wave U2 (audit #17): every delivery pill is now a full 44px
+  // touch target (h-11 / w-11 / min-w-11) on mobile AND desktop —
+  // the audit measured the old 32–36px circles, which are the
+  // controls a scorer long-presses mid-over, one-handed, outdoors.
+  // The strip scrolls horizontally, so the modest size-up costs
+  // no page overflow at 393px. The ::before hit-area expansion
+  // below stays as belt-and-braces.
   const sizeClasses = isDesktop
-    ? `h-9 ${
+    ? `h-11 ${
         isMultiChar
-          ? 'min-w-[36px] px-2.5 text-xs'
-          : 'w-9 aspect-square text-sm'
+          ? 'min-w-11 px-2.5 text-xs'
+          : 'w-11 aspect-square text-sm'
       }`
-    : `h-8 sm:h-9 ${
+    : `h-11 ${
         isMultiChar
-          ? 'min-w-[32px] sm:min-w-[36px] px-2 text-[11px] sm:text-xs'
-          : 'w-8 sm:w-9 aspect-square text-xs sm:text-sm'
+          ? 'min-w-11 px-2 text-[11px] sm:text-xs'
+          : 'w-11 aspect-square text-xs sm:text-sm'
       }`;
 
   const titleText = isDesktop

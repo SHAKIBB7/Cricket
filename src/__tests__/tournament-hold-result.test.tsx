@@ -208,7 +208,11 @@ describe('tournament details page — hold wiring (source pins)', () => {
     expect(src).toContain('Crown');
     // H1: league postseason is the IPL Playoffs only — the
     // schedule bracket generator is gated off for leagues.
-    expect(src).toContain("tournament.format !== 'league'");
+    // WAVE T (audit #20): the gate now routes through the one
+    // shared format predicate, and the builder hard-returns
+    // for leagues as the structural backstop.
+    expect(src).toContain('!isLeagueTournament(tournament)');
+    expect(src).toContain('if (isLeagueTournament(tournament)) return;');
     expect(src).toContain('onClick={handleGenerateKnockout}');
     expect(src).toContain('tournaments_id_col_batsman');
     expect(src).toContain('tournaments_id_col_best');

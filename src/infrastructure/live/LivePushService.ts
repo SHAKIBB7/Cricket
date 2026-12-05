@@ -41,15 +41,52 @@
  *   NEXT_PUBLIC_PUSH_WRAP_PUBLIC_KEY is absent (local dev, the
  *   Capacitor shell build) support reports 'unconfigured' and the
  *   UI hides — never a dead button.
+ *
+ * Wave S (2026-12-05 audit fix-all):
+ * - #5: the notify POST now carries the publisher's Firebase ID
+ *   token (Authorization: Bearer) — the send route verifies it
+ *   and authorizes the uid against the match's owner / claim
+ *   holder. No signed-in user → the send is SKIPPED (and
+ *   reported), never sent unauthenticated.
+ * - #15: notify requests use the kind+params contract — the
+ *   server renders title/body per recipient language. The
+ *   subscription document carries this browser's `lang` (the
+ *   app's current language at subscribe / re-put time) so the
+ *   fan-out can group by it.
+ * - #11: failure paths report through the in-house error
+ *   reporter (reportPushFailure — once per failure site per
+ *   session, context tag only, never payloads or endpoints).
+ *   Paths that stay silent carry a comment saying why.
  */
 
 import { deleteDoc, doc, getDoc, setDoc } from 'firebase/firestore';
-import { checkFirebaseConfigured, firestore } from '../auth/firebase';
+import { auth, checkFirebaseConfigured, firestore } from '../auth/firebase';
+import { reportError } from '@/lib/errorReporter';
 import type { LiveMatchSnapshot } from '@/domain/live/types';
 
-export const PUSH_SUBSCRIPTIONS_COLLECTION = 'push_subscriptions';
+// ---------------------------------------------------------------------------
+// Failure reporting (Wave S #11)
+// ---------------------------------------------------------------------------
+
+/**
+ * Sites that have already reported this session. Push failures
+ * recur on every publish while a cause persists (a dead network,
+ * a signed-out publisher); the ring buffer holds 50 entries for
+ * ALL app errors, so one report per distinct failure site is the
+ * budget — the site tag identifies the operation, and no
+ * payloads, endpoints or tokens are ever included.
+ */
+const reportedPushFailureSites = new Set<string>();
+
+function reportPushFailure(source: string, error: unknown): void {
+  if (reportedPushFailureSites.has(source)) return;
+  reportedPushFailureSites.add(source);
+  reportError(error, source);
+}
+
+const PUSH_SUBSCRIPTIONS_COLLECTION = 'push_subscriptions';
 /** Rules cap: a subscription may carry at most 20 topics. */
-export const MAX_PUSH_TOPICS = 20;
+const MAX_PUSH_TOPICS = 20;
 const FOLLOWED_TEAMS_KEY = 'csp:followedTeams';
 const NOTIFIED_STATE_KEY = 'csp:livePushNotified';
 const SEND_ROUTE = '/api/push/send';
@@ -103,7 +140,7 @@ export function getVapidPublicKey(): string | null {
  * ever decrypt, so support degrades exactly like the
  * VAPID-unconfigured path (Bug Hunt 5 fix wave P).
  */
-export function getPushWrapPublicKey(): string | null {
+function getPushWrapPublicKey(): string | null {
   const key = process.env.NEXT_PUBLIC_PUSH_WRAP_PUBLIC_KEY;
   return typeof key === 'string' && key.trim().length > 0 ? key.trim() : null;
 }
@@ -238,7 +275,7 @@ export interface LivePushPayload {
 }
 
 /** Total wickets across all innings of the snapshot. */
-export function totalWicketsOf(snapshot: LiveMatchSnapshot): number {
+function totalWicketsOf(snapshot: LiveMatchSnapshot): number {
   if (snapshot.innings.length > 0) {
     return snapshot.innings.reduce((sum, inn) => sum + (inn.wickets ?? 0), 0);
   }
@@ -251,7 +288,7 @@ export function totalWicketsOf(snapshot: LiveMatchSnapshot): number {
  * wicket has fallen (or the snapshot predates the
  * fall-of-wickets field).
  */
-export function latestDismissedPlayer(snapshot: LiveMatchSnapshot): string | null {
+function latestDismissedPlayer(snapshot: LiveMatchSnapshot): string | null {
   for (let i = snapshot.innings.length - 1; i >= 0; i -= 1) {
     const fow = snapshot.innings[i].fallOfWickets ?? [];
     if (fow.length === 0) continue;
@@ -266,7 +303,7 @@ export function latestDismissedPlayer(snapshot: LiveMatchSnapshot): string | nul
  * the dismissed batter's dismissal text when the snapshot carries
  * it. Null when no wicket has fallen.
  */
-export function latestDismissalText(snapshot: LiveMatchSnapshot): string | null {
+function latestDismissalText(snapshot: LiveMatchSnapshot): string | null {
   for (let i = snapshot.innings.length - 1; i >= 0; i -= 1) {
     const inn = snapshot.innings[i];
     const fow = inn.fallOfWickets ?? [];
@@ -419,11 +456,42 @@ function writeFollowedTeams(teams: string[]): void {
 // Browser subscription plumbing (own document only)
 // ---------------------------------------------------------------------------
 
+/** Languages a subscription can request (Wave S #15) — mirrors
+ * the app's Language type and the send route's PushLang. */
+export type PushLang = 'en' | 'bn';
+
+/**
+ * The language THIS browser's subscription documents should
+ * carry: the app's persisted language preference
+ * (LanguageContext's `preferred_language` key), read directly —
+ * this module is hook-free by design, so it cannot consume the
+ * context. Anything unreadable or unrecognised degrades to 'en',
+ * the fan-out's own default.
+ *
+ * Refresh points (Wave S #15): the value is stamped when the
+ * document is (re)written — subscribe (addTopics) and every
+ * topic-change re-put (removeTopics). A language switch alone
+ * does not re-put: LanguageContext sits in the root layout and
+ * importing this module there would drag the Firestore SDK into
+ * the shell chunk, so the stored lang converges on the user's
+ * next bell/follow interaction instead.
+ */
+export function currentPushLang(): PushLang {
+  try {
+    if (typeof window === 'undefined') return 'en';
+    return window.localStorage.getItem('preferred_language') === 'bn' ? 'bn' : 'en';
+  } catch {
+    return 'en';
+  }
+}
+
 /** push_subscriptions/{own id} — topics + encrypted material. */
 interface PushSubscriptionRecord {
   topics: string[];
   enc: string;
   updatedAtMs: number;
+  /** Wave S #15: recipient language for server-side templates. */
+  lang: PushLang;
 }
 
 function topicsOf(data: unknown): string[] {
@@ -455,6 +523,9 @@ async function getRegistration(): Promise<ServiceWorkerRegistration | null> {
     // for it rather than reporting a false "no subscription".
     return await withTimeout(navigator.serviceWorker.ready, 3000);
   } catch {
+    // Environment probe (Wave S #11: deliberately silent) — a
+    // missing/failed registration is a platform state, not an app
+    // failure; callers surface their own operation's failure.
     return null;
   }
 }
@@ -465,6 +536,7 @@ async function getBrowserSubscription(): Promise<PushSubscription | null> {
   try {
     return await registration.pushManager.getSubscription();
   } catch {
+    // Environment probe, deliberately silent (see getRegistration).
     return null;
   }
 }
@@ -494,8 +566,40 @@ async function encryptOwnMaterial(sub: PushSubscription): Promise<string | null>
   if (!material) return null;
   try {
     return await encryptPushSubscriptionMaterial(material, wrapKey);
-  } catch {
+  } catch (error) {
+    // Wave S #11: encryption failing means no valid subscription
+    // can be written at all — worth one report (site-tagged, no
+    // material) instead of the old silent null.
+    reportPushFailure('live-push:encrypt-material', error);
     return null;
+  }
+}
+
+/**
+ * Wave Y1 (audit #25): delete THIS device's own subscription
+ * document outright and unsubscribe the browser subscription —
+ * the account-deletion flow's push step. Unlike removeTopics
+ * (topic bookkeeping for a living account), nothing here is
+ * preserved: the document goes even when its topics cannot be
+ * read (e.g. a legacy split-model document), because the account
+ * it notifies for is being deleted. Best-effort and never
+ * throws; resolves true when a document was deleted or no
+ * subscription existed, false when a delete was attempted and
+ * failed (the caller reports it but does not block deletion on
+ * an orphaned notification document).
+ */
+export async function deleteOwnPushSubscription(): Promise<boolean> {
+  try {
+    if (!checkFirebaseConfigured()) return true;
+    const sub = await getBrowserSubscription();
+    if (!sub) return true;
+    const id = await subscriptionDocId(sub.endpoint);
+    await deleteDoc(doc(firestore, PUSH_SUBSCRIPTIONS_COLLECTION, id));
+    await sub.unsubscribe().catch(() => undefined);
+    return true;
+  } catch (error) {
+    reportPushFailure('live-push:delete-own-subscription', error);
+    return false;
   }
 }
 
@@ -518,7 +622,10 @@ export async function getOwnTopics(): Promise<string[]> {
     // subscription heals itself.
     if (!encOf(snap.data())) return [];
     return topicsOf(snap.data());
-  } catch {
+  } catch (error) {
+    // Wave S #11: a failed read makes the bell render as
+    // unsubscribed — report once so the state is diagnosable.
+    reportPushFailure('live-push:own-topics', error);
     return [];
   }
 }
@@ -566,10 +673,18 @@ export async function addTopics(topics: string[]): Promise<AddTopicsResult> {
     // write REPLACES the document, so a legacy split-model
     // document is rewritten into the encrypted shape here.
     const merged = [...new Set([...topics, ...existingTopics])].slice(0, MAX_PUSH_TOPICS);
-    const record: PushSubscriptionRecord = { topics: merged, enc, updatedAtMs: Date.now() };
+    const record: PushSubscriptionRecord = {
+      topics: merged,
+      enc,
+      updatedAtMs: Date.now(),
+      lang: currentPushLang(),
+    };
     await setDoc(ref, record);
     return 'ok';
-  } catch {
+  } catch (error) {
+    // Wave S #11: subscribe failures were invisible — the bell
+    // just stayed off. One site-tagged report, no payload.
+    reportPushFailure('live-push:add-topics', error);
     return 'unavailable';
   }
 }
@@ -603,11 +718,17 @@ export async function removeTopics(topics: string[]): Promise<void> {
     // material it wraps has not changed.
     const enc = (await encryptOwnMaterial(sub)) ?? encOf(snap.data());
     if (!enc) return;
-    const record: PushSubscriptionRecord = { topics: remaining, enc, updatedAtMs: Date.now() };
+    const record: PushSubscriptionRecord = {
+      topics: remaining,
+      enc,
+      updatedAtMs: Date.now(),
+      lang: currentPushLang(),
+    };
     await setDoc(ref, record);
   } catch {
-    // Best-effort: a stale topic costs one unwanted notification,
-    // never a broken page.
+    // Best-effort (Wave S #11: deliberately silent — the intent
+    // is documented here): a stale topic costs one unwanted
+    // notification, never a broken page.
   }
 }
 
@@ -861,6 +982,9 @@ function advanceNotifiedState(
 
 /** Forget notified state (broadcast stopped / signed out). */
 export function resetLivePushNotifyState(matchId?: string): void {
+  // A new broadcast session may report its failures afresh
+  // (Wave S #11's once-per-session budget resets with it).
+  reportedPushFailureSites.clear();
   if (matchId) {
     lastNotifiedByMatch.delete(matchId);
     notifiedStateByMatch.delete(matchId);
@@ -876,19 +1000,129 @@ export function resetLivePushNotifyState(matchId?: string): void {
 }
 
 /**
+ * The publisher's Firebase ID token for the send route (Wave S
+ * #5). Publishers are always signed in — Go Live requires an
+ * account — so a null here means the session vanished mid-match;
+ * the caller skips the send rather than POSTing unauthenticated.
+ */
+async function currentPushIdToken(): Promise<string | null> {
+  try {
+    const user = auth?.currentUser ?? null;
+    if (!user) return null;
+    const token = await user.getIdToken();
+    return typeof token === 'string' && token.length > 0 ? token : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Template params for a kind-mode notify request (Wave S #15) —
+ * the structural twin of pushSendCore's PushNotifyParams (this
+ * module must not import the server core: it drags node:crypto
+ * into client module graphs). Optional snapshot fields are
+ * carried only when present, never as explicit nulls.
+ */
+export interface LiveNotifyParams {
+  teamA?: string;
+  teamB?: string;
+  tournamentName?: string;
+  venue?: string;
+  statusLine?: string;
+  battingTeam?: string;
+  runs?: number;
+  wickets?: number;
+  dismissal?: string;
+  resultText?: string;
+}
+
+export type LiveNotifyRequest =
+  | { kind: LiveNotifyEvent['kind']; params: LiveNotifyParams }
+  | { payload: { title: string; body: string; tag: string } };
+
+/**
+ * Build the request body core for one event: kind+params from
+ * the snapshot (the server renders per recipient language), with
+ * ONE legacy fallback — a wicket event on a snapshot without a
+ * `current` block has no score params to send, so it falls back
+ * to the pre-rendered payload (the route accepts the legacy
+ * shape from authenticated callers, delivered as-is).
+ */
+function buildNotifyRequest(
+  event: LiveNotifyEvent,
+  snapshot: LiveMatchSnapshot,
+): LiveNotifyRequest {
+  if (event.kind === 'start') {
+    return {
+      kind: 'start',
+      params: {
+        teamA: snapshot.teamA,
+        teamB: snapshot.teamB,
+        ...(snapshot.tournamentName ? { tournamentName: snapshot.tournamentName } : {}),
+        ...(snapshot.venue ? { venue: snapshot.venue } : {}),
+        statusLine: snapshot.statusLine,
+      },
+    };
+  }
+  if (event.kind === 'result') {
+    return {
+      kind: 'result',
+      params: {
+        teamA: snapshot.teamA,
+        teamB: snapshot.teamB,
+        ...(snapshot.resultText ? { resultText: snapshot.resultText } : {}),
+        statusLine: snapshot.statusLine,
+      },
+    };
+  }
+  const cur = snapshot.current;
+  if (!cur) {
+    const { title, body, tag } = event.payload;
+    return { payload: { title, body, tag } };
+  }
+  const dismissal = latestDismissalText(snapshot);
+  return {
+    kind: 'wicket',
+    params: {
+      battingTeam: cur.battingTeam,
+      runs: cur.runs,
+      wickets: cur.wickets,
+      ...(dismissal ? { dismissal } : {}),
+      statusLine: snapshot.statusLine,
+    },
+  };
+}
+
+/**
  * POST one notify event to the send route — one request per
  * event topic, carrying no subscription material at all: the
- * route verifies the match is live and fans out server-side.
+ * route verifies the caller's ID token (Wave S #5), confirms the
+ * match is live, authorizes the caller, and fans out server-side
+ * (rendering per recipient language in kind mode, Wave S #15).
  * Throws on a non-OK response so the caller can roll the claim
- * back (the transition is retried by the next publish).
+ * back (the transition is retried by the next publish). With no
+ * signed-in user the send is skipped — reported once, then
+ * thrown like any other failure so the transition stays
+ * unconsumed and a later signed-in publish retries it.
  */
-async function postNotifyEvent(event: LiveNotifyEvent, matchId: string): Promise<void> {
-  const { title, body, tag } = event.payload;
+async function postNotifyEvent(event: LiveNotifyEvent, snapshot: LiveMatchSnapshot): Promise<void> {
+  const token = await currentPushIdToken();
+  if (!token) {
+    reportPushFailure(
+      'live-push:notify-no-auth',
+      new Error('notify skipped: publisher is not signed in'),
+    );
+    throw new Error('push notify skipped: not signed in');
+  }
+  const request = buildNotifyRequest(event, snapshot);
   for (const topic of event.topics) {
     const res = await fetch(SEND_ROUTE, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ matchId, topic, payload: { title, body, tag } }),
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ matchId: snapshot.matchId, topic, ...request }),
     });
     if (!res.ok) throw new Error(`push send failed (${res.status})`);
   }
@@ -933,9 +1167,14 @@ export async function notifyPublishedSnapshot(
     lastNotifiedByMatch.set(matchId, snapshot);
     try {
       for (const event of events) {
-        await postNotifyEvent(event, matchId);
+        await postNotifyEvent(event, snapshot);
       }
-    } catch {
+    } catch (error) {
+      // Wave S #11: a rejected fan-out used to vanish into this
+      // rollback — now it leaves one site-tagged report (the
+      // no-auth skip reports its own, more specific site in
+      // postNotifyEvent; both are once-per-session).
+      reportPushFailure('live-push:notify-send', error);
       // The send route rejected the fan-out (or the network
       // failed): the transition was never announced, so roll the
       // claim back and leave the persisted state untouched — the
@@ -954,7 +1193,9 @@ export async function notifyPublishedSnapshot(
     advanceNotifiedState(matchId, snapshot, firedWicketIds);
   } catch {
     // Notifications are decorative for the broadcast: scoring and
-    // publishing must never feel this fail.
+    // publishing must never feel this fail. (Wave S #11: the
+    // specific failure sites inside — send, encryption, reads —
+    // report themselves; this outer guard stays silent by design.)
   }
 }
 

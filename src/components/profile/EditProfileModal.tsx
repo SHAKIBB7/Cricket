@@ -222,7 +222,7 @@ export function EditProfileModal({
             onClick={guardedClose}
             disabled={isSaving}
             className="p-1.5 hover:bg-[var(--muted)] rounded-xl text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors active:scale-95"
-            aria-label="Close dialog"
+            aria-label={t('modal_close_dialog', 'Close dialog')}
           >
             <X className="w-5 h-5" />
           </button>
@@ -275,7 +275,7 @@ export function EditProfileModal({
                   {t('avatar_selection', 'Profile Picture / Avatar')}
                 </h3>
                 <p className="text-[12px] text-[var(--muted-foreground)] mt-0.5">
-                  Upload an image (PNG, JPG, WebP up to 2MB) or pick a cricket preset below.
+                  {t('profile_avatar_upload_hint', 'Upload an image (PNG, JPG, WebP up to 2MB) or pick a cricket preset below.')}
                 </p>
               </div>
 
@@ -316,7 +316,7 @@ export function EditProfileModal({
           {/* Cricket Avatar Presets */}
           <div className="space-y-2">
             <label className="block text-caption font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">
-              Cricket Avatar Presets
+              {t('profile_avatar_presets', 'Cricket Avatar Presets')}
             </label>
             <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
               {CRICKET_AVATAR_PRESETS.map((preset) => {
@@ -370,11 +370,11 @@ export function EditProfileModal({
               maxLength={50}
               required
               disabled={isSaving}
-              placeholder="Enter your cricket display name"
+              placeholder={t('profile_display_name_placeholder', 'Enter your cricket display name')}
               className="bg-[var(--card)] border border-[var(--border)] focus:border-emerald-500 focus-visible:ring-2 focus-visible:ring-emerald-500/20 px-3.5 py-2.5 rounded-xl text-body-small outline-none w-full text-[var(--foreground)] transition-all font-medium shadow-inset"
             />
             <p className="text-[11px] text-[var(--muted-foreground)]">
-              This name is shown across your match scorecards, PDF match reports, and tournaments.
+              {t('profile_display_name_hint', 'This name is shown across your match scorecards, PDF match reports, and tournaments.')}
             </p>
           </div>
 
@@ -410,7 +410,7 @@ export function EditProfileModal({
               {isSaving ? (
                 <>
                   <RefreshCw className="w-4 h-4 animate-spin" />
-                  <span>Saving...</span>
+                  <span>{t('newm_saving', 'Saving...')}</span>
                 </>
               ) : (
                 <>
@@ -426,7 +426,7 @@ export function EditProfileModal({
     <ConfirmationDialog
       open={showDiscardConfirm}
       destructive
-      title="Discard changes?"
+      title={t('profile_discard_title', 'Discard changes?')}
       description="Your profile changes have not been saved. Discard them?"
       confirmLabel="Discard"
       cancelLabel="Keep editing"

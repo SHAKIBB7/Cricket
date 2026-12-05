@@ -498,7 +498,7 @@ export const IntegratedScoreboard = React.memo(function IntegratedScoreboard({
           <table className="w-full text-caption border-collapse">
             <thead>
               <tr className="border-b border-border/40 text-[var(--muted-foreground)] text-[11px] uppercase font-bold bg-muted/20">
-                <th className="py-2 px-3 text-left align-middle">Batter</th>
+                <th className="py-2 px-3 text-left align-middle">{t('scoreboard_batter_col', 'Batter')}</th>
                 <th className="py-2 px-2 text-right align-middle">R</th>
                 <th className="py-2 px-2 text-right align-middle">B</th>
                 <th className="py-2 px-2 text-right align-middle">4s</th>
@@ -639,7 +639,7 @@ export const IntegratedScoreboard = React.memo(function IntegratedScoreboard({
               <MotionNumber value={targetInn.totalRuns} />/<MotionNumber value={targetInn.totalWickets} />
             </span>
             <span className="text-[var(--muted-foreground)]">
-              (<MotionNumber value={targetInn.oversString} mode="cricket-overs" /> Ov, RR <MotionNumber value={targetCrr.toFixed(2)} mode="decimal" />)
+              (<MotionNumber value={targetInn.oversString} mode="cricket-overs" /> {t('scoreboard_ov_abbr', 'Ov')}, RR <MotionNumber value={targetCrr.toFixed(2)} mode="decimal" />)
             </span>
           </div>
         </div>
@@ -697,12 +697,12 @@ export const IntegratedScoreboard = React.memo(function IntegratedScoreboard({
           <table className="w-full text-caption border-collapse">
             <thead>
               <tr className="border-b border-border/40 text-[var(--muted-foreground)] text-[11px] uppercase font-bold bg-muted/20">
-                <th className="py-2 px-3 text-left align-middle">Bowler</th>
+                <th className="py-2 px-3 text-left align-middle">{t('bowler', 'Bowler')}</th>
                 <th className="py-2 px-2 text-right align-middle">O</th>
                 <th className="py-2 px-2 text-right align-middle">M</th>
                 <th className="py-2 px-2 text-right align-middle">R</th>
                 <th className="py-2 px-2 text-right text-blue-600 dark:text-blue-400 align-middle">W</th>
-                <th className="py-2 px-3 text-right align-middle">Econ</th>
+                <th className="py-2 px-3 text-right align-middle">{t('center_econ', 'Econ')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/30 num-font">

@@ -327,7 +327,7 @@ export default function OpeningPlayersPage() {
           <BackButton
             fallbackUrl="/matches/new"
             showLabel={false}
-            title="Back to Match Setup"
+            title={t('opening_back_setup', 'Back to Match Setup')}
             size="sm"
           />
           <div className="min-w-0">

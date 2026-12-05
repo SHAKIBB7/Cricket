@@ -18,7 +18,8 @@ rules_version = '2';
 //   - Read: Allowed only by document owner (request.auth.uid == userId)
 //   - Create: Allowed only by document owner with valid schema
 //   - Update: Allowed only by document owner; email and createdAt are immutable
-//   - Delete: Disallowed
+//   - Delete: Owner only (audit 2026-12-05 #25-prep — enables the
+//     account-deletion flow a later wave builds in the client)
 //
 // Collection: /teams/{teamId}
 // Document ID: Unique team ID (e.g. team_timestamp_random)
@@ -94,24 +95,177 @@ service cloud.firestore {
         && (request.resource.data.email == resource.data.email ||
             (request.auth.token.get('email', null) != null && request.resource.data.email == request.auth.token.email));
 
-      // 4. Hard deletion disallowed to maintain profile integrity
-      allow delete: if false;
+      // 4. Deletion: owner only (audit 2026-12-05 #25-prep).
+      // Previously denied for everyone, which made in-product
+      // account erasure impossible; the account-deletion flow
+      // (a later wave) deletes the user's data documents first
+      // and this profile document last, as the owner.
+      allow delete: if isOwner(userId);
     }
 
-    // Phase 3.1a (multi-scorer): is the caller listed as a
-    // co-scorer on this match document? scorerUids is optional —
-    // pre-sharing documents have no such key and read as
-    // owner-only, exactly as before.
-    function isListedScorer(data) {
+    // ==========================================================
+    // Multi-scorer sharing state (Phase 3.1a; MOVED by audit
+    // 2026-12-05 Wave R2, item #6): the co-scorer list and the
+    // scoring claim no longer live on the match document. They
+    // live in ONE subdocument — matches/{matchId}/sharing/state
+    // — readable only by the match owner and the listed scorers
+    // themselves. While they sat at the match document's top
+    // level, every PUBLIC match exposed the full scorecard AND
+    // the owner/co-scorer uid list to anyone (the rules cannot
+    // field-filter a document read), and that uid list fed
+    // broadcast squatting and social engineering. The local
+    // Dexie record shape is unchanged; only the cloud layout
+    // moved. Pre-migration match documents may still carry the
+    // legacy top-level keys until the owner's client migrates
+    // them (the client moves the values into the subdoc and
+    // deleteField()s the top-level keys); the rules below never
+    // READ the top level for sharing any more, and isValidMatch
+    // no longer ADMITS the keys, so a migrated document can
+    // never regain them.
+    // ==========================================================
+    function matchDocPath(matchId) {
+      return /databases/$(database)/documents/matches/$(matchId);
+    }
+
+    function sharingStatePath(matchId) {
+      return /databases/$(database)/documents/matches/$(matchId)/sharing/state;
+    }
+
+    function sharingStateExists(matchId) {
+      return exists(sharingStatePath(matchId));
+    }
+
+    function sharingState(matchId) {
+      return get(sharingStatePath(matchId)).data;
+    }
+
+    // Is the caller the owner of the parent match document?
+    // Costs one get(); used by the sharing subdoc's own rules
+    // and by single-document reads, never by list queries.
+    function isMatchDocOwner(matchId) {
       return isAuthenticated()
-        && ('scorerUids' in data)
-        && (request.auth.uid in data.scorerUids);
+        && exists(matchDocPath(matchId))
+        && get(matchDocPath(matchId)).data.userId == request.auth.uid;
+    }
+
+    // Wave R2: is the caller listed as a co-scorer on this
+    // match — per its sharing/state subdocument? A match with
+    // no subdocument has no scorers (pre-sharing behaviour).
+    function isListedScorerOfMatch(matchId) {
+      return isAuthenticated()
+        && sharingStateExists(matchId)
+        && (request.auth.uid in sharingState(matchId).get('scorerUids', []));
+    }
+
+    // The uid holding the scoring claim per the sharing
+    // subdocument, or null when unclaimed / no subdocument.
+    function sharingClaimHolderUid(matchId) {
+      return sharingStateExists(matchId)
+        ? sharingState(matchId).get('activeScorerUid', null)
+        : null;
+    }
+
+    // Audit 2026-12-05 #4 (Wave R1) gated a named content set
+    // behind the claim; Wave R2 (#4 extension) widens that to
+    // EVERY mutable field of the match document: the claim now
+    // lives on the sharing subdocument, so a match-document
+    // write by a listed scorer is admissible only when the
+    // scorer holds the claim (per the subdocument's PRE-write
+    // state) — or when the write changes literally nothing (an
+    // idempotent resend). isPublic stays separately pinned
+    // unchanged for scorers in the update rule itself (the
+    // owner's call alone, claim or no claim), and ownership /
+    // id / createdAt stay immutable for everyone but the
+    // owner. The one tolerated friction: claimScoring queues a
+    // full UPSERT_MATCH (saveMatch restamps updatedAt) AHEAD of
+    // the sharing op that lands the claim, so that first write
+    // can be denied and simply retries once the claim lands —
+    // bounded and self-healing through the outbox retry path.
+    function scorerMatchWriteRespectsClaim(matchId) {
+      return sharingClaimHolderUid(matchId) == request.auth.uid
+        || request.resource.data.diff(resource.data).affectedKeys().size() == 0;
+    }
+
+    // On the sharing subdocument, a non-join write may leave
+    // joinToken untouched or CLEAR it (the field disappears),
+    // but may never SET or CHANGE its value — joinToken is
+    // written only by the invite-join branch, where it must
+    // equal the stored inviteToken. A stale joinToken therefore
+    // lingers visibly as the record of the last join until the
+    // next owner/scorer sharing write clears it (the client's
+    // MatchSharingService writes always clear it). Only call
+    // this where `resource` is a sharing state document.
+    function joinTokenUnchangedOrCleared() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['joinToken'])
+        || !('joinToken' in request.resource.data);
+    }
+
+    // Validates the sharing/state subdocument (Wave R2):
+    // scorerUids (required) is a list of at most 10 uids with
+    // the same aggregate join() bound the match document used
+    // to carry (join COERCES non-string elements instead of
+    // erroring — inert here because admission uses `in`, which
+    // is type-strict); the claim fields are optional (absent =
+    // unclaimed; null tolerated for writer convenience);
+    // activeScorerClaimedAt is an epoch-ms NUMBER on the
+    // subdocument (the local record keeps its ISO string; the
+    // sync layer converts); inviteToken / joinToken are the
+    // invite-join pair (see the sharing match block).
+    function isValidSharingState(data) {
+      return data.keys().hasOnly(['scorerUids', 'activeScorerUid', 'activeScorerClaimedAt', 'inviteToken', 'joinToken'])
+        && data.scorerUids is list
+        && data.scorerUids.size() <= 10
+        && data.scorerUids.join(' ').size() <= 1289
+        && (!('activeScorerUid' in data) || data.activeScorerUid == null || (data.activeScorerUid is string && data.activeScorerUid.size() >= 1 && data.activeScorerUid.size() <= 128))
+        && (!('activeScorerClaimedAt' in data) || data.activeScorerClaimedAt == null || (data.activeScorerClaimedAt is number && data.activeScorerClaimedAt > 0))
+        && (!('inviteToken' in data) || (data.inviteToken is string && data.inviteToken.size() >= 16 && data.inviteToken.size() <= 128))
+        && (!('joinToken' in data) || (data.joinToken is string && data.joinToken.size() >= 16 && data.joinToken.size() <= 128));
+    }
+
+    // Validates an event chunk document (Wave Y2, audit #10):
+    // matches/{matchId}/eventChunks/{chunkId} carries one
+    // version-range slice of the match's event log — the match
+    // document itself is LIGHT now (its scorecard_data embeds
+    // no events), so no single document can approach the 1 MiB
+    // cap. The range grid is pinned arithmetically: fromVersion
+    // is the first version of a 100-version range (1, 101, 201,
+    // … — fromVersion % 100 == 1) and toVersion is exactly the
+    // range end. The client derives the chunkId (v000000,
+    // v000100, …) from the same grid; the rules cannot parse an
+    // integer out of the id string, so the id↔range binding is
+    // enforced by the client and by reassembly (chunks are
+    // sorted by fromVersion and deduplicated by eventId — a
+    // mismatched id on the writer's OWN match is self-harm
+    // only). events is a list of at most 100 event maps (the
+    // elements' inner shape is the publisher's own log format;
+    // the reader normalizes defensively, as it always has for
+    // embedded events). updatedAtMs carries the same server
+    // clock bound the R1 wave gave live_matches and
+    // push_subscriptions (+5 min) so a chunk can never be
+    // future-dated into permanence.
+    function isValidEventChunk(data) {
+      return data.keys().hasAll(['fromVersion', 'toVersion', 'events', 'checksum', 'updatedAtMs'])
+        && data.keys().hasOnly(['fromVersion', 'toVersion', 'events', 'checksum', 'updatedAtMs'])
+        && data.fromVersion is int
+        && data.fromVersion >= 1
+        && data.fromVersion % 100 == 1
+        && data.toVersion is int
+        && data.toVersion == data.fromVersion + 99
+        && data.events is list
+        && data.events.size() >= 1
+        && data.events.size() <= 100
+        && data.checksum is string
+        && data.checksum.size() >= 1
+        && data.checksum.size() <= 64
+        && data.updatedAtMs is number
+        && data.updatedAtMs > 0
+        && data.updatedAtMs <= request.time.toMillis() + 300000;
     }
 
     // Validates the schema, field types, and payload size bounds of cricket match documents
     function isValidMatch(data) {
       return data.keys().hasAll(['id', 'userId', 'teamA', 'teamB', 'totalOvers', 'status', 'currentInnings', 'isPublic', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'userId', 'teamA', 'teamB', 'tossWinner', 'tossDecision', 'totalOvers', 'status', 'currentInnings', 'targetScore', 'venue', 'result', 'isPublic', 'scorecard_data', 'scorerUids', 'activeScorerUid', 'activeScorerClaimedAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'teamA', 'teamB', 'tossWinner', 'tossDecision', 'totalOvers', 'status', 'currentInnings', 'targetScore', 'venue', 'result', 'isPublic', 'scorecard_data', 'createdAt', 'updatedAt'])
         && data.id is string
         && data.id.size() >= 1
         && data.id.size() <= 128
@@ -139,21 +293,16 @@ service cloud.firestore {
         && (!('result' in data) || data.result == null || (data.result is string && data.result.size() <= 500))
         && data.isPublic is bool
         && (!('scorecard_data' in data) || data.scorecard_data is map || (data.scorecard_data is string && data.scorecard_data.size() <= 1000000))
-        // Phase 3.1a sharing fields (all optional). scorerUids:
-        // a list of at most 10 uids, aggregate-bounded via
-        // join() (10 uids of at most 128 chars + 9 separators
-        // = 1289 — the push_subscriptions pattern). Rules
-        // cannot iterate a list, so element typing cannot be
-        // fully expressed: join() COERCES a non-string element
-        // (e.g. a number) instead of erroring (verified against
-        // the emulator, Phase 3.1a rules tests). That is safe
-        // here because admission uses `in`, which is
-        // type-strict — a numeric element never equals a string
-        // uid, so it can never admit anyone; it is inert data,
-        // and the app-side writers only ever write strings.
-        && (!('scorerUids' in data) || (data.scorerUids is list && data.scorerUids.size() <= 10 && data.scorerUids.join(' ').size() <= 1289))
-        && (!('activeScorerUid' in data) || data.activeScorerUid == null || (data.activeScorerUid is string && data.activeScorerUid.size() >= 1 && data.activeScorerUid.size() <= 128))
-        && (!('activeScorerClaimedAt' in data) || data.activeScorerClaimedAt == null || (data.activeScorerClaimedAt is string && data.activeScorerClaimedAt.size() <= 50))
+        // Wave R2: scorerUids / activeScorerUid /
+        // activeScorerClaimedAt are NOT admitted here any more —
+        // they live on matches/{id}/sharing/state (see
+        // isValidSharingState). A pre-migration document still
+        // carrying them at the top level fails hasOnly on ANY
+        // update until the owner's client migrates it (subdoc
+        // write + deleteField of the three keys), which is the
+        // intended forcing function: the migration write itself
+        // produces a document without the keys, so it is the
+        // one update that always passes.
         && data.createdAt is string
         && data.createdAt.size() <= 50
         && data.updatedAt is string
@@ -163,11 +312,20 @@ service cloud.firestore {
     // Shared public cricket matches for spectators & live broadcast
     match /matches/{matchId} {
       // 1. Read: Public match data readable by spectators; private
-      // matches restricted to the owner and (Phase 3.1a) the
-      // co-scorers the owner has listed in scorerUids.
-      allow read: if resource.data.isPublic == true
+      // matches restricted to the owner and (Phase 3.1a, Wave R2)
+      // the co-scorers listed on the sharing/state subdocument.
+      // get and list are split deliberately: scorer membership
+      // costs a cross-document get() per candidate document, and
+      // no client flow LISTS matches as a scorer — shared-match
+      // discovery runs over the sharing collection group (see
+      // the subdoc's list rule) and then fetches each match by
+      // get(). List queries stay provable from the query alone
+      // (public, or owner via userId == uid).
+      allow get: if resource.data.isPublic == true
         || isOwner(resource.data.userId)
-        || isListedScorer(resource.data);
+        || isListedScorerOfMatch(matchId);
+      allow list: if resource.data.isPublic == true
+        || isOwner(resource.data.userId);
 
       // 2. Create: Authenticated users can only create matches they own with valid schema & id match
       allow create: if isOwner(request.resource.data.userId)
@@ -175,32 +333,203 @@ service cloud.firestore {
         && isValidMatch(request.resource.data);
 
       // 3. Update: the owner may update freely (ownership, id and
-      // createdAt immutable). Phase 3.1a: a listed scorer may also
-      // update under the SAME schema validation, with three extra
-      // constraints — ownership/id/createdAt immutable for them
-      // too; scorerUids byte-identical (only the owner manages
-      // the list); and the scoring claim may only be left
-      // untouched or taken for themself (clearing it to null, or
-      // handing it to someone else, is owner-only). .get() with a
-      // default reads absent sharing keys as empty/null so
-      // pre-sharing documents compare cleanly.
+      // createdAt immutable). A listed scorer (per the sharing
+      // subdocument) may also update under the SAME schema
+      // validation, with ownership/id/createdAt immutable for
+      // them too and isPublic pinned unchanged (visibility is
+      // the owner's call alone — flipping a private match public
+      // would world-expose the full scorecard). Audit 2026-12-05
+      // #4 as widened by Wave R2: EVERY other mutable field is
+      // claim-gated — a scorer write may change content only
+      // while holding the scoring claim on the subdocument, or
+      // change nothing at all (scorerMatchWriteRespectsClaim).
+      // The scorer list and the claim itself are no longer on
+      // this document at all; they move only through the
+      // sharing/state rules below.
       allow update: if (isOwner(resource.data.userId)
           && request.resource.data.userId == resource.data.userId
           && request.resource.data.id == resource.data.id
           && request.resource.data.createdAt == resource.data.createdAt
           && isValidMatch(request.resource.data))
-        || (isListedScorer(resource.data)
+        || (isListedScorerOfMatch(matchId)
           && request.resource.data.userId == resource.data.userId
           && request.resource.data.id == resource.data.id
           && request.resource.data.createdAt == resource.data.createdAt
-          && request.resource.data.get('scorerUids', []) == resource.data.get('scorerUids', [])
-          && (request.resource.data.get('activeScorerUid', null) == resource.data.get('activeScorerUid', null)
-              || request.resource.data.get('activeScorerUid', null) == request.auth.uid)
+          && request.resource.data.isPublic == resource.data.isPublic
+          && scorerMatchWriteRespectsClaim(matchId)
           && isValidMatch(request.resource.data));
 
       // 4. Delete: Only owner can delete their match (a listed
       // scorer can never delete, Phase 3.1a included)
       allow delete: if isOwner(resource.data.userId);
+
+      // 5. Sharing state (Wave R2): matches/{matchId}/sharing/state
+      // — the single document holding scorerUids, the scoring
+      // claim, and the invite-join pair (inviteToken/joinToken).
+      //
+      // READ: the parent match's owner, or a uid listed in the
+      // document itself. A not-yet-existing state document reads
+      // as denied for everyone except the parent owner (whose
+      // get() on the parent match proves the branch without
+      // touching `resource`) — clients treat a failed/absent
+      // read as "no sharing", the pre-sharing behaviour. LIST is
+      // membership-only: shared-match discovery is a collection
+      // -group query `where scorerUids array-contains uid`,
+      // which this branch proves from the query alone; the
+      // owner never lists states (they know their match ids).
+      //
+      // WRITE: the parent owner may write any valid state
+      // (subject to the joinToken discipline below). A listed
+      // scorer may move ONLY the claim fields — the list and
+      // inviteToken are byte-identical, and the claim may be
+      // left untouched or taken for themself (clearing it, or
+      // handing it to someone else, is owner-only — the R1
+      // claim semantics, relocated). Plus the JOIN branch:
+      //
+      // INVITE JOIN (audit #12 backend, rules-only — Spark has
+      // no Cloud Functions): the owner generates inviteToken
+      // (client-side, ≥128-bit random) onto this document. A
+      // signed-in user who is NOT listed joins with ONE blind
+      // updateDoc — { scorerUids: arrayUnion(ownUid), joinToken:
+      // <token from the link> } — never reading the document.
+      // The branch admits it iff the stored inviteToken exists
+      // and the presented joinToken equals it, the ONLY affected
+      // keys are scorerUids + joinToken, and scorerUids gains
+      // exactly the caller's uid (size +1, ≤ 10, every prior
+      // member retained). A join against a match with no state
+      // document (hence no token) is impossible — updateDoc
+      // fails not-found and the client reports "invalid link",
+      // which is correct: there is nothing to join.
+      // TRADEOFF (accepted, documented): listed scorers can
+      // READ inviteToken, so any of them could share the invite
+      // link too; the owner revokes by ROTATING the token
+      // (rotation keeps existing scorers — it only retires the
+      // link). joinToken is the joiner's proof, written only by
+      // the join branch; non-join writes may leave it unchanged
+      // or clear it, never set it (joinTokenUnchangedOrCleared),
+      // so the last join stays visible until the next sharing
+      // write — the client's sharing writes always clear it.
+      match /sharing/{stateDoc} {
+        allow get: if stateDoc == 'state'
+          && (isMatchDocOwner(matchId)
+              || (resource != null
+                  && isAuthenticated()
+                  && (request.auth.uid in resource.data.get('scorerUids', []))));
+        allow list: if stateDoc == 'state'
+          && isAuthenticated()
+          && (request.auth.uid in resource.data.get('scorerUids', []));
+
+        allow create: if stateDoc == 'state'
+          && isMatchDocOwner(matchId)
+          && isValidSharingState(request.resource.data)
+          && !('joinToken' in request.resource.data);
+
+        allow update: if stateDoc == 'state'
+          && isValidSharingState(request.resource.data)
+          && (
+            // Parent owner: any valid state; joinToken may only
+            // be left unchanged or cleared, never set.
+            (isMatchDocOwner(matchId) && joinTokenUnchangedOrCleared())
+            // Listed scorer: claim fields only (see header).
+            || (isAuthenticated()
+                && (request.auth.uid in resource.data.get('scorerUids', []))
+                && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['scorerUids', 'inviteToken'])
+                && joinTokenUnchangedOrCleared()
+                && (request.resource.data.get('activeScorerUid', null) == resource.data.get('activeScorerUid', null)
+                    || request.resource.data.get('activeScorerUid', null) == request.auth.uid))
+            // Invite join: one blind write (see header).
+            || (isAuthenticated()
+                && ('inviteToken' in resource.data)
+                && request.resource.data.get('joinToken', null) == resource.data.inviteToken
+                && !(request.auth.uid in resource.data.get('scorerUids', []))
+                && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['scorerUids', 'joinToken'])
+                && request.resource.data.get('scorerUids', []).size() == resource.data.get('scorerUids', []).size() + 1
+                && request.resource.data.get('scorerUids', []).size() <= 10
+                && request.resource.data.get('scorerUids', []).hasAll(resource.data.get('scorerUids', []))
+                && (request.auth.uid in request.resource.data.get('scorerUids', [])))
+          );
+
+        // Delete: parent owner only. (Deleting the parent match
+        // does not cascade; an orphaned state document whose
+        // match is gone is inert — its membership admits reads
+        // of a document that no longer exists.)
+        allow delete: if stateDoc == 'state' && isMatchDocOwner(matchId);
+      }
+
+      // 6. Event chunks (Wave Y2, audit #10):
+      // matches/{matchId}/eventChunks/{chunkId} — the match's
+      // ball-by-ball event log, sliced by version range (see
+      // isValidEventChunk). The match document went LIGHT in
+      // Y2; these subdocuments are where the log replicates.
+      //
+      // READ mirrors the parent match's read exactly (the
+      // chunks ARE the match's content, just relocated): public
+      // matches are readable by anyone, private ones by the
+      // owner and the listed scorers. Unlike the parent, get
+      // and list share one condition: a chunk list is always
+      // scoped to ONE known matchId (a subcollection read under
+      // a concrete parent — never a collection-group query), so
+      // the cross-document gets the scorer branch needs are
+      // provable per document here. isMatchDocOwner /
+      // isListedScorerOfMatch each cost gets on the parent /
+      // sharing state; the public branch costs one get on the
+      // parent.
+      //
+      // WRITE: the parent owner, or the listed scorer who
+      // currently holds the scoring claim (per the sharing
+      // subdocument) — the same pair that may write the match
+      // document's content under the claim model. A scorer
+      // without the claim writes nothing here, exactly as on
+      // the parent. fromVersion/toVersion are immutable on
+      // update (a chunk's range is its identity; content moves
+      // by rewriting the events list inside the same range).
+      // DELETE: the same pair — the owner clearing a match, or
+      // the claim holder whose undo emptied a range.
+      match /eventChunks/{chunkId} {
+        allow get, list: if (exists(matchDocPath(matchId)) && get(matchDocPath(matchId)).data.isPublic == true)
+          || isMatchDocOwner(matchId)
+          || isListedScorerOfMatch(matchId);
+
+        allow create: if isValidEventChunk(request.resource.data)
+          && (isMatchDocOwner(matchId)
+              || (isAuthenticated() && sharingClaimHolderUid(matchId) == request.auth.uid));
+
+        allow update: if isValidEventChunk(request.resource.data)
+          && request.resource.data.fromVersion == resource.data.fromVersion
+          && request.resource.data.toVersion == resource.data.toVersion
+          && (isMatchDocOwner(matchId)
+              || (isAuthenticated() && sharingClaimHolderUid(matchId) == request.auth.uid));
+
+        allow delete: if isMatchDocOwner(matchId)
+          || (isAuthenticated() && sharingClaimHolderUid(matchId) == request.auth.uid);
+      }
+    }
+
+    // Wave R2: collection-group LIST over the sharing states
+    // (shared-match discovery). Firestore authorizes a
+    // collection-group query ONLY against a match block whose
+    // ancestors are a recursive wildcard — the concrete
+    // matches/{matchId}/sharing/state block above governs every
+    // document operation but can never authorize the group
+    // query (verified against the emulator: the query fell
+    // through to the default deny). This companion block grants
+    // LIST alone, under the same membership condition; every
+    // other verb stays with the concrete block. There is
+    // exactly one `sharing` collection in the data model
+    // (under matches), so the wildcard ancestor is precise in
+    // practice.
+    match /{path=**}/sharing/{stateDoc} {
+      // NOTE: no stateDoc == 'state' guard here — in a
+      // collection-group LIST evaluation the document-id path
+      // variable is unbound and comparing it errors the whole
+      // evaluation (null value error; verified against the
+      // emulator). The guard is unnecessary on this verb: the
+      // concrete block above is the only write path and it
+      // admits no document id other than 'state', so a
+      // differently-named sharing document can never exist to
+      // be listed.
+      allow list: if isAuthenticated()
+        && (request.auth.uid in resource.data.get('scorerUids', []));
     }
 
     // Validates the schema, field types, and payload size bounds of cricket squad team documents
@@ -391,7 +720,15 @@ service cloud.firestore {
         && data.statusLine is string && data.statusLine.size() <= 300
         && (data.resultText == null || (data.resultText is string && data.resultText.size() <= 300))
         && data.startedAt is string && data.startedAt.size() <= 40
-        && data.updatedAtMs is number && data.updatedAtMs > 0;
+        && data.updatedAtMs is number && data.updatedAtMs > 0
+        // Audit 2026-12-05 #2: the stamp may not run ahead of
+        // the server clock. An honest publisher stamps
+        // Date.now(); the +5 min allowance absorbs device clock
+        // skew — the same bound isValidPushSubscription carries.
+        // Without it, a forged far-future updatedAtMs pinned a
+        // fake snapshot atop LIVE NOW indefinitely: readers clamp
+        // future stamps to "now", so the fake never aged out.
+        && data.updatedAtMs <= request.time.toMillis() + 300000;
     }
 
     // Live Spectating (2026-11-25): public live-match snapshots.
@@ -410,35 +747,57 @@ service cloud.firestore {
     // the owner field to remain unchanged.
     // Phase 3.1a: may this caller publish the live snapshot for
     // a match they co-score? Only when the caller is a listed
-    // scorer on the match document AND currently holds the
-    // scoring claim AND the snapshot keeps the match owner's
-    // uid as its ownerUid (the broadcast belongs to the match,
-    // not to whichever scorer currently holds the claim). The
-    // check costs ONE get() on the match document and runs
-    // only on the scorer path: the owner branch of each rule
-    // below is the left operand of the || and short-circuits,
-    // so owner publishing reads nothing extra. exists() guards
-    // the get() so a live doc for a match that has no cloud
-    // document yet fails the scorer branch closed instead of
-    // erroring the whole evaluation.
-    function isClaimHoldingScorerOf(matchData, claimedOwnerUid) {
+    // scorer on the match AND currently holds the scoring claim
+    // AND the snapshot keeps the match owner's uid as its
+    // ownerUid (the broadcast belongs to the match, not to
+    // whichever scorer currently holds the claim). Wave R2:
+    // membership and the claim are read from the sharing/state
+    // SUBDOCUMENT (isListedScorerOfMatch / sharingClaimHolderUid)
+    // and the owner identity from the match document — two
+    // get()s, on the scorer path only: the owner branch of each
+    // rule below is the left operand of the || and
+    // short-circuits, so owner publishing reads nothing extra.
+    // exists() guards fail the scorer branch closed (never
+    // error the evaluation) when either document is absent.
+    function isClaimHoldingScorerOf(matchId, claimedOwnerUid) {
       return isAuthenticated()
-        && ('scorerUids' in matchData)
-        && (request.auth.uid in matchData.scorerUids)
-        && matchData.get('activeScorerUid', null) == request.auth.uid
-        && matchData.userId == claimedOwnerUid;
+        && exists(matchDocPath(matchId))
+        && get(matchDocPath(matchId)).data.userId == claimedOwnerUid
+        && isListedScorerOfMatch(matchId)
+        && sharingClaimHolderUid(matchId) == request.auth.uid;
     }
 
     match /live_matches/{matchId} {
       allow read: if true;
+      // Audit 2026-12-05 #3 (broadcast squatting): previously ANY
+      // signed-in user could pre-create the live document for a
+      // matchId they had learned (public matches and shared live
+      // links expose it) under their own uid; the real publisher's
+      // first write then evaluated as a foreign update and was
+      // denied — that match could never broadcast, and recovery
+      // needed console access. Now, when the match document
+      // EXISTS in the cloud, it alone decides who may open its
+      // broadcast: its owner, or a listed scorer holding the
+      // scoring claim. When no match document exists yet, the
+      // previous behaviour stands — an offline-first publisher
+      // may go live before the match's first sync and simply
+      // asserts the snapshot is theirs. RESIDUAL: that branch
+      // cannot distinguish the true owner from a stranger who
+      // learned an as-yet-unsynced matchId; in practice matchIds
+      // become learnable only once a match is public or shared,
+      // i.e. once it exists in the cloud and the gated branch
+      // governs. The exists-branch costs ONE get() on the match
+      // document; the no-document branch performs none, and the
+      // update rule below keeps its get-free owner path.
       allow create: if isAuthenticated()
         && request.resource.data.matchId == matchId
         && isValidLiveMatch(request.resource.data)
-        && (request.auth.uid == request.resource.data.ownerUid
+        && ((request.auth.uid == request.resource.data.ownerUid
+             && !exists(/databases/$(database)/documents/matches/$(matchId)))
             || (exists(/databases/$(database)/documents/matches/$(matchId))
-                && isClaimHoldingScorerOf(
-                     get(/databases/$(database)/documents/matches/$(matchId)).data,
-                     request.resource.data.ownerUid)));
+                && ((get(/databases/$(database)/documents/matches/$(matchId)).data.userId == request.auth.uid
+                     && request.auth.uid == request.resource.data.ownerUid)
+                    || isClaimHoldingScorerOf(matchId, request.resource.data.ownerUid))));
       allow update: if isAuthenticated()
         && request.resource.data.matchId == matchId
         && isValidLiveMatch(request.resource.data)
@@ -446,9 +805,7 @@ service cloud.firestore {
              && request.auth.uid == request.resource.data.ownerUid)
             || (request.resource.data.ownerUid == resource.data.ownerUid
                 && exists(/databases/$(database)/documents/matches/$(matchId))
-                && isClaimHoldingScorerOf(
-                     get(/databases/$(database)/documents/matches/$(matchId)).data,
-                     request.resource.data.ownerUid)));
+                && isClaimHoldingScorerOf(matchId, request.resource.data.ownerUid)));
       allow delete: if isAuthenticated()
         && request.auth.uid == resource.data.ownerUid;
 
@@ -482,7 +839,7 @@ service cloud.firestore {
     // programme Phase 5, 2026-12-01; encrypted model — Bug Hunt 5
     // fix wave P, 2026-12-03). ONE document per subscription,
     // id = sha256 of the endpoint, holding ONLY { topics, enc,
-    // updatedAtMs }: the topics (needed by the server-side
+    // updatedAtMs } plus the optional Wave S `lang`: the topics (needed by the server-side
     // fan-out) and `enc` — the endpoint + keys encrypted by the
     // subscriber's own client to the send route's RSA public key
     // (hybrid AES-GCM-256 + RSA-OAEP-SHA-256), which only the
@@ -505,7 +862,7 @@ service cloud.firestore {
     // and updatedAtMs may not run ahead of the server clock —
     // the same treatment the viewers heartbeat gets.
     function isValidPushSubscription(data) {
-      return data.keys().hasOnly(['topics', 'enc', 'updatedAtMs'])
+      return data.keys().hasOnly(['topics', 'enc', 'updatedAtMs', 'lang'])
         && data.topics is list
         && data.topics.size() <= 20
         && data.topics.join(' ').size() <= 1819
@@ -514,7 +871,11 @@ service cloud.firestore {
         && data.enc.size() <= 4096
         && data.updatedAtMs is number
         && data.updatedAtMs > 0
-        && data.updatedAtMs <= request.time.toMillis() + 300000;
+        && data.updatedAtMs <= request.time.toMillis() + 300000
+        // Wave S #15: optional recipient language for the send
+        // route's server-side templates — absent (pre-Wave-S
+        // documents) or exactly 'en' / 'bn'; anything else denies.
+        && (!('lang' in data) || (data.lang is string && (data.lang == 'en' || data.lang == 'bn')));
     }
 
     // Web Push subscriptions: one document per browser

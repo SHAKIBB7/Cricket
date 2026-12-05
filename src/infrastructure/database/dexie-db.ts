@@ -61,11 +61,37 @@ export interface SyncQueueRecord {
   schemaVersion?: number;
   userId?: string | null;
   deviceId?: string;
+  /**
+   * Wave Y1 (audit #7): ISO timestamps of the AUTOMATIC revivals
+   * of a parked FAILED op (SyncEngine.autoReviveFailedOps). The
+   * rolling-24h budget is computed from this list, so no schema
+   * version bump is needed — the field is optional, unindexed,
+   * and absent on every op queued by older builds (treated as
+   * "never auto-revived"). Manual retryFailed() clears it.
+   */
+  autoReviveAts?: string[];
 }
 
 export interface AppMetadataRecord {
   key: string;
   value: any;
+  updatedAt: string;
+}
+
+/**
+ * Wave Y2 (audit #10): per-match chunked-sync bookkeeping.
+ * One row per match whose event log this device has pushed to
+ * Firestore in chunked form: the checksums of the eventChunks
+ * documents as last successfully uploaded by THIS device, keyed
+ * by chunkId (v000000, v000100, …). SyncEngine recomputes every
+ * chunk's checksum each push cycle and uploads only the chunks
+ * whose checksum differs from the stored one. Device-local by
+ * design — a device with no row simply uploads all chunks on
+ * its first push. See infrastructure/sync/eventChunks.ts.
+ */
+export interface SyncMetaRecord {
+  matchId: string;
+  chunkChecksums: Record<string, string>;
   updatedAt: string;
 }
 
@@ -78,6 +104,7 @@ export class CricScorerProDatabase extends Dexie {
   sync_queue!: Table<SyncQueueRecord, string>;
   app_metadata!: Table<AppMetadataRecord, string>;
   grounds!: Table<CricketGround, string>;
+  sync_meta!: Table<SyncMetaRecord, string>;
 
   constructor() {
     super('CricScorerPro_v2');
@@ -156,6 +183,24 @@ export class CricScorerProDatabase extends Dexie {
             team.players = normalizeTeamPlayers(team.players);
           });
       });
+
+    // Schema Version 5 (Wave Y2: chunked event sync metadata)
+    // Additive only: one new store holding per-match event-chunk
+    // checksums (see SyncMetaRecord). No existing store changes
+    // shape and no data migration is needed — a device with no
+    // sync_meta rows behaves exactly as before and simply
+    // uploads every chunk on its first Y2 push.
+    this.version(5).stores({
+      matches: 'id, status, currentInnings, syncStatus, groundId, updatedAt, createdAt',
+      match_events: 'eventId, matchId, version, timestamp, type, [matchId+version]',
+      teams: 'id, name, syncStatus, createdAt',
+      tournaments: 'id, name, format, syncStatus, createdAt',
+      user_profile: 'id, email',
+      sync_queue: 'clientOpId, operationType, status, createdAt, entityId, [status+createdAt]',
+      app_metadata: 'key, updatedAt',
+      grounds: 'id, name, googlePlaceId, createdAt, updatedAt',
+      sync_meta: 'matchId',
+    });
   }
 }
 

@@ -269,10 +269,13 @@ describe('Over Deliveries, Bowler Recent Balls & Dot Ball Display Suite', () => 
     });
 
     it('ensures multi-character deliveries adapt min-width with padding without clipping', () => {
-      // isMultiChar handles tokens like Wd, Nb, Nb4, Out
+      // isMultiChar handles tokens like Wd, Nb, Nb4, Out.
+      // Wave U2 (#17) pin update: the 32/36px minimums became the
+      // uniform 44px touch-target minimum (min-w-11) — the intent
+      // (multi-char pills get a min-width + padding) is unchanged,
+      // the value now meets the 44px target guideline.
       expect(pageContent).toContain('isMultiChar');
-      expect(pageContent).toContain('min-w-[32px]');
-      expect(pageContent).toContain('min-w-[36px]');
+      expect(pageContent).toContain('min-w-11');
     });
 
     it('ensures clean 1px border without conflicting ring overlays in delivery badges', () => {

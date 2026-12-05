@@ -5,9 +5,26 @@
  * and app metadata storage for resilient offline-first operation.
  */
 
-import { db } from '../database/dexie-db';
+import { db, type SavedTeam } from '../database/dexie-db';
 import { normalizeTeamPlayers } from '@/domain/teams/playerIdentity';
+import type {
+  CricketGround,
+  DomainEvent,
+  MatchScorecard,
+} from '@/domain/cricket/types';
+import type { Tournament } from '@/domain/tournament/types';
 import { downloadBlob } from '@/lib/download';
+import {
+  clampRecordTimestamps,
+  isRecordLike,
+  isValidBackupEvent,
+  isValidBackupGround,
+  isValidBackupMatch,
+  isValidBackupTeam,
+  isValidBackupTournament,
+  recordUidOf,
+  stripEmbeddedSharingFields,
+} from './backupRecords';
 
 export interface StorageEstimateResult {
   supported: boolean;
@@ -278,25 +295,29 @@ export class StorageManagerService {
    * user is shown is exactly what will be enforced. Throws with a
    * user-readable message on any problem.
    */
-  /** D-11: every restorable record needs a non-empty string id
-   * (the same filter the Drive restore applies). */
-  private static hasUsableId(record: any): boolean {
-    return (
-      !!record &&
-      typeof record === 'object' &&
-      typeof record.id === 'string' &&
-      record.id.trim() !== ''
-    );
-  }
-
-  private static isStringField(record: any, field: string): boolean {
-    return typeof record?.[field] === 'string';
-  }
+  /**
+   * Wave Y1 (audit #24): backups larger than this are rejected
+   * at parse entry — a legitimate full-career export is a few
+   * MB of JSON; anything past 25 MB is a corrupt file or an
+   * abuse attempt, and parsing it costs real memory on a phone.
+   * The file picker enforces the same cap before reading.
+   */
+  static readonly MAX_BACKUP_BYTES = 25 * 1024 * 1024;
 
   private static parseBackup(jsonString: string): {
-    matches: any[]; matchEvents: any[]; teams: any[]; tournaments: any[]; grounds: any[];
+    matches: MatchScorecard[]; matchEvents: DomainEvent[]; teams: SavedTeam[];
+    tournaments: Tournament[]; grounds: CricketGround[];
     version: string; exportedAt?: string; droppedRecords: number;
   } {
+    const byteLength =
+      typeof TextEncoder !== 'undefined'
+        ? new TextEncoder().encode(jsonString).length
+        : jsonString.length;
+    if (byteLength > this.MAX_BACKUP_BYTES) {
+      throw new Error(
+        `Backup file is too large (${Math.round(byteLength / (1024 * 1024))} MB). Backups over 25 MB cannot be restored.`,
+      );
+    }
     const data = JSON.parse(jsonString);
 
     if (!data || typeof data !== 'object') {
@@ -332,8 +353,20 @@ export class StorageManagerService {
     // per-type sanity checks are dropped and counted; the
     // restore dialog's counts (peek shares this parser) then
     // reflect what will actually be restored.
+    // Wave Y1 (audit #24): the per-type checks are now the
+    // structural schema guards in backupRecords.ts — core
+    // fields must be present AND correctly typed (a match whose
+    // totalOvers is a string, an event whose type is outside
+    // the DomainEventType union or whose payload is not an
+    // object, are dropped, not stored). Kept records are then
+    // SANITISED: timestamps clamped to the import instant (a
+    // future-dated shared backup must not outrank the
+    // recipient's newer local records in merge mode) and, for
+    // matches, embedded sharing fields stripped (cloud sharing
+    // truth is the sharing/state subdocument; a file must never
+    // install a scorer list or a claim).
     let droppedRecords = 0;
-    const keepValid = (records: any[], isValid: (r: any) => boolean): any[] => {
+    const keepValid = <T>(records: unknown[], isValid: (r: unknown) => r is T): T[] => {
       const kept = records.filter(isValid);
       droppedRecords += records.length - kept.length;
       return kept;
@@ -351,21 +384,21 @@ export class StorageManagerService {
     // branch restored as a standalone "(Local Conflict)" record
     // and was queued for upload. The drop now covers all four
     // types (the Drive restore filters identically).
-    const conflictIdsOf = (records: any[]): Set<string> =>
+    const conflictIdsOf = (records: unknown[]): Set<string> =>
       new Set(
         records
           .filter(
-            (r: any) =>
-              r &&
+            (r): r is { id: string; syncStatus?: string } =>
+              isRecordLike(r) &&
               typeof r.id === 'string' &&
               (r.id.includes('_local_conflict_') || r.syncStatus === 'CONFLICT'),
           )
-          .map((r: any) => r.id as string),
+          .map((r) => r.id),
       );
-    const rawMatchesForImport = Array.isArray(data.matches) ? data.matches : [];
-    const rawTeamsForImport = Array.isArray(data.teams) ? data.teams : [];
-    const rawTournamentsForImport = Array.isArray(data.tournaments) ? data.tournaments : [];
-    const rawGroundsForImport = Array.isArray(data.grounds) ? data.grounds : [];
+    const rawMatchesForImport: unknown[] = Array.isArray(data.matches) ? data.matches : [];
+    const rawTeamsForImport: unknown[] = Array.isArray(data.teams) ? data.teams : [];
+    const rawTournamentsForImport: unknown[] = Array.isArray(data.tournaments) ? data.tournaments : [];
+    const rawGroundsForImport: unknown[] = Array.isArray(data.grounds) ? data.grounds : [];
     const conflictMatchIds = conflictIdsOf(rawMatchesForImport);
     const conflictTeamIds = conflictIdsOf(rawTeamsForImport);
     const conflictTournamentIds = conflictIdsOf(rawTournamentsForImport);
@@ -376,28 +409,35 @@ export class StorageManagerService {
       conflictTournamentIds.size +
       conflictGroundIds.size;
 
+    const nowIso = new Date().toISOString();
+    const matches = keepValid(rawMatchesForImport, isValidBackupMatch)
+      .filter((r) => !conflictMatchIds.has(r.id))
+      .map((r) => clampRecordTimestamps(stripEmbeddedSharingFields(r), nowIso));
+    const teams = keepValid(rawTeamsForImport, isValidBackupTeam)
+      .filter((r) => !conflictTeamIds.has(r.id))
+      .map((r) => clampRecordTimestamps(r, nowIso));
+    const tournaments = keepValid(rawTournamentsForImport, isValidBackupTournament)
+      .filter((r) => !conflictTournamentIds.has(r.id))
+      .map((r) => clampRecordTimestamps(r, nowIso));
+    const grounds = keepValid(rawGroundsForImport, isValidBackupGround)
+      .filter((r) => !conflictGroundIds.has(r.id))
+      .map((r) => clampRecordTimestamps(r, nowIso));
+
     return {
-      matches: keepValid(rawMatchesForImport, (r) =>
-        this.hasUsableId(r) && this.isStringField(r, 'teamA') && this.isStringField(r, 'teamB')
-        && !conflictMatchIds.has(r.id)),
+      matches,
       // Bug hunt 2026-11-26 D-M9: matchEvents were the one payload
       // array D-11 never validated — a non-array member (or an
       // event with no ids) went straight into Dexie and the engine
-      // replay on top of it. Same minimal predicate as the Drive
-      // restore's validMatchEvents; events of dropped conflict
-      // branches go with their match (D-L4).
-      matchEvents: keepValid(Array.isArray(data.matchEvents) ? data.matchEvents : [], (e) =>
-        e && typeof e === 'object' && typeof e.eventId === 'string' && typeof e.matchId === 'string'
-        && !conflictMatchIds.has(e.matchId)),
-      teams: keepValid(rawTeamsForImport, (r) =>
-        this.hasUsableId(r) && this.isStringField(r, 'name')
-        && !conflictTeamIds.has(r.id)),
-      tournaments: keepValid(rawTournamentsForImport, (r) =>
-        this.hasUsableId(r) && this.isStringField(r, 'name') && Array.isArray(r.teams)
-        && !conflictTournamentIds.has(r.id)),
-      grounds: keepValid(rawGroundsForImport, (r) =>
-        this.hasUsableId(r) && this.isStringField(r, 'name')
-        && !conflictGroundIds.has(r.id)),
+      // replay on top of it. Wave Y1: the guard is now the full
+      // event schema (ids + known type + object payload); events
+      // of dropped conflict branches go with their match (D-L4).
+      matchEvents: keepValid(
+        Array.isArray(data.matchEvents) ? data.matchEvents : [],
+        isValidBackupEvent,
+      ).filter((e) => !conflictMatchIds.has(e.matchId)),
+      teams,
+      tournaments,
+      grounds,
       version: data.version,
       exportedAt: typeof data.exportedAt === 'string' ? data.exportedAt : undefined,
       droppedRecords,
@@ -414,6 +454,10 @@ export class StorageManagerService {
     error?: string;
     version?: string;
     exportedAt?: string;
+    /** Wave Y1 (audit #24): records parse-time validation will
+     * drop — the restore dialog surfaces this next to the kept
+     * counts so a trimmed import is never a silent surprise. */
+    dropped?: number;
     counts?: { matches: number; matchEvents: number; teams: number; tournaments: number; grounds: number };
   } {
     try {
@@ -422,6 +466,7 @@ export class StorageManagerService {
         ok: true,
         version: data.version,
         exportedAt: data.exportedAt,
+        dropped: data.droppedRecords,
         counts: {
           matches: data.matches.length,
           matchEvents: data.matchEvents.length,
@@ -501,7 +546,7 @@ export class StorageManagerService {
           ...data.grounds,
         ];
         for (const record of allRestoredRecords) {
-          const recordUid = (record as any)?.userId || (record as any)?.user_id;
+          const recordUid = recordUidOf(record);
           if (recordUid && recordUid !== expectedUserUid) {
             return {
               success: false,
@@ -522,11 +567,11 @@ export class StorageManagerService {
       // device forever while claiming it was safe. Written
       // records are queued for sync after the transaction
       // (enqueueRestoredForSync).
-      const pendingMatches = data.matches.map((m: any) => ({ ...m, syncStatus: 'PENDING' }));
-      const pendingTeams = data.teams.map((t: any) => ({ ...t, syncStatus: 'PENDING' }));
-      const pendingTournaments = data.tournaments.map((t: any) => ({ ...t, syncStatus: 'PENDING' }));
-      const pendingGrounds = data.grounds.map((g: any) => ({ ...g, syncStatus: 'PENDING' }));
-      const written: { matches: any[]; teams: any[]; tournaments: any[]; grounds: any[] } = {
+      const pendingMatches: MatchScorecard[] = data.matches.map((m) => ({ ...m, syncStatus: 'PENDING' as const }));
+      const pendingTeams: SavedTeam[] = data.teams.map((t) => ({ ...t, syncStatus: 'PENDING' as const }));
+      const pendingTournaments: Tournament[] = data.tournaments.map((t) => ({ ...t, syncStatus: 'PENDING' as const }));
+      const pendingGrounds: CricketGround[] = data.grounds.map((g) => ({ ...g, syncStatus: 'PENDING' as const }));
+      const written: { matches: MatchScorecard[]; teams: SavedTeam[]; tournaments: Tournament[]; grounds: CricketGround[] } = {
         matches: [],
         teams: [],
         tournaments: [],
@@ -602,8 +647,8 @@ export class StorageManagerService {
         const matchResult = await mergeInto(db.matches, pendingMatches);
         written.matches = matchResult.written;
         restoredMatches = matchResult.written.length;
-        const writtenMatchIds = new Set(matchResult.written.map((m: any) => m.id));
-        const eventsToWrite = data.matchEvents.filter((e: any) => writtenMatchIds.has(e.matchId));
+        const writtenMatchIds = new Set(matchResult.written.map((m) => m.id));
+        const eventsToWrite = data.matchEvents.filter((e) => writtenMatchIds.has(e.matchId));
         if (eventsToWrite.length > 0) await db.match_events.bulkPut(eventsToWrite);
 
         // Correctness audit finding 6 (2026-11-11): converge
@@ -634,7 +679,7 @@ export class StorageManagerService {
           }
         }
 
-        const teamResult = await mergeInto(db.teams, pendingTeams, (record: any, local: any) => ({
+        const teamResult = await mergeInto(db.teams, pendingTeams, (record, local) => ({
           ...record,
           players: normalizeTeamPlayers(record.players, local?.players),
         }));
@@ -689,10 +734,10 @@ export class StorageManagerService {
    * failure must never fail a completed restore.
    */
   private static async enqueueRestoredForSync(written: {
-    matches: any[];
-    teams: any[];
-    tournaments: any[];
-    grounds: any[];
+    matches: MatchScorecard[];
+    teams: SavedTeam[];
+    tournaments: Tournament[];
+    grounds: CricketGround[];
   }): Promise<void> {
     const total =
       written.matches.length +

@@ -27,6 +27,9 @@ interface PendingImport {
   jsonString: string;
   fileName: string;
   exportedAt?: string;
+  /** Wave Y1 (audit #24): records validation dropped — shown
+   * in the confirm dialog so the trim is never silent. */
+  dropped: number;
   counts: { matches: number; matchEvents: number; teams: number; tournaments: number; grounds: number };
 }
 
@@ -81,6 +84,13 @@ export function LocalFileBackupSection({ onRestoreComplete, onNotify }: LocalFil
     event.target.value = ''; // allow picking the same file again
     if (!file) return;
     setErrorNotice(null);
+    // Wave Y1 (audit #24): reject oversized files before reading
+    // them into memory — parseBackup enforces the same cap for
+    // every other caller.
+    if (file.size > StorageManagerService.MAX_BACKUP_BYTES) {
+      handleNotify('error', t('fb_err_too_large', 'That backup file is too large (over 25 MB) to restore.'));
+      return;
+    }
     let text: string;
     try {
       text = await readFileText(file);
@@ -98,6 +108,7 @@ export function LocalFileBackupSection({ onRestoreComplete, onNotify }: LocalFil
       jsonString: text,
       fileName: file.name,
       exportedAt: peek.exportedAt,
+      dropped: peek.dropped ?? 0,
       counts: peek.counts,
     });
   };
@@ -260,6 +271,11 @@ export function LocalFileBackupSection({ onRestoreComplete, onNotify }: LocalFil
                 {pendingImport.counts.teams} {t('fb_squads', 'squads')} · {pendingImport.counts.tournaments} {t('fb_tournaments', 'tournaments')} ·{' '}
                 {pendingImport.counts.grounds} {t('fb_venues', 'venues')}
               </p>
+              {pendingImport.dropped > 0 && (
+                <p className="text-[12px] leading-relaxed text-amber-600 dark:text-amber-400">
+                  {pendingImport.dropped} {t('fb_dropped_invalid', 'invalid record(s) in the file were dropped as unsafe')}
+                </p>
+              )}
               <p className="text-[12px] leading-relaxed">
                 {t('fb_choose_restore', 'Choose how you want to restore this archive into your local IndexedDB storage:')}
               </p>

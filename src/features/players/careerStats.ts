@@ -597,13 +597,52 @@ export function findCareerPlayer(
 
 // ── Async loaders (the only storage-touching functions) ──────────
 
+/**
+ * Wave P (audit #22): session-level memo for the career
+ * aggregation. loadCareerPlayers used to deserialize EVERY stored
+ * scorecard on every mount of /players, /teams, /analytics and
+ * /players/[playerKey]. The cache is keyed by a cheap archive
+ * fingerprint — match count + newest match updatedAt (an
+ * index-only scan, no scorecard is read) plus the squad-sized
+ * teams table's count + newest stamp. Every local write path
+ * bumps the record's updatedAt (MatchRepository.saveMatch stamps
+ * it unconditionally) and every delete/import changes a count, so
+ * any archive change moves the fingerprint and forces exactly one
+ * recompute; an unchanged archive returns the cached aggregation.
+ * The fingerprint is taken BEFORE the full load: a write landing
+ * mid-load stores fresh data under the pre-write fingerprint, and
+ * the next call's fingerprint differs and recomputes — the cache
+ * can be briefly stale within one call, never across calls.
+ */
+interface CareerCacheEntry {
+  fingerprint: string;
+  players: CareerPlayer[];
+}
+let careerCache: CareerCacheEntry | null = null;
+
+/** Test seam: drop the session cache (production code never needs
+ * to — the fingerprint invalidates it). */
+export function clearCareerPlayersCache(): void {
+  careerCache = null;
+}
+
 export async function loadCareerPlayers(): Promise<CareerPlayer[]> {
   const { MatchRepository, FeatureHubRepository } = await loadRepositories();
+  const [matchFp, teamsFp] = await Promise.all([
+    MatchRepository.getArchiveFingerprint(),
+    FeatureHubRepository.getTeamsFingerprint(),
+  ]);
+  const fingerprint = `m${matchFp.count}@${matchFp.maxUpdatedAt}|t${teamsFp.count}@${teamsFp.maxUpdatedAt}`;
+  if (careerCache && careerCache.fingerprint === fingerprint) {
+    return careerCache.players;
+  }
   const [matches, teams] = await Promise.all([
     MatchRepository.getAllMatches(),
     FeatureHubRepository.loadTeams(),
   ]);
-  return sortCareerPlayers(aggregateCareers(matches, teams));
+  const players = sortCareerPlayers(aggregateCareers(matches, teams));
+  careerCache = { fingerprint, players };
+  return players;
 }
 
 export async function loadCareerPlayer(

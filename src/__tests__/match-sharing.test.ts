@@ -235,6 +235,10 @@ describe('MatchSharingService', () => {
     expect(sharing).toHaveLength(1);
     expect(sharing[0].payload.scorerUids).toEqual([SCORER]);
     expect(sharing[0].payload.activeScorerUid).toBe(null);
+    // Wave R2: the op also carries the owner's uid so the sync
+    // execution can gate its migration cleanup (owner-only
+    // deleteField of the legacy top-level keys).
+    expect(sharing[0].payload.ownerUid).toBe(OWNER);
     // P3-H1 provenance: the op is stamped with the ACTOR's uid.
     expect(sharing[0].entityId).toBe('match_sharing_test');
   });

@@ -25,6 +25,7 @@ import { predictChaseWinPct, predictInnings1WinPct } from './winPredictor';
 import {
   buildCommentary,
   type CommentaryBallContext,
+  type CommentaryBallPayload,
   type CommentaryKind,
 } from './commentary';
 import { isBowlerCredited } from '../cricket/dismissals';
@@ -34,6 +35,210 @@ import { getBattedPlayers, getDidNotBatNames } from '../cricket/battingCard';
 import { teamPlayerNames } from '../teams/playerIdentity';
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
+
+/* ------------------------------------------------------------------ */
+/* Wave P (audit #21): per-ball feed/commentary derivation cache.    */
+/*                                                                    */
+/* buildLiveSnapshot re-derives the whole ball-by-ball feed and the */
+/* EN+BN commentary from the full event log on EVERY publish —      */
+/* O(n) string work per publish, O(n²) across a match, for output   */
+/* that is almost entirely append-only. The string-heavy per-ball   */
+/* derivations are therefore cached at module (session) level:      */
+/*                                                                    */
+/*  - Feed text + token: pure functions of ONE event's payload —    */
+/*    keyed by eventId + a payload fingerprint.                     */
+/*  - Commentary: a pure function of (payload, after-ball context), */
+/*    and the context is a pure function of the event PREFIX — so   */
+/*    the key adds a rolling prefix hash over the fingerprints of   */
+/*    every earlier event in the log. An in-place edit (Wave Y2:    */
+/*    edits replace a BALL_SCORED payload under the SAME eventId)   */
+/*    changes that event's fingerprint AND every later prefix hash, */
+/*    so the edited ball and everything downstream recompute,       */
+/*    while an append leaves every earlier key untouched. The last  */
+/*    ball's key also carries the innings-complete flag, because    */
+/*    the closing summary line attaches to it.                      */
+/*                                                                    */
+/* The fingerprint is a dual-lane numeric hash over EXACTLY the     */
+/* payload fields the three cached derivations (ballFeedText,       */
+/* ballToken, buildCommentary via replayDetail's context walk)      */
+/* read — listed explicitly in eventCacheFingerprint below. A       */
+/* JSON.stringify fingerprint was measured and rejected: it costs   */
+/* more than the string generation it saves. CONTRACT: if any of    */
+/* those derivations starts reading a new payload field, add the    */
+/* field to the fingerprint in the same change.                     */
+/*                                                                    */
+/* The scoreboard portion of the snapshot is NEVER cached — it is   */
+/* rebuilt from the replayed scorecard state on every call, exactly */
+/* as before. Cache values are treated as immutable. A fingerprint  */
+/* collision can only produce a stale TEXT line (the score itself   */
+/* is uncached); two independent 32-bit lanes make that             */
+/* vanishingly unlikely.                                            */
+/* ------------------------------------------------------------------ */
+
+function mixStr(h: number, s: string): number {
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h;
+}
+function mixNum(h: number, n: number): number {
+  return Math.imul(h ^ (n | 0), 16777619);
+}
+function mixNumB(h: number, n: number): number {
+  return Math.imul(h ^ (n | 0), 2654435761);
+}
+function mixStrB(h: number, s: string): number {
+  for (let i = s.length - 1; i >= 0; i--) {
+    h = Math.imul(h ^ s.charCodeAt(i), 2654435761);
+  }
+  return h;
+}
+
+/** One field, both lanes: a presence tag, then the value. */
+function mixField(h: { a: number; b: number }, value: unknown): void {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    h.a = mixNum(h.a, 11); h.b = mixNumB(h.b, 11);
+    h.a = mixNum(h.a, value); h.b = mixNumB(h.b, value);
+  } else if (typeof value === 'string') {
+    h.a = mixNum(h.a, 22); h.b = mixNumB(h.b, 22);
+    h.a = mixStr(h.a, value); h.b = mixStrB(h.b, value);
+  } else if (typeof value === 'boolean') {
+    h.a = mixNum(h.a, value ? 33 : 34); h.b = mixNumB(h.b, value ? 33 : 34);
+  } else {
+    h.a = mixNum(h.a, 44); h.b = mixNumB(h.b, 44);
+  }
+}
+
+/**
+ * The cache fingerprint of one event — see the contract above.
+ * Covers: the feed/token reads (isWicket, dismissalType,
+ * dismissedBatter, striker, bowler, isWide, totalRunsGained,
+ * runsScored, isNoBall, isByes, isLegByes); the commentary reads
+ * (the same, plus ballInput.* and the score/wickets stamps); and
+ * the context-walk reads that shape later balls' contexts
+ * (isLegalBall, overNumber, inningsNumber, the player-id stamps,
+ * and PENALTY_AWARDED's runs/awardedToBattingTeam). Other event
+ * types fingerprint by type + timestamp (no derivation reads
+ * their payloads).
+ */
+function eventCacheFingerprint(ev: DomainEvent): string {
+  const h = { a: 2166136261, b: 2166136261 ^ 0x9e3779b9 };
+  h.a = mixStr(h.a, ev.type);
+  h.b = mixStrB(h.b, ev.type);
+  h.a = mixNum(h.a, ev.timestamp);
+  h.b = mixNumB(h.b, ev.timestamp);
+  if (ev.type === 'BALL_SCORED') {
+    const p = ballScoredPayload(ev) as CommentaryBallPayload;
+    const bi = p.ballInput ?? {};
+    mixField(h, p.inningsNumber);
+    mixField(h, p.overNumber);
+    mixField(h, p.runsScored);
+    mixField(h, p.totalRunsGained);
+    mixField(h, p.score);
+    mixField(h, p.wickets);
+    mixField(h, p.isLegalBall);
+    mixField(h, p.isWide);
+    mixField(h, p.isNoBall);
+    mixField(h, p.isByes);
+    mixField(h, p.isLegByes);
+    mixField(h, p.isWicket);
+    mixField(h, p.dismissalType);
+    mixField(h, p.striker);
+    mixField(h, p.dismissedBatter);
+    mixField(h, p.bowler);
+    mixField(h, p.strikerPlayerId);
+    mixField(h, p.bowlerPlayerId);
+    mixField(h, p.dismissedPlayerId);
+    mixField(h, p.shotZone);
+    mixField(h, bi.runsScored);
+    mixField(h, bi.isWide);
+    mixField(h, bi.isNoBall);
+    mixField(h, bi.isByes);
+    mixField(h, bi.isLegByes);
+    mixField(h, bi.isWicket);
+    mixField(h, bi.dismissalType);
+    mixField(h, bi.fielderName);
+    mixField(h, bi.isStrikerOut);
+    mixField(h, bi.isRetiredHurt);
+    mixField(h, bi.shotZone);
+  } else if (ev.type === 'PENALTY_AWARDED') {
+    mixField(h, ev.payload?.runs);
+    mixField(h, ev.payload?.awardedToBattingTeam);
+  }
+  return `${(h.a >>> 0).toString(36)}.${(h.b >>> 0).toString(36)}`;
+}
+
+/** Per-build derivation keys, computed ONCE per buildLiveSnapshot
+ * call (one field-hash pass over the log): each event's own
+ * fingerprint, and the rolling prefix hash before it. */
+interface DerivationKeys {
+  /** fingerprintBySeq[i] = eventCacheFingerprint(events[i]). */
+  fingerprintBySeq: readonly string[];
+  /** prefixHashBySeq[i] = hash of fingerprintBySeq[0..i-1],
+   * salted with the match id. */
+  prefixHashBySeq: readonly string[];
+}
+
+function derivationKeysFor(events: DomainEvent[], salt: string): DerivationKeys {
+  const fingerprintBySeq = events.map(eventCacheFingerprint);
+  const prefixHashBySeq = new Array<string>(events.length + 1);
+  let h = { a: 2166136261, b: 2166136261 ^ 0x9e3779b9 };
+  h.a = mixStr(h.a, salt);
+  h.b = mixStrB(h.b, salt);
+  prefixHashBySeq[0] = `${(h.a >>> 0).toString(36)}.${(h.b >>> 0).toString(36)}`;
+  for (let i = 0; i < fingerprintBySeq.length; i++) {
+    h.a = mixStr(h.a, fingerprintBySeq[i]);
+    h.b = mixStrB(h.b, fingerprintBySeq[i]);
+    prefixHashBySeq[i + 1] = `${(h.a >>> 0).toString(36)}.${(h.b >>> 0).toString(36)}`;
+  }
+  return { fingerprintBySeq, prefixHashBySeq };
+}
+
+const FEED_CACHE_LIMIT = 8192;
+
+interface BallDerived {
+  text: string;
+  kind: LiveFeedItem['kind'];
+  token: string;
+}
+const ballDerivedCache = new Map<string, BallDerived>();
+const commentaryDerivationCache = new Map<string, FeedCommentary>();
+
+/** Wave P (#21) test/diagnostic seam: cache hit/miss counters and
+ * a full reset, so tests can prove the cache engages (and that an
+ * in-place edit misses). Not used by production code. */
+export const liveDerivationCacheStats = { ballHits: 0, ballMisses: 0, commentaryHits: 0, commentaryMisses: 0 };
+export function clearLiveDerivationCaches(): void {
+  ballDerivedCache.clear();
+  commentaryDerivationCache.clear();
+  liveDerivationCacheStats.ballHits = 0;
+  liveDerivationCacheStats.ballMisses = 0;
+  liveDerivationCacheStats.commentaryHits = 0;
+  liveDerivationCacheStats.commentaryMisses = 0;
+}
+
+function cacheSet<V>(cache: Map<string, V>, key: string, value: V): void {
+  if (cache.size >= FEED_CACHE_LIMIT) cache.clear();
+  cache.set(key, value);
+}
+
+/** Feed text + display token for one ball event (pure per payload);
+ * `fingerprint` is the event's per-build cache fingerprint. */
+function cachedBallDerived(ev: DomainEvent, fingerprint: string): BallDerived {
+  const key = `${ev.eventId}|${fingerprint}`;
+  const hit = ballDerivedCache.get(key);
+  if (hit) {
+    liveDerivationCacheStats.ballHits += 1;
+    return hit;
+  }
+  liveDerivationCacheStats.ballMisses += 1;
+  const p = ballScoredPayload(ev);
+  const { text, kind } = ballFeedText(p);
+  const derived: BallDerived = { text, kind, token: ballToken(p) };
+  cacheSet(ballDerivedCache, key, derived);
+  return derived;
+}
 
 /** firestore.rules caps the snapshot's string fields (teamA/B 80,
  * venue/tournamentName 120, tossText 200, formatLabel 40,
@@ -120,7 +325,8 @@ interface FeedCommentary {
 function mergedFeedItems(
   views: BallEventView[],
   penalties: PenaltyEventView[],
-  commentaryBySeq?: Map<number, FeedCommentary> | null,
+  commentaryBySeq: Map<number, FeedCommentary> | null | undefined,
+  keys: DerivationKeys,
 ): LiveFeedItem[] {
   // C-L6: penalty entries merge into the feed in log order so an
   // award explains the score jump it caused.
@@ -130,7 +336,7 @@ function mergedFeedItems(
   // of depending on concatenation order / sort stability.
   const merged: (LiveFeedItem & { seq: number })[] = [
     ...views.map((v) => {
-      const { text, kind } = ballFeedText(ballScoredPayload(v.ev));
+      const { text, kind } = cachedBallDerived(v.ev, keys.fingerprintBySeq[v.seq]);
       const item: LiveFeedItem & { seq: number } = {
         overText: v.overText,
         text,
@@ -188,11 +394,11 @@ function inningsDetail(
   inningsNumber: number,
   ctx: ReplayContext,
 ): InningsDetail {
-  const views = ballEventViews(events, inningsNumber);
+  const views = ballEventViews(events, inningsNumber, ctx.keys);
   const penalties = penaltyEventViews(events, inningsNumber);
   const replay = replayDetail(views, penalties, ctx);
   return {
-    feed: mergedFeedItems(views, penalties, replay.commentaryBySeq).slice(-400),
+    feed: mergedFeedItems(views, penalties, replay.commentaryBySeq, ctx.keys).slice(-400),
     overs: overSummaries(views, penalties),
     winPctByOver: replay.winPctByOver,
     batterOvers: replay.batterOvers,
@@ -222,6 +428,14 @@ interface ReplayContext {
   /** Phase 2.3: append the commentary's closing innings summary
    * line (the innings is concluded). */
   commentaryInningsComplete: boolean;
+  /** Wave P (#21): cache identity for this innings' commentary —
+   * match id + innings number + batting team (the context's team
+   * name feeds the commentary text). */
+  cacheSalt: string;
+  /** Wave P (#21): per-build derivation keys (per-event
+   * fingerprints + rolling prefix hashes), indexed by event
+   * position — a view's seq. See derivationKeysFor. */
+  keys: DerivationKeys;
 }
 
 interface ReplayResult {
@@ -449,7 +663,7 @@ function replayDetail(
 
     if (p.isWicket) {
       teamWickets += 1;
-      moments.push({ overText: v.overText, kind: 'wicket', text: ballFeedText(p).text });
+      moments.push({ overText: v.overText, kind: 'wicket', text: cachedBallDerived(v.ev, ctx.keys.fingerprintBySeq[v.seq]).text });
       // Bug Hunt 4 (HIGH): the five-fer count must credit the
       // bowler exactly as the scoring engine's bowling card does —
       // only bowler-credited dismissals (Bowled/Caught/LBW/Stumped/
@@ -544,30 +758,46 @@ function replayDetail(
   // exactly one non-overEnd entry per payload, in order; overEnd
   // entries (over summaries, and the closing line when the
   // innings is complete) attach to the ball they followed.
+  //
+  // Wave P (#21): the derivation now runs PER BALL through the
+  // session cache. A ball's commentary is a pure function of
+  // (payload, after-ball context) — buildCommentary consults no
+  // cross-ball state except the closing line, which depends on
+  // the LAST ball + the innings-complete flag — so building one
+  // ball at a time yields exactly the batch output: the ball's
+  // own line, then its overEnd entries in order (the over summary,
+  // and for the last ball the closing line when the innings is
+  // complete), space-joined onto overEndEn/overEndBn exactly as
+  // the old merge loop did. The cache key (eventId + payload
+  // fingerprint + prefix hash + last-ball tail flag) is defined
+  // at the top of this module.
   let commentaryBySeq: Map<number, FeedCommentary> | null = null;
   if (ctx.withCommentary) {
     commentaryBySeq = new Map();
-    const entries = buildCommentary(
-      views.map((v) => ballScoredPayload(v.ev)),
-      (_p, i) => commContexts[i],
-      { inningsComplete: ctx.commentaryInningsComplete },
-    );
-    let vi = -1;
-    for (const entry of entries) {
-      if (entry.kind === 'overEnd') {
-        if (vi >= 0) {
-          const att = commentaryBySeq.get(views[vi].seq);
-          if (att) {
-            att.overEndEn = att.overEndEn ? `${att.overEndEn} ${entry.en}` : entry.en;
-            att.overEndBn = att.overEndBn ? `${att.overEndBn} ${entry.bn}` : entry.bn;
-          }
+    for (let vi = 0; vi < views.length; vi++) {
+      const v = views[vi];
+      const isLast = vi === views.length - 1;
+      const key =
+        `${ctx.cacheSalt}|${v.ev.eventId}|${ctx.keys.fingerprintBySeq[v.seq]}|${ctx.keys.prefixHashBySeq[v.seq] ?? ''}` +
+        (isLast ? `|tail:${ctx.commentaryInningsComplete ? 1 : 0}` : '');
+      let fc = commentaryDerivationCache.get(key);
+      if (fc) {
+        liveDerivationCacheStats.commentaryHits += 1;
+      } else {
+        liveDerivationCacheStats.commentaryMisses += 1;
+        const entries = buildCommentary([ballScoredPayload(v.ev)], () => commContexts[vi], {
+          inningsComplete: isLast && ctx.commentaryInningsComplete,
+        });
+        const head = entries[0];
+        fc = { en: head.en, bn: head.bn, kind: head.kind };
+        for (const entry of entries.slice(1)) {
+          if (entry.kind !== 'overEnd') continue;
+          fc.overEndEn = fc.overEndEn ? `${fc.overEndEn} ${entry.en}` : entry.en;
+          fc.overEndBn = fc.overEndBn ? `${fc.overEndBn} ${entry.bn}` : entry.bn;
         }
-        continue;
+        cacheSet(commentaryDerivationCache, key, fc);
       }
-      vi += 1;
-      if (vi < views.length) {
-        commentaryBySeq.set(views[vi].seq, { en: entry.en, bn: entry.bn, kind: entry.kind });
-      }
+      commentaryBySeq.set(v.seq, fc);
     }
   }
 
@@ -595,6 +825,8 @@ function inningsSummary(
   isCurrentInnings: boolean,
   matchCompleted: boolean,
   chase: { target: number | null; totalOvers: number; maxWickets: number; isSuperOver: boolean },
+  cacheSalt: string,
+  keys: DerivationKeys,
 ): LiveInningsSummary {
   // Bug hunt 2026-11-26 C-L3: the old hand-rolled predicate dropped a
   // not-out batter who had faced only wides once the match completed
@@ -626,6 +858,8 @@ function inningsSummary(
     commentaryInningsComplete:
       isCurrentInnings &&
       (matchCompleted || inn.totalBalls >= chase.totalOvers * 6 || inn.totalWickets >= chase.maxWickets),
+    cacheSalt,
+    keys,
   });
   // Schema v2 partnerships: completed stands are never active; the
   // current partnership is appended (active) only for the innings
@@ -749,7 +983,7 @@ function secondInningsStartIndex(events: DomainEvent[]): number {
 
 /** Walks one innings' BALL_SCORED events once, deriving broadcast over
  * notation (legal-ball counting) and display tokens. */
-function ballEventViews(events: DomainEvent[], inningsNumber: number): BallEventView[] {
+function ballEventViews(events: DomainEvent[], inningsNumber: number, keys: DerivationKeys): BallEventView[] {
   const views: BallEventView[] = [];
   const legalInOver = new Map<number, number>();
   for (let i = 0; i < events.length; i++) {
@@ -765,7 +999,7 @@ function ballEventViews(events: DomainEvent[], inningsNumber: number): BallEvent
     // NEXT legal ball's number (two wides opening an over are both
     // "0.1", not a duplicated "0.0").
     const ballPart = p.isLegalBall ? after : Math.min(6, after + 1);
-    views.push({ ev, seq: i, overText: `${over - 1}.${ballPart}`, token: ballToken(p) });
+    views.push({ ev, seq: i, overText: `${over - 1}.${ballPart}`, token: cachedBallDerived(ev, keys.fingerprintBySeq[i]).token });
   }
   return views;
 }
@@ -896,13 +1130,18 @@ export function buildLiveSnapshot(
           : null
       : null;
 
+  // Wave P (#21): per-build derivation keys over the whole log,
+  // computed once — the feed/commentary caches key each ball by
+  // its own fingerprint and the hash of everything before it
+  // (see the cache note at the top of this module).
+  const keys = derivationKeysFor(events, scorecard.id);
   const innings: LiveInningsSummary[] = inningsList.map((inn) =>
     inningsSummary(inn, events, inn === currentInn, completed, {
       target: chaseTarget,
       totalOvers: scorecard.totalOvers,
       maxWickets: maxWicketsFor(scorecard),
       isSuperOver: scorecard.advancedSettings?.isSuperOver === true,
-    }),
+    }, `${scorecard.id}|${inn.inningsNumber}|${inn.team}`, keys),
   );
   const currentSummary = currentInn
     ? innings.find((s) => s.inningsNumber === currentInn.inningsNumber)

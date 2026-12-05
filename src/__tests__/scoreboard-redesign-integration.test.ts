@@ -155,8 +155,11 @@ describe('Scoreboard UI Redesign & Integration Verification', () => {
       const panelContent = fs.readFileSync(panelFilePath, 'utf-8');
 
       expect(panelContent).toContain('onViewScoreboard');
-      expect(panelContent).toContain('title="View Scoreboard"');
-      expect(panelContent).toContain('<span>Scoreboard</span>');
+      // Wave U1 (#16) pin change: both labels moved into the i18n
+      // catalogues — the t() fallbacks keep the EN render
+      // identical ('View Scoreboard' / 'Scoreboard').
+      expect(panelContent).toContain("title={t('panel_view_scoreboard', 'View Scoreboard')}");
+      expect(panelContent).toContain("<span>{t('panel_scoreboard', 'Scoreboard')}</span>");
     });
   });
 

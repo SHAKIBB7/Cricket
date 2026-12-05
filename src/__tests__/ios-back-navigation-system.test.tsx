@@ -158,7 +158,10 @@ describe('Premium Apple iOS-Inspired Back Navigation System', () => {
       checkFileContains('src/components/scoring/MatchesPanel.tsx', [
         "import { BackButton } from '@/components/navigation';",
         'onClick={onClose}',
-        'Matches &amp; Archive',
+        // Wave U1 (#16) pin change: the heading moved into the
+        // i18n catalogues — the t() fallback keeps the EN render
+        // identical ('Matches & Archive').
+        "t('panel_title', 'Matches & Archive')",
       ]);
     });
 

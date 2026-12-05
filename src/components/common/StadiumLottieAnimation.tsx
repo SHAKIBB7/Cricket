@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useMemo } from 'react';
+import { useLanguage } from '@/context/LanguageContext';
 import type { AnimationItem } from 'lottie-web';
 export interface StadiumLottieAnimationProps {
   /** Accent color to tint the stadium shapes (defaults to Stadium Green #34C759) */
@@ -115,6 +116,7 @@ export const StadiumLottieAnimation = React.memo(
     onReady,
     priority = false,
   }: StadiumLottieAnimationProps) {
+    const { t } = useLanguage();
     const containerRef = useRef<HTMLDivElement | null>(null);
     const onReadyRef = useRef(onReady);
     useEffect(() => {
@@ -230,8 +232,8 @@ export const StadiumLottieAnimation = React.memo(
       <div
         className={`relative inline-flex items-center justify-center shrink-0 select-none pointer-events-none ${sizeClass} ${className}`}
         role="img"
-        aria-label="Stadium Animation"
-        title="Stadium / Host Venue Indicator"
+        aria-label={t('anim_stadium', 'Stadium Animation')}
+        title={t('anim_stadium_title', 'Stadium / Host Venue Indicator')}
       >
         <div
           ref={containerRef}

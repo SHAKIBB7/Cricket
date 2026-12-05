@@ -12,6 +12,7 @@ import { shareProfileCardImage, type BowlerCardInput } from '@/features/scoring/
 import { wicketsTakenByBowler, isPenaltyToken } from '@/domain/cricket/analytics/wicketsTaken';
 import { overRunsScored } from '@/domain/cricket/analytics/overLog';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { useLanguage } from '@/context/LanguageContext';
 import { MotionNumber } from '@/components/common/MotionNumber';
 import { BackButton } from '@/components/navigation';
 
@@ -99,6 +100,7 @@ function BowlerProfileModalContent({
 }: any) {
  // Focus trap (Phase 2D): bespoke dark shell kept by design; the trap
  // completes its accessibility set (portal + dialog + Escape + lock).
+ const { t } = useLanguage();
  const trapRef = useFocusTrap<HTMLDivElement>(true);
  const initialName = cleanPlayerName(bowler.name);
  const [currentName, setCurrentName] = React.useState(initialName);
@@ -338,19 +340,19 @@ function BowlerProfileModalContent({
  showLabel={false}
  size="sm"
  variant="tinted"
- title="Close Bowler Profile"
+ title={t('modal_close_bowler_profile', 'Close Bowler Profile')}
  className="w-9 h-9 p-0 rounded-full bg-slate-800/70 border border-slate-700/60 hover:bg-slate-700/70 shrink-0"
  />
  <span className="font-extrabold text-sm text-slate-100 truncate tracking-tight">
- Bowler Profile
+ {t('modal_bowler_profile', 'Bowler Profile')}
  </span>
  </div>
  <button
    type="button"
    onClick={handleShareProfile}
    disabled={isSharing}
-   aria-label="Share profile as image"
-   title="Share profile as image"
+   aria-label={t('modal_share_profile_image', 'Share profile as image')}
+   title={t('modal_share_profile_image', 'Share profile as image')}
    className="w-9 h-9 rounded-full bg-slate-800/70 border border-slate-700/60 hover:bg-slate-700/70 flex items-center justify-center shrink-0 text-slate-200 disabled:opacity-60 transition-colors"
  >
    {isSharing ? <Loader2 className="w-4 h-4 animate-spin" /> : shareFailed ? <X className="w-4 h-4 text-red-400" /> : <Share2 className="w-4 h-4" />}
@@ -384,7 +386,7 @@ function BowlerProfileModalContent({
    <div className="flex items-center gap-1.5 min-w-0 group cursor-pointer" onClick={() => setIsEditing(true)}>
      <h2
        className="font-extrabold tracking-tight truncate text-h3 max-w-none group-hover:text-blue-400 transition-colors"
-       title="Click to edit bowler name"
+       title={t('modal_edit_bowler_name_click', 'Click to edit bowler name')}
      >
        {name}
      </h2>
@@ -395,8 +397,8 @@ function BowlerProfileModalContent({
          setIsEditing(true);
        }}
        className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors shrink-0"
-       title="Edit bowler name"
-       aria-label="Edit bowler name"
+       title={t('modal_edit_bowler_name', 'Edit bowler name')}
+       aria-label={t('modal_edit_bowler_name', 'Edit bowler name')}
      >
        <Pencil className="w-4 h-4 text-slate-400 group-hover:text-blue-400" />
      </button>
@@ -418,7 +420,7 @@ function BowlerProfileModalContent({
            if (e.key === 'Enter') handleSaveRename();
            if (e.key === 'Escape') handleCancelRename();
          }}
-         placeholder="Bowler name"
+         placeholder={t('modal_bowler_name_placeholder', 'Bowler name')}
          autoFocus
          maxLength={50}
          className="bg-slate-800/90 border border-blue-500/70 focus:border-blue-400 rounded-lg px-2.5 py-1 text-sm font-bold text-white outline-none ring-1 ring-blue-500/30 flex-1 min-w-0"
@@ -428,20 +430,20 @@ function BowlerProfileModalContent({
          onClick={handleSaveRename}
          disabled={isSaving}
          className="bg-blue-600 hover:bg-blue-500 active:scale-95 text-white font-bold px-2.5 py-1 rounded-lg text-xs flex items-center gap-1 shadow-sm shrink-0 transition-transform cursor-pointer"
-         title="Save bowler name"
+         title={t('modal_save_bowler_name', 'Save bowler name')}
        >
          <Check className="w-3.5 h-3.5" />
-         <span>Save</span>
+         <span>{t('save', 'Save')}</span>
        </button>
        <button
          type="button"
          onClick={handleCancelRename}
          disabled={isSaving}
          className="bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-300 font-bold px-2 py-1 rounded-lg text-xs flex items-center gap-1 shrink-0 transition-transform cursor-pointer"
-         title="Cancel"
+         title={t('cancel', 'Cancel')}
        >
          <X className="w-3.5 h-3.5" />
-         <span>Cancel</span>
+         <span>{t('cancel', 'Cancel')}</span>
        </button>
      </div>
      {validationError && (
@@ -454,16 +456,16 @@ function BowlerProfileModalContent({
  </div>
  <div className="flex items-center gap-2 text-caption mt-0.5">
  <span className="font-semibold text-slate-300">
- {oversString(ballsBowled)} Overs
+ {oversString(ballsBowled)} {t('overs', 'Overs')}
  </span>
  <span>•</span>
  <span className={`font-black ${getEconomyColor(er)}`}>
- Econ {er.toFixed(2)}
+ {t('center_econ', 'Econ')} {er.toFixed(2)}
  </span>
  {isCurrentlyBowling && (
  <>
  <span>•</span>
- <span className="text-blue-400 font-bold tracking-wide">CURRENT BOWLER</span>
+ <span className="text-blue-400 font-bold tracking-wide">{t('modal_current_bowler', 'CURRENT BOWLER')}</span>
  </>
  )}
  </div>
@@ -480,19 +482,19 @@ function BowlerProfileModalContent({
  {/* Primary Bowling Statistics — Single Unified Row */}
  <div className="grid grid-cols-4 gap-px bg-slate-700/40 border border-slate-700/50 rounded-xl overflow-hidden text-center shadow-xs">
  <div className="bg-slate-800/60 px-1 py-3 flex flex-col items-center justify-center min-w-0">
- <span className="uppercase font-bold text-slate-400 text-caption tracking-wider truncate">Overs</span>
+ <span className="uppercase font-bold text-slate-400 text-caption tracking-wider truncate">{t('overs', 'Overs')}</span>
  <p className="font-black text-stat sm:text-h3 text-slate-100 mt-0.5 truncate"><MotionNumber value={oversString(ballsBowled)} mode="cricket-overs" /></p>
  </div>
  <div className="bg-slate-800/60 px-1 py-3 flex flex-col items-center justify-center min-w-0">
- <span className="uppercase font-bold text-slate-400 text-caption tracking-wider truncate">Maidens</span>
+ <span className="uppercase font-bold text-slate-400 text-caption tracking-wider truncate">{t('center_maidens', 'Maidens')}</span>
  <p className="font-black text-stat sm:text-h3 text-slate-100 mt-0.5 truncate"><MotionNumber value={maidens} /></p>
  </div>
  <div className="bg-slate-800/60 px-1 py-3 flex flex-col items-center justify-center min-w-0">
- <span className="uppercase font-bold text-slate-400 text-caption tracking-wider truncate">Runs</span>
+ <span className="uppercase font-bold text-slate-400 text-caption tracking-wider truncate">{t('runs', 'Runs')}</span>
  <p className="font-black text-stat sm:text-h3 text-slate-100 mt-0.5 truncate"><MotionNumber value={runs} /></p>
  </div>
  <div className="bg-slate-800/60 px-1 py-3 flex flex-col items-center justify-center min-w-0">
- <span className="uppercase font-bold text-slate-400 text-caption tracking-wider truncate">Wickets</span>
+ <span className="uppercase font-bold text-slate-400 text-caption tracking-wider truncate">{t('wickets', 'Wickets')}</span>
  <p className="font-black text-stat sm:text-h3 text-slate-100 mt-0.5 truncate"><MotionNumber value={wickets} /></p>
  </div>
  </div>
@@ -507,23 +509,23 @@ function BowlerProfileModalContent({
  Dot Ball strip — icons dropped, extras shown as their split. */}
  <div
  role="region"
- aria-label="Pressure & Discipline"
+ aria-label={t('modal_pressure_discipline', 'Pressure & Discipline')}
  className="grid grid-cols-4 gap-px bg-slate-700/40 border border-slate-700/50 rounded-xl overflow-hidden text-center shadow-xs"
  >
  <div className="bg-slate-800/60 px-1 py-3 flex flex-col items-center justify-center min-w-0">
- <span className="uppercase font-bold text-slate-400 text-caption tracking-wider truncate">Dot Balls</span>
+ <span className="uppercase font-bold text-slate-400 text-caption tracking-wider truncate">{t('modal_dot_balls', 'Dot Balls')}</span>
  <p className="font-black text-stat sm:text-h3 text-slate-100 mt-0.5 truncate">{dotBalls}</p>
  </div>
  <div className="bg-slate-800/60 px-1 py-3 flex flex-col items-center justify-center min-w-0">
- <span className="uppercase font-bold text-slate-400 text-caption tracking-wider truncate">Dot %</span>
+ <span className="uppercase font-bold text-slate-400 text-caption tracking-wider truncate">{t('modal_dot_pct', 'Dot %')}</span>
  <p className="font-black text-stat sm:text-h3 text-slate-100 mt-0.5 truncate">{dotPercentage.toFixed(0)}%</p>
  </div>
  <div className="bg-slate-800/60 px-1 py-3 flex flex-col items-center justify-center min-w-0">
- <span className="uppercase font-bold text-slate-400 text-caption tracking-wider truncate">Wides</span>
+ <span className="uppercase font-bold text-slate-400 text-caption tracking-wider truncate">{t('modal_wides', 'Wides')}</span>
  <p className="font-black text-stat sm:text-h3 text-slate-100 mt-0.5 truncate">{wides}</p>
  </div>
  <div className="bg-slate-800/60 px-1 py-3 flex flex-col items-center justify-center min-w-0">
- <span className="uppercase font-bold text-slate-400 text-caption tracking-wider truncate">No Balls</span>
+ <span className="uppercase font-bold text-slate-400 text-caption tracking-wider truncate">{t('modal_no_balls', 'No Balls')}</span>
  <p className="font-black text-stat sm:text-h3 text-slate-100 mt-0.5 truncate">{noBalls}</p>
  </div>
  </div>
@@ -532,17 +534,17 @@ function BowlerProfileModalContent({
  <div className="bg-slate-800/40 border border-slate-700/50 rounded-xl space-y-3 p-4">
  <div className="flex items-center justify-between">
  <span className="uppercase font-extrabold tracking-wider text-caption">
- Over-by-Over Deliveries ({allOvers.length})
+ {t('modal_over_by_over', 'Over-by-Over Deliveries')} ({allOvers.length})
  </span>
  <span className="flex items-baseline gap-1.5">
- <span className="text-slate-500 text-caption font-semibold uppercase tracking-wider">Econ</span>
+ <span className="text-slate-500 text-caption font-semibold uppercase tracking-wider">{t('center_econ', 'Econ')}</span>
  <span className={`font-black ${getEconomyColor(er)}`}>{er.toFixed(2)}</span>
  </span>
  </div>
 
  {allOvers.length === 0 ? (
  <div className="text-caption py-6">
- No overs completed yet in this spell.
+ {t('modal_no_overs_spell', 'No overs completed yet in this spell.')}
  </div>
 ) : (
  <div className="divide-y divide-slate-800/80">
@@ -567,7 +569,7 @@ function BowlerProfileModalContent({
  : 'bg-slate-800 border-slate-700/60 text-slate-200'
  }`}
  >
- {ov.isOngoing ? 'Cur Over' : `Over ${ov.overNumber}`}
+ {ov.isOngoing ? t('modal_cur_over', 'Cur Over') : `${t('live_over', 'Over')} ${ov.overNumber}`}
  </span>
  {ov.isOngoing && (
  <span className="rounded bg-blue-500/20 font-bold text-blue-400 px-2 py-0.5">
@@ -582,7 +584,7 @@ function BowlerProfileModalContent({
  className={`w-6 h-6 rounded-full flex items-center justify-center ${token.length > 3 ? 'text-[9px]' : token.length > 2 ? 'text-[10px]' : 'text-caption'} font-bold border ${getBallCircleStyle(
  token
 )} shadow-xs`}
- title={`Ball ${ballIdx + 1}: ${token}`}
+ title={`${t('modal_ball_word', 'Ball')} ${ballIdx + 1}: ${token}`}
  >
  {token === '0' ? '0' : token}
  </div>
@@ -590,9 +592,9 @@ function BowlerProfileModalContent({
  </div>
  <span aria-hidden="true" className="text-slate-500 font-black">=</span>
  {overRuns === 0 && !ov.isOngoing ? (
- <span className="text-caption font-black text-emerald-400 whitespace-nowrap">MAIDEN</span>
+ <span className="text-caption font-black text-emerald-400 whitespace-nowrap">{t('modal_maiden', 'MAIDEN')}</span>
  ) : (
- <span className="text-caption font-extrabold text-slate-100 whitespace-nowrap">{overRuns} runs</span>
+ <span className="text-caption font-extrabold text-slate-100 whitespace-nowrap">{overRuns} {t('modal_runs_word', 'runs')}</span>
  )}
  </div>
 

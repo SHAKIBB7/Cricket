@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef } from 'react';
+import { useLanguage } from '@/context/LanguageContext';
 import { motion, useReducedMotion } from 'framer-motion';
 import type { AnimationItem } from 'lottie-web';
 
@@ -34,6 +35,7 @@ export const WicketLottieAnimation = React.memo(
     loop = false,
     autoplay = true,
   }: WicketLottieAnimationProps) {
+    const { t } = useLanguage();
     const containerRef = useRef<HTMLDivElement | null>(null);
     const shouldReduceMotion = useReducedMotion();
 
@@ -93,8 +95,8 @@ export const WicketLottieAnimation = React.memo(
         exit={{ scale: 0.8, opacity: 0 }}
         className={`relative inline-flex items-center justify-center shrink-0 select-none pointer-events-none ${sizeClass} ${className}`}
         role="img"
-        aria-label="Wicket Animation"
-        title="Wicket"
+        aria-label={t('anim_wicket', 'Wicket Animation')}
+        title={t('anim_wicket_title', 'Wicket')}
       >
         <div
           ref={containerRef}

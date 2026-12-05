@@ -89,6 +89,34 @@ export class MatchRepository {
     }
   }
 
+  /** Quota errors surface from IndexedDB as a DOMException named
+   * QuotaExceededError; Dexie may wrap it, so the inner chain and
+   * the message are checked too. */
+  private static isQuotaError(err: unknown): boolean {
+    if (!err || typeof err !== 'object') return false;
+    const e = err as { name?: string; message?: string; inner?: unknown };
+    if (e.name === 'QuotaExceededError') return true;
+    if (typeof e.message === 'string' && /quota/i.test(e.message)) return true;
+    return e.inner ? this.isQuotaError(e.inner) : false;
+  }
+
+  /**
+   * Wave P (audit #28): StorageManagerService.handleQuotaExhaustion
+   * finally has its caller. A save that hits the storage ceiling
+   * runs the cleanup (it drops completed SYNCED rows from the sync
+   * queue) and retries the write exactly once; any other error —
+   * and a second quota failure — propagates exactly as before.
+   */
+  private static async withQuotaRecovery<T>(op: () => Promise<T>): Promise<T> {
+    try {
+      return await op();
+    } catch (err) {
+      if (!this.isQuotaError(err)) throw err;
+      await StorageManagerService.handleQuotaExhaustion().catch(() => null);
+      return op();
+    }
+  }
+
   /**
    * Saves or updates a match scorecard locally inside an atomic IndexedDB transaction,
    * updates the latest active match pointer, and enqueues cloud sync mutation.
@@ -99,7 +127,7 @@ export class MatchRepository {
       scorecard.syncStatus = 'PENDING';
     }
 
-    await db.transaction('rw', [db.matches, db.app_metadata], async () => {
+    await this.withQuotaRecovery(() => db.transaction('rw', [db.matches, db.app_metadata], async () => {
       await db.matches.put(scorecard);
       if (scorecard.status === 'ONGOING') {
         await db.app_metadata.put({
@@ -108,7 +136,7 @@ export class MatchRepository {
           updatedAt: scorecard.updatedAt,
         });
       }
-    });
+    }));
 
     // Queue synchronization in the durable outbox. P3-M4: a
     // failed queue write must not be swallowed — the record is
@@ -139,7 +167,7 @@ export class MatchRepository {
       scorecard.syncStatus = 'PENDING';
     }
 
-    await db.transaction('rw', [db.matches, db.match_events, db.app_metadata], async () => {
+    await this.withQuotaRecovery(() => db.transaction('rw', [db.matches, db.match_events, db.app_metadata], async () => {
       await db.matches.put(scorecard);
       if (fromIndex === 0 || events.length < fromIndex) {
         await db.match_events.where('matchId').equals(scorecard.id).delete();
@@ -159,7 +187,7 @@ export class MatchRepository {
           updatedAt: scorecard.updatedAt,
         });
       }
-    });
+    }));
 
     // P3-M4 + D3-1: surface a failed queue write, never throw
     // for a committed write (see saveMatch).
@@ -243,6 +271,20 @@ export class MatchRepository {
 
   static async countMatches(): Promise<number> {
     return db.matches.count();
+  }
+
+  /**
+   * Wave P (audit #22): cheap archive fingerprint for the career
+   * stats session cache — an index-only scan of the `updatedAt`
+   * index (record count + newest stamp) that never deserializes
+   * a single scorecard, unlike getAllMatches.
+   */
+  static async getArchiveFingerprint(): Promise<{ count: number; maxUpdatedAt: string }> {
+    const keys = await db.matches.orderBy('updatedAt').keys();
+    return {
+      count: keys.length,
+      maxUpdatedAt: keys.length ? String(keys[keys.length - 1]) : '',
+    };
   }
 
   static async countOngoingMatches(): Promise<number> {

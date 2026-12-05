@@ -179,9 +179,11 @@ function Card({ card }: { card: LiveOgCardModel }) {
   );
 }
 
-export default async function Image({ params }: { params: { matchId: string } }) {
+export default async function Image({ params }: { params: Promise<{ matchId: string }> }) {
+  // Next 15: route params arrive as a Promise (async request APIs).
+  const { matchId } = await params;
   const card =
-    params.matchId === '_' ? GENERIC_OG_CARD : await fetchLiveOgCard(params.matchId);
+    matchId === '_' ? GENERIC_OG_CARD : await fetchLiveOgCard(matchId);
   // Bengali-capable fonts (Phase 0.3): without them Satori draws
   // Bengali team names as boxes. loadOgFonts never throws — on any
   // failure it yields [], and the card renders as it did before.

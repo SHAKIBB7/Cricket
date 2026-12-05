@@ -12,7 +12,8 @@ export interface UseRecentBallsAutoSlideOptions {
 }
 
 export interface UseRecentBallsAutoSlideReturn<T extends HTMLElement = HTMLDivElement> {
-  containerRef: React.RefObject<T>;
+  // React 19 types: useRef<T>(null) yields RefObject<T | null>.
+  containerRef: React.RefObject<T | null>;
   scrollToLatest: (customBehavior?: ScrollBehavior) => void;
   resetScroll: () => void;
 }

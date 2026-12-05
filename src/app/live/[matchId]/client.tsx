@@ -270,7 +270,7 @@ function BowlingTable({ lines, t }: { lines: LiveBowlerLine[]; t: TFn }) {
         <span className="text-right">M</span>
         <span className="text-right">R</span>
         <span className="text-right">W</span>
-        <span className="text-right">Econ</span>
+        <span className="text-right">{t('center_econ', 'Econ')}</span>
       </div>
       {lines.map((bowl, i) => (
         <div
@@ -298,7 +298,7 @@ function LiveBowlerBlock({ bowler, t }: { bowler: LiveBowlerLine; t: TFn }) {
       <div className="grid grid-cols-[1fr_52px_46px_40px] items-baseline border-b border-slate-200/80 pb-1.5 text-[12.5px] font-semibold text-slate-400 dark:border-white/10">
         <span>{t('live_bowler', 'Bowler')}</span>
         <span className="text-right">W-R</span>
-        <span className="text-right">Over</span>
+        <span className="text-right">{t('live_over', 'Over')}</span>
         <span className="text-right">ER</span>
       </div>
       <div className="grid grid-cols-[1fr_52px_46px_40px] items-baseline py-2 text-[13.5px]">
@@ -383,7 +383,7 @@ function inningsWithOvers(doc: LiveMatchDocument): LiveInningsSummary[] {
 }
 
 /** Manhattan: per-over runs as grouped vertical bars. */
-function ManhattanChart({ doc }: { doc: LiveMatchDocument }) {
+function ManhattanChart({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
   const series = manhattanSeries(inningsWithOvers(doc));
   if (series.length === 0) return null;
   const W = 340;
@@ -396,7 +396,7 @@ function ManhattanChart({ doc }: { doc: LiveMatchDocument }) {
   const barW = Math.max(3, groupW / series.length - 3);
   const y = (runs: number) => H - padB - (runs / maxRuns) * (H - padT - padB);
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Manhattan">
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={t('live_chart_manhattan', 'Manhattan')}>
       <line x1={0} y1={H - padB} x2={W} y2={H - padB} stroke="currentColor" strokeOpacity={0.15} />
       {series.map((s, si) =>
         s.points.map((p) => {
@@ -449,7 +449,7 @@ function chaseParPoints(doc: LiveMatchDocument): { over: number; par: number }[]
 
 /** Worm: cumulative runs lines, one per innings. Phase 2 overlays
  * the DLS par of the chase as a dashed amber line. */
-function WormChart({ doc }: { doc: LiveMatchDocument }) {
+function WormChart({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
   const series = wormSeries(inningsWithOvers(doc));
   if (series.length === 0) return null;
   const parPoints = chaseParPoints(doc);
@@ -467,7 +467,7 @@ function WormChart({ doc }: { doc: LiveMatchDocument }) {
   const x = (over: number) => (over / Math.max(1, maxOver)) * (W - padR);
   const y = (runs: number) => H - padB - (runs / maxRuns) * (H - padT - padB);
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Worm">
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={t('live_chart_worm', 'Worm')}>
       <line x1={0} y1={H - padB} x2={W} y2={H - padB} stroke="currentColor" strokeOpacity={0.15} />
       {parPoints.length > 0 && (
         <polyline
@@ -546,7 +546,7 @@ function WinPctSection({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
         {t('live_win_worm', 'Win %')} · {chaseInn.team}
       </SheetLabel>
       <div className="text-slate-500 dark:text-slate-400">
-        <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Win probability">
+        <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={t('live_chart_win_probability', 'Win probability')}>
           <line x1={0} y1={H - padB} x2={W} y2={H - padB} stroke="currentColor" strokeOpacity={0.15} />
           <line
             x1={0}
@@ -620,7 +620,7 @@ function RatesSection({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
         </span>
       </div>
       <div className="text-slate-500 dark:text-slate-400">
-        <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Run rates">
+        <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={t('live_chart_run_rates', 'Run rates')}>
           <line x1={0} y1={H - padB} x2={W} y2={H - padB} stroke="currentColor" strokeOpacity={0.15} />
           {rrrLine && (
             <polyline points={rrrLine} fill="none" stroke="#F59E0B" strokeWidth={2} strokeLinejoin="round" />
@@ -715,7 +715,7 @@ function BatsmanManhattan({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
         ))}
       </div>
       <div className="text-slate-500 dark:text-slate-400">
-        <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Batsman Manhattan">
+        <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={t('live_chart_batsman_manhattan', 'Batsman Manhattan')}>
           <line x1={0} y1={H - padB} x2={W} y2={H - padB} stroke="currentColor" strokeOpacity={0.15} />
           {batter.runsByOver.map((runs, i) => (
             <rect
@@ -1279,259 +1279,14 @@ export default function LiveMatchPage() {
     }
   };
 
-  return (
-    <div className="mx-auto w-full max-w-xl px-4 pb-28">
-      {/* ===== Green header zone ===== */}
-      <div
-        className="-mx-4 px-4 pb-6 pt-2"
-        style={{ background: 'linear-gradient(180deg, #0B3D2E 0%, #065F46 100%)' }}
-      >
-        {/* App bar */}
-        <div className="flex items-center gap-2.5 py-1.5">
-          <Link
-            href="/"
-            aria-label={t('live_back_home', 'Back to home')}
-            className="flex-none text-[19px] font-bold leading-none text-white"
-          >
-            ←
-          </Link>
-          <h1 className="min-w-0 flex-1 truncate text-[15.5px] font-bold text-white">
-            {doc.teamA} vs {doc.teamB}
-          </h1>
-          {isLive && viewerCount != null && viewerCount > 0 && (
-            <span
-              className="flex shrink-0 items-center gap-1 text-[11px] font-bold tabular-nums text-[#C4DCCD]"
-              aria-label={`${viewerCount} ${t('live_watching', 'watching')}`}
-            >
-              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-              {viewerCount}
-            </span>
-          )}
-          {isLive ? (
-            <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-rose-600 px-2.5 py-1 text-[10.5px] font-extrabold tracking-[0.08em] text-white">
-              <span className="relative flex h-1.5 w-1.5">
-                <span className="absolute h-full w-full animate-ping rounded-full bg-white opacity-75" />
-                <span className="relative h-1.5 w-1.5 rounded-full bg-white" />
-              </span>
-              LIVE
-            </span>
-          ) : (
-            <span className="shrink-0 rounded-full bg-slate-700 px-2.5 py-1 text-[10.5px] font-extrabold tracking-[0.08em] text-white">
-              {t('live_result_badge', 'RESULT')}
-            </span>
-          )}
-          {/* The bell stays mounted across the live → completed
-              flip (Bug Hunt 5, C5-5) and hides itself there unless
-              the viewer is subscribed — see PushBell. */}
-          <PushBell matchId={doc.matchId} status={doc.status} t={t} />
-          <span className="relative flex shrink-0 items-center">
-            <button
-              type="button"
-              onClick={() => void handleShare()}
-              aria-label={t('live_share', 'Share')}
-              className="flex items-center justify-center rounded-full p-1 text-white transition-all active:scale-95"
-            >
-              <Share2 className="h-[18px] w-[18px]" aria-hidden="true" />
-            </button>
-            {linkCopied && (
-              <span className="absolute right-0 top-full z-10 mt-1 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[10.5px] font-bold text-white shadow-lg">
-                {t('live_link_copied', 'Link copied')}
-              </span>
-            )}
-          </span>
-        </div>
-        {(doc.tournamentName || doc.venue) && (
-          <p className="truncate pb-1 pl-[30px] text-[11.5px] font-medium text-[#9DB8A9]">
-            {[doc.tournamentName, doc.venue].filter(Boolean).join(' · ')}
-          </p>
-        )}
-
-        {/* Tabs — plain text, emerald underline on the active one */}
-        <div className="flex gap-6 overflow-x-auto border-b border-[#1C4D38] px-1">
-          {tabs.map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setTab(key)}
-              className={`whitespace-nowrap pb-2 pt-1.5 text-[15px] transition-all active:scale-95 ${
-                tab === key
-                  ? 'border-b-[2.5px] border-[#10B981] font-bold text-white'
-                  : 'border-b-[2.5px] border-transparent font-semibold text-[#9DB8A9]'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        {tab === 'scorecard' ? (
-          <>
-            {/* Scorecard header strip: both scores around a ⚡ */}
-            <div className="flex items-center px-1 pb-1 pt-3.5">
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[12px] font-bold uppercase tracking-[0.06em] text-[#C4DCCD]">
-                  {doc.innings[0]?.team ?? doc.teamA}
-                </p>
-                <p className="mt-0.5 text-[19px] font-extrabold leading-none text-white">
-                  {doc.innings[0] ? (
-                    <>
-                      {doc.innings[0].runs}-{doc.innings[0].wickets}{' '}
-                      <span className="text-[13px] font-semibold text-[#9DB8A9]">
-                        ({doc.innings[0].oversText})
-                      </span>
-                    </>
-                  ) : (
-                    <span className="text-[13px] font-semibold text-[#9DB8A9]">
-                      {t('live_yet_to_bat', 'Yet to bat')}
-                    </span>
-                  )}
-                </p>
-              </div>
-              <span className="flex-none px-2 text-[19px] text-amber-400">⚡</span>
-              <div className="min-w-0 flex-1 text-right">
-                <p className="truncate text-[12px] font-bold uppercase tracking-[0.06em] text-[#C4DCCD]">
-                  {doc.innings[1]?.team ??
-                    (doc.innings[0]
-                      ? doc.innings[0].team === doc.teamA
-                        ? doc.teamB
-                        : doc.teamA
-                      : doc.teamB)}
-                </p>
-                <p className="mt-0.5 text-[19px] font-extrabold leading-none text-white">
-                  {doc.innings[1] ? (
-                    <>
-                      {doc.innings[1].runs}-{doc.innings[1].wickets}{' '}
-                      <span className="text-[13px] font-semibold text-[#9DB8A9]">
-                        ({doc.innings[1].oversText})
-                      </span>
-                    </>
-                  ) : (
-                    <span className="text-[13px] font-semibold text-[#9DB8A9]">
-                      {t('live_yet_to_bat', 'Yet to bat')}
-                    </span>
-                  )}
-                </p>
-              </div>
-            </div>
-            <p className="px-2 pb-1 pt-2 text-center text-[14px] font-bold text-amber-500">
-              {doc.resultText ?? doc.tossText ?? doc.statusLine}
-            </p>
-          </>
-        ) : (
-          <>
-            {/* Score hero — one translucent emerald card */}
-            <div
-              className="mt-3.5 rounded-[14px] border p-4"
-              style={
-                wicketNow
-                  ? {
-                      background: 'linear-gradient(120deg, rgba(220,38,38,.30), rgba(127,29,29,.40))',
-                      borderColor: 'rgba(248,113,113,.55)',
-                    }
-                  : {
-                      background: 'linear-gradient(120deg, rgba(16,185,129,.22), rgba(4,120,87,.28))',
-                      borderColor: 'rgba(16,185,129,.5)',
-                    }
-              }
-            >
-              <div className="flex items-center gap-3">
-                <span
-                  className="flex h-[46px] w-[46px] flex-none items-center justify-center rounded-full border-2 border-[#10B981] text-[15px] font-extrabold text-[#6EE7B7]"
-                  style={{ background: '#0A2E21' }}
-                >
-                  {heroTeam.charAt(0)}
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-[12.5px] font-bold uppercase tracking-[0.08em] text-[#C4DCCD]">
-                    {heroTeam}
-                  </p>
-                  <p className="text-[31px] font-extrabold leading-[1.05] text-[#34D399]">
-                    {heroInn ? `${heroInn.runs}-${heroInn.wickets}` : '—'}
-                    {wicketNow && (
-                      <span className="ml-2 align-middle text-[17px] font-extrabold uppercase tracking-wide text-rose-400">
-                        Wicket
-                      </span>
-                    )}
-                  </p>
-                </div>
-                <span className="mx-0.5 h-[44px] w-px flex-none rotate-[14deg] bg-white/30" />
-                <div className="flex-none">
-                  <p className="text-[16px] font-semibold leading-none text-[#E8EEF3]">
-                    {heroInn ? heroInn.oversText : '0.0'}
-                  </p>
-                  <p className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-[#9DB8A9]">
-                    Overs
-                  </p>
-                </div>
-                <div className="ml-auto min-w-0 text-right">
-                  <p className="truncate text-[12.5px] font-bold uppercase tracking-[0.06em] text-[#C7D2DC]">
-                    {oppTeam}
-                  </p>
-                  <p className="mt-0.5 text-[14.5px] font-bold leading-tight text-white">
-                    {oppInn ? (
-                      <>
-                        {oppInn.runs}-{oppInn.wickets}{' '}
-                        <span className="text-[12px] font-semibold text-[#9DB8A9]">
-                          ({oppInn.oversText})
-                        </span>
-                      </>
-                    ) : (
-                      t('live_yet_to_bat', 'Yet to bat')
-                    )}
-                  </p>
-                </div>
-              </div>
-              <p className="mt-3 border-t border-white/10 pt-2 text-[12.5px] font-semibold text-white/85">
-                {headline}
-              </p>
-            </div>
-
-            {/* Meta strip: CRR / Projected / chase math · Toss */}
-            <div className="flex items-baseline justify-between gap-3 px-1 pb-1 pt-2.5 text-[12.5px] font-semibold text-[#BCD4C6]">
-              <span className="min-w-0 truncate">
-                {cur ? (
-                  <>
-                    CRR: <b className="text-[#E8EEF3]">{cur.crr.toFixed(2)}</b>
-                    {projected != null && (
-                      <>
-                        {' · '}
-                        {t('live_projected', 'Projected')}: <b className="text-[#E8EEF3]">{projected}</b>
-                      </>
-                    )}
-                    {cur.target != null && (
-                      <>
-                        {' · '}
-                        {t('live_target', 'Target')} <b className="text-[#E8EEF3]">{cur.target}</b>
-                      </>
-                    )}
-                    {cur.reqRate != null && (
-                      <>
-                        {' · REQ '}
-                        <b className="text-[#E8EEF3]">{cur.reqRate.toFixed(2)}</b>
-                      </>
-                    )}
-                  </>
-                ) : (
-                  doc.formatLabel
-                )}
-              </span>
-              <span className="flex-none">
-                {tossWinner ? (
-                  <>
-                    {t('live_info_toss', 'Toss')}: <b className="text-[#E8EEF3]">{tossWinner}</b>
-                  </>
-                ) : (
-                  doc.formatLabel
-                )}
-              </span>
-            </div>
-          </>
-        )}
-      </div>
-
-      {/* ===== White sheet ===== */}
-      <div className="relative z-10 -mx-4 -mt-[14px] min-h-[46vh] rounded-t-[18px] bg-[var(--card)] px-4 pb-8 pt-2 shadow-[0_-6px_18px_rgba(0,0,0,0.18)]">
-        {tab === 'live' && cur && (
+  // Wave U2 (#19): the five tab bodies are defined ONCE here as
+  // panel elements. The white sheet renders the active one (the
+  // original mobile behaviour, unchanged), and the desktop side
+  // column renders the Scorecard and Graphs panels alongside —
+  // same elements, no forked copies.
+  const livePanel = (
+    <>
+{cur && (
           <>
             {/* This over (with the previous over's summary at left) */}
             {thisOver && thisOver.balls.length > 0 && (
@@ -1723,13 +1478,15 @@ export default function LiveMatchPage() {
           </>
         )}
 
-        {tab === 'live' && !cur && (
+        {!cur && (
           <p className="py-6 text-center text-sm font-semibold text-slate-400">
             {t('live_yet_to_start', 'Yet to start')}
           </p>
         )}
+    </>
+  );
 
-        {tab === 'scorecard' && (
+  const scorecardPanel = (
           <>
             {doc.innings.length === 0 && (
               <p className="py-6 text-center text-sm font-semibold text-slate-400">
@@ -1852,9 +1609,9 @@ export default function LiveMatchPage() {
               </>
             )}
           </>
-        )}
+        );
 
-        {tab === 'overs' && (
+  const oversPanel = (
           <>
             {doc.innings.map((inn) => {
               const overs = inn.overs ?? (cur && inn.team === cur.battingTeam ? (cur.overs ?? []) : []);
@@ -1896,9 +1653,9 @@ export default function LiveMatchPage() {
                 </p>
               )}
           </>
-        )}
+        );
 
-        {tab === 'graphs' && (
+  const graphsPanel = (
           <>
             {manhattanSeries(inningsWithOvers(doc)).length > 0 ? (
               <>
@@ -1906,14 +1663,14 @@ export default function LiveMatchPage() {
                   <SheetLabel>{t('live_manhattan', 'Manhattan')}</SheetLabel>
                   <ChartLegend doc={doc} />
                   <div className="text-slate-500 dark:text-slate-400">
-                    <ManhattanChart doc={doc} />
+                    <ManhattanChart doc={doc} t={t} />
                   </div>
                 </div>
                 <div className="pt-4">
                   <SheetLabel>{t('live_worm', 'Worm')}</SheetLabel>
                   <ChartLegend doc={doc} />
                   <div className="text-slate-500 dark:text-slate-400">
-                    <WormChart doc={doc} />
+                    <WormChart doc={doc} t={t} />
                   </div>
                   {chaseParPoints(doc).length > 0 && (
                     <p className="pt-1 text-[11px] font-semibold text-slate-400">
@@ -1933,9 +1690,9 @@ export default function LiveMatchPage() {
               </p>
             )}
           </>
-        )}
+        );
 
-        {tab === 'info' && (
+  const infoPanel = (
           <>
             {/* Phase 5: follow a team on this device — local state
                 badges its matches on Home, and where Web Push is
@@ -2076,7 +1833,288 @@ export default function LiveMatchPage() {
               </div>
             )}
           </>
+        );
+
+  return (
+    <div className="mx-auto w-full max-w-xl px-4 pb-28 lg:max-w-6xl">
+      {/* ===== Green header zone ===== */}
+      <div
+        className="-mx-4 px-4 pb-6 pt-2"
+        style={{ background: 'linear-gradient(180deg, #0B3D2E 0%, #065F46 100%)' }}
+      >
+        {/* App bar */}
+        <div className="flex items-center gap-2.5 py-1.5">
+          <Link
+            href="/"
+            aria-label={t('live_back_home', 'Back to home')}
+            className="flex-none text-[19px] font-bold leading-none text-white"
+          >
+            ←
+          </Link>
+          <h1 className="min-w-0 flex-1 truncate text-[15.5px] font-bold text-white">
+            {doc.teamA} vs {doc.teamB}
+          </h1>
+          {isLive && viewerCount != null && viewerCount > 0 && (
+            <span
+              className="flex shrink-0 items-center gap-1 text-[11px] font-bold tabular-nums text-[#C4DCCD]"
+              aria-label={`${viewerCount} ${t('live_watching', 'watching')}`}
+            >
+              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+              {viewerCount}
+            </span>
+          )}
+          {isLive ? (
+            <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-rose-600 px-2.5 py-1 text-[10.5px] font-extrabold tracking-[0.08em] text-white">
+              <span className="relative flex h-1.5 w-1.5">
+                <span className="absolute h-full w-full animate-ping rounded-full bg-white opacity-75" />
+                <span className="relative h-1.5 w-1.5 rounded-full bg-white" />
+              </span>
+              LIVE
+            </span>
+          ) : (
+            <span className="shrink-0 rounded-full bg-slate-700 px-2.5 py-1 text-[10.5px] font-extrabold tracking-[0.08em] text-white">
+              {t('live_result_badge', 'RESULT')}
+            </span>
+          )}
+          {/* The bell stays mounted across the live → completed
+              flip (Bug Hunt 5, C5-5) and hides itself there unless
+              the viewer is subscribed — see PushBell. */}
+          <PushBell matchId={doc.matchId} status={doc.status} t={t} />
+          <span className="relative flex shrink-0 items-center">
+            <button
+              type="button"
+              onClick={() => void handleShare()}
+              aria-label={t('live_share', 'Share')}
+              className="flex items-center justify-center rounded-full p-1 text-white transition-all active:scale-95"
+            >
+              <Share2 className="h-[18px] w-[18px]" aria-hidden="true" />
+            </button>
+            {linkCopied && (
+              <span className="absolute right-0 top-full z-10 mt-1 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[10.5px] font-bold text-white shadow-lg">
+                {t('live_link_copied', 'Link copied')}
+              </span>
+            )}
+          </span>
+        </div>
+        {(doc.tournamentName || doc.venue) && (
+          <p className="truncate pb-1 pl-[30px] text-[11.5px] font-medium text-[#9DB8A9]">
+            {[doc.tournamentName, doc.venue].filter(Boolean).join(' · ')}
+          </p>
         )}
+
+        {/* Tabs — plain text, emerald underline on the active one */}
+        <div className="flex gap-6 overflow-x-auto border-b border-[#1C4D38] px-1">
+          {tabs.map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setTab(key)}
+              className={`whitespace-nowrap pb-2 pt-1.5 text-[15px] transition-all active:scale-95 ${
+                tab === key
+                  ? 'border-b-[2.5px] border-[#10B981] font-bold text-white'
+                  : 'border-b-[2.5px] border-transparent font-semibold text-[#9DB8A9]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {tab === 'scorecard' ? (
+          <>
+            {/* Scorecard header strip: both scores around a ⚡ */}
+            <div className="flex items-center px-1 pb-1 pt-3.5">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[12px] font-bold uppercase tracking-[0.06em] text-[#C4DCCD]">
+                  {doc.innings[0]?.team ?? doc.teamA}
+                </p>
+                <p className="mt-0.5 text-[19px] font-extrabold leading-none text-white">
+                  {doc.innings[0] ? (
+                    <>
+                      {doc.innings[0].runs}-{doc.innings[0].wickets}{' '}
+                      <span className="text-[13px] font-semibold text-[#9DB8A9]">
+                        ({doc.innings[0].oversText})
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-[13px] font-semibold text-[#9DB8A9]">
+                      {t('live_yet_to_bat', 'Yet to bat')}
+                    </span>
+                  )}
+                </p>
+              </div>
+              <span className="flex-none px-2 text-[19px] text-amber-400">⚡</span>
+              <div className="min-w-0 flex-1 text-right">
+                <p className="truncate text-[12px] font-bold uppercase tracking-[0.06em] text-[#C4DCCD]">
+                  {doc.innings[1]?.team ??
+                    (doc.innings[0]
+                      ? doc.innings[0].team === doc.teamA
+                        ? doc.teamB
+                        : doc.teamA
+                      : doc.teamB)}
+                </p>
+                <p className="mt-0.5 text-[19px] font-extrabold leading-none text-white">
+                  {doc.innings[1] ? (
+                    <>
+                      {doc.innings[1].runs}-{doc.innings[1].wickets}{' '}
+                      <span className="text-[13px] font-semibold text-[#9DB8A9]">
+                        ({doc.innings[1].oversText})
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-[13px] font-semibold text-[#9DB8A9]">
+                      {t('live_yet_to_bat', 'Yet to bat')}
+                    </span>
+                  )}
+                </p>
+              </div>
+            </div>
+            <p className="px-2 pb-1 pt-2 text-center text-[14px] font-bold text-amber-500">
+              {doc.resultText ?? doc.tossText ?? doc.statusLine}
+            </p>
+          </>
+        ) : (
+          <>
+            {/* Score hero — one translucent emerald card */}
+            <div
+              className="mt-3.5 rounded-[14px] border p-4"
+              style={
+                wicketNow
+                  ? {
+                      background: 'linear-gradient(120deg, rgba(220,38,38,.30), rgba(127,29,29,.40))',
+                      borderColor: 'rgba(248,113,113,.55)',
+                    }
+                  : {
+                      background: 'linear-gradient(120deg, rgba(16,185,129,.22), rgba(4,120,87,.28))',
+                      borderColor: 'rgba(16,185,129,.5)',
+                    }
+              }
+            >
+              <div className="flex items-center gap-3">
+                <span
+                  className="flex h-[46px] w-[46px] flex-none items-center justify-center rounded-full border-2 border-[#10B981] text-[15px] font-extrabold text-[#6EE7B7]"
+                  style={{ background: '#0A2E21' }}
+                >
+                  {heroTeam.charAt(0)}
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-[12.5px] font-bold uppercase tracking-[0.08em] text-[#C4DCCD]">
+                    {heroTeam}
+                  </p>
+                  <p className="text-[31px] font-extrabold leading-[1.05] text-[#34D399]">
+                    {heroInn ? `${heroInn.runs}-${heroInn.wickets}` : '—'}
+                    {wicketNow && (
+                      <span className="ml-2 align-middle text-[17px] font-extrabold uppercase tracking-wide text-rose-400">
+                        {t('live_wicket_word', 'Wicket')}
+                      </span>
+                    )}
+                  </p>
+                </div>
+                <span className="mx-0.5 h-[44px] w-px flex-none rotate-[14deg] bg-white/30" />
+                <div className="flex-none">
+                  <p className="text-[16px] font-semibold leading-none text-[#E8EEF3]">
+                    {heroInn ? heroInn.oversText : '0.0'}
+                  </p>
+                  <p className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-[#9DB8A9]">
+                    {t('overs', 'Overs')}
+                  </p>
+                </div>
+                <div className="ml-auto min-w-0 text-right">
+                  <p className="truncate text-[12.5px] font-bold uppercase tracking-[0.06em] text-[#C7D2DC]">
+                    {oppTeam}
+                  </p>
+                  <p className="mt-0.5 text-[14.5px] font-bold leading-tight text-white">
+                    {oppInn ? (
+                      <>
+                        {oppInn.runs}-{oppInn.wickets}{' '}
+                        <span className="text-[12px] font-semibold text-[#9DB8A9]">
+                          ({oppInn.oversText})
+                        </span>
+                      </>
+                    ) : (
+                      t('live_yet_to_bat', 'Yet to bat')
+                    )}
+                  </p>
+                </div>
+              </div>
+              <p className="mt-3 border-t border-white/10 pt-2 text-[12.5px] font-semibold text-white/85">
+                {headline}
+              </p>
+            </div>
+
+            {/* Meta strip: CRR / Projected / chase math · Toss */}
+            <div className="flex items-baseline justify-between gap-3 px-1 pb-1 pt-2.5 text-[12.5px] font-semibold text-[#BCD4C6]">
+              <span className="min-w-0 truncate">
+                {cur ? (
+                  <>
+                    CRR: <b className="text-[#E8EEF3]">{cur.crr.toFixed(2)}</b>
+                    {projected != null && (
+                      <>
+                        {' · '}
+                        {t('live_projected', 'Projected')}: <b className="text-[#E8EEF3]">{projected}</b>
+                      </>
+                    )}
+                    {cur.target != null && (
+                      <>
+                        {' · '}
+                        {t('live_target', 'Target')} <b className="text-[#E8EEF3]">{cur.target}</b>
+                      </>
+                    )}
+                    {cur.reqRate != null && (
+                      <>
+                        {' · REQ '}
+                        <b className="text-[#E8EEF3]">{cur.reqRate.toFixed(2)}</b>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  doc.formatLabel
+                )}
+              </span>
+              <span className="flex-none">
+                {tossWinner ? (
+                  <>
+                    {t('live_info_toss', 'Toss')}: <b className="text-[#E8EEF3]">{tossWinner}</b>
+                  </>
+                ) : (
+                  doc.formatLabel
+                )}
+              </span>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* ===== Content row =====
+          Mobile (<lg): exactly the original single column — the
+          white sheet overlaps the green header as before and the
+          aside is not rendered (hidden). Desktop (lg+): a
+          two-column grid — the sheet keeps the active tab in the
+          main column while the Scorecard and Graphs panels stay
+          visible alongside in the side column (Wave U2, #19).
+          Both columns render the SAME panel elements defined
+          above; nothing is forked. */}
+      <div className="lg:relative lg:z-10 lg:-mt-[14px] lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)] lg:items-start lg:gap-5">
+        {/* ===== White sheet (main column) ===== */}
+        <div className="relative z-10 -mx-4 -mt-[14px] min-h-[46vh] rounded-t-[18px] bg-[var(--card)] px-4 pb-8 pt-2 shadow-[0_-6px_18px_rgba(0,0,0,0.18)] lg:mx-0 lg:mt-0 lg:rounded-[18px]">
+          {tab === 'live' && livePanel}
+          {tab === 'scorecard' && scorecardPanel}
+          {tab === 'overs' && oversPanel}
+          {tab === 'graphs' && graphsPanel}
+          {tab === 'info' && infoPanel}
+        </div>
+
+        {/* ===== Side column (desktop only) ===== */}
+        <aside className="hidden lg:flex lg:flex-col lg:gap-5" data-testid="live-side-panels">
+          <section className="rounded-[18px] bg-[var(--card)] px-4 pb-6 pt-3 shadow-[0_-6px_18px_rgba(0,0,0,0.18)]">
+            <SheetLabel>{t('live_tab_scorecard', 'Scorecard')}</SheetLabel>
+            {scorecardPanel}
+          </section>
+          <section className="rounded-[18px] bg-[var(--card)] px-4 pb-6 pt-3 shadow-[0_-6px_18px_rgba(0,0,0,0.18)]">
+            <SheetLabel>{t('live_tab_graphs', 'Graphs')}</SheetLabel>
+            {graphsPanel}
+          </section>
+        </aside>
       </div>
     </div>
   );

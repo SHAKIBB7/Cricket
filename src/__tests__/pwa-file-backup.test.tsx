@@ -107,9 +107,13 @@ describe('P6 — merge semantics', () => {
         { id: 'm1', teamA: 'A', teamB: 'B', winner: 'Old', updatedAt: T1 },
         { id: 'm2', teamA: 'A', teamB: 'B', winner: 'New', updatedAt: T1 },
       ],
+      // Wave Y1 (audit #24) fixture note: backup events now carry
+      // their real DomainEvent shape (type + payload) — parse-time
+      // validation drops events without them, and no real export
+      // ever produced the shorthand form these fixtures used.
       matchEvents: [
-        { eventId: 'e1', matchId: 'm1', version: 1 },
-        { eventId: 'e2', matchId: 'm2', version: 1 },
+        { eventId: 'e1', matchId: 'm1', version: 1, type: 'BALL_SCORED', payload: {} },
+        { eventId: 'e2', matchId: 'm2', version: 1, type: 'BALL_SCORED', payload: {} },
       ],
     });
     await StorageManagerService.importDatabase(json, 'merge');
@@ -131,8 +135,8 @@ describe('P6 — merge semantics', () => {
     const json = backupJson({
       matches: [{ id: 'm1', teamA: 'A', teamB: 'B', winner: 'Backup Newer', updatedAt: T2 }],
       matchEvents: [
-        { eventId: 'e1', matchId: 'm1', version: 1 },
-        { eventId: 'e2', matchId: 'm1', version: 2 },
+        { eventId: 'e1', matchId: 'm1', version: 1, type: 'BALL_SCORED', payload: {} },
+        { eventId: 'e2', matchId: 'm1', version: 2, type: 'BALL_SCORED', payload: {} },
       ],
     });
     const result = await StorageManagerService.importDatabase(json, 'merge');

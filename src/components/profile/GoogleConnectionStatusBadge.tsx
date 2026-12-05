@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import type { User } from 'firebase/auth';
 import { Sparkles, ShieldCheck, HardDrive } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useLanguage } from '@/context/LanguageContext';
 
 interface GoogleConnectionStatusBadgeProps {
   user: User | null;
@@ -16,6 +17,7 @@ export function GoogleConnectionStatusBadge({
   isOnline = true,
   className = '',
 }: GoogleConnectionStatusBadgeProps) {
+  const { t } = useLanguage();
   const isGoogleUser = Boolean(
     user?.providerData?.some((p) => p.providerId === 'google.com')
   );
@@ -51,10 +53,10 @@ export function GoogleConnectionStatusBadge({
     return (
       <span
         className={`font-semibold bg-slate-500/15 text-[var(--muted-foreground)] border border-slate-500/30 px-2.5 py-0.5 rounded-full text-caption inline-flex items-center gap-1.5 shrink-0 select-none ${className}`}
-        title="Local storage mode active"
+        title={t('badge_local_mode_title', 'Local storage mode active')}
       >
         <HardDrive className="w-3 h-3 text-slate-400" />
-        <span>Local &amp; Offline Mode</span>
+        <span>{t('badge_local_mode', 'Local & Offline Mode')}</span>
       </span>
     );
   }
@@ -63,10 +65,10 @@ export function GoogleConnectionStatusBadge({
     return (
       <span
         className={`font-semibold bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 px-2.5 py-0.5 rounded-full text-caption inline-flex items-center gap-1.5 shrink-0 select-none ${className}`}
-        title="Firebase Auth Profile Synced"
+        title={t('badge_firebase_title', 'Firebase Auth Profile Synced')}
       >
         <ShieldCheck className="w-3 h-3 text-emerald-500" />
-        <span>Firebase Synced</span>
+        <span>{t('badge_firebase_synced', 'Firebase Synced')}</span>
       </span>
     );
   }
@@ -110,7 +112,7 @@ export function GoogleConnectionStatusBadge({
                 d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
               />
             </svg>
-            <span>Google Connected</span>
+            <span>{t('badge_google_connected', 'Google Connected')}</span>
           </motion.span>
         ) : (
           <motion.span
@@ -122,7 +124,7 @@ export function GoogleConnectionStatusBadge({
             className="inline-flex items-center gap-1.5 whitespace-nowrap"
           >
             <Sparkles className="w-3 h-3 text-emerald-500 animate-pulse" />
-            <span>Pro Mode Activated</span>
+            <span>{t('badge_pro_mode', 'Pro Mode Activated')}</span>
           </motion.span>
         )}
       </AnimatePresence>

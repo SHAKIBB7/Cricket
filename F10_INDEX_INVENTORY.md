@@ -19,6 +19,8 @@ accompanying index update.
 | Site | Query | Index need |
 |---|---|---|
 | SyncEngine (matches pull) | `collection('matches') where userId == uid` | automatic single-field |
+| SyncEngine (shared-match pull, Phase 3.1) | `collection('matches') where scorerUids array-contains uid` | automatic single-field |
+| SyncEngine (shared-match pull, Wave R2 — replaces the Phase 3.1 row) | `collectionGroup('sharing') where scorerUids array-contains uid`, then `getDoc` per parent match + per sharing/state | automatic single-field (collection-group queries over one field use the field's automatic single-field index; array elements are indexed by default) |
 | SyncEngine (teams pull) | `collection('teams') where userId == uid` | automatic single-field |
 | SyncEngine (tournaments pull) | `collection('tournaments') where userId == uid` | automatic single-field |
 | SyncEngine (grounds pull) | `collection('grounds') where userId == uid` | automatic single-field |

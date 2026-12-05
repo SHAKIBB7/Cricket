@@ -383,8 +383,31 @@ export interface MatchScorecard {
  // exactly one listed scorer holds it at a time and only the
  // holder (or the owner) may score; see domain/cricket/
  // matchSharing.ts for the predicates and firestore.rules for
- // the enforcement.
+ // the enforcement. Wave R2: these fields are the LOCAL record
+ // shape only — in the cloud they live on the
+ // matches/{id}/sharing/state subdocument, never on the match
+ // document (whose public reads previously exposed them).
  scorerUids?: string[];
  activeScorerUid?: string | null;
  activeScorerClaimedAt?: string | null;
+ // Legacy / derived shapes (Wave P, audit #28): older stored
+ // records and a few hand-built callers carry these at the TOP
+ // level of the match object instead of inside advancedSettings /
+ // the event store. ManOfTheMatchEngine reads them as fallbacks
+ // when the canonical fields are absent. They are never written by
+ // the current engine — modelled here so a rename of any of them
+ // is a compile error instead of silent MoM drift (the engine
+ // previously probed them through `as unknown as` casts).
+ /** Top-level DLS revised overs on legacy records (canonical:
+  * advancedSettings.dlsRevisedOvers). */
+ dlsRevisedOvers?: number;
+ /** Top-level DLS-applied flag on legacy records (canonical:
+  * advancedSettings.dlsApplied). */
+ dlsApplied?: boolean;
+ /** Extra innings list on multi-innings/derived records, beyond
+  * firstInnings/secondInnings. */
+ innings?: InningsData[];
+ /** Event log attached to derived record shapes (canonical store:
+  * the Dexie match_events table / engine.events). */
+ events?: DomainEvent[];
 }

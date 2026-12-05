@@ -1,5 +1,9 @@
 import { MetadataRoute } from 'next';
 
+// See robots.ts: Next 15 + output: 'export' requires the explicit
+// force-static opt-in for metadata routes.
+export const dynamic = 'force-static';
+
 export default function sitemap(): MetadataRoute.Sitemap {
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://cricket-theta-snowy.vercel.app';
   const now = new Date();

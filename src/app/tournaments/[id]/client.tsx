@@ -21,6 +21,7 @@ import { FeatureHubRepository } from '@/infrastructure/storage/FeatureHubReposit
 import { MatchRepository } from '@/infrastructure/storage/MatchRepository';
 import { Tournament, TournamentFixture } from '@/domain/tournament/types';
 import { TournamentEngine } from '@/domain/tournament/TournamentEngine';
+import { isKnockoutTournament, isLeagueTournament } from '@/domain/tournament/shared';
 import { NetRunRateEngine } from '@/domain/tournament/NetRunRateEngine';
 import { MvpEngine } from '@/domain/tournament/MvpEngine';
 import { MatchScorecard } from '@/domain/cricket/types';
@@ -86,7 +87,7 @@ export default function TournamentDetailPage() {
  if (tourney) {
  const withSchedule = tourney as TournamentWithSchedule;
  if (withSchedule.schedule && withSchedule.schedule.length > 0) {
- const resolved = resolveSchedule(withSchedule.schedule, allMatches, tourney.id);
+ const resolved = resolveSchedule(withSchedule.schedule, allMatches, tourney.id, tourney.format);
  if (scheduleSignature(resolved) !== scheduleSignature(withSchedule.schedule)) {
  const updated = { ...tourney, schedule: resolved };
  await FeatureHubRepository.saveTournament(updated as Tournament);
@@ -310,6 +311,9 @@ export default function TournamentDetailPage() {
  };
 
  const buildKnockoutSchedule = async () => {
+ // WAVE T: a league's knockout stage is the IPL Playoffs — the
+ // schedule bracket is never generated for a league tournament.
+ if (isLeagueTournament(tournament)) return;
  // F2: standings are not computed while the Schedule tab is
  // active — compute the top four on demand for this action.
  const topFour = TournamentEngine.standings(tournament, matches)
@@ -456,7 +460,7 @@ export default function TournamentDetailPage() {
  {t('tournaments_id_schedule', 'Schedule & Bracket')}
  </button>
 
- {tournament.format === 'league' && (
+ {isLeagueTournament(tournament) && (
  <button
  onClick={() => setActiveTab('standings')}
  className={`flex-1 shrink-0 whitespace-nowrap rounded-xl px-2 min-h-[38px] text-[11px] sm:text-caption font-bold leading-none flex items-center justify-center transition-colors ${
@@ -469,7 +473,7 @@ export default function TournamentDetailPage() {
  </button>
 )}
 
- {tournament.format === 'league' && tournament.teams.length >= 4 && (
+ {isLeagueTournament(tournament) && tournament.teams.length >= 4 && (
  <button
  onClick={() => setActiveTab('playoffs')}
  className={`flex-1 shrink-0 whitespace-nowrap rounded-xl px-2 min-h-[38px] text-[11px] sm:text-caption font-bold leading-none flex items-center justify-center transition-colors ${
@@ -665,7 +669,7 @@ export default function TournamentDetailPage() {
  >
  {t('tournaments_id_no_result', 'No Result')}
  </HoldResultButton>
- {fixture.isTie && (tournament.format === 'knockout' || fixture.stage !== 'league') && (
+ {fixture.isTie && (isKnockoutTournament(tournament) || fixture.stage !== 'league') && (
  <p className="text-[11px] leading-tight text-center font-semibold text-amber-600 dark:text-amber-400">
  {t('tournaments_id_tie_blocks', 'A tie blocks the bracket — clear it (hold Tie 5s), then set a winner.')}
  </p>
@@ -690,7 +694,7 @@ export default function TournamentDetailPage() {
  >
  {leagueSchedule.length > 0 ? t('schedule_regenerate_rr', 'Regenerate Round-Robin') : t('schedule_generate_rr', 'Generate Round-Robin Fixtures')}
  </button>
- {tournament.format !== 'league' && (
+ {!isLeagueTournament(tournament) && (
  <button
  onClick={handleGenerateKnockout}
  disabled={standingsTeamCount < 4}
@@ -699,21 +703,23 @@ export default function TournamentDetailPage() {
  {t('schedule_generate_knockout', 'Generate Knockout Bracket (Top 4)')}
  </button>
  )}
- {tournament.format !== 'league' && standingsTeamCount < 4 && (
+ {!isLeagueTournament(tournament) && standingsTeamCount < 4 && (
  <span className="text-caption text-[var(--muted-foreground)]">
  {t('schedule_knockout_needs_4', 'Knockout bracket needs at least 4 teams.')}
  </span>
  )}
  </div>
 
- {tournament.format === 'league' && (
+ {isLeagueTournament(tournament) && (
  <p className="text-caption text-[var(--muted-foreground)]">
- {t('schedule_league_playoffs_note', 'The knockout stage of this league is the IPL Playoffs — see the IPL Playoffs tab.')}
+ {t('schedule_league_playoffs_note', 'League rounds only — this league\'s knockout stage is the IPL Playoffs.')}
  </p>
  )}
  {schedule.length === 0 && (
  <p className="italic text-[var(--muted-foreground)] text-body-small">
- {t('schedule_empty', 'No schedule generated yet. Generate round-robin fixtures to plan every league match by round, and a top-4 knockout bracket when you are ready. Played matches are linked automatically when their pairing matches.')}
+ {isLeagueTournament(tournament)
+ ? t('schedule_empty_league', 'No schedule generated yet. Generate round-robin fixtures to plan every league match by round. Played matches are linked automatically when their pairing matches.')
+ : t('schedule_empty', 'No schedule generated yet. Generate round-robin fixtures to plan every league match by round, and a top-4 knockout bracket when you are ready. Played matches are linked automatically when their pairing matches.')}
  </p>
  )}
 
@@ -783,7 +789,60 @@ export default function TournamentDetailPage() {
  </div>
  )}
 
- {tournament.format !== 'league' && (semiSchedule.length > 0 || finalSchedule.length > 0) && (
+ {isLeagueTournament(tournament) && (semiSchedule.length > 0 || finalSchedule.length > 0) && (
+ <div className="space-y-3">
+ <div className="flex items-center gap-2">
+ <span className="w-6 h-[3px] rounded-full bg-[#e8b850] shrink-0" />
+ <h3 className="font-black uppercase tracking-wider text-caption text-[#181868] dark:text-white">
+ {t('schedule_legacy_knockouts', 'Legacy Knockout Results')}
+ </h3>
+ </div>
+ <p className="text-caption text-[var(--muted-foreground)]">
+ {t('schedule_legacy_knockouts_note', 'Results recorded under the old schedule bracket, kept as the historical record. League knockouts now run through the IPL Playoffs.')}
+ </p>
+ {[...semiSchedule, ...finalSchedule].map((fixture) => {
+ const scoreLine = fixtureScoreLine(fixture);
+ return (
+ <div
+ key={fixture.id}
+ className="bg-[var(--card)] border border-[var(--border)] shadow-elev1 flex justify-between flex-wrap items-center p-4 rounded-2xl gap-3"
+ >
+ <div className="min-w-0 space-y-0.5">
+ <p className="font-extrabold tracking-tight text-body-small">
+ {fixture.homeTeam}
+ <span className="font-bold text-caption text-[var(--muted-foreground)]"> vs </span>
+ {fixture.awayTeam || t('schedule_tbd', 'TBD')}
+ </p>
+ {scoreLine && (
+ <p className="text-caption text-[var(--muted-foreground)]">{scoreLine}</p>
+ )}
+ {fixture.winner && (
+ <p className="flex items-center gap-1.5 font-bold text-caption text-[#181868] dark:text-white">
+ <Trophy className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+ <span>{t('tournaments_id_winner', 'Winner:')} {fixture.winner}</span>
+ </p>
+ )}
+ </div>
+ <div className="flex items-center gap-2 shrink-0">
+ <span className="font-extrabold uppercase py-0.5 rounded-full text-caption px-2 bg-[var(--muted)] text-[var(--muted-foreground)]">
+ {fixture.stage === 'SEMI' ? t('schedule_semi_final', 'Semi-Final') : t('schedule_final', 'Final')}
+ </span>
+ {fixture.matchId && (
+ <Link
+ href={`/matches/center/${fixture.matchId}`}
+ className="font-bold text-[#181868] dark:text-white hover:underline text-caption"
+ >
+ {t('schedule_view_match', 'View Match')}
+ </Link>
+ )}
+ </div>
+ </div>
+ );
+ })}
+ </div>
+ )}
+
+ {!isLeagueTournament(tournament) && (semiSchedule.length > 0 || finalSchedule.length > 0) && (
  <div className="space-y-3">
  <div className="flex items-center gap-2">
  <span className="w-6 h-[3px] rounded-full bg-[#e8b850] shrink-0" />
@@ -887,7 +946,7 @@ export default function TournamentDetailPage() {
  <div
  key={s.team}
  className={`grid grid-cols-[24px_1fr_26px_26px_26px_26px_52px_32px] items-center gap-1 px-4 py-3 hover:bg-muted/40 ${
- tournament?.format === 'league' && standings.length > 4 && idx === 3
+ tournament && isLeagueTournament(tournament) && standings.length > 4 && idx === 3
  ? 'border-b-2 border-b-emerald-500/60'
  : ''
  }`}

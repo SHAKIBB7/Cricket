@@ -16,7 +16,7 @@
  *     SyncEngine -> Firebase chain in their initial chunks).
  *  4. Home renders no in-flow ongoing-match skeleton (the CLS
  *     source identified from layout-shift entries).
- *  5. CACHE_VERSION is v2.2.34 in sw.js and the manager
+ *  5. CACHE_VERSION is v2.3.0 in sw.js and the manager
  *     fallbacks (standing release rule).
  */
 import { describe, it, expect } from 'vitest';
@@ -31,8 +31,8 @@ describe('Fix 3 — icon preload removed, icons optimised', () => {
     const layout = read('src/app/layout.tsx');
     expect(layout).not.toContain('href="/assets/icon/cricket.png"\n          fetchPriority');
     expect(layout).not.toMatch(/rel="preload"\s+as="image"\s+href="\/assets\/icon\/cricket\.png"/);
-    expect(layout).toContain('href="/fonts/NotoSansBengali-Bold.ttf"');
-    expect(layout).toContain('href="/fonts/NotoSansBengali-Regular.ttf"');
+    expect(layout).toContain('href="/fonts/NotoSansBengali-Bold.woff2"');
+    expect(layout).toContain('href="/fonts/NotoSansBengali-Regular.woff2"');
     // Manifest/metadata icon references stay in place
     expect(layout).toContain("url: '/assets/icon/cricket.png'");
   });
@@ -131,11 +131,11 @@ describe('Fix 4 — Home CLS sources removed', () => {
   });
 });
 
-describe('Release rule — CACHE_VERSION v2.2.34', () => {
+describe('Release rule — CACHE_VERSION v2.3.0', () => {
   it('sw.js and ServiceWorkerManager fallbacks agree', () => {
-    expect(read('public/sw.js')).toContain("const CACHE_VERSION = 'v2.2.34'");
+    expect(read('public/sw.js')).toContain("const CACHE_VERSION = 'v2.3.0'");
     const manager = read('src/infrastructure/pwa/ServiceWorkerManager.ts');
-    expect(manager).toContain('cric-scorer-runtime-v2.2.34');
-    expect(manager).toContain('cric-scorer-shell-v2.2.34');
+    expect(manager).toContain('cric-scorer-runtime-v2.3.0');
+    expect(manager).toContain('cric-scorer-shell-v2.3.0');
   });
 });

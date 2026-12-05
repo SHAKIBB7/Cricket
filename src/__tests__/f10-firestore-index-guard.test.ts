@@ -11,6 +11,23 @@ import { describe, expect, it } from 'vitest';
  * pull, a single `array-contains` where on scorerUids — still one
  * where, still single-field, still no composite index.)
  *
+ * Wave R2 (audit 2026-12-05 #6) changed that fifth query's TARGET,
+ * not its shape: sharing state moved off the match document into
+ * matches/{id}/sharing/state, so discovery is now a COLLECTION
+ * -GROUP query — collectionGroup('sharing') with the same single
+ * `array-contains` where on scorerUids. Justification, in the same
+ * style as the Phase 3.1 note: still one where, still single-field.
+ * A collection-group query over a single field is served by the
+ * automatic single-field index for that field (array elements are
+ * indexed by default, and single-field indexes cover collection
+ * -group queries over subcollections of that name); composite
+ * indexes are required only when a query filters/orders across
+ * MULTIPLE fields, which this does not. The per-match sharing
+ * reads that accompany the pulls are single-document getDocs
+ * (no index involved), and the collection-group hits' parent
+ * match documents are fetched by getDoc as well. Verdict:
+ * firestore.indexes.json stays empty — no entry added.
+ *
  * This guard fails the suite if the query surface grows teeth:
  * any Firestore orderBy, or a query built with more than one where,
  * can require a composite index. Whoever adds one must update
