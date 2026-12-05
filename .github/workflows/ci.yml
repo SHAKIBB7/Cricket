@@ -58,3 +58,61 @@ jobs:
           NEXT_PUBLIC_GOOGLE_CLIENT_ID: "placeholder-ci-client-id.apps.googleusercontent.com"
           NEXT_PUBLIC_SUPABASE_URL: "https://placeholder-ci.supabase.co"
           NEXT_PUBLIC_SUPABASE_ANON_KEY: "placeholder-ci-anon-key"
+
+  # Firestore security-rules tests (rules-tests/). These need the Firestore
+  # emulator + a JRE, so they cannot run inside the app suite above (the main
+  # vitest.config.ts explicitly excludes rules-tests/**). No secrets are
+  # required: the emulator is fully local and demo-cric-scorer-pro is a demo
+  # project id that never talks to production. See rules-tests/README.md.
+  rules-tests:
+    name: Firestore Rules Tests (Emulator)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      # firebase-tools 15 refuses to run the emulators on anything older
+      # than Java 21, so the job installs a current JDK explicitly (the
+      # ubuntu-latest default JDK is not guaranteed to be new enough).
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install Dependencies
+        run: npm ci
+
+      # Pinned to the current major: firebase-tools is not a repo
+      # dependency, so CI installs the CLI itself.
+      - name: Install Firebase CLI
+        run: npm install --global firebase-tools@15
+
+      # The emulator jar (~150 MB) is downloaded on first use; cache it so
+      # repeat runs only pay for it when the CLI major changes.
+      - name: Cache Firebase Emulators
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-v15-${{ runner.os }}
+
+      # Exact command from rules-tests/README.md. The test file hardcodes
+      # projectId demo-cric-scorer-pro and emulator 127.0.0.1:8080, which
+      # is exactly what firebase.emulator.json (repo root) configures; the
+      # tests load the real rules from ./firestore.rules (repo root = cwd).
+      # (firebase-tools 15 refuses rules paths outside the config's project
+      # directory, so the config must live at the root — the old
+      # rules-tests/firebase.json with ../firestore.rules no longer works.)
+      - name: Run Firestore Rules Tests
+        run: >-
+          firebase emulators:exec --only firestore
+          --project demo-cric-scorer-pro
+          --config firebase.emulator.json
+          "npx vitest run --config rules-tests/vitest.config.ts"
