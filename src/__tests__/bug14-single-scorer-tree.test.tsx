@@ -47,12 +47,19 @@ describe('Bug 14: single mounted scorer tree', () => {
     expect(pageSrc).not.toContain('hidden md:block max-w-7xl');
   });
 
-  it('both trees keep their original layout classes (no visual redesign snuck in)', () => {
-    // One sanctioned exception: the mobile root's pb-safe became pb-24
-    // in Phase 18 Batch 3 so the Retire/Penalty/Info row clears the
-    // fixed bottom navigation. Every other root class is unchanged.
+  it('both trees keep their layout classes (changes only where sanctioned)', () => {
+    // Sanctioned exceptions to the original mobile root classes:
+    // (1) Phase 18 Batch 3: pb-safe became pb-24 so the
+    // Retire/Penalty/Info row cleared the fixed bottom navigation.
+    // (2) Fit programme 2026-12-06 (TAIMUR): the cockpit must fill
+    // exactly one 393×852 viewport with NO scroll — the bottom nav
+    // does not render on the scoring screen (verified in the fit
+    // harness screenshot), so pb-24's dead tail became pb-2, the
+    // gaps/padding stepped down (gap-2 / pt-2), and the min-height
+    // constant is the measured chrome height (4.31rem ≈ 69px).
+    // Every other root class is unchanged.
     expect(pageSrc).toContain(
-      'className="flex flex-col select-none overflow-y-auto min-h-[calc(100dvh-3.25rem)] gap-card-gap pb-24 pt-4 px-screen-x w-full max-w-full overflow-x-hidden"'
+      'className="flex flex-col select-none overflow-y-auto min-h-[calc(100dvh-4.31rem)] gap-2 pb-2 pt-2 px-screen-x w-full max-w-full overflow-x-hidden"'
     );
     expect(pageSrc).toContain('className="max-w-7xl mx-auto space-y-4"');
   });

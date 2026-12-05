@@ -204,14 +204,20 @@ describe('Enterprise Mobile Scrolling, Viewport Overflow & Action Accessibility 
       const scorePath = path.resolve(__dirname, '../app/matches/score/[matchId]/client.tsx');
       const scoreContent = fs.readFileSync(scorePath, 'utf-8');
 
-      // Verify cockpit layout is untouched.
+      // Verify cockpit layout classes.
       // Bug 14 correction (2026-11-08): the root class string previously began
       // with `md:hidden` because BOTH scorer trees were mounted and only
       // CSS-hidden — the verified cause of the full-screen blinking. The tree
       // is now mounted conditionally (useIsDesktop), so the visibility class
-      // is gone by design; every actual layout class is byte-identical.
+      // is gone by design.
+      // Fit programme 2026-12-06 (TAIMUR): the spacing/sizing classes
+      // changed BY DESIGN — the cockpit now fills exactly one 393×852
+      // viewport with no scroll (gap-2, pb-2, pt-2, and the min-height
+      // constant is the measured 69px chrome, 4.31rem). The structural
+      // classes (flex flex-col, overflow handling, px-screen-x) are
+      // byte-identical to the audited original.
       expect(scoreContent).toContain(
-        'className="flex flex-col select-none overflow-y-auto min-h-[calc(100dvh-3.25rem)] gap-card-gap pb-24 pt-4 px-screen-x w-full max-w-full overflow-x-hidden"'
+        'className="flex flex-col select-none overflow-y-auto min-h-[calc(100dvh-4.31rem)] gap-2 pb-2 pt-2 px-screen-x w-full max-w-full overflow-x-hidden"'
       );
 
       // Verify scoring event handlers exist

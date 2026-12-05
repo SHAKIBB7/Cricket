@@ -41,7 +41,6 @@ export const metadata: Metadata = {
   icons: {
     icon: [
       { url: '/assets/icon/cricket.png', sizes: 'any' },
-      { url: '/icon.svg', type: 'image/svg+xml' },
     ],
     apple: [
       { url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' },
@@ -209,7 +208,7 @@ export default function RootLayout({
               .font-black { font-weight: 900; }
               .font-semibold { font-weight: 600; }
               .text-\[11px\] { font-size: 11px; line-height: 1rem; }
-              .text-xs { font-size: 0.75rem; line-height: 1rem; }
+              .text-xs { font-size: clamp(0.625rem, 0.58rem + 0.15vw, 0.6875rem); line-height: 1rem; }
               .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
               .num-font { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
               @keyframes shimmer {

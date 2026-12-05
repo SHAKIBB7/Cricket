@@ -5,7 +5,9 @@
  *    vanish without it;
  *  - the capture picker reports SEMANTIC zones (mirroring the
  *    drawing for a left-hander changes the wedge paths, never the
- *    zone a tap means), and Skip/Confirm behave;
+ *    zone a tap means); since 2026-12-06 a zone tap records
+ *    IMMEDIATELY (no Confirm step) and the orientation is fully
+ *    automatic from the striker's hand (no manual R/L toggle);
  *  - the career profile shows its Wagon Wheel section only when
  *    the player has zoned shots.
  */
@@ -114,8 +116,7 @@ describe('shot zone capture picker', () => {
 
   function renderPicker(props: Partial<React.ComponentProps<typeof ShotZonePicker>> = {}) {
     const handlers = {
-      onSelect: vi.fn(),
-      onConfirm: vi.fn(),
+      onPick: vi.fn(),
       onSkip: vi.fn(),
     };
     act(() => {
@@ -124,7 +125,6 @@ describe('shot zone capture picker', () => {
           runs={4}
           strikerName="RIYAD"
           leftHanded={false}
-          selected={null}
           t={t}
           {...handlers}
           {...props}
@@ -134,54 +134,47 @@ describe('shot zone capture picker', () => {
     return handlers;
   }
 
-  it('shows all 8 zones, the runs heading and Skip; a wedge tap reports the semantic zone', () => {
+  it('shows all 8 zones, the runs heading and Skip; a wedge tap records the semantic zone immediately', () => {
     const h = renderPicker();
     expect(container.querySelectorAll('[data-testid^="zone-wedge-"]')).toHaveLength(8);
     expect(container.textContent).toContain('4 RUNS');
     expect(container.textContent).toContain('Third Man');
     expect(container.textContent).toContain('Fine Leg');
+    // TAIMUR 2026-12-06: no Confirm step and no manual hand toggle.
+    expect(container.querySelector('[data-testid="zone-confirm"]')).toBeNull();
+    expect(container.querySelector('[data-testid^="zone-hand-"]')).toBeNull();
     const cover = container.querySelector('[data-testid="zone-wedge-2"]')!;
     act(() => {
       cover.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
-    expect(h.onSelect).toHaveBeenCalledWith(2);
+    // One tap = recorded (the parent dismisses the prompt).
+    expect(h.onPick).toHaveBeenCalledWith(2);
+    expect(h.onPick).toHaveBeenCalledTimes(1);
     const skip = container.querySelector('[data-testid="zone-skip"]')!;
     act(() => {
       (skip as HTMLButtonElement).click();
     });
     expect(h.onSkip).toHaveBeenCalled();
-    // Confirm stays disabled until a zone is picked.
-    expect(
-      (container.querySelector('[data-testid="zone-confirm"]') as HTMLButtonElement).disabled,
-    ).toBe(true);
   });
 
-  it('mirrors the drawing for a left-hander without changing zone semantics', () => {
+  it('mirrors the drawing automatically for a left-hander without changing zone semantics', () => {
     renderPicker();
     const pointBefore = container
       .querySelector('[data-testid="zone-wedge-1"]')!
       .getAttribute('d');
-    const toggle = container.querySelector('[data-testid="zone-hand-L"]')!;
-    act(() => {
-      (toggle as HTMLButtonElement).click();
-    });
+    // Re-render as a left-hander: the Point wedge's path mirrors
+    // with NO toggle interaction — orientation is automatic.
+    const h = renderPicker({ leftHanded: true });
     const pointAfter = container
       .querySelector('[data-testid="zone-wedge-1"]')!
       .getAttribute('d');
     expect(pointAfter).not.toBe(pointBefore);
-    // A tap on the (now mirrored) Point wedge still means zone 1.
-    const h = renderPicker({ leftHanded: true });
+    // A tap on the (mirrored) Point wedge still means zone 1.
     const point = container.querySelector('[data-testid="zone-wedge-1"]')!;
     act(() => {
       point.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
-    expect(h.onSelect).toHaveBeenCalledWith(1);
-  });
-
-  it('defaults the orientation from the striker hand prop', () => {
-    renderPicker({ leftHanded: true });
-    const leftBtn = container.querySelector('[data-testid="zone-hand-L"]')!;
-    expect(leftBtn.className).toContain('bg-[var(--primary)]');
+    expect(h.onPick).toHaveBeenCalledWith(1);
   });
 });
 

@@ -76,22 +76,22 @@ export const ActiveBatsmenTable = React.memo(function ActiveBatsmenTable({
       <table className="w-full border-collapse table-fixed">
         <thead>
           <tr className="border-b border-[var(--border)] text-[var(--muted-foreground)] text-xs sm:text-sm md:text-sm">
-            <th className="text-left font-bold tracking-wider uppercase py-2 px-2 w-[43%] sm:w-[48%]">
+            <th className="text-left font-bold tracking-wider uppercase py-1 sm:py-2 px-2 w-[43%] sm:w-[48%]">
               {t('sb_batsman', 'BATSMAN')}
             </th>
-            <th className="text-right font-semibold uppercase py-2 px-1 sm:px-1.5 w-[11%] sm:w-[10%]">
+            <th className="text-right font-semibold uppercase py-1 sm:py-2 px-1 sm:px-1.5 w-[11%] sm:w-[10%]">
               R
             </th>
-            <th className="text-right font-semibold uppercase py-2 px-1 sm:px-1.5 w-[11%] sm:w-[10%]">
+            <th className="text-right font-semibold uppercase py-1 sm:py-2 px-1 sm:px-1.5 w-[11%] sm:w-[10%]">
               B
             </th>
-            <th className="text-right font-semibold uppercase py-2 px-1 sm:px-1.5 w-[10%] sm:w-[9%]">
+            <th className="text-right font-semibold uppercase py-1 sm:py-2 px-1 sm:px-1.5 w-[10%] sm:w-[9%]">
               4s
             </th>
-            <th className="text-right font-semibold uppercase py-2 px-1 sm:px-1.5 w-[10%] sm:w-[9%]">
+            <th className="text-right font-semibold uppercase py-1 sm:py-2 px-1 sm:px-1.5 w-[10%] sm:w-[9%]">
               6s
             </th>
-            <th className="text-right font-semibold uppercase py-2 px-1.5 sm:px-2 w-[15%] sm:w-[14%]">
+            <th className="text-right font-semibold uppercase py-1 sm:py-2 px-1.5 sm:px-2 w-[15%] sm:w-[14%]">
               SR
             </th>
           </tr>
@@ -126,7 +126,7 @@ export const ActiveBatsmenTable = React.memo(function ActiveBatsmenTable({
                 }`}
                 title={`${t('sb_click_view_pre', 'Click to view')} ${isStriker ? t('abt_striker_word', 'striker') : t('abt_nonstriker_word', 'non-striker')} ${t('sb_click_view_post', 'profile')}`}
               >
-                <td className="py-2.5 sm:py-3 md:py-4 px-2 text-left min-w-0 align-middle">
+                <td className="py-1.5 sm:py-3 md:py-4 px-2 text-left min-w-0 align-middle">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span
                       className={`font-bold text-base sm:text-lg md:text-xl text-[var(--foreground)] truncate tracking-tight transition-colors leading-tight ${
@@ -150,19 +150,19 @@ export const ActiveBatsmenTable = React.memo(function ActiveBatsmenTable({
                 {/* Per-player figures are plain tabular text (navjank audit H3):
                     the digit-roll is reserved for the main innings total on
                     the score page; tbody already carries num-font. */}
-                <td className="py-2.5 sm:py-3 md:py-4 px-1 sm:px-1.5 text-right font-black text-base sm:text-lg md:text-xl text-[var(--foreground)] align-middle">
+                <td className="py-1.5 sm:py-3 md:py-4 px-1 sm:px-1.5 text-right font-black text-base sm:text-lg md:text-xl text-[var(--foreground)] align-middle">
                   {player!.runs ?? 0}
                 </td>
-                <td className="py-2.5 sm:py-3 md:py-4 px-1 sm:px-1.5 text-right font-semibold text-sm sm:text-base md:text-lg text-[var(--muted-foreground)] align-middle">
+                <td className="py-1.5 sm:py-3 md:py-4 px-1 sm:px-1.5 text-right font-semibold text-sm sm:text-base md:text-lg text-[var(--muted-foreground)] align-middle">
                   {player!.balls ?? 0}
                 </td>
-                <td className="py-2.5 sm:py-3 md:py-4 px-1 sm:px-1.5 text-right font-medium text-sm sm:text-base md:text-lg text-[var(--muted-foreground)] align-middle">
+                <td className="py-1.5 sm:py-3 md:py-4 px-1 sm:px-1.5 text-right font-medium text-sm sm:text-base md:text-lg text-[var(--muted-foreground)] align-middle">
                   {player!.fours ?? 0}
                 </td>
-                <td className="py-2.5 sm:py-3 md:py-4 px-1 sm:px-1.5 text-right font-medium text-sm sm:text-base md:text-lg text-[var(--muted-foreground)] align-middle">
+                <td className="py-1.5 sm:py-3 md:py-4 px-1 sm:px-1.5 text-right font-medium text-sm sm:text-base md:text-lg text-[var(--muted-foreground)] align-middle">
                   {player!.sixes ?? 0}
                 </td>
-                <td className="py-2.5 sm:py-3 md:py-4 px-1.5 sm:px-2 text-right font-bold text-sm sm:text-base md:text-lg text-foreground/90 align-middle">
+                <td className="py-1.5 sm:py-3 md:py-4 px-1.5 sm:px-2 text-right font-bold text-sm sm:text-base md:text-lg text-foreground/90 align-middle">
                   {getSr(player!)}
                 </td>
               </motion.tr>

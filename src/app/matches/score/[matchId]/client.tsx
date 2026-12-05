@@ -53,6 +53,7 @@ import { TournamentEngine } from '@/domain/tournament/TournamentEngine';
 import type { LivePublishHealth } from '@/infrastructure/live/LivePublishService';
 import { loadLivePublishService } from '@/infrastructure/live/loadLivePublishService';
 import { getLiveBroadcastFlag, setLiveBroadcastFlag } from '@/infrastructure/live/liveBroadcastFlag';
+import { getWagonWheelEnabled, setWagonWheelEnabled } from '@/infrastructure/live/wagonWheelFlag';
 import { MatchSharingService } from '@/infrastructure/storage/MatchSharingService';
 import {
   canScoreMatch,
@@ -292,8 +293,8 @@ export default function LiveScoringPage() {
   // Wagon Wheel Phase 4: the optional shot-zone prompt for the ball
   // JUST scored. The ball is already saved when this appears — the
   // prompt only annotates it (engine.setBallShotZone) when the
-  // scorer confirms a zone; Skip, or scoring the next ball, leaves
-  // the ball exactly as scored. ballIndex counts the innings'
+  // scorer taps a zone; Skip, or scoring the next ball, leaves the
+  // ball exactly as scored. ballIndex counts the innings'
   // BALL_SCORED events (editHistoricalBall's addressing).
   const [zonePrompt, setZonePrompt] = useState<{
     inningsNumber: number;
@@ -302,7 +303,18 @@ export default function LiveScoringPage() {
     strikerName: string;
     leftHanded: boolean;
   } | null>(null);
-  const [zoneSelected, setZoneSelected] = useState<number | null>(null);
+
+  // Wagon Wheel capture is OPT-IN per device (TAIMUR 2026-12-06):
+  // default OFF, flipped by the switch in the Match Info modal and
+  // persisted on this device only (wagonWheelFlag). The ref mirror
+  // serves armZonePrompt, which runs inside scoring handlers.
+  const [wagonEnabled, setWagonEnabled] = useState(false);
+  const wagonEnabledRef = useRef(false);
+  useEffect(() => {
+    const on = getWagonWheelEnabled();
+    wagonEnabledRef.current = on;
+    setWagonEnabled(on);
+  }, []);
 
   // Modals
   const [showWicketModal, setShowWicketModal] = useState(false);
@@ -393,7 +405,7 @@ export default function LiveScoringPage() {
 
   // Wave P (#21): stable delegates for handlers that are defined
   // AFTER the loading early-return (handleOpenEditBall,
-  // handleZoneConfirm, handleZoneSkip) and so cannot be
+  // handleZonePick, handleZoneSkip) and so cannot be
   // useCallbacks themselves — the same ref-mirror pattern as
   // handlersRef below. The impls are re-assigned on every render
   // next to their definitions; these wrappers never change
@@ -403,10 +415,10 @@ export default function LiveScoringPage() {
   const handleOpenEditBallStable = useCallback((idx: number) => {
     openEditBallImplRef.current(idx);
   }, []);
-  const zoneConfirmImplRef = useRef<() => void>(() => {});
+  const zonePickImplRef = useRef<(zone: number) => void>(() => {});
   const zoneSkipImplRef = useRef<() => void>(() => {});
-  const handleZoneConfirmStable = useCallback(() => {
-    zoneConfirmImplRef.current();
+  const handleZonePickStable = useCallback((zone: number) => {
+    zonePickImplRef.current(zone);
   }, []);
   const handleZoneSkipStable = useCallback(() => {
     zoneSkipImplRef.current();
@@ -1239,6 +1251,12 @@ export default function LiveScoringPage() {
   // leg-byes never prompt — no shot direction exists for them. The
   // orientation defaults from the facer's recorded batting hand.
   const armZonePrompt = (cloned: EventSourcedMatchEngine) => {
+    // Wagon Wheel capture is opt-in per device (default OFF):
+    // with the preference off the prompt never arms.
+    if (!wagonEnabledRef.current) {
+      setZonePrompt(null);
+      return;
+    }
     const counts = new Map<number, number>();
     let last: { inningsNumber: number; index: number; payload: Record<string, unknown> } | null =
       null;
@@ -1256,13 +1274,11 @@ export default function LiveScoringPage() {
     const p = last.payload;
     if (p.isWide || p.isByes || p.isLegByes) {
       setZonePrompt(null);
-      setZoneSelected(null);
       return;
     }
     const innData = last.inningsNumber === 2 ? cloned.secondInnings : cloned.firstInnings;
     const strikerName = typeof p.striker === 'string' ? p.striker : '';
     const facer = innData?.players?.find((pl) => pl.name === strikerName);
-    setZoneSelected(null);
     setZonePrompt({
       inningsNumber: last.inningsNumber,
       ballIndex: last.index,
@@ -1274,14 +1290,16 @@ export default function LiveScoringPage() {
 
   const clearZonePrompt = () => {
     setZonePrompt(null);
-    setZoneSelected(null);
   };
 
   const handleZoneSkip = () => clearZonePrompt();
 
-  const handleZoneConfirm = () => {
-    if (!engine || !zonePrompt || zoneSelected === null) return;
-    if (engine.setBallShotZone(zonePrompt.inningsNumber, zonePrompt.ballIndex, zoneSelected)) {
+  // TAIMUR 2026-12-06: a zone tap SELECTS AND COMPLETES — the
+  // zone is recorded and the prompt dismisses in one tap; there
+  // is no separate Confirm step.
+  const handleZonePick = (zone: number) => {
+    if (!engine || !zonePrompt) return;
+    if (engine.setBallShotZone(zonePrompt.inningsNumber, zonePrompt.ballIndex, zone)) {
       // The attach mutates an old event in place — the delta saver
       // cannot see it, so force a full event save (the same reset
       // the historical ball edit performs).
@@ -1293,9 +1311,20 @@ export default function LiveScoringPage() {
     clearZonePrompt();
   };
 
+  // The Match Info modal's Wagon Wheel switch: flips the
+  // per-device preference (persisted via wagonWheelFlag) and
+  // drops any prompt already on screen when turning off.
+  const handleToggleWagonWheel = () => {
+    const next = !wagonEnabledRef.current;
+    wagonEnabledRef.current = next;
+    setWagonEnabled(next);
+    setWagonWheelEnabled(next);
+    if (!next) clearZonePrompt();
+  };
+
   // Wave P (#21): keep the stable delegates pointed at the current
   // implementations (see the hooks-region note).
-  zoneConfirmImplRef.current = handleZoneConfirm;
+  zonePickImplRef.current = handleZonePick;
   zoneSkipImplRef.current = handleZoneSkip;
 
   // Scoring Handler
@@ -2026,10 +2055,17 @@ export default function LiveScoringPage() {
       {!isDesktop && (
       <>
       {/*  MOBILE SCORER COCKPIT (< md: STRICT SINGLE VIEWPORT, ZERO SCROLL)  */}
-      <div className="flex flex-col select-none overflow-y-auto min-h-[calc(100dvh-3.25rem)] gap-card-gap pb-24 pt-4 px-screen-x w-full max-w-full overflow-x-hidden">
+      {/* Fit programme 2026-12-06: the min-height constant is the
+          MEASURED chrome around the cockpit at 393px (sticky
+          header ≈57px + content-wrapper padding 6px top and
+          bottom ≈ 69px = 4.31rem), so the cockpit exactly fills
+          the remaining viewport and the mt-auto utility row lands
+          on the last screen row with no document scroll
+          (verified by the fit harness). */}
+      <div className="flex flex-col select-none overflow-y-auto min-h-[calc(100dvh-4.31rem)] gap-2 pb-2 pt-2 px-screen-x w-full max-w-full overflow-x-hidden">
         {/* 1. TOP COMPACT SCOREBOARD BANNER (EXACT REFERENCE DESIGN RECREATION) */}
         <div
-          className="shadow-[0_16px_36px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.12)] relative overflow-hidden shrink-0 transition-[opacity,transform] duration-300 rounded-[26px] sm:rounded-[28px] border border-emerald-500/25 p-3.5 sm:p-4 text-white"
+          className="shadow-[0_16px_36px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.12)] relative overflow-hidden shrink-0 transition-[opacity,transform] duration-300 rounded-[26px] sm:rounded-[28px] border border-emerald-500/25 p-2.5 sm:p-4 text-white"
           style={{
             background: `linear-gradient(135deg, ${selectedTheme.deep} 0%, ${selectedTheme.primary} 60%, ${selectedTheme.secondary} 100%)`,
           }}
@@ -2070,7 +2106,7 @@ export default function LiveScoringPage() {
 
               {/* Team Identity Row: Circular Animated Badge, Team Name, and Live Indicator */}
               <div className="flex items-center gap-2 min-w-0 text-left w-full">
-                <div className="relative shrink-0 w-12 h-12 sm:w-14 sm:h-14 rounded-full border-2 border-emerald-400/75 p-0.5 sm:p-1 flex items-center justify-center bg-emerald-950/60 shadow-[0_0_12px_rgba(16,185,129,0.35),inset_0_1px_1px_rgba(255,255,255,0.15)] ring-1 ring-emerald-500/20">
+                <div className="relative shrink-0 w-10 h-10 sm:w-14 sm:h-14 rounded-full border-2 border-emerald-400/75 p-0.5 sm:p-1 flex items-center justify-center bg-emerald-950/60 shadow-[0_0_12px_rgba(16,185,129,0.35),inset_0_1px_1px_rgba(255,255,255,0.15)] ring-1 ring-emerald-500/20">
                   <TeamBadgeIcon
                     type={inn.team === engine.teamA ? 'home' : 'away'}
                     size="sm"
@@ -2164,7 +2200,7 @@ export default function LiveScoringPage() {
             </div>
 
             {/*  RIGHT SECTION: FROSTED GLASS SCORE PANEL (6/1) & OVER 0.5 | 5 BALLS LEFT  */}
-            <div className="flex flex-col justify-between items-center min-w-0 bg-emerald-950/40 dark:bg-black/35 border border-emerald-400/20 rounded-2xl p-2.5 sm:p-3 shadow-[inset_0_1px_1px_rgba(255,255,255,0.08),0_4px_16px_rgba(0,0,0,0.25)] relative">
+            <div className="flex flex-col justify-between items-center min-w-0 bg-emerald-950/40 dark:bg-black/35 border border-emerald-400/20 rounded-2xl p-2 sm:p-3 shadow-[inset_0_1px_1px_rgba(255,255,255,0.08),0_4px_16px_rgba(0,0,0,0.25)] relative">
               {/* Palette Theme Switcher Button */}
               <button
                 type="button"
@@ -2181,7 +2217,7 @@ export default function LiveScoringPage() {
               </button>
 
               {/* Primary Score */}
-              <div className="flex flex-col items-center justify-center w-full pt-1 pb-0.5">
+              <div className="flex flex-col items-center justify-center w-full pt-0.5 pb-0">
                 <div className="inline-flex items-baseline justify-center num-font leading-none select-none">
                   <span data-testid="main-score-runs" className="font-black text-4xl sm:text-5xl tracking-tight text-emerald-50 drop-shadow-xs [font-variant-numeric:tabular-nums]">
                     <MotionNumber value={inn.totalRuns} />
@@ -2196,7 +2232,7 @@ export default function LiveScoringPage() {
               </div>
 
               {/* Horizontal Divider */}
-              <div className="border-t border-emerald-400/15 w-full my-1.5" />
+              <div className="border-t border-emerald-400/15 w-full my-1" />
 
               {/* Overs & Balls Left Strip */}
               <div className="flex items-center justify-between w-full text-xs font-semibold select-none px-0.5">
@@ -2224,7 +2260,7 @@ export default function LiveScoringPage() {
           </div>
 
           {/* Dedicated Innings Progress Panel (Chase or 1st Innings) */}
-          <div className="w-full mt-2.5 sm:mt-3 rounded-2xl bg-black/35 border border-emerald-400/15 p-2.5 sm:p-3 relative z-10 shadow-[inset_0_1px_1px_rgba(255,255,255,0.05)]">
+          <div className="w-full mt-2 sm:mt-3 rounded-2xl bg-black/35 border border-emerald-400/15 p-2 sm:p-3 relative z-10 shadow-[inset_0_1px_1px_rgba(255,255,255,0.05)]">
             {engine.currentInningsNumber === 2 && engine.targetScore > 0 ? (
               <TargetProgressBar
                 currentRuns={inn.totalRuns}
@@ -2246,7 +2282,7 @@ export default function LiveScoringPage() {
         </div>
 
         {/* 2. CREASE BATTERS & BOWLER PANEL */}
-        <div className="bg-[var(--card)] border border-[var(--border)] shadow-elev1 shrink-0 p-2 sm:p-2.5 rounded-card space-y-1.5">
+        <div className="bg-[var(--card)] border border-[var(--border)] shadow-elev1 shrink-0 p-1.5 sm:p-2.5 rounded-card space-y-1">
           {/* Active Batsmen Table */}
           <ActiveBatsmenTable
             striker={striker}
@@ -2269,57 +2305,65 @@ export default function LiveScoringPage() {
         </div>
 
         {/* 3. OVER DELIVERIES TIMELINE STRIP + QUICK ACTIONS */}
-        <div className="bg-[var(--card)] border border-[var(--border)] flex items-center justify-between shrink-0 rounded-xl gap-2 sm:gap-3 min-w-0 px-3 py-2 sm:px-3.5 sm:py-2.5 shadow-elev1">
-          <div className="flex items-center shrink-0 text-[var(--foreground)]">
-            <span className="text-xl sm:text-base font-extrabold tracking-tight select-none">{t('score_over', 'Over')}</span>
+        {/* Fit programme 2026-12-06 (TAIMUR): the chips get the
+            card's FULL width on their own row and WRAP instead of
+            scrolling horizontally — all 6 legal balls of the over
+            are always visible at once (6×44px + gaps ≈ 294px <
+            the ~331px row), and extras (Wd/Nb) wrap to a second
+            row rather than pushing legal balls off-screen. The
+            auto-slide hook stays attached but no-ops: a wrapping
+            strip never overflows horizontally. */}
+        <div className="bg-[var(--card)] border border-[var(--border)] flex flex-col shrink-0 rounded-xl gap-1.5 min-w-0 px-3 py-2 sm:px-3.5 sm:py-2.5 shadow-elev1">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center shrink-0 text-[var(--foreground)]">
+              <span className="text-lg sm:text-base font-extrabold tracking-tight select-none">{t('score_over', 'Over')}</span>
+            </div>
+
+            <div className="flex items-center shrink-0 gap-1.5">
+              <button
+                type="button"
+                onClick={handleUndo}
+                disabled={scoringLocked}
+                className="btn-secondary !py-1.5 sm:!py-2 !px-2.5 sm:!px-3 text-xs sm:text-sm font-bold gap-1 sm:gap-1.5 hover:!border-amber-500/40 text-amber-500 active:scale-95 transition-all disabled:opacity-40"
+                title={t('score_undo_title', 'Undo last delivery')}
+              >
+                <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-500" />
+                <span>{t('score_undo', 'Undo')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleSwapStrike}
+                disabled={scoringLocked}
+                className="btn-secondary !py-1.5 sm:!py-2 !px-2.5 sm:!px-3 text-xs sm:text-sm font-bold gap-1 sm:gap-1.5 hover:!border-emerald-500/40 text-emerald-600 dark:text-emerald-400 active:scale-95 transition-all disabled:opacity-40"
+                title={t('score_swap_title', 'Swap Strike')}
+              >
+                <ArrowRightLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-600 dark:text-emerald-400" />
+                <span>{t('score_swap', 'Swap')}</span>
+              </button>
+            </div>
           </div>
 
           <div
             ref={mobileOverScrollRef}
             data-testid="mobile-over-scroll-container"
-            className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 overflow-x-auto no-scrollbar scroll-smooth py-0.5 justify-start sm:justify-center"
+            className="flex flex-wrap items-center gap-1.5 sm:gap-2 py-0.5 justify-start sm:justify-center"
           >
             {inn.thisOverLog.length === 0 ? (
               <span className="italic truncate text-[var(--muted-foreground)] text-xs sm:text-md px-1 select-none">
                 {t('score_awaiting_first_ball', 'Awaiting first ball...')}
               </span>
             ) : (
-              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 pr-1">
-                <AnimatePresence mode="popLayout" initial={false}>
-                  {inn.thisOverLog.map((ball, idx) => (
-                    <OverBallButton
-                      key={`over_ball_${idx}_${ball}`}
-                      ball={ball}
-                      idx={idx}
-                      onEdit={handleOpenEditBallStable}
-                    />
-                  ))}
-                </AnimatePresence>
-              </div>
+              <AnimatePresence mode="popLayout" initial={false}>
+                {inn.thisOverLog.map((ball, idx) => (
+                  <OverBallButton
+                    key={`over_ball_${idx}_${ball}`}
+                    ball={ball}
+                    idx={idx}
+                    onEdit={handleOpenEditBallStable}
+                  />
+                ))}
+              </AnimatePresence>
             )}
-          </div>
-
-          <div className="flex items-center shrink-0 gap-1.5">
-            <button
-              type="button"
-              onClick={handleUndo}
-              disabled={scoringLocked}
-              className="btn-secondary !py-1.5 sm:!py-2 !px-2.5 sm:!px-3 text-xs sm:text-sm font-bold gap-1 sm:gap-1.5 hover:!border-amber-500/40 text-amber-500 active:scale-95 transition-all disabled:opacity-40"
-              title={t('score_undo_title', 'Undo last delivery')}
-            >
-              <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-500" />
-              <span>{t('score_undo', 'Undo')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleSwapStrike}
-              disabled={scoringLocked}
-              className="btn-secondary !py-1.5 sm:!py-2 !px-2.5 sm:!px-3 text-xs sm:text-sm font-bold gap-1 sm:gap-1.5 hover:!border-emerald-500/40 text-emerald-600 dark:text-emerald-400 active:scale-95 transition-all disabled:opacity-40"
-              title={t('score_swap_title', 'Swap Strike')}
-            >
-              <ArrowRightLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-600 dark:text-emerald-400" />
-              <span>{t('score_swap', 'Swap')}</span>
-            </button>
           </div>
         </div>
 
@@ -2342,7 +2386,7 @@ export default function LiveScoringPage() {
         </ToastNotification>
 
         {/* 4. DELIVERY MODIFIERS STRIP (Directly above Run Buttons, NO EMPTY SPACE) */}
-        <div className="grid shrink-0 grid-cols-5 gap-1.5 mt-1">
+        <div className="grid shrink-0 grid-cols-5 gap-1.5">
           {[
             { id: 'wide', label: language === 'bn' ? t('wide') : 'Wide' },
             { id: 'no_ball', label: language === 'bn' ? t('no_ball') : 'No Ball' },
@@ -2369,7 +2413,7 @@ export default function LiveScoringPage() {
         </div>
 
         {/* 5. RUN BUTTONS KEYPAD (3x2 Grid: 0, 1, 2 / 3, 4, 6) */}
-        <div className="grid shrink-0 gap-card grid-cols-3 mt-1">
+        <div className="grid shrink-0 gap-2 grid-cols-3">
           {[
             { run: 0, label: language === 'bn' ? `0 ${t('score_dot', 'Dot')}` : '0 Dot', color: 'bg-[var(--muted)] text-[var(--foreground)] border-[var(--border)] hover:border-[var(--muted-foreground)]' },
             { run: 1, label: language === 'bn' ? `1 ${t('score_single', 'Single')}` : '1 Single', color: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/40 hover:border-emerald-400 dark:hover:border-emerald-600' },
@@ -2384,7 +2428,7 @@ export default function LiveScoringPage() {
               data-testid={`keypad-run-${item.run}`}
               disabled={inn.isOverComplete || engine.isInningsOver || scoringLocked}
               onClick={() => handleScoreRun(item.run)}
-              className={`py-4 sm:py-5 rounded-2xl text-lg xs:text-xl font-black min-h-[64px] sm:min-h-[72px] transition-all duration-150 active:scale-[0.93] active:brightness-110 border disabled:opacity-40 disabled:scale-100 disabled:pointer-events-none flex items-center justify-center select-none shadow-xs ${item.color}`}
+              className={`py-3 sm:py-5 rounded-2xl text-lg font-black min-h-[56px] sm:min-h-[72px] transition-all duration-150 active:scale-[0.93] active:brightness-110 border disabled:opacity-40 disabled:scale-100 disabled:pointer-events-none flex items-center justify-center select-none shadow-xs ${item.color}`}
             >
               {item.label}
             </button>
@@ -2399,9 +2443,7 @@ export default function LiveScoringPage() {
             runs={zonePrompt.runs}
             strikerName={zonePrompt.strikerName}
             leftHanded={zonePrompt.leftHanded}
-            selected={zoneSelected}
-            onSelect={setZoneSelected}
-            onConfirm={handleZoneConfirmStable}
+            onPick={handleZonePickStable}
             onSkip={handleZoneSkipStable}
             t={t}
           />
@@ -2413,7 +2455,7 @@ export default function LiveScoringPage() {
             <button
               type="button"
               onClick={() => setShowRetireModal(true)}
-              className="btn-secondary !text-red-500 hover:!border-red-500/40 !py-2.5 !rounded-xl text-xs gap-1.5"
+              className="btn-secondary !text-red-500 hover:!border-red-500/40 !py-2 !rounded-xl text-xs gap-1.5"
               title={language === 'bn' ? t('retire') : 'Retire Player'}
             >
               <UserX className="w-3.5 h-3.5 text-red-500" />
@@ -2423,7 +2465,7 @@ export default function LiveScoringPage() {
             <button
               type="button"
               onClick={() => setShowPenaltyModal(true)}
-              className="btn-secondary !text-purple-500 hover:!border-purple-500/40 !py-2.5 !rounded-xl text-xs gap-1.5"
+              className="btn-secondary !text-purple-500 hover:!border-purple-500/40 !py-2 !rounded-xl text-xs gap-1.5"
               title={language === 'bn' ? t('penalty') : 'Award Penalty'}
             >
               <Flag className="w-3.5 h-3.5 text-purple-500" />
@@ -2436,7 +2478,7 @@ export default function LiveScoringPage() {
                 onClick={handleDownloadPdf}
                 disabled={isExportingPdf}
                 aria-busy={isExportingPdf}
-                className="btn-primary !py-2.5 !rounded-xl text-xs gap-1.5 disabled:opacity-60"
+                className="btn-primary !py-2 !rounded-xl text-xs gap-1.5 disabled:opacity-60"
                 title={t('summary_download_pdf', 'Download PDF Scorecard')}
               >
                 <FileText className="w-3.5 h-3.5" />
@@ -2446,7 +2488,7 @@ export default function LiveScoringPage() {
               <button
                 type="button"
                 onClick={() => setShowMatchInfoModal(true)}
-                className="btn-secondary !text-blue-500 hover:!border-blue-500/40 !py-2.5 !rounded-xl text-xs gap-1.5"
+                className="btn-secondary !text-blue-500 hover:!border-blue-500/40 !py-2 !rounded-xl text-xs gap-1.5"
                 title={t('center_match_info', 'Match Info')}
               >
                 <Info className="w-3.5 h-3.5 text-blue-500" />
@@ -2755,26 +2797,24 @@ export default function LiveScoringPage() {
         <div
           ref={desktopOverScrollRef}
           data-testid="desktop-over-scroll-container"
-          className="flex items-center justify-start sm:justify-center gap-2 min-w-0 flex-1 overflow-x-auto no-scrollbar scroll-smooth py-0.5"
+          className="flex flex-wrap items-center justify-start sm:justify-center gap-2 min-w-0 flex-1 py-0.5"
         >
           {inn.thisOverLog.length === 0 ? (
             <span className="italic text-xs sm:text-sm text-[var(--muted-foreground)] select-none">
               {t('score_awaiting_first_delivery', 'Awaiting first delivery of this over...')}
             </span>
           ) : (
-            <div className="flex items-center gap-2 justify-center shrink-0 pr-1">
-              <AnimatePresence mode="popLayout" initial={false}>
-                {inn.thisOverLog.map((ball, idx) => (
-                  <OverBallButton
-                    key={`desktop_over_${idx}_${ball}`}
-                    ball={ball}
-                    idx={idx}
-                    isDesktop
-                    onEdit={handleOpenEditBallStable}
-                  />
-                ))}
-              </AnimatePresence>
-            </div>
+            <AnimatePresence mode="popLayout" initial={false}>
+              {inn.thisOverLog.map((ball, idx) => (
+                <OverBallButton
+                  key={`desktop_over_${idx}_${ball}`}
+                  ball={ball}
+                  idx={idx}
+                  isDesktop
+                  onEdit={handleOpenEditBallStable}
+                />
+              ))}
+            </AnimatePresence>
           )}
         </div>
 
@@ -2945,9 +2985,7 @@ export default function LiveScoringPage() {
                 runs={zonePrompt.runs}
                 strikerName={zonePrompt.strikerName}
                 leftHanded={zonePrompt.leftHanded}
-                selected={zoneSelected}
-                onSelect={setZoneSelected}
-                onConfirm={handleZoneConfirmStable}
+                onPick={handleZonePickStable}
                 onSkip={handleZoneSkipStable}
                 t={t}
               />
@@ -3185,6 +3223,38 @@ export default function LiveScoringPage() {
                   }`}
                 >
                   {liveOn ? 'ON AIR' : language === 'bn' ? 'লাইভ করুন' : 'Go Live'}
+                </button>
+              </div>
+
+              {/* Wagon Wheel capture (TAIMUR 2026-12-06): opt-in
+                  per-device switch in the same first section of
+                  Info — when ON, the shot-zone prompt follows every
+                  scored ball and a zone tap records it instantly;
+                  default OFF, persisted on this device only. */}
+              <div className="flex items-center gap-3 rounded-xl border border-[var(--border)] bg-muted/60 p-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-md font-extrabold leading-tight text-[var(--foreground)]">
+                    {t('score_wagon_wheel', 'Wagon Wheel')}
+                  </p>
+                  <p className="text-sm font-semibold leading-tight text-[var(--muted-foreground)]">
+                    {wagonEnabled
+                      ? t('score_wagon_wheel_on_desc', 'Shot direction is asked after every ball — tap the zone to record it')
+                      : t('score_wagon_wheel_off_desc', 'Turn on to record which way each shot goes on the wagon wheel')}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={wagonEnabled}
+                  data-testid="wagon-wheel-toggle"
+                  onClick={handleToggleWagonWheel}
+                  className={`shrink-0 rounded-full px-3.5 py-2 text-base font-extrabold tracking-wide transition-all active:scale-95 ${
+                    wagonEnabled
+                      ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-[0_6px_16px_rgba(5,150,105,0.3)]'
+                      : 'bg-[var(--muted)] text-[var(--muted-foreground)] border border-[var(--border)]'
+                  }`}
+                >
+                  {wagonEnabled ? 'ON' : 'OFF'}
                 </button>
               </div>
 

@@ -15,7 +15,7 @@ describe('PWA & Service Worker Lifecycle Test Suite', () => {
     expect(manifest.display).toBe('standalone');
     expect(manifest.start_url).toBe('/');
     expect(manifest.theme_color).toBe('#10b981');
-    expect(manifest.background_color).toBe('#020617');
+    expect(manifest.background_color).toBe('#000c1c');
     expect(Array.isArray(manifest.icons)).toBe(true);
     expect(manifest.icons.length).toBeGreaterThanOrEqual(2);
     expect(manifest.shortcuts.length).toBeGreaterThanOrEqual(3);
