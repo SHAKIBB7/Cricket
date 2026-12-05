@@ -117,8 +117,8 @@ describe('finding 4: DLS conclusion below the minimum overs is replayable', () =
   });
 });
 
-describe('H1: clone() structural sharing', () => {
-  it('copies the live records and shares the untouched ones', () => {
+describe('H1: clone() deep copies records', () => {
+  it('copies live and untouched records, plus fall-of-wickets objects', () => {
     const e = makeEngine();
     e.scoreBall({ runsScored: 4 });
     e.scoreBall({
@@ -143,11 +143,14 @@ describe('H1: clone() structural sharing', () => {
     expect(cinn.players[cinn.nonStrikerIdx]).not.toBe(inn.players[inn.nonStrikerIdx]);
     expect(cinn.bowlers[cinn.currentBowlerIdx]).not.toBe(inn.bowlers[inn.currentBowlerIdx]);
 
-    // Untouched records keep their identity — this is what
-    // lets the score page's React.memo tables skip re-renders.
-    expect(cinn.players[0]).toBe(inn.players[0]); // dismissed S1
-    expect(cinn.players[5]).toBe(inn.players[5]); // yet to bat
-    expect(cinn.bowlers[0]).toBe(inn.bowlers[0]); // BW1, no longer bowling
+    // BH6-26 supersedes the old structural-sharing pin: untouched
+    // records are copies too. applyResumption and renamePlayer can
+    // mutate any record in place, so sharing a dismissed, retired,
+    // or yet-to-bat record let clone operations corrupt the source.
+    expect(cinn.players[0]).not.toBe(inn.players[0]); // dismissed S1
+    expect(cinn.players[5]).not.toBe(inn.players[5]); // yet to bat
+    expect(cinn.bowlers[0]).not.toBe(inn.bowlers[0]); // BW1, no longer bowling
+    expect(cinn.fallOfWickets[0]).not.toBe(inn.fallOfWickets[0]);
 
     // Scoring on the clone never writes into the source engine.
     const sourceRuns = inn.totalRuns;

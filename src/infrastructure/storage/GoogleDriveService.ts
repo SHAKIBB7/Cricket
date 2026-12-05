@@ -9,11 +9,14 @@ import type {
 import type { Tournament } from '@/domain/tournament/types';
 import { isEmbeddedWebView } from '@/lib/platform';
 import {
+  clampEventTimestamps,
   clampRecordTimestamps,
   isRecordLike,
+  isValidBackupEvent,
   isValidBackupGround,
   isValidBackupTeam,
   isValidBackupTournament,
+  MAX_BACKUP_BYTES,
   recordUidOf,
   stripEmbeddedSharingFields,
 } from './backupRecords';
@@ -39,6 +42,14 @@ export interface DriveRestoreSummary {
    * StorageManagerService.importDatabase returns.
    */
   detail?: { added: number; updated: number; skipped: number };
+  /**
+   * Bug Hunt 6 BH6-23: records validation dropped during this
+   * restore (guard failures + conflict branches, each counted
+   * once — the same accounting the file import reports). The
+   * Drive path used to drop them silently; the restore dialog
+   * now surfaces the count like the file dialog does.
+   */
+  dropped: number;
 }
 
 export interface BackupPayload {
@@ -93,11 +104,34 @@ function isDriveMatchRecord(value: unknown): value is MatchScorecard {
 }
 
 function isDriveEventRecord(value: unknown): value is DomainEvent {
+  // Bug Hunt 6 BH6-43: identities must be non-empty after trim,
+  // matching the sibling match guard above — an empty-string
+  // eventId/matchId passed before and produced unaddressable
+  // rows in the event table.
   return (
     isRecordLike(value) &&
     typeof value.eventId === 'string' &&
-    typeof value.matchId === 'string'
+    value.eventId.trim() !== '' &&
+    typeof value.matchId === 'string' &&
+    value.matchId.trim() !== ''
   );
+}
+
+/**
+ * Bug Hunt 6 BH6-21: a Drive match's EMBEDDED event log must
+ * pass the same strict event guard as the file import's
+ * standalone events (known type, object payload, version +
+ * timestamp). The Drive match guard itself stays identity-only
+ * for the record's own fields (the legacy contract above), but
+ * an embedded log is replayed verbatim by the engine — an
+ * unknown type or a non-object payload stored inside a match
+ * crashed the next rebuild exactly as on the file path.
+ */
+function hasValidEmbeddedEvents(value: unknown): boolean {
+  if (!isRecordLike(value)) return false;
+  const events = value.events;
+  if (events === undefined) return true;
+  return Array.isArray(events) && events.every((e) => isValidBackupEvent(e));
 }
 
 declare global {
@@ -452,9 +486,26 @@ export class GoogleDriveService {
 
   /**
    * Downloads backup file content from Google Drive by fileId.
+   *
+   * Bug Hunt 6 BH6-42: the file import's 25 MB cap applies
+   * here too. When the caller knows the file's size (the
+   * Drive file listing carries it), an oversized backup is
+   * rejected BEFORE the download starts; the downloaded body
+   * is then measured again before parsing, so a listing that
+   * understated the size (or none was known) cannot smuggle a
+   * giant payload into JSON.parse on a phone.
    */
-  static async downloadBackup(accessToken: string, fileId: string): Promise<BackupPayload> {
+  static async downloadBackup(
+    accessToken: string,
+    fileId: string,
+    knownSizeBytes?: number,
+  ): Promise<BackupPayload> {
     GoogleDriveAuthSpec.assertTokenSeparation(accessToken);
+    if (knownSizeBytes !== undefined && knownSizeBytes > MAX_BACKUP_BYTES) {
+      throw new Error(
+        `Backup file is too large (${Math.round(knownSizeBytes / (1024 * 1024))} MB). Backups over 25 MB cannot be restored.`,
+      );
+    }
     const url = `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`;
 
     const response = await fetch(url, {
@@ -472,8 +523,17 @@ export class GoogleDriveService {
       throw new Error(`Failed to download backup file (${response.status}): ${errText}`);
     }
 
-    const data = await response.json();
-    return data;
+    const text = await response.text();
+    const byteLength =
+      typeof TextEncoder !== 'undefined'
+        ? new TextEncoder().encode(text).length
+        : text.length;
+    if (byteLength > MAX_BACKUP_BYTES) {
+      throw new Error(
+        `Backup file is too large (${Math.round(byteLength / (1024 * 1024))} MB). Backups over 25 MB cannot be restored.`,
+      );
+    }
+    return JSON.parse(text) as BackupPayload;
   }
 
   /**
@@ -666,7 +726,8 @@ export class GoogleDriveService {
     // P3-M2 age capture, so a future-dated record cannot win
     // every merge by default.
     const validMatches: MatchScorecard[] = rawMatches.filter(
-      (m): m is MatchScorecard => isDriveMatchRecord(m) && !isConflictBranch(m),
+      (m): m is MatchScorecard =>
+        isDriveMatchRecord(m) && hasValidEmbeddedEvents(m) && !isConflictBranch(m),
     );
     const nowIso = new Date().toISOString();
     for (const m of validMatches) {
@@ -717,6 +778,10 @@ export class GoogleDriveService {
     const validMatchEvents: DomainEvent[] = rawEvents.filter(
       (e): e is DomainEvent => isDriveEventRecord(e) && !conflictMatchIds.has(e.matchId),
     );
+    // Bug Hunt 6 BH6-22: the same event-timestamp clamp the
+    // file import applies — one future-dated event must not
+    // future-date the rebuilt match on this path either.
+    clampEventTimestamps(validMatchEvents, Date.parse(nowIso));
     const validGrounds: CricketGround[] = rawGrounds.filter(
       (g): g is CricketGround => isValidBackupGround(g) && !isConflictBranch(g),
     );
@@ -725,6 +790,16 @@ export class GoogleDriveService {
     // the same PENDING treatment once they exist.
     for (const tr of validTournaments) tr.syncStatus = 'PENDING';
     for (const g of validGrounds) g.syncStatus = 'PENDING';
+
+    // Bug Hunt 6 BH6-23: dropped accounting, mirroring the
+    // file import — every raw record that did not survive its
+    // guard/conflict filter counts once, whatever the reason.
+    const droppedCount =
+      rawMatches.length - validMatches.length +
+      (rawTeams.length - validTeams.length) +
+      (rawTournaments.length - validTournaments.length) +
+      (rawGrounds.length - validGrounds.length) +
+      (rawEvents.length - validMatchEvents.length);
 
     let writtenMatches: MatchScorecard[] = [];
     let writtenTeams: SavedTeam[] = [];
@@ -874,6 +949,7 @@ export class GoogleDriveService {
       matchEventsCount: writtenMatchEventsCount,
       groundsCount: writtenGroundsCount,
       detail,
+      dropped: droppedCount,
     };
   }
 

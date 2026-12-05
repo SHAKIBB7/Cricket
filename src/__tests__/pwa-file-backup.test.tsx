@@ -111,9 +111,12 @@ describe('P6 — merge semantics', () => {
       // their real DomainEvent shape (type + payload) — parse-time
       // validation drops events without them, and no real export
       // ever produced the shorthand form these fixtures used.
+      // Bug Hunt 6 BH6-45: a numeric timestamp joins them —
+      // version AND timestamp are required finite numbers under
+      // the BH6-45 guard.
       matchEvents: [
-        { eventId: 'e1', matchId: 'm1', version: 1, type: 'BALL_SCORED', payload: {} },
-        { eventId: 'e2', matchId: 'm2', version: 1, type: 'BALL_SCORED', payload: {} },
+        { eventId: 'e1', matchId: 'm1', version: 1, timestamp: 1767225600000, type: 'BALL_SCORED', payload: {} },
+        { eventId: 'e2', matchId: 'm2', version: 1, timestamp: 1767225600000, type: 'BALL_SCORED', payload: {} },
       ],
     });
     await StorageManagerService.importDatabase(json, 'merge');
@@ -135,8 +138,11 @@ describe('P6 — merge semantics', () => {
     const json = backupJson({
       matches: [{ id: 'm1', teamA: 'A', teamB: 'B', winner: 'Backup Newer', updatedAt: T2 }],
       matchEvents: [
-        { eventId: 'e1', matchId: 'm1', version: 1, type: 'BALL_SCORED', payload: {} },
-        { eventId: 'e2', matchId: 'm1', version: 2, type: 'BALL_SCORED', payload: {} },
+        // Bug Hunt 6 BH6-45: timestamps added — required finite
+        // numbers under the BH6-45 event guard (see the fixture
+        // note in the previous test).
+        { eventId: 'e1', matchId: 'm1', version: 1, timestamp: 1767225600000, type: 'BALL_SCORED', payload: {} },
+        { eventId: 'e2', matchId: 'm1', version: 2, timestamp: 1767225600000, type: 'BALL_SCORED', payload: {} },
       ],
     });
     const result = await StorageManagerService.importDatabase(json, 'merge');

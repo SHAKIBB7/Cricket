@@ -138,7 +138,14 @@ export function GoogleDriveBackupSection({
       }
 
       const token = await GoogleDriveService.requestAccessToken();
-      const backupData = await GoogleDriveService.downloadBackup(token, selectedBackupForRestore.id);
+      const knownSize = selectedBackupForRestore.size
+        ? Number(selectedBackupForRestore.size)
+        : NaN;
+      const backupData = await GoogleDriveService.downloadBackup(
+        token,
+        selectedBackupForRestore.id,
+        Number.isFinite(knownSize) && knownSize > 0 ? knownSize : undefined,
+      );
 
       const summary: DriveRestoreSummary = await GoogleDriveService.restoreToIndexedDb(backupData, {
         mode: restoreMode,
@@ -161,6 +168,12 @@ export function GoogleDriveBackupSection({
           ? `${t('fb_restore_replaced', 'Restore completed (replaced):')} ${details}. ${t('fb_restore_replaced_suffix', 'A snapshot of your previous data was downloaded to this device first.')}`
           : `${t('fb_restore_merged', 'Restore completed (merged):')} ${details}`,
       );
+      // Bug Hunt 6 BH6-23: records validation dropped are
+      // surfaced, exactly like the file restore — a trimmed
+      // import is never a silent surprise.
+      if (summary.dropped > 0) {
+        handleNotify('info', `${summary.dropped} ${t('gd_dropped_invalid', 'invalid record(s) in the backup were dropped as unsafe')}`);
+      }
     } catch (err: any) {
       console.error('[GoogleDriveBackupSection] Restore failed:', err);
       handleNotify('error', err?.message || t('gd_err_restore', 'Failed to restore backup from Google Drive.'));

@@ -253,12 +253,56 @@ function applyMatchToFixture(
   return next;
 }
 
+/** Normalized pairing key for guard accounting (either orientation). */
+function pairingKey(homeTeam: string, awayTeam: string): string {
+  const a = homeTeam.trim().toLowerCase();
+  const b = awayTeam.trim().toLowerCase();
+  return a < b ? `${a} vs ${b}` : `${b} vs ${a}`;
+}
+
+function matchPairingKey(match: MatchScorecard): string | null {
+  const a = (match.teamA || '').trim().toLowerCase();
+  const b = (match.teamB || '').trim().toLowerCase();
+  if (!a || !b) return null;
+  return a < b ? `${a} vs ${b}` : `${b} vs ${a}`;
+}
+
+/** Can this fixture claim by pairing at all? (Byes and the
+ * Final's placeholder teams cannot.) */
+function canClaimByPairing(fixture: ScheduleFixture): boolean {
+  return (
+    !!fixture.awayTeam &&
+    !isPlaceholderTeam(fixture.homeTeam) &&
+    !isPlaceholderTeam(fixture.awayTeam)
+  );
+}
+
 /**
  * Best-effort linking at load time: a fixture is linked to a
  * match of this tournament whose pairing matches (either
  * orientation). A match already claimed by another fixture is
  * not reused; among candidates the earliest created wins.
  * Completed matches also fill status/winner/resultText.
+ *
+ * Bug Hunt 6 BH6-31: claiming runs in passes, because pairing
+ * alone cannot tell a league meeting from a knockout meeting
+ * of the same two teams — and the old single array-order pass
+ * let the LEAGUE fixture (generated first) steal the semi-
+ * final's scorecard, leaving the bracket unadvanceable:
+ *   0. Fixtures already carrying a matchId are refreshed (or
+ *      reset when their match was deleted) — as before.
+ *   1. EXPLICIT links: a candidate whose advancedSettings
+ *      names this fixture (fixtureId) is claimed by it. The
+ *      score page stamps the fixture a match was started from,
+ *      so this is ground truth whenever it exists.
+ *   2. LEAGUE fixtures claim by pairing, but never the last
+ *      scorecard a still-unlinked knockout fixture of the same
+ *      pairing could claim: with one scorecard and both a
+ *      league and a semi fixture wanting it, the scorecard is
+ *      the semi's (the league meeting can be linked when its
+ *      own scorecard exists); with two, the league takes the
+ *      earliest and the semi the other.
+ *   3. Knockout fixtures (SEMI / FINAL) claim what remains.
  */
 export function linkScheduleToMatches(
   schedule: ScheduleFixture[],
@@ -273,31 +317,85 @@ export function linkScheduleToMatches(
     schedule.filter((f) => f.matchId).map((f) => f.matchId as string)
   );
 
-  return schedule.map((fixture) => {
-    if (fixture.matchId) {
-      const existing = candidates.find((m) => m.id === fixture.matchId);
-      if (!existing) {
-        // The linked match was deleted: the fixture returns
-        // to an unplayed state instead of keeping a phantom
-        // result forever.
-        return {
-          ...fixture,
-          matchId: undefined,
-          status: 'SCHEDULED' as const,
-          winner: undefined,
-          resultText: undefined,
-        };
-      }
-      return applyMatchToFixture(fixture, existing);
+  const out: ScheduleFixture[] = new Array(schedule.length);
+  const unlinked: number[] = [];
+
+  // Pass 0: fixtures already linked.
+  schedule.forEach((fixture, i) => {
+    if (!fixture.matchId) {
+      unlinked.push(i);
+      return;
     }
-    if (!fixture.awayTeam) return fixture; // bye
+    const existing = candidates.find((m) => m.id === fixture.matchId);
+    if (!existing) {
+      // The linked match was deleted: the fixture returns
+      // to an unplayed state instead of keeping a phantom
+      // result forever.
+      out[i] = {
+        ...fixture,
+        matchId: undefined,
+        status: 'SCHEDULED' as const,
+        winner: undefined,
+        resultText: undefined,
+      };
+      return;
+    }
+    out[i] = applyMatchToFixture(fixture, existing);
+  });
+
+  const claim = (i: number, match: MatchScorecard): void => {
+    claimed.add(match.id);
+    out[i] = applyMatchToFixture(schedule[i], match);
+  };
+
+  // Pass 1: explicit fixture links stamped on the match record.
+  for (const i of unlinked) {
+    const fixture = schedule[i];
+    const match = candidates.find(
+      (m) => !claimed.has(m.id) && m.advancedSettings?.fixtureId === fixture.id
+    );
+    if (match) claim(i, match);
+  }
+
+  // Pass 2: league fixtures by pairing, with the knockout guard.
+  const knockoutDemand = new Map<string, number>();
+  for (const i of unlinked) {
+    const fixture = schedule[i];
+    if (out[i] || fixture.stage === 'LEAGUE' || !canClaimByPairing(fixture)) continue;
+    const key = pairingKey(fixture.homeTeam, fixture.awayTeam as string);
+    knockoutDemand.set(key, (knockoutDemand.get(key) ?? 0) + 1);
+  }
+  for (const i of unlinked) {
+    const fixture = schedule[i];
+    if (out[i] || fixture.stage !== 'LEAGUE' || !canClaimByPairing(fixture)) continue;
+    const key = pairingKey(fixture.homeTeam, fixture.awayTeam as string);
+    const spare = candidates.filter(
+      (m) => !claimed.has(m.id) && matchPairingKey(m) === key
+    ).length;
+    if (spare <= (knockoutDemand.get(key) ?? 0)) continue; // reserved for the knockout fixture(s)
     const match = candidates.find(
       (m) => !claimed.has(m.id) && samePairing(fixture, m)
     );
-    if (!match) return fixture;
-    claimed.add(match.id);
-    return applyMatchToFixture(fixture, match);
+    if (match) claim(i, match);
+  }
+
+  // Pass 3: knockout fixtures by pairing.
+  for (const i of unlinked) {
+    const fixture = schedule[i];
+    if (out[i] || fixture.stage === 'LEAGUE' || !canClaimByPairing(fixture)) continue;
+    const match = candidates.find(
+      (m) => !claimed.has(m.id) && samePairing(fixture, m)
+    );
+    if (match) claim(i, match);
+  }
+
+  // Anything still unlinked (byes, placeholder finals, unmatched
+  // pairings) passes through untouched.
+  schedule.forEach((fixture, i) => {
+    if (!out[i]) out[i] = fixture;
   });
+
+  return out;
 }
 
 /**

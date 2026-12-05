@@ -69,10 +69,23 @@
  *   publish past the cooldown starts one fresh bounded episode,
  *   restoring the Phase-1 contract that a fresh publish call
  *   which fails starts a new episode.
+ *
+ * Bug Hunt 6 (2026-12-05) follow-up:
+ * - BH6-57: a claim-holding co-scorer may publish and update the
+ *   live document (the rules admit the claim holder) but may
+ *   NEVER delete it — delete is owner-only. Their unpublish
+ *   therefore failed permission-denied on every attempt and the
+ *   D-H3 queue retried it forever, leaving the finished match
+ *   publicly "live" for hours. A permission-denied delete by a
+ *   caller who is not the document's owner now falls back to one
+ *   final 'completed' snapshot (an update the claim holder IS
+ *   admitted for) and clears local state exactly as a successful
+ *   delete does; owner failures, unknown identities and failed
+ *   fallbacks keep the D-H3 pending retry.
  */
 
 import { deleteDoc, doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
-import { checkFirebaseConfigured, firestore } from '../auth/firebase';
+import { auth, checkFirebaseConfigured, firestore } from '../auth/firebase';
 import { notifyPublishedSnapshot, resetLivePushNotifyState } from './LivePushService';
 import type { LiveMatchDocument, LiveMatchSnapshot } from '@/domain/live/types';
 
@@ -341,6 +354,15 @@ function isNotFoundError(error: unknown): boolean {
     typeof error === 'object' &&
     'code' in error &&
     String((error as { code: unknown }).code) === 'not-found'
+  );
+}
+
+function isPermissionDeniedError(error: unknown): boolean {
+  return (
+    error !== null &&
+    typeof error === 'object' &&
+    'code' in error &&
+    String((error as { code: unknown }).code) === 'permission-denied'
   );
 }
 
@@ -822,6 +844,68 @@ async function flushLiveMatchInner(matchId: string): Promise<void> {
   }
 }
 
+/**
+ * Bug Hunt 6 BH6-57 fallback for a permission-denied unpublish
+ * delete: when the signed-in caller is NOT the live document's
+ * owner (a claim-holding co-scorer — the rules admit their create
+ * and update but never their delete), retire the broadcast by
+ * publishing one final snapshot with status 'completed' instead
+ * of queueing a delete that can never succeed. Returns true when
+ * the broadcast was retired (or the document is already gone) so
+ * the caller may finish exactly as after a successful delete;
+ * false when the caller IS the owner, the caller's or owner's
+ * identity is unknown, the unpublish was superseded by a
+ * re-broadcast (A5-1), or the fallback write also failed — in
+ * every such case the caller keeps the D-H3 pending retry rather
+ * than clearing state on a guess.
+ */
+async function tryRetireLiveMatchAsCompleted(
+  matchId: string,
+  lastWritten: LiveMatchDocument | undefined,
+  epochAtStart: number,
+): Promise<boolean> {
+  const callerUid = auth?.currentUser?.uid ?? null;
+  if (!callerUid) return false;
+  const ref = doc(firestore, COLLECTION, matchId);
+  let ownerUid = lastWritten?.ownerUid;
+  if (!ownerUid) {
+    // No local baseline (e.g. unpublish from a session that never
+    // published this match): the document is public-read, so its
+    // owner can still be learned before deciding whose delete was
+    // denied.
+    try {
+      const snap = await getDoc(ref);
+      if (!snap.exists()) return true; // Already gone: nothing public to retire.
+      ownerUid = (snap.data() as LiveMatchDocument).ownerUid;
+    } catch {
+      return false;
+    }
+  }
+  if (!ownerUid || callerUid === ownerUid) return false;
+  // A re-broadcast during the delete attempt supersedes this
+  // unpublish (A5-1): never stamp 'completed' over the new
+  // broadcast's live document.
+  if (
+    (unpublishEpochByMatch.get(matchId) ?? 0) !== epochAtStart ||
+    !offAirMatches.has(matchId)
+  ) {
+    return false;
+  }
+  try {
+    if (lastWritten) {
+      await setDoc(
+        ref,
+        stripUndefined({ ...lastWritten, status: 'completed', updatedAtMs: Date.now() }),
+      );
+    } else {
+      await updateDoc(ref, { status: 'completed', updatedAtMs: Date.now() });
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Stop broadcasting: drop pending state and delete the public doc. */
 export async function unpublishLiveMatch(matchId: string): Promise<void> {
   // Bug Hunt 4 A-F4: tombstone FIRST, clear state LAST. A publish
@@ -866,6 +950,11 @@ export async function unpublishLiveMatch(matchId: string): Promise<void> {
   // The flush has settled (or none was running): clear the state
   // that belongs to the finished broadcast, so a later broadcast
   // of the same match starts completely clean.
+  // Bug Hunt 6 BH6-57: capture the delta baseline BEFORE it is
+  // cleared below — if the delete turns out to be a co-scorer's
+  // permission-denied, the baseline is the final snapshot the
+  // fallback retires the broadcast with.
+  const lastWritten = lastWrittenByMatch.get(matchId);
   // Phase 5: the push fan-out's notified state — a later
   // re-broadcast announces fresh.
   resetLivePushNotifyState(matchId);
@@ -884,7 +973,23 @@ export async function unpublishLiveMatch(matchId: string): Promise<void> {
     if (typeof window !== 'undefined') {
       writePendingDeletes(readPendingDeletes().filter((d) => d.matchId !== matchId));
     }
-  } catch {
+  } catch (error) {
+    // Bug Hunt 6 BH6-57: a permission-denied delete by a caller
+    // who is not the document's owner is a claim-holding
+    // co-scorer, for whom delete can NEVER succeed — retire the
+    // broadcast with a final 'completed' snapshot instead of
+    // queueing a delete that would retry forever. A successful
+    // fallback finishes exactly as a successful delete does,
+    // including dropping any stale queued delete for the match.
+    if (
+      isPermissionDeniedError(error) &&
+      (await tryRetireLiveMatchAsCompleted(matchId, lastWritten, epochAtStart))
+    ) {
+      if (typeof window !== 'undefined') {
+        writePendingDeletes(readPendingDeletes().filter((d) => d.matchId !== matchId));
+      }
+      return;
+    }
     // D-H3: not best-effort any more — queue the delete so a later
     // session/activity retries it instead of leaving the doc public.
     queuePendingDelete(matchId, 0);

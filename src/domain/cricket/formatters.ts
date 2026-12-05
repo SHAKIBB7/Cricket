@@ -100,6 +100,24 @@ export function cleanPlayerName(name: string | null | undefined): string {
 }
 
 /**
+ * Splits a fall-of-wicket fielder credit into the individual
+ * fielders it names. A run out is often credited jointly —
+ * "SMITH / JONES", "SMITH & JONES", "SMITH, JONES" — and every
+ * named fielder earns the credit. Shared by the Man-of-the-Match
+ * fielding extraction and the career fielding aggregation (Bug
+ * Hunt 6 BH6-28: the career path used to credit the raw joint
+ * string, inventing a phantom "SMITH / JONES" player and
+ * crediting neither fielder).
+ */
+export function splitFielderCredit(rawFielder: string | null | undefined): string[] {
+ if (!rawFielder) return [];
+ return rawFielder
+ .split(/[/&,]/)
+ .map((s) => cleanPlayerName(s))
+ .filter(Boolean);
+}
+
+/**
  * Standard Match Result Evaluators (MCC Law 16)
  */
 export function isMatchTie(scorecard: {

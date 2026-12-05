@@ -532,24 +532,31 @@ function replayDetail(
     }
   };
 
-  // Batting-side penalty awards land in the over in progress; fold
-  // each over's awards into its end-of-over state (overSummaries
-  // reconciles the innings total the same way).
-  const penByOver = new Map<number, PenaltyEventView[]>();
-  for (const pv of penalties) {
-    if (!pv.awardedToBattingTeam) continue;
-    const arr = penByOver.get(pv.over);
-    if (arr) arr.push(pv);
-    else penByOver.set(pv.over, [pv]);
-  }
+  // Batting-side penalty awards enter the running total at the
+  // moment they occur in the log — NOT at over end. Bug Hunt 6
+  // BH6-55: folding them in only inside endOver left every
+  // mid-over commentary context (and any landmark the award
+  // itself crossed) reading the pre-award score: 3 singles, a
+  // +5 penalty and a wicket read "3/1" on the wicket ball when
+  // the scoreboard already said 8/1. Penalties and balls share
+  // one log, so the walk applies each award just before the
+  // first ball that follows it (overSummaries reconciles the
+  // innings total the same way, per over).
+  const pendingPens = penalties
+    .filter((pv) => pv.awardedToBattingTeam)
+    .sort((a, b) => a.seq - b.seq);
+  let penIdx = 0;
+  const applyPenaltiesUpTo = (seq: number): void => {
+    while (penIdx < pendingPens.length && pendingPens[penIdx].seq < seq) {
+      const pv = pendingPens[penIdx++];
+      teamRuns += pv.runs;
+      checkTeamLandmarks(pv.overText);
+    }
+  };
 
   let curOver = 0;
   let legalInCurOver = 0;
   const endOver = () => {
-    for (const pv of penByOver.get(curOver) ?? []) {
-      teamRuns += pv.runs;
-      checkTeamLandmarks(pv.overText);
-    }
     // Bug Hunt 5 (B5-3): in a >50-over innings every live
     // estimate is null (the predictor declines beyond 300
     // balls) but the TERMINAL state still returns an exact
@@ -588,6 +595,9 @@ function replayDetail(
           ballsBowled: legalBalls,
           totalOvers: ctx.totalOvers,
           isSuperOver: ctx.isSuperOver,
+          // BH6-32: the match's real wickets limit, so an
+          // 8-a-side innings is "completed" at 7 down here too.
+          maxWickets: ctx.maxWickets,
         });
         if (pct != null) winSeries.push(pct);
       }
@@ -597,6 +607,11 @@ function replayDetail(
   for (const v of views) {
     const p = ballScoredPayload(v.ev);
     const over = p.overNumber ?? 1;
+    // BH6-55: awards logged before this ball count toward it —
+    // applied BEFORE the over-change endOver() so an award
+    // logged at an over boundary lands in the completed over's
+    // end state, exactly as the scoreboard books it.
+    applyPenaltiesUpTo(v.seq);
     if (curOver === 0) {
       curOver = over;
     } else if (over !== curOver) {
@@ -746,6 +761,10 @@ function replayDetail(
       });
     }
   }
+
+  // Awards logged after the innings' last ball still count
+  // toward its final state (BH6-55).
+  applyPenaltiesUpTo(Number.POSITIVE_INFINITY);
 
   // The last over earns its win% point when it completed, or when
   // the innings itself is over (target reached / all out mid-over:
@@ -1210,6 +1229,9 @@ export function buildLiveSnapshot(
           ballsBowled: currentInn.totalBalls,
           totalOvers: scorecard.totalOvers,
           isSuperOver: scorecard.advancedSettings?.isSuperOver === true,
+          // BH6-32: the match's real wickets limit (see the
+          // chase branch's C-M3 note above).
+          maxWickets: maxWicketsFor(scorecard),
         });
       }
     }

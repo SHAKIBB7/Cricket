@@ -4,7 +4,7 @@
  * Bug Hunt 5 fix wave P, 2026-12-03).
  *
  * The scorer's client POSTs ONE small request per notification
- * event — { matchId, topic, payload } — and this route does the
+ * event — { matchId, topic, kind, params } — and this route does the
  * fan-out itself (see pushSendCore): it confirms the match is
  * really live right now (public Firestore REST read), reads the
  * push_subscriptions documents (topics + encrypted endpoint

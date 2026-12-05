@@ -654,7 +654,9 @@ describe('Wave Y2 — AccountDeletionService Supabase mirror attempt', () => {
       deleteOwnedLiveMatches: async () => { order.push('liveMatches'); return 0; },
       deleteUserDoc: async () => { order.push('profile'); },
       deleteSupabaseMirror: async () => { order.push('supabaseMirror'); },
-      deletePushSubscription: async () => { order.push('push'); return true; },
+      // Bug Hunt 6 BH6-46: tri-state seam — 'deleted' is the
+      // success case this mock always modelled (was `true`).
+      deletePushSubscription: async () => { order.push('push'); return 'deleted' as const; },
       deleteAuthUser: async () => { order.push('authDelete'); },
       signOut: async () => { order.push('signOut'); },
       ...overrides,

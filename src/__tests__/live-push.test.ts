@@ -29,9 +29,21 @@
  *    claim read from matches/{id}/sharing/state with the
  *    caller's token), requests use kind+params rendered
  *    server-side per subscription `lang` (EN templates identical
- *    to the old client builders; BN with Bengali digits), the
- *    legacy payload shape still delivers as-is, and subscription
- *    documents stamp `lang` from the saved language preference;
+ *    to the old client builders; BN with Bengali digits), and
+ *    subscription documents stamp `lang` from the saved language
+ *    preference;
+ *  - Bug Hunt 6 wave 2 (2026-12-05): team topics are bound to the
+ *    live match's own two teams (BH6-03); the legacy caller-text
+ *    payload shape is rejected 422 (BH6-04); the fan-out
+ *    delivers only to documents whose id is the sha256 of the
+ *    decrypted endpoint (BH6-05), pages through ALL subscription
+ *    documents past the old 1,000 cap (BH6-15), answers 502 when
+ *    every delivery attempt fails (BH6-20), rejects disabled
+ *    accounts' tokens (BH6-38), re-reads before a 410 cleanup
+ *    delete (BH6-39), keeps the BN dismissal line unconverted
+ *    (BH6-40); the client enforces both rules topic caps locally
+ *    (BH6-41) and re-puts its subscription document once per app
+ *    load so a mass delete self-heals (BH6-58);
  *  - the firestore.rules push blocks and the sw.js push handlers
  *    (repo file pins, same style as Phase 1).
  */
@@ -793,6 +805,33 @@ describe('subscription document writes', () => {
     expect(typeof record.enc).toBe('string');
   });
 
+  it('BH6-41: addTopics trims the tail so the written list respects the joined-length cap too', async () => {
+    // 18 stored topics of 110 chars each: joined ≈ 1997 chars —
+    // under the count cap (20) but over the rules' joined cap
+    // (1819). The old guard counted only, and wrote a document
+    // the rules deny on every re-put.
+    const longTopics = Array.from(
+      { length: 18 },
+      (_, i) => `team:${String(i).padStart(3, '0')}${'A'.repeat(102)}`,
+    );
+    fsMock.getDoc.mockResolvedValue({
+      exists: () => true,
+      data: () => ({ topics: longTopics, enc: 'ciphertext', updatedAtMs: 1 }),
+    });
+    await expect(push.addTopics(['team:NEW'])).resolves.toBe('ok');
+    const record = fsMock.setDoc.mock.calls[0][1];
+    expect(record.topics[0]).toBe('team:NEW');
+    expect(record.topics.length).toBeLessThanOrEqual(20);
+    expect(record.topics.join(' ').length).toBeLessThanOrEqual(1819);
+  });
+
+  it('BH6-41: addTopics refuses (unavailable, no write) when the requested topic alone breaks the joined cap', async () => {
+    fsMock.getDoc.mockResolvedValue({ exists: () => false });
+    const huge = `team:${'X'.repeat(1900)}`;
+    await expect(push.addTopics([huge])).resolves.toBe('unavailable');
+    expect(fsMock.setDoc).not.toHaveBeenCalled();
+  });
+
   it('without the wrap public key, push reports unconfigured and addTopics is unavailable', async () => {
     delete process.env.NEXT_PUBLIC_PUSH_WRAP_PUBLIC_KEY;
     expect(push.currentPushSupport()).toBe('unconfigured');
@@ -856,6 +895,120 @@ describe('subscription document writes', () => {
 });
 
 // ---------------------------------------------------------------------------
+// BH6-58 — subscription self-heal re-put on app load
+// ---------------------------------------------------------------------------
+
+describe('BH6-58 — getOwnTopics re-puts the subscription document once per app load', () => {
+  const ENDPOINT = 'https://push.example/sub-heal';
+  const P256DH = `B${'A'.repeat(86)}`;
+  const AUTH = 'a'.repeat(22);
+  const store = new Map<string, string>();
+
+  /** A fresh module instance = a fresh app load (the heal flag
+   * is module state by design). */
+  async function freshPush() {
+    vi.resetModules();
+    return import('../infrastructure/live/LivePushService');
+  }
+
+  beforeEach(() => {
+    fsMock.getDoc.mockReset();
+    fsMock.setDoc.mockReset().mockResolvedValue(undefined);
+    fsMock.deleteDoc.mockReset().mockResolvedValue(undefined);
+    process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY = P256DH;
+    process.env.NEXT_PUBLIC_PUSH_WRAP_PUBLIC_KEY = WRAP_PUBLIC_B64;
+    store.clear();
+    const browserSub = {
+      endpoint: ENDPOINT,
+      toJSON: () => ({ endpoint: ENDPOINT, keys: { p256dh: P256DH, auth: AUTH } }),
+      unsubscribe: vi.fn().mockResolvedValue(true),
+    };
+    const registration = {
+      pushManager: {
+        getSubscription: vi.fn().mockResolvedValue(browserSub),
+        subscribe: vi.fn(),
+      },
+    };
+    const notification = {
+      permission: 'granted' as NotificationPermission,
+      requestPermission: vi.fn().mockResolvedValue('granted' as NotificationPermission),
+    };
+    vi.stubGlobal('window', {
+      PushManager: class {},
+      Notification: notification,
+      localStorage: {
+        getItem: (k: string) => (store.has(k) ? store.get(k)! : null),
+        setItem: (k: string, v: string) => {
+          store.set(k, String(v));
+        },
+        removeItem: (k: string) => {
+          store.delete(k);
+        },
+      },
+    });
+    vi.stubGlobal('Notification', notification);
+    vi.stubGlobal('navigator', {
+      serviceWorker: {
+        getRegistration: vi.fn().mockResolvedValue(registration),
+        ready: Promise.resolve(registration),
+      },
+    });
+  });
+
+  afterEach(() => {
+    delete process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+    delete process.env.NEXT_PUBLIC_PUSH_WRAP_PUBLIC_KEY;
+    vi.unstubAllGlobals();
+  });
+
+  it('re-puts the stored document once per app load (same id/topics, fresh stamp and enc)', async () => {
+    const svc = await freshPush();
+    fsMock.getDoc.mockResolvedValue({
+      exists: () => true,
+      data: () => ({ topics: ['match:m-heal-1'], enc: 'ciphertext', updatedAtMs: 1 }),
+    });
+    await expect(svc.getOwnTopics()).resolves.toEqual(['match:m-heal-1']);
+    await expect(svc.getOwnTopics()).resolves.toEqual(['match:m-heal-1']);
+    // Two state loads in one app load, exactly ONE heal write.
+    expect(fsMock.setDoc).toHaveBeenCalledTimes(1);
+    const [ref, record] = fsMock.setDoc.mock.calls[0];
+    expect(ref).toEqual({
+      path: ['push_subscriptions', createHash('sha256').update(ENDPOINT).digest('hex')],
+    });
+    expect(record.topics).toEqual(['match:m-heal-1']);
+    expect(record.lang).toBe('en');
+    expect(record.updatedAtMs).toBeGreaterThan(1);
+    // The re-put carries THIS browser's real material, freshly
+    // encrypted — not the stale stored ciphertext.
+    expect(decryptPushSubscriptionEnc(record.enc, WRAP_PRIVATE_B64)).toEqual({
+      endpoint: ENDPOINT,
+      keys: { p256dh: P256DH, auth: AUTH },
+    });
+  });
+
+  it('rebuilds a wiped document from the locally followed teams, no user interaction', async () => {
+    const svc = await freshPush();
+    store.set('csp:followedTeams', JSON.stringify(['TEAM A', 'TEAM B']));
+    fsMock.getDoc.mockResolvedValue({ exists: () => false });
+    await expect(svc.getOwnTopics()).resolves.toEqual(['team:TEAM A', 'team:TEAM B']);
+    expect(fsMock.setDoc).toHaveBeenCalledTimes(1);
+    const record = fsMock.setDoc.mock.calls[0][1];
+    expect(record.topics).toEqual(['team:TEAM A', 'team:TEAM B']);
+    expect(decryptPushSubscriptionEnc(record.enc, WRAP_PRIVATE_B64)).toEqual({
+      endpoint: ENDPOINT,
+      keys: { p256dh: P256DH, auth: AUTH },
+    });
+  });
+
+  it('writes nothing when the document is gone and no local follows are known', async () => {
+    const svc = await freshPush();
+    fsMock.getDoc.mockResolvedValue({ exists: () => false });
+    await expect(svc.getOwnTopics()).resolves.toEqual([]);
+    expect(fsMock.setDoc).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
 // setTeamFollowed — the effective-list contract (Bug Hunt 5 C5-6)
 // ---------------------------------------------------------------------------
 
@@ -913,6 +1066,21 @@ const P256DH = `B${'A'.repeat(86)}`;
 const AUTH = 'a'.repeat(22);
 
 function notifyBody(overrides: Record<string, unknown> = {}) {
+  // BH6-04: the kind contract is the only request shape — this
+  // wicket renders (EN) to exactly the payload the pre-BH6-04
+  // legacy fixture carried: title 'WICKET', body 'SULTANPUR
+  // 62/2', tag 'live-wicket-m-push-1'.
+  return {
+    matchId: 'm-push-1',
+    topic: 'match:m-push-1',
+    kind: 'wicket',
+    params: { battingTeam: 'SULTANPUR', runs: 62, wickets: 2 },
+    ...overrides,
+  };
+}
+
+/** The pre-BH6-04 legacy request shape (caller-supplied text). */
+function legacyBody(overrides: Record<string, unknown> = {}) {
   return {
     matchId: 'm-push-1',
     topic: 'match:m-push-1',
@@ -926,6 +1094,10 @@ function restDoc(updatedAtMs: number, ownerUid = 'uid-owner') {
     fields: {
       updatedAtMs: { integerValue: String(updatedAtMs) },
       ownerUid: { stringValue: ownerUid },
+      // BH6-03: the live document's two teams (the fixture match
+      // is SULTANPUR vs HUNGRY XI throughout this file).
+      teamA: { stringValue: 'SULTANPUR' },
+      teamB: { stringValue: 'HUNGRY XI' },
     },
   };
 }
@@ -966,6 +1138,19 @@ function testDecryptor(enc: string) {
   };
 }
 
+const sha256Hex = (value: string): string =>
+  createHash('sha256').update(value).digest('hex');
+
+/**
+ * BH6-05: a subscription document the fan-out will actually
+ * deliver to — its id is the sha256 of the endpoint its `enc`
+ * decrypts to (exactly what the real client writes at subscribe
+ * time). `name` selects the test endpoint, https://push.example/<name>.
+ */
+function boundSubDoc(name: string, topics: string[], lang?: string) {
+  return restSubDoc(sha256Hex(`https://push.example/${name}`), topics, `enc:${name}`, lang);
+}
+
 function makeNotifyDeps(overrides: Partial<PushSendDeps> = {}): PushSendDeps {
   return {
     vapid: { subject: 'mailto:test@example.com', publicKey: 'pub', privateKey: 'priv' },
@@ -995,6 +1180,16 @@ function listFetcher(docs: ReturnType<typeof restSubDoc>[]) {
     if (init?.method === 'DELETE') return { ok: true, json: async () => ({}) };
     if (url.includes('/live_matches/')) return { ok: true, json: async () => restDoc(NOW) };
     if (url.includes('/push_subscriptions')) {
+      // BH6-39: a single-document GET (the 410 cleanup re-read)
+      // is distinguished from the collection list by the missing
+      // pageSize parameter; it answers with the same updatedAtMs
+      // restSubDoc stamps ('1'), so the cleanup proceeds.
+      if (!url.includes('pageSize')) {
+        return {
+          ok: true,
+          json: async () => ({ fields: { updatedAtMs: { integerValue: '1' } } }),
+        };
+      }
       return { ok: true, json: async () => ({ documents: docs }) };
     }
     return { ok: false, json: async () => ({}) };
@@ -1022,16 +1217,11 @@ describe('validatePushNotifyBody', () => {
     });
   });
 
-  it('rejects bad ids, oversized payload fields and legacy request shapes', () => {
+  it('rejects bad ids and the pre-redesign request shapes', () => {
     expect(validatePushNotifyBody(notifyBody({ matchId: 'a/b' }))).toEqual({
       ok: false,
       error: 'bad-match-id',
     });
-    expect(
-      validatePushNotifyBody(
-        notifyBody({ payload: { title: 'x'.repeat(81), body: 'b', tag: 't' } }),
-      ),
-    ).toEqual({ ok: false, error: 'bad-title' });
     // The pre-redesign shapes (client-supplied subscriptions,
     // single or batched) are not notify requests at all.
     expect(
@@ -1044,6 +1234,20 @@ describe('validatePushNotifyBody', () => {
     expect(
       validatePushNotifyBody({ requests: [{}], matchId: 'm-push-1' }).ok,
     ).toBe(false);
+  });
+
+  it('BH6-04: the legacy { title, body } payload shape is rejected 422 (kind-required)', () => {
+    // Caller-supplied text no longer delivers at all — the shape
+    // is well-formed but speaks a removed contract, hence 422
+    // rather than the malformed-request 400.
+    expect(validatePushNotifyBody(legacyBody())).toEqual({
+      ok: false,
+      error: 'kind-required',
+      status: 422,
+    });
+    expect(
+      validatePushNotifyBody(legacyBody({ payload: { title: 'x'.repeat(81), body: 'b', tag: 't' } })),
+    ).toEqual({ ok: false, error: 'kind-required', status: 422 });
   });
 });
 
@@ -1068,7 +1272,10 @@ describe('parsePushSubscriptionsListPage', () => {
       nextPageToken: 'tok',
     });
     // Wave S #15: parsed docs carry lang ('en' when absent).
-    expect(page.docs).toEqual([{ id: 'abc', topics: ['match:m1'], enc: 'enc:abc', lang: 'en' }]);
+    // BH6-39: they also carry the listed updatedAtMs.
+    expect(page.docs).toEqual([
+      { id: 'abc', topics: ['match:m1'], enc: 'enc:abc', lang: 'en', updatedAtMs: 1 },
+    ]);
     expect(page.nextPageToken).toBe('tok');
     expect(parsePushSubscriptionsListPage(null)).toEqual({ docs: [], nextPageToken: null });
   });
@@ -1078,9 +1285,9 @@ describe('handlePushNotify', () => {
   it('fans out server-side: only topic subscribers are sent, counts only in the response', async () => {
     const deps = makeNotifyDeps({
       fetcher: listFetcher([
-        restSubDoc('s1', ['match:m-push-1'], 'enc:s1'),
+        boundSubDoc('s1', ['match:m-push-1']),
         restSubDoc('s2', ['team:OTHER'], 'enc:s2'),
-        restSubDoc('s3', ['match:m-push-1', 'team:SULTANPUR'], 'enc:s3'),
+        boundSubDoc('s3', ['match:m-push-1', 'team:SULTANPUR']),
       ]),
     });
     const result = await handlePushNotify(notifyBody(), deps);
@@ -1103,7 +1310,7 @@ describe('handlePushNotify', () => {
   it('a team-topic event reaches that team’s followers', async () => {
     const deps = makeNotifyDeps({
       fetcher: listFetcher([
-        restSubDoc('s1', ['team:SULTANPUR'], 'enc:s1'),
+        boundSubDoc('s1', ['team:SULTANPUR']),
         restSubDoc('s2', ['match:m-push-1'], 'enc:s2'),
       ]),
     });
@@ -1116,7 +1323,7 @@ describe('handlePushNotify', () => {
       fetcher: listFetcher([
         restSubDoc('legacy', ['match:m-push-1'], ''),
         restSubDoc('junk', ['match:m-push-1'], 'garbage'),
-        restSubDoc('good', ['match:m-push-1'], 'enc:good'),
+        boundSubDoc('good', ['match:m-push-1']),
       ]),
     });
     const result = await handlePushNotify(notifyBody(), deps);
@@ -1125,8 +1332,8 @@ describe('handlePushNotify', () => {
 
   it('a 410 from the push service deletes that subscription document via REST', async () => {
     const fetcher = listFetcher([
-      restSubDoc('gone1', ['match:m-push-1'], 'enc:gone1'),
-      restSubDoc('ok1', ['match:m-push-1'], 'enc:ok1'),
+      boundSubDoc('gone1', ['match:m-push-1']),
+      boundSubDoc('ok1', ['match:m-push-1']),
     ]);
     const deps = makeNotifyDeps({
       fetcher,
@@ -1142,18 +1349,23 @@ describe('handlePushNotify', () => {
       (c) => (c[1] as { method?: string } | undefined)?.method === 'DELETE',
     );
     expect(deletes).toHaveLength(1);
-    expect(deletes[0][0]).toContain('/push_subscriptions/gone1');
+    expect(deletes[0][0]).toContain(
+      `/push_subscriptions/${sha256Hex('https://push.example/gone1')}`,
+    );
   });
 
-  it('a non-410 send failure counts as skipped, never as sent', async () => {
+  it('BH6-20: a non-410 send failure counts as skipped — and total failure answers 502, not 200', async () => {
     const deps = makeNotifyDeps({
-      fetcher: listFetcher([restSubDoc('s1', ['match:m-push-1'], 'enc:s1')]),
+      fetcher: listFetcher([boundSubDoc('s1', ['match:m-push-1'])]),
       sender: vi.fn(async () => {
         throw Object.assign(new Error('boom'), { statusCode: 500 });
       }),
     });
     const result = await handlePushNotify(notifyBody(), deps);
-    expect(result.body).toEqual({ sent: 0, gone: 0, skipped: 1 });
+    // The one delivery attempted failed: a 200 here would make
+    // the client consume its dedupe state and lose the
+    // notification permanently.
+    expect(result).toEqual({ status: 502, body: { sent: 0, gone: 0, skipped: 1 } });
   });
 
   it('pages through the subscription list until the cap or the last page', async () => {
@@ -1162,13 +1374,13 @@ describe('handlePushNotify', () => {
       if (url.includes('pageToken=next-page')) {
         return {
           ok: true,
-          json: async () => ({ documents: [restSubDoc('p2', ['match:m-push-1'], 'enc:p2')] }),
+          json: async () => ({ documents: [boundSubDoc('p2', ['match:m-push-1'])] }),
         };
       }
       return {
         ok: true,
         json: async () => ({
-          documents: [restSubDoc('p1', ['match:m-push-1'], 'enc:p1')],
+          documents: [boundSubDoc('p1', ['match:m-push-1'])],
           nextPageToken: 'next-page',
         }),
       };
@@ -1212,7 +1424,7 @@ describe('handlePushNotify', () => {
     expect(stale.sender).not.toHaveBeenCalled();
 
     const future = makeNotifyDeps({
-      fetcher: listFetcher([restSubDoc('s1', ['match:m-push-1'], 'enc:s1')]),
+      fetcher: listFetcher([boundSubDoc('s1', ['match:m-push-1'])]),
     });
     // listFetcher answers the freshness read with restDoc(NOW);
     // swap in a future-dated doc to pin the clamp:
@@ -1224,7 +1436,7 @@ describe('handlePushNotify', () => {
         }
         return {
           ok: true,
-          json: async () => ({ documents: [restSubDoc('s1', ['match:m-push-1'], 'enc:s1')] }),
+          json: async () => ({ documents: [boundSubDoc('s1', ['match:m-push-1'])] }),
         };
       },
     );
@@ -1246,7 +1458,9 @@ describe('handlePushNotify', () => {
   it('with the REAL decryptor, only material encrypted to the wrap key is delivered', async () => {
     const enc = await push.encryptPushSubscriptionMaterial(MATERIAL, WRAP_PUBLIC_B64);
     const deps = makeNotifyDeps({
-      fetcher: listFetcher([restSubDoc('real1', ['match:m-push-1'], enc)]),
+      fetcher: listFetcher([
+        restSubDoc(sha256Hex(MATERIAL.endpoint), ['match:m-push-1'], enc),
+      ]),
       decryptor: undefined,
     });
     const result = await handlePushNotify(notifyBody(), deps);
@@ -1344,7 +1558,7 @@ describe('handlePushNotify', () => {
         if (url.includes('/push_subscriptions')) {
           return {
             ok: true,
-            json: async () => ({ documents: [restSubDoc('s1', ['match:m-push-1'], 'enc:s1')] }),
+            json: async () => ({ documents: [boundSubDoc('s1', ['match:m-push-1'])] }),
           };
         }
         return { ok: false, json: async () => ({}) };
@@ -1378,8 +1592,8 @@ describe('handlePushNotify', () => {
   it('Wave S #15: kind mode fans out per-language payloads (missing lang = en)', async () => {
     const deps = makeNotifyDeps({
       fetcher: listFetcher([
-        restSubDoc('en1', ['match:m-push-1'], 'enc:en1'),
-        restSubDoc('bn1', ['match:m-push-1'], 'enc:bn1', 'bn'),
+        boundSubDoc('en1', ['match:m-push-1']),
+        boundSubDoc('bn1', ['match:m-push-1'], 'bn'),
       ]),
     });
     const result = await handlePushNotify(kindBody(), deps);
@@ -1417,6 +1631,215 @@ describe('handlePushNotify', () => {
     const rejected = await handlePushNotify(kindBody({ kind: 'milestone' }), deps);
     expect(rejected.status).toBe(400);
     expect(deps.sender).not.toHaveBeenCalled();
+  });
+
+  // ------------------------------------------------------------------
+  // Bug Hunt 6 wave 2 — push findings
+  // ------------------------------------------------------------------
+
+  it('BH6-04: a legacy body from an authenticated owner is rejected 422 and delivers nothing', async () => {
+    const deps = makeNotifyDeps({
+      fetcher: listFetcher([boundSubDoc('s1', ['match:m-push-1'])]),
+    });
+    const result = await handlePushNotify(legacyBody(), deps);
+    expect(result).toEqual({ status: 422, body: { error: 'kind-required' } });
+    expect(deps.sender).not.toHaveBeenCalled();
+    // Validation precedes every network step.
+    expect(deps.fetcher).not.toHaveBeenCalled();
+  });
+
+  /** A live ALPHA v BETA match (the BH6-03 audit example), owned
+   * by uid-owner, over a given subscription list. */
+  function alphaBetaFetcher(docs: ReturnType<typeof restSubDoc>[]) {
+    return vi.fn(async (url: string, init?: { method?: string }) => {
+      if (init?.method === 'DELETE') return { ok: true, json: async () => ({}) };
+      if (url.includes('/live_matches/')) {
+        return {
+          ok: true,
+          json: async () => ({
+            fields: {
+              updatedAtMs: { integerValue: String(NOW) },
+              ownerUid: { stringValue: 'uid-owner' },
+              teamA: { stringValue: 'ALPHA' },
+              teamB: { stringValue: 'BETA' },
+            },
+          }),
+        };
+      }
+      if (url.includes('/push_subscriptions')) {
+        if (!url.includes('pageSize')) {
+          return {
+            ok: true,
+            json: async () => ({ fields: { updatedAtMs: { integerValue: '1' } } }),
+          };
+        }
+        return { ok: true, json: async () => ({ documents: docs }) };
+      }
+      return { ok: false, json: async () => ({}) };
+    });
+  }
+
+  function startBody(topic: string) {
+    return {
+      matchId: 'm-push-1',
+      topic,
+      kind: 'start',
+      params: { teamA: 'ALPHA', teamB: 'BETA' },
+    };
+  }
+
+  it('BH6-03: the owner of ALPHA v BETA pushing to team:VICTIM XI is rejected, nothing delivered', async () => {
+    const deps = makeNotifyDeps({
+      fetcher: alphaBetaFetcher([boundSubDoc('fan', ['team:VICTIM XI'])]),
+    });
+    const result = await handlePushNotify(startBody('team:VICTIM XI'), deps);
+    expect(result).toEqual({ status: 403, body: { error: 'forbidden' } });
+    expect(deps.sender).not.toHaveBeenCalled();
+  });
+
+  it('BH6-03: the owner of ALPHA v BETA pushing to team:ALPHA is delivered', async () => {
+    const deps = makeNotifyDeps({
+      fetcher: alphaBetaFetcher([boundSubDoc('fan', ['team:ALPHA'])]),
+    });
+    const result = await handlePushNotify(startBody('team:ALPHA'), deps);
+    expect(result).toEqual({ status: 200, body: { sent: 1, gone: 0, skipped: 0 } });
+    expect(deps.sender).toHaveBeenCalledTimes(1);
+  });
+
+  it('BH6-03: a padded team topic name is trimmed before the binding check', async () => {
+    const deps = makeNotifyDeps({
+      fetcher: alphaBetaFetcher([boundSubDoc('fan', ['team: ALPHA '])]),
+    });
+    const result = await handlePushNotify(startBody('team: ALPHA '), deps);
+    expect(result.status).toBe(200);
+    expect(deps.sender).toHaveBeenCalledTimes(1);
+  });
+
+  it('BH6-05: a copied enc under a forged document id receives nothing; the bound document still receives', async () => {
+    const deps = makeNotifyDeps({
+      fetcher: listFetcher([
+        // The victim's public ciphertext, replayed under an id
+        // that is NOT the sha256 of the victim's endpoint.
+        restSubDoc('forged-id', ['match:m-push-1'], 'enc:victim'),
+        boundSubDoc('victim', ['match:m-push-1']),
+      ]),
+    });
+    const result = await handlePushNotify(notifyBody(), deps);
+    expect(result.body).toEqual({ sent: 1, gone: 0, skipped: 1 });
+    const sender = deps.sender as ReturnType<typeof vi.fn>;
+    expect(sender).toHaveBeenCalledTimes(1);
+    expect(sender.mock.calls[0][0].endpoint).toBe('https://push.example/victim');
+  });
+
+  it('BH6-15: pages past 1,000 documents — the only valid subscriber, sorting last, still receives', async () => {
+    const TOTAL_FLOOD = 1000;
+    const PAGE = 250;
+    const requestedTokens: string[] = [];
+    const fetcher = vi.fn(async (url: string) => {
+      if (url.includes('/live_matches/')) return { ok: true, json: async () => restDoc(NOW) };
+      if (url.includes('/push_subscriptions')) {
+        const tokenMatch = /pageToken=p(\d+)/.exec(url);
+        const offset = tokenMatch ? Number(tokenMatch[1]) : 0;
+        requestedTokens.push(tokenMatch ? `p${offset}` : 'first');
+        const docs: ReturnType<typeof restSubDoc>[] = [];
+        for (let i = offset; i < Math.min(offset + PAGE, TOTAL_FLOOD + 1); i += 1) {
+          docs.push(
+            i < TOTAL_FLOOD
+              ? restSubDoc(`flood-${i}`, ['team:OTHER'], 'garbage')
+              : boundSubDoc('last', ['match:m-push-1']),
+          );
+        }
+        const nextOffset = offset + PAGE;
+        return {
+          ok: true,
+          json: async () => ({
+            documents: docs,
+            ...(nextOffset <= TOTAL_FLOOD ? { nextPageToken: `p${nextOffset}` } : {}),
+          }),
+        };
+      }
+      return { ok: false, json: async () => ({}) };
+    });
+    const deps = makeNotifyDeps({ fetcher });
+    const result = await handlePushNotify(notifyBody(), deps);
+    expect(result).toEqual({ status: 200, body: { sent: 1, gone: 0, skipped: 0 } });
+    const sender = deps.sender as ReturnType<typeof vi.fn>;
+    expect(sender).toHaveBeenCalledTimes(1);
+    expect(sender.mock.calls[0][0].endpoint).toBe('https://push.example/last');
+    // The page holding document 1,001 was actually requested —
+    // under the old 1,000-document cap it never was.
+    expect(requestedTokens).toContain('p1000');
+  });
+
+  it('BH6-20: partial failure keeps 200 when some deliveries land', async () => {
+    const deps = makeNotifyDeps({
+      fetcher: listFetcher([
+        boundSubDoc('ok', ['match:m-push-1']),
+        boundSubDoc('bad', ['match:m-push-1']),
+      ]),
+      sender: vi.fn(async (sub: { endpoint: string }) => {
+        if (sub.endpoint.endsWith('bad')) {
+          throw Object.assign(new Error('boom'), { statusCode: 500 });
+        }
+      }),
+    });
+    const result = await handlePushNotify(notifyBody(), deps);
+    expect(result).toEqual({ status: 200, body: { sent: 1, gone: 0, skipped: 1 } });
+  });
+
+  it('BH6-20: only-gone outcomes keep 200 (final — nothing to retry)', async () => {
+    const deps = makeNotifyDeps({
+      fetcher: listFetcher([boundSubDoc('gone', ['match:m-push-1'])]),
+      sender: vi.fn(async () => {
+        throw Object.assign(new Error('gone'), { statusCode: 410 });
+      }),
+    });
+    const result = await handlePushNotify(notifyBody(), deps);
+    expect(result).toEqual({ status: 200, body: { sent: 0, gone: 1, skipped: 0 } });
+  });
+
+  it('BH6-20: no matching subscribers keeps 200 (no delivery attempted)', async () => {
+    const deps = makeNotifyDeps({
+      fetcher: listFetcher([boundSubDoc('other', ['team:OTHER'])]),
+    });
+    const result = await handlePushNotify(notifyBody(), deps);
+    expect(result).toEqual({ status: 200, body: { sent: 0, gone: 0, skipped: 0 } });
+    expect(deps.sender).not.toHaveBeenCalled();
+  });
+
+  it('BH6-39: a 410 cleanup does NOT delete a document whose re-read stamp moved (fresh re-put)', async () => {
+    const fetcher = vi.fn(async (url: string, init?: { method?: string }) => {
+      if (init?.method === 'DELETE') return { ok: true, json: async () => ({}) };
+      if (url.includes('/live_matches/')) return { ok: true, json: async () => restDoc(NOW) };
+      if (url.includes('/push_subscriptions')) {
+        if (!url.includes('pageSize')) {
+          // The cleanup re-read: the subscriber re-put the
+          // document after this fan-out listed it — the stamp
+          // moved from the listed '1' to '2'.
+          return {
+            ok: true,
+            json: async () => ({ fields: { updatedAtMs: { integerValue: '2' } } }),
+          };
+        }
+        return {
+          ok: true,
+          json: async () => ({ documents: [boundSubDoc('racer', ['match:m-push-1'])] }),
+        };
+      }
+      return { ok: false, json: async () => ({}) };
+    });
+    const deps = makeNotifyDeps({
+      fetcher,
+      sender: vi.fn(async () => {
+        throw Object.assign(new Error('gone'), { statusCode: 410 });
+      }),
+    });
+    const result = await handlePushNotify(notifyBody(), deps);
+    expect(result.body).toEqual({ sent: 0, gone: 1, skipped: 0 });
+    const deletes = (fetcher as ReturnType<typeof vi.fn>).mock.calls.filter(
+      (c) => (c[1] as { method?: string } | undefined)?.method === 'DELETE',
+    );
+    expect(deletes).toHaveLength(0);
   });
 });
 
@@ -1472,6 +1895,19 @@ describe('renderPushNotification — server templates (Wave S #15)', () => {
     expect(result.title).toBe('SULTANPUR বনাম HUNGRY XI');
     expect(result.body).toBe('HUNGRY XI won by ৩ wickets');
   });
+
+  it('BH6-40: the BN wicket dismissal line passes through unconverted (PLAYER9 stays PLAYER9)', () => {
+    const wicket = renderPushNotification(
+      'wicket',
+      { battingTeam: 'ALPHA', runs: 45, wickets: 3, dismissal: 'PLAYER9 — b BOWLER2' },
+      'bn',
+      'm-push-1',
+    );
+    expect(wicket.title).toBe('উইকেট');
+    // The score's digits convert; the dismissal data line — names
+    // and all — does not.
+    expect(wicket.body).toBe('ALPHA ৪৫/৩ — PLAYER9 — b BOWLER2');
+  });
 });
 
 describe('verifyFirebaseIdToken — identitytoolkit lookup (Wave S #5)', () => {
@@ -1517,14 +1953,27 @@ describe('verifyFirebaseIdToken — identitytoolkit lookup (Wave S #5)', () => {
     await expect(verifyFirebaseIdToken('', firebase, vi.fn())).resolves.toBeNull();
   });
 
-  it('parseLiveDocState reads ownerUid alongside the freshness stamp', () => {
+  it('BH6-38: a DISABLED account’s token does not verify', async () => {
+    const fetcher = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ users: [{ localId: 'uid-disabled', disabled: true }] }),
+    }));
+    await expect(
+      verifyFirebaseIdToken('the-token', { apiKey: 'api-key', projectId: 'proj' }, fetcher),
+    ).resolves.toBeNull();
+  });
+
+  it('parseLiveDocState reads ownerUid and both teams alongside the freshness stamp', () => {
+    // BH6-03: teamA/teamB ride along for the team-topic binding.
     expect(parseLiveDocState(restDoc(123, 'uid-z'))).toEqual({
       updatedAtMs: 123,
       ownerUid: 'uid-z',
+      teamA: 'SULTANPUR',
+      teamB: 'HUNGRY XI',
     });
     expect(
       parseLiveDocState({ fields: { updatedAtMs: { integerValue: '5' } } }),
-    ).toEqual({ updatedAtMs: 5, ownerUid: null });
+    ).toEqual({ updatedAtMs: 5, ownerUid: null, teamA: null, teamB: null });
     expect(parseLiveDocState({ fields: {} })).toBeNull();
   });
 });

@@ -105,6 +105,20 @@ export function isValidBackupMatch(value: unknown): value is MatchScorecard {
     optionalFieldOk(value, 'secondInnings', isObjectOrNull) &&
     optionalFieldOk(value, 'teamASquad', Array.isArray) &&
     optionalFieldOk(value, 'teamBSquad', Array.isArray) &&
+    // Bug Hunt 6 BH6-45: advancedSettings is a required core
+    // field of the scorecard shape — a corrupt-typed value
+    // (a string where the settings object belongs) imported
+    // cleanly before and broke every settings read downstream.
+    optionalFieldOk(value, 'advancedSettings', isRecordLike) &&
+    // Bug Hunt 6 BH6-21: an EMBEDDED event log rides inside
+    // the match record (the sync gather prefers it over the
+    // standalone table), so it must pass the same event guard
+    // as standalone events — before this, a match whose
+    // embedded events carried an unknown type or a non-object
+    // payload was stored verbatim and crashed the next replay.
+    optionalFieldOk(value, 'events', (v) =>
+      Array.isArray(v) && v.every((e) => isValidBackupEvent(e)),
+    ) &&
     optionalFieldOk(value, 'createdAt', (v) => typeof v === 'string') &&
     optionalFieldOk(value, 'updatedAt', (v) => typeof v === 'string') &&
     optionalFieldOk(value, 'isPublic', (v) => typeof v === 'boolean') &&
@@ -116,8 +130,12 @@ export function isValidBackupMatch(value: unknown): value is MatchScorecard {
  * A plausible domain event: string ids, a type from the
  * DomainEventType union, and a payload that is a plain object
  * (the engine replays payloads — a string/array payload is a
- * crash waiting for the next rebuild). version/timestamp are
- * type-checked when present.
+ * crash waiting for the next rebuild). Bug Hunt 6 BH6-45:
+ * version and timestamp are REQUIRED finite numbers, not
+ * "when present" — every real DomainEvent carries both (the
+ * engine stamps them at emit time), and a version-less event
+ * corrupts the log's ordering while a timestamp-less one
+ * breaks the replay's createdAt derivation.
  */
 export function isValidBackupEvent(value: unknown): value is DomainEvent {
   if (!isRecordLike(value)) return false;
@@ -125,10 +143,7 @@ export function isValidBackupEvent(value: unknown): value is DomainEvent {
   if (typeof value.matchId !== 'string' || value.matchId.trim() === '') return false;
   if (!isDomainEventType(value.type)) return false;
   if (!isRecordLike(value.payload)) return false;
-  return (
-    optionalFieldOk(value, 'version', isFiniteNumber) &&
-    optionalFieldOk(value, 'timestamp', isFiniteNumber)
-  );
+  return isFiniteNumber(value.version) && isFiniteNumber(value.timestamp);
 }
 
 export function isValidBackupTeam(value: unknown): value is SavedTeam {
@@ -151,6 +166,14 @@ export function isValidBackupTournament(value: unknown): value is Tournament {
   return (
     optionalFieldOk(value, 'fixtures', Array.isArray) &&
     optionalFieldOk(value, 'format', (v) => typeof v === 'string') &&
+    // Bug Hunt 6 BH6-45: matchOvers / leagueMeetings are core
+    // tournament fields — a corrupt-typed value ('twenty')
+    // imported cleanly before and poisoned schedule
+    // generation. When present they must be finite numbers in
+    // the same ranges the Firestore rules enforce (overs
+    // 1–100, league meetings 1–10).
+    optionalFieldOk(value, 'matchOvers', (v) => isFiniteNumber(v) && v >= 1 && v <= 100) &&
+    optionalFieldOk(value, 'leagueMeetings', (v) => isFiniteNumber(v) && v >= 1 && v <= 10) &&
     optionalFieldOk(value, 'createdAt', (v) => typeof v === 'string') &&
     optionalFieldOk(value, 'updatedAt', (v) => typeof v === 'string')
   );
@@ -176,21 +199,32 @@ export function recordUidOf(record: unknown): string | undefined {
 }
 
 /**
- * Clamp a record's timestamps to the import instant: a
- * future-dated updatedAt in a shared backup would otherwise
+ * Clamp a record's mutable timestamps to the import instant:
+ * a future-dated updatedAt in a shared backup would otherwise
  * win every merge comparison against the recipient's newer
- * local records forever (recordTimestamp falls back to
- * createdAt, so a future createdAt is clamped too — no real
- * record was created in the future). Unparseable values are
- * left alone (they compare as epoch 0 in merges, i.e. they
- * lose, which is the safe direction).
+ * local records forever, and a future-dated lastSyncedAt
+ * would corrupt the sync bookkeeping the same way.
+ *
+ * Bug Hunt 6 BH6-56: createdAt is NEVER rewritten here. It is
+ * rules-immutable on the cloud copy (an update whose createdAt
+ * differs from the stored document's is denied), so "fixing" a
+ * future createdAt at import permanently wedged the restored
+ * record: it could never sync from that device again. The
+ * record's createdAt wins verbatim — a rebuilt match derives
+ * its createdAt from the record (fromScorecard), and the
+ * event-log clamp below keeps a poisoned MATCH_CREATED
+ * timestamp from future-dating a pure replay either.
+ * Unparseable values are left alone (they compare as epoch 0
+ * in merges, i.e. they lose, which is the safe direction).
  */
-export function clampRecordTimestamps<T extends { updatedAt?: string; createdAt?: string }>(
+export function clampRecordTimestamps<
+  T extends { updatedAt?: string; createdAt?: string; lastSyncedAt?: string },
+>(
   record: T,
   nowIso: string,
 ): T {
   const nowMs = Date.parse(nowIso);
-  for (const field of ['updatedAt', 'createdAt'] as const) {
+  for (const field of ['updatedAt', 'lastSyncedAt'] as const) {
     const value = record[field];
     if (typeof value === 'string') {
       const ms = Date.parse(value);
@@ -201,6 +235,42 @@ export function clampRecordTimestamps<T extends { updatedAt?: string; createdAt?
   }
   return record;
 }
+
+/**
+ * Bug Hunt 6 BH6-22: clamp domain-event timestamps to the
+ * import instant, on both restore paths. EventSourcedMatchEngine
+ * .fromEvents derives the rebuilt match's createdAt from the
+ * MATCH_CREATED event's timestamp, so one future-dated event
+ * in a shared backup future-dated the whole rebuilt match (and
+ * every stamp derived from it). Only the timestamp is touched —
+ * versions, ids and payloads are the log's identity and stay
+ * exactly as exported.
+ */
+export function clampEventTimestamps<T extends { timestamp?: unknown }>(
+  events: readonly T[],
+  nowMs: number,
+): T[] {
+  const out = events as T[];
+  for (const event of out) {
+    if (
+      typeof event.timestamp === 'number' &&
+      Number.isFinite(event.timestamp) &&
+      event.timestamp > nowMs
+    ) {
+      event.timestamp = nowMs;
+    }
+  }
+  return out;
+}
+
+/**
+ * The backup size cap both restore paths enforce (Wave Y1 set
+ * 25 MB for the file import; Bug Hunt 6 BH6-42 extends it to
+ * the Drive download). A legitimate full-career export is a
+ * few MB of JSON; anything past this is a corrupt file or an
+ * abuse attempt, and parsing it costs real memory on a phone.
+ */
+export const MAX_BACKUP_BYTES = 25 * 1024 * 1024;
 
 /**
  * Remove the multi-scorer sharing fields from an imported

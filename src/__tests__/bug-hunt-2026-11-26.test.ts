@@ -506,17 +506,25 @@ describe('live snapshot fixes (C-M1, C-M2, C-M3, C-L6)', () => {
   });
 });
 
-// ─── Sync outbox: D-M5 ───────────────────────────────────────
+// ─── Sync outbox: D-M5 (superseded in part by BH6-09) ───────
 describe('D-M5 — outbox never coalesces across a queued DELETE', () => {
-  it('delete → re-create keeps all three ops in FIFO order', async () => {
+  it('delete → re-create: the re-create wins and is the only op left (BH6-09)', async () => {
+    // D-M5's original pin kept all three ops in FIFO order so a
+    // re-create could never be merged away across a delete.
+    // BH6-09 supersedes the mechanism: opposite ops now CANCEL
+    // each other at queue time (a queued DELETE removes pending
+    // upserts; a later UPSERT removes the parked DELETE). The
+    // protected outcome is unchanged — the re-created payload
+    // is exactly what reaches the cloud — and the queue can no
+    // longer resurrect-then-delete or delete-then-resurrect.
     await SyncEngine.queueMutation('UPSERT_MATCH', { id: 'mx', teamA: 'A' }, 'mx');
     await SyncEngine.queueMutation('DELETE_MATCH', { id: 'mx' }, 'mx');
     await SyncEngine.queueMutation('UPSERT_MATCH', { id: 'mx', teamA: 'Recreated' }, 'mx');
     const ops = (await db.sync_queue.where('entityId').equals('mx').toArray()).sort((a, b) =>
       a.createdAt < b.createdAt ? -1 : 1,
     );
-    expect(ops.map((o) => o.operationType)).toEqual(['UPSERT_MATCH', 'DELETE_MATCH', 'UPSERT_MATCH']);
-    expect((ops[2].payload as any).teamA).toBe('Recreated');
+    expect(ops.map((o) => o.operationType)).toEqual(['UPSERT_MATCH']);
+    expect((ops[0].payload as any).teamA).toBe('Recreated');
   });
 
   it('ordinary consecutive saves still coalesce into one op', async () => {
@@ -577,7 +585,10 @@ describe('file restore hardening (D-M4, D-M9, D-L4)', () => {
     const result = await StorageManagerService.importDatabase(
       backupWith({
         matchEvents: [
-          { eventId: 'ev-ok', matchId: 'fm1', version: 1, type: 'BALL_SCORED', payload: {} },
+          // Bug Hunt 6 BH6-45: timestamp added — version AND
+          // timestamp are required finite numbers under the
+          // BH6-45 event guard (every real DomainEvent has both).
+          { eventId: 'ev-ok', matchId: 'fm1', version: 1, timestamp: 1767225600000, type: 'BALL_SCORED', payload: {} },
           { nope: true },
           'a string is not an event',
           { eventId: 'ev-no-match' },

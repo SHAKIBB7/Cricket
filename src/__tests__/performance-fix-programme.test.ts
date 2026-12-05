@@ -16,7 +16,7 @@
  *     SyncEngine -> Firebase chain in their initial chunks).
  *  4. Home renders no in-flow ongoing-match skeleton (the CLS
  *     source identified from layout-shift entries).
- *  5. CACHE_VERSION is v2.3.0 in sw.js and the manager
+ *  5. CACHE_VERSION is v2.3.1 in sw.js and the manager
  *     fallbacks (standing release rule).
  */
 import { describe, it, expect } from 'vitest';
@@ -131,11 +131,11 @@ describe('Fix 4 — Home CLS sources removed', () => {
   });
 });
 
-describe('Release rule — CACHE_VERSION v2.3.0', () => {
+describe('Release rule — CACHE_VERSION v2.3.1', () => {
   it('sw.js and ServiceWorkerManager fallbacks agree', () => {
-    expect(read('public/sw.js')).toContain("const CACHE_VERSION = 'v2.3.0'");
+    expect(read('public/sw.js')).toContain("const CACHE_VERSION = 'v2.3.1'");
     const manager = read('src/infrastructure/pwa/ServiceWorkerManager.ts');
-    expect(manager).toContain('cric-scorer-runtime-v2.3.0');
-    expect(manager).toContain('cric-scorer-shell-v2.3.0');
+    expect(manager).toContain('cric-scorer-runtime-v2.3.1');
+    expect(manager).toContain('cric-scorer-shell-v2.3.1');
   });
 });

@@ -312,7 +312,7 @@ export function predictChaseWinPct(input: WinPredictorInput): number | null {
 export interface Innings1WinPredictorInput {
   /** Current first-innings score. */
   runs: number;
-  /** Wickets lost so far (0..10). */
+  /** Wickets lost so far (0..maxWickets). */
   wicketsLost: number;
   /** Legal balls bowled so far in the innings. */
   ballsBowled: number;
@@ -322,6 +322,12 @@ export interface Innings1WinPredictorInput {
    * snapshot builder knows when an innings is a Super Over;
    * the model cannot infer it from the numbers alone. */
   isSuperOver?: boolean;
+  /** Bug Hunt 6 BH6-32: the match's wickets limit (players − 1).
+   * The innings is complete when this many wickets have fallen,
+   * which is NOT always 10 — an 8-a-side innings ends at 7. The
+   * snapshot builder passes maxWicketsFor(scorecard); omitted
+   * means the standard 10. */
+  maxWickets?: number;
 }
 
 /** The DLS Standard Edition reference total for a 50-over
@@ -345,6 +351,8 @@ interface Innings1State {
   totalBalls: number;
   parFull: number;
   completed: boolean;
+  /** The match's wickets limit (BH6-32); 10 for a standard match. */
+  maxWickets: number;
 }
 
 /** Shared input resolution for the innings-1 model: validates
@@ -365,8 +373,15 @@ function resolveInnings1(input: Innings1WinPredictorInput): Innings1State | null
   ) {
     return null;
   }
+  // BH6-32: the wickets limit is the match's own (players − 1),
+  // not a hardcoded 10 — an 8-a-side side is all out at 7, and a
+  // 12-a-side side at 10 down still has a wicket in hand.
+  const maxWickets =
+    input.maxWickets != null && Number.isFinite(input.maxWickets)
+      ? Math.max(1, Math.floor(input.maxWickets))
+      : 10;
   const wkts = Math.floor(wicketsLost);
-  if (wkts < 0 || wkts > 10) return null;
+  if (wkts < 0 || wkts > maxWickets) return null;
   if (input.isSuperOver) return null;
 
   const totalBalls = Math.round(totalOvers * 6);
@@ -381,7 +396,8 @@ function resolveInnings1(input: Innings1WinPredictorInput): Innings1State | null
     ballsLeft,
     totalBalls,
     parFull: parForInnings(totalBalls),
-    completed: ballsLeft <= 0 || wkts >= 10,
+    completed: ballsLeft <= 0 || wkts >= maxWickets,
+    maxWickets,
   };
 }
 
@@ -422,7 +438,7 @@ export function predictInnings1WinPct(
       runsNeeded: s.runs + 1,
       ballsLeft: s.totalBalls,
       ballsBowled: 0,
-      wicketsLeft: 10,
+      wicketsLeft: s.maxWickets,
       totalOvers: input.totalOvers,
       target: s.runs + 1,
       wicketsLost: 0,
@@ -438,7 +454,7 @@ export function predictInnings1WinPct(
     runsNeeded: s.parFull + 1 - s.runs,
     ballsLeft: s.ballsLeft,
     ballsBowled: s.ballsBowled,
-    wicketsLeft: 10 - s.wicketsLost,
+    wicketsLeft: s.maxWickets - s.wicketsLost,
     totalOvers: input.totalOvers,
     target: s.parFull + 1,
     wicketsLost: s.wicketsLost,

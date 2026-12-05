@@ -1,5 +1,7 @@
 import { db, SavedTeam, UserProfileRecord } from '../database/dexie-db';
 import { Tournament } from '@/domain/tournament/types';
+import { normalizeTournamentFormat } from '@/domain/tournament/shared';
+import { canonicalStringify, fnv1aChecksum } from '../sync/eventChunks';
 import { queueMutationSafely } from '../sync/queueMutationSafely';
 
 export class FeatureHubRepository {
@@ -15,18 +17,31 @@ export class FeatureHubRepository {
   /**
    * Wave P (audit #22): teams half of the career-stats archive
    * fingerprint. The teams table is squad-sized (a handful of
-   * records), so reading it to find the newest stamp is cheap —
-   * the expensive scan this fingerprint exists to skip is the
-   * matches table's full scorecards (see MatchRepository).
+   * records), so reading it in full is cheap.
+   *
+   * Bug Hunt 6 BH6-24: like the matches half, the fingerprint is
+   * content-sensitive — a per-record FNV-1a hash over each
+   * team's canonical JSON — because a squad member can be
+   * replaced while the team's updatedAt stamp is preserved
+   * (restore / sync merge), and count + max stamp alone served
+   * the stale squad's careers all session.
    */
-  static async getTeamsFingerprint(): Promise<{ count: number; maxUpdatedAt: string }> {
+  static async getTeamsFingerprint(): Promise<{
+    count: number;
+    maxUpdatedAt: string;
+    contentHash: string;
+  }> {
     const teams = await db.teams.toArray();
     let maxUpdatedAt = '';
+    let contentHash = '';
     for (const t of teams) {
       const stamp = t.updatedAt || t.createdAt || '';
       if (stamp > maxUpdatedAt) maxUpdatedAt = stamp;
+      contentHash = fnv1aChecksum(
+        `${contentHash}|${t.id}:${fnv1aChecksum(canonicalStringify(t))}`
+      );
     }
-    return { count: teams.length, maxUpdatedAt };
+    return { count: teams.length, maxUpdatedAt, contentHash };
   }
 
   static async saveTeam(team: SavedTeam): Promise<void> {
@@ -63,7 +78,12 @@ export class FeatureHubRepository {
 
   // ── Tournaments ──
   static async loadTournaments(): Promise<Tournament[]> {
-    return db.tournaments.orderBy('createdAt').reverse().toArray();
+    const tournaments = await db.tournaments.orderBy('createdAt').reverse().toArray();
+    // Bug Hunt 6 BH6-11: load-time format defaulting — a stored
+    // legacy record with no format gains the resolved one (from
+    // its fixtures, else knockout) for every consumer of this
+    // load, and the next save/sync of the record persists it.
+    return tournaments.map((t) => normalizeTournamentFormat(t));
   }
 
   static async countTournaments(): Promise<number> {
@@ -71,7 +91,8 @@ export class FeatureHubRepository {
   }
 
   static async getTournament(id: string): Promise<Tournament | undefined> {
-    return db.tournaments.get(id);
+    const tournament = await db.tournaments.get(id);
+    return tournament ? normalizeTournamentFormat(tournament) : undefined;
   }
 
   static async saveTournament(tournament: Tournament): Promise<void> {

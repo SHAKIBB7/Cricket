@@ -276,6 +276,17 @@ export interface InningsData {
  pastPartnerships: Partnership[];
  currentPartnership: Partnership;
  thisOverLog: string[];
+ /**
+  * Bug Hunt 6 BH6-50: bowler index responsible for each
+  * `thisOverLog` entry, kept parallel by the engine's over-log
+  * appends. An over can be split between two bowlers (injury
+  * change), and the maiden / over-history attribution at over
+  * completion reads this. Optional: innings states persisted
+  * before the field existed simply lack it, and the engine
+  * falls back to attributing the whole over to the bowler who
+  * finished it (the pre-fix behaviour).
+  */
+ thisOverBowlerIdxs?: number[];
  strikerIdx: number;
  nonStrikerIdx: number;
  currentBowlerIdx: number;

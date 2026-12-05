@@ -10,6 +10,7 @@ import {
 } from '@/domain/cricket/matchSharing';
 import { db } from '../database/dexie-db';
 import { queueMutationSafely } from '../sync/queueMutationSafely';
+import type { SharingOpDelta } from '../sync/SyncEngine';
 import { MatchRepository } from './MatchRepository';
 
 /**
@@ -47,12 +48,43 @@ export type MatchSharingResult =
         | 'not-listed'
         | 'invalid-scorer'
         | 'already-listed'
-        | 'list-full';
+        | 'list-full'
+        | 'unavailable';
     };
 
-async function persistSharingChange(match: MatchScorecard): Promise<void> {
+/**
+ * What a sharing change intends, captured BEFORE the local
+ * record is mutated (Bug Hunt 6 BH6-01/02/16): the scorer
+ * list as it was (the delta base the executor applies the
+ * change onto the CURRENT cloud state with), whether the
+ * change moves the claim, and whether it is a non-owner
+ * claim-only change (whose cloud write must never carry the
+ * list — BH6-16).
+ */
+interface SharingChangeIntent {
+  baseScorerUids: string[];
+  claimTouched: boolean;
+  claimOnly: boolean;
+}
+
+/**
+ * Persists a sharing change: the local save (which queues the
+ * regular UPSERT_MATCH) plus the targeted UPSERT_MATCH_SHARING
+ * op carrying the post-change snapshot AND its delta.
+ *
+ * Returns whether the sharing op was durably queued. R2-S3:
+ * the queue result used to be discarded and every caller
+ * reported { ok: true } unconditionally — a change whose op
+ * was never queued (engine chunk failed to load, outbox write
+ * failed) looked exactly like a synced one. Callers now map a
+ * false here to { ok: false, reason: 'unavailable' }.
+ */
+async function persistSharingChange(
+  match: MatchScorecard,
+  intent: SharingChangeIntent,
+): Promise<boolean> {
   await MatchRepository.saveMatch(match);
-  await queueMutationSafely(
+  return queueMutationSafely(
     'UPSERT_MATCH_SHARING',
     {
       id: match.id,
@@ -66,6 +98,11 @@ async function persistSharingChange(match: MatchScorecard): Promise<void> {
       activeScorerUid: match.activeScorerUid ?? null,
       activeScorerClaimedAt: match.activeScorerClaimedAt ?? null,
       updatedAt: match.updatedAt,
+      sharingDelta: {
+        baseScorerUids: intent.baseScorerUids,
+        claimTouched: intent.claimTouched,
+        claimOnly: intent.claimOnly,
+      } satisfies SharingOpDelta,
     },
     match.id,
   );
@@ -101,8 +138,11 @@ export type InviteTokenResult =
   | { ok: false; reason: 'match-not-found' | 'not-owner' | 'unavailable' };
 
 export type JoinMatchResult =
-  | { ok: true; match: MatchScorecard }
-  | { ok: false; reason: 'match-not-found' | 'invalid-link' | 'unavailable' };
+  | { ok: true; match: MatchScorecard; alreadyMember?: boolean }
+  | {
+      ok: false;
+      reason: 'match-not-found' | 'invalid-link' | 'unavailable' | 'own-match';
+    };
 
 export class MatchSharingService {
   /**
@@ -129,8 +169,14 @@ export class MatchSharingService {
       }
       return { ok: false, reason: 'list-full' };
     }
+    const baseScorerUids = listedScorerUids(match);
     match.scorerUids = next;
-    await persistSharingChange(match);
+    const queued = await persistSharingChange(match, {
+      baseScorerUids,
+      claimTouched: false,
+      claimOnly: false,
+    });
+    if (!queued) return { ok: false, reason: 'unavailable' };
     return { ok: true, match };
   }
 
@@ -147,11 +193,18 @@ export class MatchSharingService {
     const match = await MatchRepository.getMatch(matchId);
     if (!match) return { ok: false, reason: 'match-not-found' };
     if (!isMatchOwner(match, actorUid)) return { ok: false, reason: 'not-owner' };
+    const baseScorerUids = listedScorerUids(match);
+    const claimTouched = match.activeScorerUid === scorerUid;
     match.scorerUids = scorerUidsWithRemoved(match, scorerUid);
-    if (match.activeScorerUid === scorerUid) {
+    if (claimTouched) {
       Object.assign(match, clearedClaimFields());
     }
-    await persistSharingChange(match);
+    const queued = await persistSharingChange(match, {
+      baseScorerUids,
+      claimTouched,
+      claimOnly: false,
+    });
+    if (!queued) return { ok: false, reason: 'unavailable' };
     return { ok: true, match };
   }
 
@@ -167,8 +220,23 @@ export class MatchSharingService {
     if (!isMatchOwner(match, actorUid) && !isListedScorer(match, actorUid)) {
       return { ok: false, reason: 'not-listed' };
     }
+    const baseScorerUids = listedScorerUids(match);
+    // Bug Hunt 6 BH6-16: a NON-OWNER claim is a claim-only
+    // change — its queued op must never write scorerUids (the
+    // rules' scorer branch denies any state diff that touches
+    // the list, so the old full-list claim op was denied
+    // forever whenever the cloud list had moved since this
+    // device last converged). The owner's own claim keeps the
+    // list write (the owner branch admits it, and the op may
+    // be the match's first sharing write).
+    const claimOnly = !isMatchOwner(match, actorUid);
     Object.assign(match, claimFieldsFor(actorUid, new Date().toISOString()));
-    await persistSharingChange(match);
+    const queued = await persistSharingChange(match, {
+      baseScorerUids,
+      claimTouched: true,
+      claimOnly,
+    });
+    if (!queued) return { ok: false, reason: 'unavailable' };
     return { ok: true, match };
   }
 
@@ -185,8 +253,14 @@ export class MatchSharingService {
     const match = await MatchRepository.getMatch(matchId);
     if (!match) return { ok: false, reason: 'match-not-found' };
     if (!isMatchOwner(match, actorUid)) return { ok: false, reason: 'not-owner' };
+    const baseScorerUids = listedScorerUids(match);
     Object.assign(match, clearedClaimFields());
-    await persistSharingChange(match);
+    const queued = await persistSharingChange(match, {
+      baseScorerUids,
+      claimTouched: true,
+      claimOnly: false,
+    });
+    if (!queued) return { ok: false, reason: 'unavailable' };
     return { ok: true, match };
   }
 
@@ -325,10 +399,23 @@ export class MatchSharingService {
    * updateDoc appends their own uid via arrayUnion and
    * presents the link's token as joinToken; the rules admit
    * exactly that shape and nothing else (see the sharing
-   * rules header). Any failure of that write — wrong/rotated
-   * token, full list, no state document — is reported as
-   * 'invalid-link': from the joiner's side they are
-   * indistinguishable by design.
+   * rules header).
+   *
+   * Bug Hunt 6 BH6-17/18 — two outcomes the blind write alone
+   * used to get wrong, now resolved against the cloud BEFORE
+   * / AFTER it:
+   *  - the match OWNER following their own invite link is
+   *    recognised from the match document (when it is
+   *    readable) and returned as 'own-match' — the owner never
+   *    consumes one of the 10 scorer slots;
+   *  - a FAILED blind write is not automatically a dead link:
+   *    an already-listed scorer's re-join is rules-denied too,
+   *    so when the write fails the state is read back — a
+   *    caller who IS listed proceeds to the pull-in and gets
+   *    the joined outcome (alreadyMember), and only a caller
+   *    who is neither written nor listed hears 'invalid-link'
+   *    (wrong/rotated token, full list, no state document —
+   *    indistinguishable from the joiner's side by design).
    *
    * After the write lands, the match + its state are pulled
    * into local Dexie (direct db.matches.put, like the sync
@@ -356,17 +443,50 @@ export class MatchSharingService {
       'firebase/firestore'
     );
     const stateRef = doc(firestore, 'matches', matchId, 'sharing', 'state');
+    const matchRef = doc(firestore, 'matches', matchId);
+
+    // BH6-17: owner exclusion. Best-effort by construction —
+    // a private match denies the read to strangers, which only
+    // means "not provably the owner" and the join proceeds;
+    // the owner themself can always read their own document.
+    try {
+      const ownSnap = await getDoc(matchRef);
+      if (
+        ownSnap.exists() &&
+        (ownSnap.data() as Record<string, unknown>)?.userId === uid
+      ) {
+        return { ok: false, reason: 'own-match' };
+      }
+    } catch {
+      // Proceed to the join — see above.
+    }
+
+    let alreadyMember = false;
     try {
       await updateDoc(stateRef, {
         scorerUids: arrayUnion(uid),
         joinToken: token,
       });
     } catch {
-      return { ok: false, reason: 'invalid-link' };
+      // BH6-18: distinguish "already a member" from "dead
+      // link" via the membership read the rules admit for
+      // listed scorers.
+      try {
+        const stateSnap = await getDoc(stateRef);
+        const listed = stateSnap.exists()
+          ? (stateSnap.data() as Record<string, unknown>)?.scorerUids
+          : null;
+        alreadyMember = Array.isArray(listed) && listed.includes(uid);
+      } catch {
+        alreadyMember = false;
+      }
+      if (!alreadyMember) {
+        return { ok: false, reason: 'invalid-link' };
+      }
     }
 
     try {
-      const matchSnap = await getDoc(doc(firestore, 'matches', matchId));
+      const matchSnap = await getDoc(matchRef);
       if (!matchSnap.exists()) return { ok: false, reason: 'match-not-found' };
       const data = matchSnap.data() as Record<string, unknown>;
       const scorecard = (data.scorecard_data || data) as MatchScorecard;
@@ -375,6 +495,11 @@ export class MatchSharingService {
       // so list surfaces badge it as shared and pushes preserve
       // ownership (the shared-pull invariant).
       scorecard.userId = data.userId as string;
+      // Bug Hunt 6 BH6-13: the chunk-count stamp is wire-only;
+      // this path installs the record BEFORE resolveCloudMatchEvents
+      // (which strips it on the sync pulls), so strip it here too
+      // — the local Dexie record stays clean.
+      delete (scorecard as { _eventChunkCount?: unknown })._eventChunkCount;
       const { SyncEngine, applySharingState, applyCloudSharingFields } =
         await import('../sync/SyncEngine');
       const stateSnap = await getDoc(stateRef);
@@ -413,7 +538,11 @@ export class MatchSharingService {
         }));
         await db.match_events.bulkPut(normalized);
       }
-      return { ok: true, match: scorecard };
+      return {
+        ok: true,
+        match: scorecard,
+        ...(alreadyMember ? { alreadyMember: true } : {}),
+      };
     } catch {
       // The join itself landed in the cloud; only the local
       // pull-in failed. The next sync's shared pull discovers

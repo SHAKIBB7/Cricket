@@ -16,12 +16,21 @@ export class TournamentEngine {
 
  static createTournament(params: {
  name: string;
- format: TournamentFormat;
+ format?: TournamentFormat;
  teams: string[];
  leagueMeetings?: number;
  matchOvers?: number;
  fixturePairings?: [string, string][];
  }): Tournament {
+ // Bug Hunt 6 BH6-11: ONE format default. A missing format
+ // means KNOCKOUT — the default every consumer of the record
+ // already assumed. createTournament used to fall through to
+ // the league branch on undefined (generating league fixtures)
+ // while storing `format: undefined`, so the first recorded
+ // result was processed as a knockout and pruned every fixture
+ // past round 1. Resolve once, generate from it, and STORE it:
+ // a created record always carries a valid format.
+ const format: TournamentFormat = params.format === 'league' ? 'league' : 'knockout';
  const cleanPairings = params.fixturePairings
  ? this.cleanFixturePairings(params.fixturePairings)
  : undefined;
@@ -39,7 +48,7 @@ export class TournamentEngine {
  }
 
  if (
- isKnockoutFormat(params.format) &&
+ isKnockoutFormat(format) &&
  cleanPairings &&
  this.hasDuplicateTeam(cleanPairings)
 ) {
@@ -52,12 +61,12 @@ export class TournamentEngine {
  let fixtures: TournamentFixture[] = [];
  if (!cleanPairings) {
  fixtures =
- isKnockoutFormat(params.format)
+ isKnockoutFormat(format)
  ? this.knockoutFixtures(cleanTeams, 1)
  : this.leagueFixtures(cleanTeams, leagueMeetings);
  } else {
  fixtures =
- isKnockoutFormat(params.format)
+ isKnockoutFormat(format)
  ? this.knockoutFixturesFromPairings(cleanPairings, 1)
  : this.leagueFixturesFromPairings(cleanPairings, leagueMeetings);
  }
@@ -65,7 +74,7 @@ export class TournamentEngine {
  return {
  id: this.newId('tournament'),
  name: (params.name || '').trim() || 'New Tournament',
- format: params.format,
+ format,
  teams: cleanTeams,
  fixtures,
  createdAt: new Date().toISOString(),
@@ -239,7 +248,12 @@ export class TournamentEngine {
  let changedStage: string | undefined;
 
  const cleared = params.tournament.fixtures.map((fixture) => {
- if (fixture.id !== params.fixtureId) return fixture;
+ // Bug Hunt 6 BH6-54: the same bye guard recordTie /
+ // recordNoResult carry — a bye fixture (no awayTeam) has an
+ // automatic winner, and clearing it left the round with an
+ // undecided fixture advanceKnockout can never resolve: the
+ // whole bracket deadlocked behind a "result" nobody entered.
+ if (fixture.id !== params.fixtureId || !fixture.awayTeam) return fixture;
  changedRound = fixture.round;
  changedStage = fixture.stage;
  return {

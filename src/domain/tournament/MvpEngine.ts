@@ -45,7 +45,19 @@ export class MvpEngine {
  ): MvpEntry[] {
  const table = new Map<string, MvpAccumulator>();
 
+ // Bug Hunt 6 (suspect C S4, hardened): the caller's array is
+ // not trusted to be a set — the same match passed twice used
+ // to count its award twice, and an ONGOING match with stored
+ // momStats (the score page resolves MoM onto in-progress
+ // scorecards too) counted an award that has not been won yet.
+ // Mirror standings' processedMatchIds defence and count only
+ // COMPLETED matches.
+ const processedMatchIds = new Set<string>();
+
  for (const match of NetRunRateEngine.selectTournamentMatches(tournamentId, matches)) {
+ if (processedMatchIds.has(match.id)) continue;
+ processedMatchIds.add(match.id);
+ if (match.status !== 'COMPLETED') continue;
  const stats = match.momStats;
  const name = cleanPlayerName(stats?.name) || cleanPlayerName(match.mom);
  if (!name) {

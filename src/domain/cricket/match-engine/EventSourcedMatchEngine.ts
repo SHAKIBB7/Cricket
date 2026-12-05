@@ -609,6 +609,7 @@ export class EventSourcedMatchEngine {
  balls: 0,
  },
  thisOverLog: [],
+ thisOverBowlerIdxs: [],
  strikerIdx: 0,
  nonStrikerIdx: 1,
  currentBowlerIdx: 0,
@@ -1092,6 +1093,7 @@ export class EventSourcedMatchEngine {
   // the historical-ball edit index mapping.
   if (inn.isOverComplete || inn.totalBalls % 6 === 0) {
    inn.thisOverLog = [];
+   inn.thisOverBowlerIdxs = [];
   }
   inn.isOverComplete = false;
   this.updatedAt = new Date().toISOString();
@@ -1559,7 +1561,7 @@ export class EventSourcedMatchEngine {
  // (PENALTY_AWARDED precedes INNINGS_STARTED in the log).
  }
 
- inn.thisOverLog.push(entry);
+ this.appendThisOverLog(inn, entry);
  this.updatedAt = new Date().toISOString();
  this.emitEvent('PENALTY_AWARDED', { runs, awardedToBattingTeam, reason });
  }
@@ -1629,6 +1631,23 @@ export class EventSourcedMatchEngine {
   isLegByes = false;
  }
 
+ // Bug Hunt 6 BH6-52: the 'Retired Hurt' conversion (C-M6, below)
+ // must run BEFORE the three delivery-type dismissal strips. A
+ // retirement is not a dismissal the Laws protect against on a
+ // free hit / no-ball / wide — the batter leaves voluntarily or
+ // hurt — but the strips cleared isWicket for 'Retired Hurt'
+ // first, after which the conversion's (isWicket ||
+ // input.isRetiredHurt) condition could no longer fire and the
+ // retirement was silently dropped: the ball scored as a plain
+ // delivery and the hurt batter stayed at the crease. Converting
+ // first sets isWicket = false itself, so the strips below stay
+ // no-ops for retirements exactly as C-M6 intended.
+ let retireHurtTargetIdx = -1;
+ if (dismissalType === 'Retired Hurt' && (isWicket || input.isRetiredHurt)) {
+  retireHurtTargetIdx = isStrikerOut ? inn.strikerIdx : inn.nonStrikerIdx;
+  isWicket = false;
+ }
+
  // Free Hit dismissal restriction: On a Free Hit, batters can ONLY be out by Run Out, Obstructing Field, or Hit Ball Twice
  if (inn.isFreeHit && isWicket && !isAllowedOnFreeHit(dismissalType)) {
   isWicket = false;
@@ -1650,11 +1669,8 @@ export class EventSourcedMatchEngine {
  // Convert it: the delivery is scored as a normal ball, then the
  // batter is retired via applyRetiredHurt (resumable, not out).
  // ballInput carries isRetiredHurt so replay reproduces this.
- let retireHurtTargetIdx = -1;
- if (dismissalType === 'Retired Hurt' && (isWicket || input.isRetiredHurt)) {
-  retireHurtTargetIdx = isStrikerOut ? inn.strikerIdx : inn.nonStrikerIdx;
-  isWicket = false;
- }
+ // (The conversion itself now sits ABOVE the delivery-type
+ // dismissal strips — see the BH6-52 note there.)
 
  let penalty = 0;
  let needsReball = false;
@@ -1716,6 +1732,7 @@ export class EventSourcedMatchEngine {
  );
 
  inn.thisOverLog = [...inn.thisOverLog];
+ inn.thisOverBowlerIdxs = inn.thisOverBowlerIdxs ? [...inn.thisOverBowlerIdxs] : [];
  inn.currentPartnership = { ...inn.currentPartnership };
 
  if (isLegalBall) {
@@ -1752,7 +1769,14 @@ export class EventSourcedMatchEngine {
  // Striker personal ball log
  if (!isWide) {
  let ballEntry: string;
- if (isWicket) {
+ // Bug Hunt 6 BH6-51: 'W' is the STRIKER's entry only when the
+ // striker is the man out. On a non-striker run out the striker
+ // survived the ball — his log must show his own outcome (the
+ // completed runs / extra), exactly as the non-wicket branch
+ // below encodes it; stamping 'W' marked him dismissed in his
+ // personal record (and in every dot-ball / wagon derivation
+ // that reads ballLog) while the card said not out.
+ if (isWicket && isStrikerOut) {
  ballEntry = 'W';
  } else if (isNoBall) {
  ballEntry = `Nb${runsScored > 0 ? runsScored : ''}`;
@@ -1827,17 +1851,17 @@ export class EventSourcedMatchEngine {
 
   inn.totalWickets++;
   if (isWide) {
-   inn.thisOverLog.push(runsScored > 0 ? `Wd+${runsScored}+W` : 'Wd+W');
+   this.appendThisOverLog(inn, runsScored > 0 ? `Wd+${runsScored}+W` : 'Wd+W');
   } else if (isNoBall) {
-   inn.thisOverLog.push(runsScored > 0 ? `Nb+${runsScored}+W` : 'Nb+W');
+   this.appendThisOverLog(inn, runsScored > 0 ? `Nb+${runsScored}+W` : 'Nb+W');
   } else if (isByes) {
-   inn.thisOverLog.push(runsScored > 0 ? `B+${runsScored}+W` : 'B+W');
+   this.appendThisOverLog(inn, runsScored > 0 ? `B+${runsScored}+W` : 'B+W');
   } else if (isLegByes) {
-   inn.thisOverLog.push(runsScored > 0 ? `LB+${runsScored}+W` : 'LB+W');
+   this.appendThisOverLog(inn, runsScored > 0 ? `LB+${runsScored}+W` : 'LB+W');
   } else {
    // Encode completed runs (e.g. a run out after 2 runs) so the maiden
    // check can see them; a bare 'W' made those runs vanish from the log.
-   inn.thisOverLog.push(runsScored > 0 ? `${runsScored}+W` : 'W');
+   this.appendThisOverLog(inn, runsScored > 0 ? `${runsScored}+W` : 'W');
   }
 
  // Bowler credit: Bowled, Caught, LBW, Stumped, Hit Wicket
@@ -1905,15 +1929,15 @@ export class EventSourcedMatchEngine {
  } else {
  // ── NON-WICKET DELIVERY LOG ──
  if (isWide) {
- inn.thisOverLog.push(`Wd${runsScored > 0 ? runsScored : ''}`);
+ this.appendThisOverLog(inn, `Wd${runsScored > 0 ? runsScored : ''}`);
  } else if (isNoBall) {
- inn.thisOverLog.push(`Nb${runsScored > 0 ? runsScored : ''}`);
+ this.appendThisOverLog(inn, `Nb${runsScored > 0 ? runsScored : ''}`);
  } else if (isByes) {
- inn.thisOverLog.push(`B${runsScored > 0 ? runsScored : ''}`);
+ this.appendThisOverLog(inn, `B${runsScored > 0 ? runsScored : ''}`);
  } else if (isLegByes) {
- inn.thisOverLog.push(`LB${runsScored > 0 ? runsScored : ''}`);
+ this.appendThisOverLog(inn, `LB${runsScored > 0 ? runsScored : ''}`);
  } else {
- inn.thisOverLog.push(runsScored.toString());
+ this.appendThisOverLog(inn, runsScored.toString());
  }
 
  if (runsScored % 2 === 1) {
@@ -1929,15 +1953,39 @@ export class EventSourcedMatchEngine {
  inn.lastCompletedOverBowlerIdx = inn.currentBowlerIdx;
  const completedLog = [...inn.thisOverLog];
 
- // Maiden check: 0 runs charged to bowler in this over
- if (this.runsChargedToBowlerForOver(completedLog) === 0) {
- inn.bowlers[inn.currentBowlerIdx].maidens++;
+ // Bug Hunt 6 BH6-50: attribute the completed over per bowler.
+ // A mid-over change (injury) splits the over: the old code
+ // credited the FULL 6-ball log — and a maiden for a scoreless
+ // over — to whoever bowled the last ball. Entries are grouped
+ // by the bowler stamped when they were appended
+ // (appendThisOverLog); innings states persisted before the
+ // parallel array existed fall back to the finishing bowler for
+ // every entry (the pre-fix behaviour for those records).
+ const attribution = inn.thisOverBowlerIdxs ?? [];
+ const logByBowler = new Map<number, string[]>();
+ completedLog.forEach((entry, i) => {
+  const stamped = attribution[i];
+  const bowlerIdx =
+   typeof stamped === 'number' && inn.bowlers[stamped] ? stamped : inn.currentBowlerIdx;
+  const arr = logByBowler.get(bowlerIdx);
+  if (arr) arr.push(entry);
+  else logByBowler.set(bowlerIdx, [entry]);
+ });
+
+ // Maiden check: 0 runs scored in this over AND one bowler
+ // bowled all of it — a split over is nobody's maiden.
+ if (logByBowler.size === 1 && this.runsChargedToBowlerForOver(completedLog) === 0) {
+ const onlyBowlerIdx = logByBowler.keys().next().value as number;
+ inn.bowlers[onlyBowlerIdx].maidens++;
  }
 
- inn.bowlers[inn.currentBowlerIdx].overHistory.push({
- overNumber: Math.floor(inn.totalBalls / 6),
- log: completedLog,
- });
+ const completedOverNumber = Math.floor(inn.totalBalls / 6);
+ for (const [bowlerIdx, log] of logByBowler) {
+  inn.bowlers[bowlerIdx].overHistory.push({
+  overNumber: completedOverNumber,
+  log,
+  });
+ }
 
  if (!this.isInningsOver) {
  this.swapStrikeInternal();
@@ -1996,6 +2044,20 @@ export class EventSourcedMatchEngine {
  if (retireHurtTargetIdx >= 0) {
   this.applyRetiredHurt(retireHurtTargetIdx);
  }
+ }
+
+ /**
+  * Bug Hunt 6 BH6-50: the ONLY way entries enter the current
+  * over's log — each entry is stamped with the bowler index
+  * responsible for it, so an over split by a mid-over bowler
+  * change can be attributed correctly at completion (maiden and
+  * overHistory). The parallel array follows thisOverLog's exact
+  * lifecycle (reset together in changeBowler at a boundary).
+  */
+ private appendThisOverLog(inn: InningsData, entry: string): void {
+  inn.thisOverLog.push(entry);
+  if (!inn.thisOverBowlerIdxs) inn.thisOverBowlerIdxs = [];
+  inn.thisOverBowlerIdxs.push(inn.currentBowlerIdx);
  }
 
  /**
@@ -2439,7 +2501,16 @@ export class EventSourcedMatchEngine {
    matchType,
   });
 
-  if (!dls.isMinimumOversMet) {
+  // Bug Hunt 6 BH6-07: a conclusion judges the chase that ACTUALLY
+  // happened. DlsEngine.calculate's minimum-overs check falls back
+  // to the SCHEDULED overs when zero balls have been bowled (that
+  // fallback is correct for pre-chase target calculations, which
+  // existing pins cover) — but a chase that faced no ball at all
+  // can never produce a result: with 0 balls the par is 0 and the
+  // score 0, so the verdict path below recorded a TIE for a match
+  // that was simply washed out. Zero balls faced forces the
+  // no-result branch regardless of the scheduled-overs fallback.
+  if (!dls.isMinimumOversMet || this.secondInnings.totalBalls === 0) {
    // Minimum overs threshold not reached (e.g. < 5 in T20, < 20 in ODI)
    // Correctness audit finding 4 (2026-11-11): this path used
    // to mutate with NO event and NO snapshot, so the persisted
@@ -2637,34 +2708,33 @@ export class EventSourcedMatchEngine {
 
  /**
   * Creates a cloned copy of the engine and innings state for
-  * React state updates: the innings containers, arrays and the
-  * live records are fresh references so child components detect
-  * changes, while records the last ball did not touch keep
-  * their identity (structural sharing — scoring audit H1).
+  * React state updates: the innings containers, arrays and ALL
+  * player/bowler/fall-of-wicket records are fresh references,
+  * so no in-place mutation on the clone (resumption, rename,
+  * scoring) can leak into the source engine (Bug Hunt 6
+  * BH6-26; the earlier live-records-only sharing — scoring
+  * audit H1 — was unsafe for exactly those mutators).
   */
  public clone(): EventSourcedMatchEngine {
   const cloned = Object.create(Object.getPrototypeOf(this)) as EventSourcedMatchEngine;
   Object.assign(cloned, this);
   cloned.advancedSettings = this.advancedSettings ? { ...this.advancedSettings } : ({} as unknown as AdvancedSettings);
 
-  // Structural sharing, per the verified mutation discipline
-  // of the scoring path: scoreBall is copy-on-write for every
-  // record it touches — it re-creates the striker before
-  // mutating him, replaces the dismissed and incoming batters
-  // before mutating them, and re-creates the current bowler
-  // before mutating him — and it never mutates a non-active
-  // player/bowler record. Deep-copying every record on every
-  // ball therefore bought nothing but defeated the child
-  // React.memo's (new identities for striker/non-striker/
-  // bowler after every ball, full table re-renders).
-  //
-  // clone() now deep-copies only the LIVE records — striker
-  // and non-striker (the crease pair is also what retirePlayer
-  // and resumeRetiredBatter mutate in place) and the current
-  // bowler — and shares every other player/bowler record by
-  // reference. The arrays themselves are always new, so array
-  // pushes/replacements on the clone never leak into the
-  // source engine.
+  // Bug Hunt 6 BH6-26: clone() deep-copies EVERY player/bowler
+  // record and every fall-of-wicket / past-partnership object.
+  // An earlier structural-sharing version copied only the live
+  // records (crease pair + current bowler) on the theory that
+  // scoreBall is copy-on-write — but scoreBall is not the only
+  // mutator: applyResumption rewrites a RETIRED batter's record
+  // in place (he is by definition not at the crease, so his
+  // record was shared) and renamePlayer rewrites ANY player /
+  // bowler record and the FoW objects in place. Acting on a
+  // clone therefore corrupted the source engine's records —
+  // the clone the score page had just replaced kept changing
+  // underneath it. Correctness wins over the memo optimization:
+  // record counts per innings are tiny (≤ 11 + bowlers), and
+  // the copies below are the same per-record copies the live
+  // path already made.
   const copyPlayer = (p: Player): Player => ({
    ...p,
    ballLog: p.ballLog ? [...p.ballLog] : [],
@@ -2678,16 +2748,15 @@ export class EventSourcedMatchEngine {
 
   const cloneInnings = (inn: InningsData): InningsData => ({
    ...inn,
-   players: inn.players.map((p, idx) =>
-    idx === inn.strikerIdx || idx === inn.nonStrikerIdx ? copyPlayer(p) : p
-   ),
-   bowlers: inn.bowlers.map((b, idx) => (idx === inn.currentBowlerIdx ? copyBowler(b) : b)),
-   fallOfWickets: inn.fallOfWickets ? [...inn.fallOfWickets] : [],
-   pastPartnerships: inn.pastPartnerships ? [...inn.pastPartnerships] : [],
+   players: inn.players.map((p) => copyPlayer(p)),
+   bowlers: inn.bowlers.map((b) => copyBowler(b)),
+   fallOfWickets: inn.fallOfWickets ? inn.fallOfWickets.map((f) => ({ ...f })) : [],
+   pastPartnerships: inn.pastPartnerships ? inn.pastPartnerships.map((pp) => ({ ...pp })) : [],
    currentPartnership: inn.currentPartnership
     ? { ...inn.currentPartnership }
     : { batter1: '', batter2: '', runs: 0, balls: 0 },
    thisOverLog: inn.thisOverLog ? [...inn.thisOverLog] : [],
+   thisOverBowlerIdxs: inn.thisOverBowlerIdxs ? [...inn.thisOverBowlerIdxs] : [],
   });
 
   if (this.firstInnings) {

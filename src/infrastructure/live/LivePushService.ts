@@ -57,6 +57,17 @@
  *   reporter (reportPushFailure — once per failure site per
  *   session, context tag only, never payloads or endpoints).
  *   Paths that stay silent carry a comment saying why.
+ *
+ * Bug Hunt 6 fix wave 2 (2026-12-05):
+ * - BH6-41: addTopics enforces BOTH rules caps on the merged
+ *   topic list (count ≤ 20 AND joined length ≤ 1819) and refuses
+ *   locally when the requested topics alone break the joined
+ *   bound — a document the rules would deny is never written.
+ * - BH6-58: getOwnTopics (the subscription-state load the bell
+ *   runs on page load) re-puts this browser's subscription
+ *   document once per app load, and rebuilds it from the locally
+ *   followed teams when a wipe deleted it — mass-deleted
+ *   subscriptions self-heal without user interaction.
  */
 
 import { deleteDoc, doc, getDoc, setDoc } from 'firebase/firestore';
@@ -85,8 +96,14 @@ function reportPushFailure(source: string, error: unknown): void {
 }
 
 const PUSH_SUBSCRIPTIONS_COLLECTION = 'push_subscriptions';
-/** Rules cap: a subscription may carry at most 20 topics. */
+/** Rules caps (firestore.rules isValidPushSubscription): a
+ * subscription may carry at most 20 topics, AND their joined
+ * length — topics.join(' ') — may not exceed 1819 chars. The
+ * client enforces BOTH locally (BH6-41): a document the rules
+ * will deny must never be written, and a follow that can never
+ * sync must never be reported as applied. */
 const MAX_PUSH_TOPICS = 20;
+const MAX_PUSH_TOPICS_JOINED_LENGTH = 1819;
 const FOLLOWED_TEAMS_KEY = 'csp:followedTeams';
 const NOTIFIED_STATE_KEY = 'csp:livePushNotified';
 const SEND_ROUTE = '/api/push/send';
@@ -576,6 +593,29 @@ async function encryptOwnMaterial(sub: PushSubscription): Promise<string | null>
 }
 
 /**
+ * Bug Hunt 6 BH6-46/BH6-47: the tri-state outcome of
+ * deleteOwnPushSubscription. The old boolean collapsed two
+ * very different "nothing deleted" cases into `true`:
+ *  - 'deleted': this browser had a live subscription and its
+ *    document was deleted (or Firebase is not configured, so
+ *    no document can exist anywhere for this app).
+ *  - 'failed': a delete was attempted and failed — the caller
+ *    surfaces a warning (the account deletion still completes;
+ *    an orphaned notification document must not block erasure).
+ *  - 'no-live-subscription-here': THIS browser has no live
+ *    PushSubscription, so no document could be deleted from
+ *    here. A document may still exist for the user's OTHER
+ *    devices — underivable once the Auth user is gone — so the
+ *    caller warns when local state (e.g. followed teams) says
+ *    a subscription likely exists elsewhere, and stays silent
+ *    for a user who plainly never subscribed.
+ */
+export type DeleteOwnPushSubscriptionResult =
+  | 'deleted'
+  | 'failed'
+  | 'no-live-subscription-here';
+
+/**
  * Wave Y1 (audit #25): delete THIS device's own subscription
  * document outright and unsubscribe the browser subscription —
  * the account-deletion flow's push step. Unlike removeTopics
@@ -583,23 +623,75 @@ async function encryptOwnMaterial(sub: PushSubscription): Promise<string | null>
  * preserved: the document goes even when its topics cannot be
  * read (e.g. a legacy split-model document), because the account
  * it notifies for is being deleted. Best-effort and never
- * throws; resolves true when a document was deleted or no
- * subscription existed, false when a delete was attempted and
- * failed (the caller reports it but does not block deletion on
- * an orphaned notification document).
+ * throws; resolves with the tri-state outcome above (BH6-46/47).
  */
-export async function deleteOwnPushSubscription(): Promise<boolean> {
+export async function deleteOwnPushSubscription(): Promise<DeleteOwnPushSubscriptionResult> {
   try {
-    if (!checkFirebaseConfigured()) return true;
+    if (!checkFirebaseConfigured()) return 'deleted';
     const sub = await getBrowserSubscription();
-    if (!sub) return true;
+    if (!sub) return 'no-live-subscription-here';
     const id = await subscriptionDocId(sub.endpoint);
     await deleteDoc(doc(firestore, PUSH_SUBSCRIPTIONS_COLLECTION, id));
     await sub.unsubscribe().catch(() => undefined);
-    return true;
+    return 'deleted';
   } catch (error) {
     reportPushFailure('live-push:delete-own-subscription', error);
-    return false;
+    return 'failed';
+  }
+}
+
+/**
+ * BH6-58: whether this app load has already attempted the
+ * subscription self-heal re-put (see healOwnSubscriptionDoc).
+ * Module scope IS the app-load scope — the flag deliberately
+ * lives and dies with the page's module instance.
+ */
+let ownSubscriptionHealAttempted = false;
+
+/**
+ * BH6-58 self-heal: re-put this browser's subscription document,
+ * at most once per app load. The subscription collection is
+ * public-read with an open delete (the send route's 410 cleanup
+ * and signed-out self-removal need it), so one unauthenticated
+ * loop can delete EVERY subscription document — and before this
+ * heal, a wiped user stayed unsubscribed silently forever: the
+ * browser subscription was alive, the bell simply never lit
+ * again. Re-putting on load makes a wipe self-repairing without
+ * any user interaction.
+ *
+ * The re-put is idempotent: same document id, the SAME topics
+ * the caller passes in (the stored document's own topics, or
+ * the locally followed teams when the document is gone), fresh
+ * `enc` re-encrypted from the live browser subscription (the
+ * stored ciphertext when re-encryption is unavailable), the
+ * current language, and a fresh updatedAtMs. Best-effort and
+ * never throws: a failed heal is retried on the next app load,
+ * and the read that triggered it keeps its own result either
+ * way.
+ */
+async function healOwnSubscriptionDoc(
+  sub: PushSubscription,
+  ref: ReturnType<typeof doc>,
+  topics: string[],
+  storedEnc: string | null,
+): Promise<void> {
+  if (ownSubscriptionHealAttempted) return;
+  ownSubscriptionHealAttempted = true;
+  try {
+    const enc = (await encryptOwnMaterial(sub)) ?? storedEnc;
+    if (!enc) return;
+    const record: PushSubscriptionRecord = {
+      topics,
+      enc,
+      updatedAtMs: Date.now(),
+      lang: currentPushLang(),
+    };
+    await setDoc(ref, record);
+  } catch {
+    // Deliberately silent (the removeTopics precedent): the heal
+    // is opportunistic maintenance riding a read; its failure
+    // changes nothing the caller was about to report, and the
+    // next app load retries it.
   }
 }
 
@@ -610,8 +702,23 @@ export async function getOwnTopics(): Promise<string[]> {
     const sub = await getBrowserSubscription();
     if (!sub) return [];
     const id = await subscriptionDocId(sub.endpoint);
-    const snap = await getDoc(doc(firestore, PUSH_SUBSCRIPTIONS_COLLECTION, id));
-    if (!snap.exists()) return [];
+    const ref = doc(firestore, PUSH_SUBSCRIPTIONS_COLLECTION, id);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      // BH6-58: the browser subscription is alive but its
+      // document is gone (a mass delete, or a 410 cleanup that
+      // raced a re-put). The topics the client still knows are
+      // its locally followed teams — rebuild the document from
+      // them so the follows resume without the user re-tapping
+      // anything. Match-bell topics live only in the document
+      // and cannot be reconstructed locally; the bell honestly
+      // reads unsubscribed and one tap re-subscribes those.
+      const localTopics = readFollowedTeams().map(teamTopic);
+      if (localTopics.length > 0) {
+        await healOwnSubscriptionDoc(sub, ref, localTopics, null);
+      }
+      return localTopics;
+    }
     // A document without usable `enc` is not a working
     // subscription under the server-side fan-out — legacy
     // split-model documents (topics only, endpoint material in
@@ -620,8 +727,16 @@ export async function getOwnTopics(): Promise<string[]> {
     // subscribe; addTopics then rewrites the document in the
     // encrypted shape (keeping the legacy topics) and the
     // subscription heals itself.
-    if (!encOf(snap.data())) return [];
-    return topicsOf(snap.data());
+    const storedEnc = encOf(snap.data());
+    if (!storedEnc) return [];
+    const topics = topicsOf(snap.data());
+    // BH6-58: refresh the live document once per app load (same
+    // topics, fresh stamp) — a wipe that lands later is undone
+    // by the next load's missing-document branch above, and a
+    // document an attacker merely aged or overwrote with a
+    // same-id forgery is restored to this browser's own shape.
+    await healOwnSubscriptionDoc(sub, ref, topics, storedEnc);
+    return topics;
   } catch (error) {
     // Wave S #11: a failed read makes the bell render as
     // unsubscribed — report once so the state is diagnosable.
@@ -668,11 +783,33 @@ export async function addTopics(topics: string[]): Promise<AddTopicsResult> {
     const ref = doc(firestore, PUSH_SUBSCRIPTIONS_COLLECTION, id);
     const existing = await getDoc(ref);
     const existingTopics = existing.exists() ? topicsOf(existing.data()) : [];
-    // New topics first so the cap keeps what the user just asked
-    // for; older topics fall off the end past the rules cap. The
+    // New topics first so the caps keep what the user just asked
+    // for; older topics fall off the end past the rules caps. The
     // write REPLACES the document, so a legacy split-model
     // document is rewritten into the encrypted shape here.
-    const merged = [...new Set([...topics, ...existingTopics])].slice(0, MAX_PUSH_TOPICS);
+    // BH6-41: BOTH rules caps are enforced — the count cap trims
+    // the tail, then the joined-length cap trims it further. If
+    // the REQUESTED topics alone still break the joined bound
+    // (one enormous team name, or more requested topics than the
+    // count cap), the merge refuses outright: writing anyway
+    // would produce a document the rules deny (and a follow the
+    // UI believes but the server never stores), and silently
+    // dropping a just-requested topic while reporting 'ok' is
+    // the same lie in the other direction.
+    const requested = [...new Set(topics)];
+    let merged = [...new Set([...topics, ...existingTopics])].slice(0, MAX_PUSH_TOPICS);
+    while (
+      merged.length > requested.length &&
+      merged.join(' ').length > MAX_PUSH_TOPICS_JOINED_LENGTH
+    ) {
+      merged = merged.slice(0, -1);
+    }
+    if (
+      merged.join(' ').length > MAX_PUSH_TOPICS_JOINED_LENGTH ||
+      requested.some((topic) => !merged.includes(topic))
+    ) {
+      return 'unavailable';
+    }
     const record: PushSubscriptionRecord = {
       topics: merged,
       enc,
@@ -1036,22 +1173,32 @@ export interface LiveNotifyParams {
   resultText?: string;
 }
 
-export type LiveNotifyRequest =
-  | { kind: LiveNotifyEvent['kind']; params: LiveNotifyParams }
-  | { payload: { title: string; body: string; tag: string } };
+export type LiveNotifyRequest = {
+  kind: LiveNotifyEvent['kind'];
+  params: LiveNotifyParams;
+};
 
 /**
  * Build the request body core for one event: kind+params from
- * the snapshot (the server renders per recipient language), with
- * ONE legacy fallback — a wicket event on a snapshot without a
- * `current` block has no score params to send, so it falls back
- * to the pre-rendered payload (the route accepts the legacy
- * shape from authenticated callers, delivered as-is).
+ * the snapshot (the server renders per recipient language).
+ *
+ * Bug Hunt 6 BH6-04b: there is NO legacy fallback any more.
+ * The wicket branch used to fall back to a pre-rendered
+ * { payload: { title, body } } request when the snapshot had
+ * no `current` block — but the send route has rejected that
+ * shape with a 422 since Bug Hunt 6 wave 2 (BH6-04), so the
+ * POST failed, the notify claim rolled back, and the SAME
+ * transition retried on every publish forever. A wicket
+ * without `current` now builds its params from the latest
+ * innings summary (team / runs / wickets — everything the
+ * server template requires); when neither source can form a
+ * valid kind request, this returns null and the caller SKIPS
+ * the notify (the transition is consumed, not retried).
  */
 function buildNotifyRequest(
   event: LiveNotifyEvent,
   snapshot: LiveMatchSnapshot,
-): LiveNotifyRequest {
+): LiveNotifyRequest | null {
   if (event.kind === 'start') {
     return {
       kind: 'start',
@@ -1075,22 +1222,42 @@ function buildNotifyRequest(
       },
     };
   }
-  const cur = snapshot.current;
-  if (!cur) {
-    const { title, body, tag } = event.payload;
-    return { payload: { title, body, tag } };
-  }
   const dismissal = latestDismissalText(snapshot);
-  return {
-    kind: 'wicket',
-    params: {
-      battingTeam: cur.battingTeam,
-      runs: cur.runs,
-      wickets: cur.wickets,
-      ...(dismissal ? { dismissal } : {}),
-      statusLine: snapshot.statusLine,
-    },
-  };
+  const cur = snapshot.current;
+  if (cur) {
+    return {
+      kind: 'wicket',
+      params: {
+        battingTeam: cur.battingTeam,
+        runs: cur.runs,
+        wickets: cur.wickets,
+        ...(dismissal ? { dismissal } : {}),
+        statusLine: snapshot.statusLine,
+      },
+    };
+  }
+  // No `current` block (a snapshot shape the live builder can
+  // produce around innings breaks): the latest innings summary
+  // carries the same three values the wicket template needs.
+  const latest = snapshot.innings[snapshot.innings.length - 1];
+  if (
+    latest &&
+    typeof latest.team === 'string' &&
+    typeof latest.runs === 'number' &&
+    typeof latest.wickets === 'number'
+  ) {
+    return {
+      kind: 'wicket',
+      params: {
+        battingTeam: latest.team,
+        runs: latest.runs,
+        wickets: latest.wickets,
+        ...(dismissal ? { dismissal } : {}),
+        statusLine: snapshot.statusLine,
+      },
+    };
+  }
+  return null;
 }
 
 /**
@@ -1115,6 +1282,13 @@ async function postNotifyEvent(event: LiveNotifyEvent, snapshot: LiveMatchSnapsh
     throw new Error('push notify skipped: not signed in');
   }
   const request = buildNotifyRequest(event, snapshot);
+  if (!request) {
+    // BH6-04b: no valid kind request can be formed from this
+    // snapshot — skip the notify WITHOUT throwing, so the
+    // caller consumes the transition instead of retrying an
+    // unformattable send on every publish.
+    return;
+  }
   for (const topic of event.topics) {
     const res = await fetch(SEND_ROUTE, {
       method: 'POST',

@@ -1,4 +1,5 @@
 import { auth, checkFirebaseConfigured } from './firebase';
+import type { DeleteOwnPushSubscriptionResult } from '../live/LivePushService';
 
 /**
  * Account deletion (Wave Y1, audit #25).
@@ -58,9 +59,14 @@ export type AccountDeletionResult =
       status: 'deleted';
       /** Non-fatal erasure warnings (Wave Y2): machine names
        * of best-effort cleanups that failed while the account
-       * itself WAS deleted. Currently only 'supabaseMirror' —
-       * the Supabase mirror rows for the uid could not be
-       * deleted (mirror unreachable / schema unverified). */
+       * itself WAS deleted. 'supabaseMirror' — the Supabase
+       * mirror rows for the uid could not be deleted (mirror
+       * unreachable / schema unverified). 'pushSubscription'
+       * (Bug Hunt 6 BH6-46/BH6-47) — this device's push
+       * subscription document could not be deleted, or none
+       * could be deleted from here while local state says one
+       * likely exists on another device; it is orphaned now
+       * that the Auth user is gone. */
       warnings?: string[];
     }
   | { status: 'not-signed-in' }
@@ -90,7 +96,20 @@ export interface AccountDeletionDeps {
    * the production default runs. Failures are warnings, never
    * gates (see the file header). */
   deleteSupabaseMirror?: (uid: string) => Promise<void>;
-  deletePushSubscription: () => Promise<boolean>;
+  /** Bug Hunt 6 BH6-46/BH6-47: tri-state since the fix wave —
+   * 'deleted' | 'failed' | 'no-live-subscription-here' (see
+   * LivePushService). A 'failed' outcome, and a
+   * 'no-live-subscription-here' outcome with local push
+   * traces, both surface as the 'pushSubscription' warning. */
+  deletePushSubscription: () => Promise<DeleteOwnPushSubscriptionResult>;
+  /** Bug Hunt 6 BH6-47: whether local state indicates a push
+   * subscription likely exists on ANOTHER device (locally
+   * followed teams are the trace — following is what creates
+   * subscriptions). Optional seam; the production default
+   * reads LivePushService's followed-teams list. Consulted
+   * only when deletePushSubscription reports
+   * 'no-live-subscription-here'. */
+  hasLocalPushTraces?: () => Promise<boolean>;
   deleteAuthUser: () => Promise<void>;
   signOut: () => Promise<void>;
   currentUid: () => string | null;
@@ -126,12 +145,23 @@ async function defaultDeleteOwnedCollection(
   for (const docSnap of snap.docs) {
     if (collection === 'matches') {
       // The sharing/state subdocument (Wave R2) does not die
-      // with its parent — delete the whole sharing
-      // subcollection explicitly.
-      const sharingSnap = await getDocs(
-        fsCollection(firestore, 'matches', docSnap.id, 'sharing'),
+      // with its parent — delete it explicitly.
+      // Bug Hunt 6 BH6-14: address the state document
+      // DIRECTLY. The old code LISTED the sharing
+      // subcollection as the owner, but the rules' concrete
+      // list rule for matches/{id}/sharing admits only listed
+      // scorers — the owner never is one — so the query was
+      // denied, getDocs threw, and account deletion failed for
+      // EVERY user with at least one cloud match. The state
+      // document's id is a known constant ('state') and the
+      // owner's GET on it IS admitted, so a targeted getDoc is
+      // both sufficient and permitted. No list query over the
+      // sharing subcollection may be reintroduced here.
+      const { doc: fsDoc, getDoc } = await import('firebase/firestore');
+      const sharingStateSnap = await getDoc(
+        fsDoc(firestore, 'matches', docSnap.id, 'sharing', 'state'),
       );
-      for (const sharingDoc of sharingSnap.docs) refs.push(sharingDoc.ref);
+      if (sharingStateSnap.exists()) refs.push(sharingStateSnap.ref);
       // Same for the eventChunks subcollection (Wave Y2): the
       // match's replicated event log must not outlive the
       // account that owned it.
@@ -200,6 +230,15 @@ async function defaultDeleteUserDoc(uid: string): Promise<void> {
   await deleteDoc(doc(firestore, 'users', uid));
 }
 
+async function defaultHasLocalPushTraces(): Promise<boolean> {
+  try {
+    const { readFollowedTeams } = await import('../live/LivePushService');
+    return readFollowedTeams().length > 0;
+  } catch {
+    return false;
+  }
+}
+
 function defaultDeps(): AccountDeletionDeps {
   return {
     wipeLocal: async () => {
@@ -214,6 +253,7 @@ function defaultDeps(): AccountDeletionDeps {
       const { deleteOwnPushSubscription } = await import('../live/LivePushService');
       return deleteOwnPushSubscription();
     },
+    hasLocalPushTraces: defaultHasLocalPushTraces,
     deleteAuthUser: async () => {
       const user = auth?.currentUser;
       if (!user) throw new Error('No signed-in user to delete.');
@@ -305,11 +345,34 @@ export class AccountDeletionService {
     }
 
     // 4. This device's push subscription (best-effort).
+    // Bug Hunt 6 BH6-46/BH6-47: the outcome is no longer
+    // discarded. A FAILED delete means the subscription
+    // document survives as an orphan (its endpoint stays
+    // addressable by the fan-out until it 410s) — warn. A
+    // NO-LIVE-SUBSCRIPTION-HERE outcome means this browser
+    // could not delete anything; when local traces (followed
+    // teams) say the user does subscribe from somewhere, a
+    // document likely survives on another device — warn too.
+    // A user who plainly never subscribed stays silent.
+    let pushOutcome: DeleteOwnPushSubscriptionResult;
     try {
-      await deps.deletePushSubscription();
+      pushOutcome = await deps.deletePushSubscription();
     } catch {
       // deleteOwnPushSubscription never throws by contract; a
-      // misbehaving seam must not block erasure either.
+      // misbehaving seam must not block erasure either — but
+      // it IS a failed delete, so it warns like one.
+      pushOutcome = 'failed';
+    }
+    if (pushOutcome === 'failed') {
+      warnings.push('pushSubscription');
+    } else if (pushOutcome === 'no-live-subscription-here') {
+      let traces = false;
+      try {
+        traces = await (deps.hasLocalPushTraces ?? defaultHasLocalPushTraces)();
+      } catch {
+        traces = false;
+      }
+      if (traces) warnings.push('pushSubscription');
     }
 
     // 5. The Auth user itself.

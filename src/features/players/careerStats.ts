@@ -28,7 +28,7 @@
  */
 
 import type { MatchScorecard } from '@/domain/cricket/types';
-import { cleanPlayerName } from '@/domain/cricket/formatters';
+import { cleanPlayerName, splitFielderCredit } from '@/domain/cricket/formatters';
 import {
   buildPlayerIdentityIndex,
   type PlayerIdentityIndex,
@@ -392,6 +392,37 @@ export function aggregateCareers(
     // career aggregation now does the same.
     if (match.advancedSettings?.isSuperOver) continue;
 
+    // ── Squad appearances ──
+    // Bug Hunt 6 BH6-29: matchesPlayed used to accrue ONLY via a
+    // batting, bowling, fielding or MoM record, so a player who
+    // was in the match but did not bat or bowl (DNB) got no
+    // career record at all and every lower-order player's match
+    // count was understated. The scorecard's squad lists
+    // (teamASquad / teamBSquad) are the match-day squads — the
+    // setup flow carries the team's players into the match
+    // wholesale and the scoreboard's own did-not-bat list is
+    // derived from exactly these lists (getDidNotBatPlayers);
+    // the scorecard carries no separate playing-XI field. Every
+    // squad member of a match that actually started (an innings
+    // exists) therefore accrues an appearance; the batting /
+    // bowling loops below then attach their figures to the same
+    // appearance record.
+    if (match.firstInnings) {
+      const squads = [
+        { players: match.teamASquad, team: match.teamA, against: match.teamB },
+        { players: match.teamBSquad, team: match.teamB, against: match.teamA },
+      ];
+      for (const squad of squads) {
+        for (const p of normalizeTeamPlayers(squad.players)) {
+          const g = groupFor({ playerId: p.id, name: p.name });
+          if (!g) continue;
+          touchName(g, p.name, match.createdAt || '');
+          if (squad.team) g.teams.add(squad.team);
+          appearanceFor(g, match, squad.team, squad.against);
+        }
+      }
+    }
+
     const inningsList = [match.firstInnings, match.secondInnings].filter(
       Boolean
     ) as NonNullable<MatchScorecard['firstInnings']>[];
@@ -480,16 +511,21 @@ export function aggregateCareers(
       // ── Fielding (from fall-of-wicket fielder credits) ──
       for (const fow of inn.fallOfWickets || []) {
         if (isRetiredHurtFallOfWicket(fow)) continue;
-        const fielderName = cleanPlayerName(fow.fielder || '');
-        if (!fielderName) continue;
         const kind = dismissalKind(fow);
         if (!kind) continue;
-        const g = groupFor({ name: fielderName });
-        if (!g) continue;
-        touchName(g, fielderName, match.createdAt || '');
-        if (kind === 'Caught') g.catches += 1;
-        else if (kind === 'Stumped') g.stumpings += 1;
-        else g.runOuts += 1;
+        // Bug Hunt 6 BH6-28: a shared credit ("SMITH / JONES")
+        // is split into its individual fielders — the same
+        // splitFielderCredit the MoM engine applies. Crediting
+        // the raw string invented a phantom "SMITH / JONES"
+        // career and gave neither real fielder the run out.
+        for (const fielderName of splitFielderCredit(fow.fielder)) {
+          const g = groupFor({ name: fielderName });
+          if (!g) continue;
+          touchName(g, fielderName, match.createdAt || '');
+          if (kind === 'Caught') g.catches += 1;
+          else if (kind === 'Stumped') g.stumpings += 1;
+          else g.runOuts += 1;
+        }
       }
     }
 
@@ -601,14 +637,16 @@ export function findCareerPlayer(
  * Wave P (audit #22): session-level memo for the career
  * aggregation. loadCareerPlayers used to deserialize EVERY stored
  * scorecard on every mount of /players, /teams, /analytics and
- * /players/[playerKey]. The cache is keyed by a cheap archive
- * fingerprint — match count + newest match updatedAt (an
- * index-only scan, no scorecard is read) plus the squad-sized
- * teams table's count + newest stamp. Every local write path
- * bumps the record's updatedAt (MatchRepository.saveMatch stamps
- * it unconditionally) and every delete/import changes a count, so
- * any archive change moves the fingerprint and forces exactly one
- * recompute; an unchanged archive returns the cached aggregation.
+ * /players/[playerKey]. The cache is keyed by an archive
+ * fingerprint — match count + newest match updatedAt plus the
+ * squad-sized teams table's count + newest stamp, and (Bug Hunt
+ * 6 BH6-24) a per-record content hash of both tables: restores
+ * and sync merges can replace a record's content while
+ * preserving its stamp (and delete + same-stamp replacement
+ * preserves count and max), which the stamp-only key could not
+ * see. Any archive content change moves the fingerprint and
+ * forces exactly one recompute; an unchanged archive returns
+ * the cached aggregation.
  * The fingerprint is taken BEFORE the full load: a write landing
  * mid-load stores fresh data under the pre-write fingerprint, and
  * the next call's fingerprint differs and recomputes — the cache
@@ -632,7 +670,7 @@ export async function loadCareerPlayers(): Promise<CareerPlayer[]> {
     MatchRepository.getArchiveFingerprint(),
     FeatureHubRepository.getTeamsFingerprint(),
   ]);
-  const fingerprint = `m${matchFp.count}@${matchFp.maxUpdatedAt}|t${teamsFp.count}@${teamsFp.maxUpdatedAt}`;
+  const fingerprint = `m${matchFp.count}@${matchFp.maxUpdatedAt}#${matchFp.contentHash}|t${teamsFp.count}@${teamsFp.maxUpdatedAt}#${teamsFp.contentHash}`;
   if (careerCache && careerCache.fingerprint === fingerprint) {
     return careerCache.players;
   }

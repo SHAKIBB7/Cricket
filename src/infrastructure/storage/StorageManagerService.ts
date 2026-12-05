@@ -15,6 +15,7 @@ import type {
 import type { Tournament } from '@/domain/tournament/types';
 import { downloadBlob } from '@/lib/download';
 import {
+  clampEventTimestamps,
   clampRecordTimestamps,
   isRecordLike,
   isValidBackupEvent,
@@ -403,38 +404,53 @@ export class StorageManagerService {
     const conflictTeamIds = conflictIdsOf(rawTeamsForImport);
     const conflictTournamentIds = conflictIdsOf(rawTournamentsForImport);
     const conflictGroundIds = conflictIdsOf(rawGroundsForImport);
-    droppedRecords +=
-      conflictMatchIds.size +
-      conflictTeamIds.size +
-      conflictTournamentIds.size +
-      conflictGroundIds.size;
 
     const nowIso = new Date().toISOString();
-    const matches = keepValid(rawMatchesForImport, isValidBackupMatch)
-      .filter((r) => !conflictMatchIds.has(r.id))
+    // Bug Hunt 6 BH6-44: every dropped record is counted
+    // EXACTLY ONCE. The old accounting added the conflict-id
+    // set sizes on top of keepValid's guard failures — a record
+    // that was BOTH a conflict branch and guard-invalid was
+    // counted twice — while events filtered out because their
+    // match was a conflict branch were never counted at all.
+    // Now the conflict filter itself contributes the delta:
+    // guard failures are counted by keepValid, conflict drops
+    // by the filter that removes them, and the two sets are
+    // disjoint by construction (a guard-invalid record never
+    // reaches the conflict filter).
+    const dropConflicts = <T extends { id: string }>(
+      kept: T[],
+      conflictIds: Set<string>,
+    ): T[] => {
+      const survivors = kept.filter((r) => !conflictIds.has(r.id));
+      droppedRecords += kept.length - survivors.length;
+      return survivors;
+    };
+    const matches = dropConflicts(keepValid(rawMatchesForImport, isValidBackupMatch), conflictMatchIds)
       .map((r) => clampRecordTimestamps(stripEmbeddedSharingFields(r), nowIso));
-    const teams = keepValid(rawTeamsForImport, isValidBackupTeam)
-      .filter((r) => !conflictTeamIds.has(r.id))
+    const teams = dropConflicts(keepValid(rawTeamsForImport, isValidBackupTeam), conflictTeamIds)
       .map((r) => clampRecordTimestamps(r, nowIso));
-    const tournaments = keepValid(rawTournamentsForImport, isValidBackupTournament)
-      .filter((r) => !conflictTournamentIds.has(r.id))
+    const tournaments = dropConflicts(keepValid(rawTournamentsForImport, isValidBackupTournament), conflictTournamentIds)
       .map((r) => clampRecordTimestamps(r, nowIso));
-    const grounds = keepValid(rawGroundsForImport, isValidBackupGround)
-      .filter((r) => !conflictGroundIds.has(r.id))
+    const grounds = dropConflicts(keepValid(rawGroundsForImport, isValidBackupGround), conflictGroundIds)
       .map((r) => clampRecordTimestamps(r, nowIso));
+
+    // Events of dropped conflict branches go with their match
+    // (D-L4) — and are counted as dropped like everything else
+    // (BH6-44). Kept events get the BH6-22 timestamp clamp.
+    // (History: D-M9 first validated this array at all; Wave Y1
+    // made the guard the full event schema — ids + known type +
+    // object payload.)
+    const keptEvents = keepValid(
+      Array.isArray(data.matchEvents) ? data.matchEvents : [],
+      isValidBackupEvent,
+    );
+    const survivingEvents = keptEvents.filter((e) => !conflictMatchIds.has(e.matchId));
+    droppedRecords += keptEvents.length - survivingEvents.length;
+    const matchEvents = clampEventTimestamps(survivingEvents, Date.parse(nowIso));
 
     return {
       matches,
-      // Bug hunt 2026-11-26 D-M9: matchEvents were the one payload
-      // array D-11 never validated — a non-array member (or an
-      // event with no ids) went straight into Dexie and the engine
-      // replay on top of it. Wave Y1: the guard is now the full
-      // event schema (ids + known type + object payload); events
-      // of dropped conflict branches go with their match (D-L4).
-      matchEvents: keepValid(
-        Array.isArray(data.matchEvents) ? data.matchEvents : [],
-        isValidBackupEvent,
-      ).filter((e) => !conflictMatchIds.has(e.matchId)),
+      matchEvents,
       teams,
       tournaments,
       grounds,

@@ -266,7 +266,7 @@ afterEach(() => {
 });
 
 describe('Wave R2 — UPSERT_MATCH writes no top-level sharing fields', () => {
-  it('owner push: match doc gains no sharing keys; the blob keeps the local shape', async () => {
+  it('owner push: match doc gains no sharing keys; the blob no longer embeds them either (BH6-35)', async () => {
     signIn(OWNER);
     const record = makeScorecard({
       scorerUids: [SCORER],
@@ -282,9 +282,17 @@ describe('Wave R2 — UPSERT_MATCH writes no top-level sharing fields', () => {
     expect('scorerUids' in doc!).toBe(false);
     expect('activeScorerUid' in doc!).toBe(false);
     expect('activeScorerClaimedAt' in doc!).toBe(false);
-    // scorecard_data embeds the local record verbatim — its
-    // sharing fields are the local shape, not cloud truth.
-    expect(doc!.scorecard_data.scorerUids).toEqual([SCORER]);
+    // Bug Hunt 6 BH6-35 (pin REVERSED from Wave R2): this used
+    // to assert the scorecard_data blob embeds the local
+    // record's sharing fields verbatim ("the local shape, not
+    // cloud truth"). That embedding was itself the leak BH6-35
+    // fixes — a PUBLIC match's blob exposed its scorer list and
+    // active claim to any reader, defeating the R2 subdocument
+    // move. The blob now carries NEITHER key; the LOCAL record
+    // keeps its fields untouched (asserted in
+    // bughunt6-wave3-backup-sync.test.ts).
+    expect('scorerUids' in doc!.scorecard_data).toBe(false);
+    expect('activeScorerUid' in doc!.scorecard_data).toBe(false);
   });
 });
 

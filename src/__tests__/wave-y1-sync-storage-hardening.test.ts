@@ -338,11 +338,16 @@ describe('Wave Y1 #24 — backup import hardening', () => {
         { id: 'bad-overs', teamA: 'A', teamB: 'B', totalOvers: 'twenty', updatedAt: T_OLD },
         { id: 'bad-innings', teamA: 'A', teamB: 'B', firstInnings: 'not-an-object', updatedAt: T_OLD },
       ],
+      // Bug Hunt 6 BH6-45 fixture note: every event now carries
+      // a timestamp too — version AND timestamp are required
+      // finite numbers under the BH6-45 guard (every real
+      // DomainEvent carries both). The three invalid events are
+      // still dropped for their own reasons (type / payload).
       matchEvents: [
-        { eventId: 'ev-ok', matchId: 'ok', version: 1, type: 'BALL_SCORED', payload: { runs: 1 } },
-        { eventId: 'ev-bad-type', matchId: 'ok', version: 2, type: 'BALL', payload: {} },
-        { eventId: 'ev-bad-payload', matchId: 'ok', version: 3, type: 'BALL_SCORED', payload: 'runs' },
-        { eventId: 'ev-no-payload', matchId: 'ok', version: 4, type: 'BALL_SCORED' },
+        { eventId: 'ev-ok', matchId: 'ok', version: 1, timestamp: 1767225600000, type: 'BALL_SCORED', payload: { runs: 1 } },
+        { eventId: 'ev-bad-type', matchId: 'ok', version: 2, timestamp: 1767225600000, type: 'BALL', payload: {} },
+        { eventId: 'ev-bad-payload', matchId: 'ok', version: 3, timestamp: 1767225600000, type: 'BALL_SCORED', payload: 'runs' },
+        { eventId: 'ev-no-payload', matchId: 'ok', version: 4, timestamp: 1767225600000, type: 'BALL_SCORED' },
       ],
       teams: [{ id: 'bad-players', name: 'XI', players: 'not-an-array', updatedAt: T_OLD }],
       tournaments: [
@@ -441,7 +446,10 @@ function makeDeps(order: string[], overrides: Partial<AccountDeletionDeps> = {})
     deleteOwnedCollection: async (collection) => { order.push(collection); return 0; },
     deleteOwnedLiveMatches: async () => { order.push('liveMatches'); return 0; },
     deleteUserDoc: async () => { order.push('profile'); },
-    deletePushSubscription: async () => { order.push('push'); return true; },
+    // Bug Hunt 6 BH6-46: the seam returns the tri-state outcome
+    // now, not a boolean — 'deleted' is the success case this
+    // mock always modelled.
+    deletePushSubscription: async () => { order.push('push'); return 'deleted' as const; },
     deleteAuthUser: async () => { order.push('authDelete'); },
     signOut: async () => { order.push('signOut'); },
     ...overrides,

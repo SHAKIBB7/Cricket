@@ -49,18 +49,46 @@
  *   match (read from matches/{id}/sharing/state with the caller's
  *   own token attached, so the rules themselves gate the read).
  *   The per-IP rate limit in the route stays as a secondary guard.
- * - #15 SERVER-SIDE TEMPLATES + RECIPIENT LANGUAGE. The preferred
- *   request shape is now { matchId, topic, kind, params } — the
- *   caller names the event, this core renders title/body per
- *   subscription language (`lang` on the subscription document,
- *   'en' when absent) from the templates below. The legacy
- *   { payload: { title, body, tag } } shape from an authenticated
- *   caller still works and is delivered as-is to every language,
- *   so a not-yet-updated publisher client keeps its push.
+ * - #15 SERVER-SIDE TEMPLATES + RECIPIENT LANGUAGE. The request
+ *   shape is { matchId, topic, kind, params } — the caller names
+ *   the event, this core renders title/body per subscription
+ *   language (`lang` on the subscription document, 'en' when
+ *   absent) from the templates below.
+ *
+ * Bug Hunt 6 fix wave 2 (2026-12-05) closes the push findings:
+ * - BH6-03: a `team:<name>` topic is authorized only when the
+ *   name is one of THIS match's two teams (read from the live
+ *   document) — a match owner could previously announce to ANY
+ *   team's followers.
+ * - BH6-04: the legacy { payload: { title, body } } shape is
+ *   REMOVED. It delivered arbitrary caller text, defeating the
+ *   #15 templates; every caller that can pass the ID-token check
+ *   already sends the kind contract (they shipped together in
+ *   v2.3.0). A request without a kind is rejected 422.
+ * - BH6-05: the fan-out verifies sha256(decrypted endpoint) ==
+ *   document id before delivering — a copied `enc` in a forged
+ *   document no longer duplicates or misdirects notifications.
+ * - BH6-15: the fan-out pages through ALL subscription documents
+ *   (safety cap 10,000, reported when hit) — a flood of
+ *   early-sorting documents can no longer starve real
+ *   subscribers out of a fixed 1,000-document window.
+ * - BH6-20: when at least one delivery was attempted and ALL
+ *   attempts failed, the route answers 502 (not 200) so the
+ *   client does not consume its dedupe state and retries the
+ *   transition on the next publish.
+ * - BH6-38: an ID token belonging to a DISABLED Firebase account
+ *   no longer verifies.
+ * - BH6-39: a 410 cleanup delete re-reads the document first and
+ *   deletes only when its updatedAtMs is unchanged — a fresh
+ *   re-put racing the cleanup is never deleted.
+ * - BH6-40: the Bengali wicket template no longer digit-converts
+ *   the dismissal data line (data lines pass through; only the
+ *   score's digits are converted).
  */
 
-import { createDecipheriv, createPrivateKey, privateDecrypt, constants } from 'node:crypto';
+import { createDecipheriv, createHash, createPrivateKey, privateDecrypt, constants } from 'node:crypto';
 import { firestoreLiveDocUrl } from './liveOgCard';
+import { reportError } from '@/lib/errorReporter';
 import { toBnDigits } from '@/domain/live/commentary';
 
 export interface PushSendSubscription {
@@ -104,17 +132,16 @@ export interface PushNotifyParams {
 export interface ValidPushNotify {
   matchId: string;
   topic: string;
-  /** Legacy caller-supplied payload; null in kind mode. */
-  payload: PushNotifyPayload | null;
-  /** Template kind; null in legacy mode. */
-  kind: PushNotifyKind | null;
-  /** Template params; null in legacy mode. */
-  params: PushNotifyParams | null;
+  /** Template kind (BH6-04: the only request mode — the legacy
+   * caller-supplied payload shape is removed). */
+  kind: PushNotifyKind;
+  /** Template params for the kind. */
+  params: PushNotifyParams;
 }
 
 export type PushNotifyValidation =
   | { ok: true; value: ValidPushNotify }
-  | { ok: false; error: string };
+  | { ok: false; error: string; status?: number };
 
 const BASE64URL_RE = /^[A-Za-z0-9_-]+={0,2}$/;
 /** A live document counts as fresh for this long after its last
@@ -124,11 +151,16 @@ const LIVE_MATCH_FRESH_MS = 5 * 60 * 1000;
 /** Team topics are `team:<name>`; the name bound mirrors the
  * client builders and the old single-send validation. */
 const MAX_TEAM_TOPIC_NAME_LENGTH = 90;
-/** Fan-out list cap: at most this many subscription documents are
- * read per event (paged through the REST list endpoint). Beyond
- * the cap the oldest pages win — a documented bound, far above
- * any realistic subscriber count for this app. */
-const MAX_SUBSCRIPTION_DOCS = 1000;
+/** Fan-out list safety cap: at most this many subscription
+ * documents are read per event (paged through the REST list
+ * endpoint). BH6-15: the cap used to be 1,000, and because the
+ * list is read in document-id order, an unauthenticated flood of
+ * shape-valid documents with early-sorting ids could fill the
+ * whole window and starve every real subscriber permanently.
+ * 10,000 pages through everything realistic for this app; if the
+ * cap is ever hit the truncation is reported (see
+ * listPushSubscriptions) rather than silently bounding delivery. */
+const MAX_SUBSCRIPTION_DOCS = 10000;
 const SUBSCRIPTIONS_PAGE_SIZE = 300;
 /** Deliveries per parallel chunk (Bug Hunt 5 A5-8: the old batch
  * handler sent strictly sequentially, so one slow push service
@@ -235,46 +267,36 @@ function validatePushNotifyParams(
 }
 
 /**
- * Strict validation of the notify request body. Two shapes are
- * accepted (Wave S #15): the preferred kind mode
- * { matchId, topic, kind, params }, rendered server-side per
- * recipient language, and the legacy { matchId, topic, payload }
- * mode, delivered as-is — kept so a publisher client that predates
- * kind mode does not lose push entirely.
+ * Strict validation of the notify request body. ONE shape is
+ * accepted: the kind mode { matchId, topic, kind, params },
+ * rendered server-side per recipient language (Wave S #15).
+ *
+ * BH6-04: the legacy { matchId, topic, payload } mode — caller-
+ * supplied title/body delivered as-is — is REMOVED. It defeated
+ * the server-side templates (any authenticated caller could put
+ * arbitrary text in front of a match's or team's followers), and
+ * every client that can pass the ID-token check already sends
+ * the kind contract (both shipped together in v2.3.0). A request
+ * without a kind is rejected 422, distinct from a malformed
+ * request's 400: the request is well-formed, it is simply a
+ * contract this route no longer speaks.
  */
 export function validatePushNotifyBody(body: unknown): PushNotifyValidation {
   if (!isRecord(body)) return { ok: false, error: 'body-not-object' };
   if (!isValidMatchId(body.matchId)) return { ok: false, error: 'bad-match-id' };
   if (!isValidNotifyTopic(body.topic, body.matchId)) return { ok: false, error: 'bad-topic' };
-  if (body.kind !== undefined) {
-    const checked = validatePushNotifyParams(body.kind, body.params);
-    if (!checked.ok) return { ok: false, error: checked.error };
-    return {
-      ok: true,
-      value: {
-        matchId: body.matchId,
-        topic: body.topic,
-        payload: null,
-        kind: checked.kind,
-        params: checked.params,
-      },
-    };
+  if (body.kind === undefined) {
+    return { ok: false, error: 'kind-required', status: 422 };
   }
-  if (!isRecord(body.payload)) return { ok: false, error: 'bad-payload' };
-  const { title, body: payloadBody, tag } = body.payload;
-  if (!boundedString(title, 80)) return { ok: false, error: 'bad-title' };
-  if (!boundedString(payloadBody, 160)) return { ok: false, error: 'bad-body' };
-  if (tag !== undefined && (typeof tag !== 'string' || tag.length > 64)) {
-    return { ok: false, error: 'bad-tag' };
-  }
+  const checked = validatePushNotifyParams(body.kind, body.params);
+  if (!checked.ok) return { ok: false, error: checked.error };
   return {
     ok: true,
     value: {
       matchId: body.matchId,
       topic: body.topic,
-      payload: { title, body: payloadBody, tag: typeof tag === 'string' ? tag : '' },
-      kind: null,
-      params: null,
+      kind: checked.kind,
+      params: checked.params,
     },
   };
 }
@@ -314,7 +336,12 @@ export function renderPushNotification(
       const score = `${params.battingTeam ?? ''} ${toBnDigits(params.runs ?? 0)}/${toBnDigits(params.wickets ?? 0)}`;
       return {
         title: 'উইকেট',
-        body: params.dismissal ? `${score} — ${toBnDigits(params.dismissal)}` : score,
+        // BH6-40: the dismissal is a DATA line — it passes
+        // through unconverted like every other data line (the
+        // pre-fix template digit-converted it, mangling names
+        // and numbers inside it: "PLAYER9" came out with a
+        // Bengali ৯). Only the score portion's digits convert.
+        body: params.dismissal ? `${score} — ${params.dismissal}` : score,
         tag,
       };
     }
@@ -456,12 +483,24 @@ export type RestFetcher = (
   },
 ) => Promise<{ ok: boolean; json: () => Promise<unknown> }>;
 
-/** The two facts the notify flow needs from a live document:
- * when it was last published (freshness gate) and who owns the
- * broadcast (the authorization anchor, Wave S #5). */
+/** The facts the notify flow needs from a live document: when
+ * it was last published (freshness gate), who owns the broadcast
+ * (the authorization anchor, Wave S #5), and the match's two
+ * teams (the team-topic authorization anchor, BH6-03). */
 export interface LiveDocState {
   updatedAtMs: number;
   ownerUid: string | null;
+  teamA: string | null;
+  teamB: string | null;
+}
+
+/** One string field out of a Firestore REST document's fields. */
+function restStringField(fields: Record<string, unknown>, name: string): string | null {
+  const field = fields[name];
+  if (isRecord(field) && typeof field.stringValue === 'string' && field.stringValue) {
+    return field.stringValue;
+  }
+  return null;
 }
 
 /** Parse a Firestore REST live_matches document → its state. */
@@ -469,13 +508,14 @@ export function parseLiveDocState(json: unknown): LiveDocState | null {
   const updatedAtMs = parseLiveDocUpdatedAtMs(json);
   if (updatedAtMs == null) return null;
   let ownerUid: string | null = null;
+  let teamA: string | null = null;
+  let teamB: string | null = null;
   if (isRecord(json) && isRecord(json.fields)) {
-    const field = json.fields.ownerUid;
-    if (isRecord(field) && typeof field.stringValue === 'string' && field.stringValue) {
-      ownerUid = field.stringValue;
-    }
+    ownerUid = restStringField(json.fields, 'ownerUid');
+    teamA = restStringField(json.fields, 'teamA');
+    teamB = restStringField(json.fields, 'teamB');
   }
-  return { updatedAtMs, ownerUid };
+  return { updatedAtMs, ownerUid, teamA, teamB };
 }
 
 /** Fetch live_matches/{matchId} once (public read) → its state. */
@@ -549,6 +589,10 @@ export async function verifyFirebaseIdToken(
     if (!isRecord(json) || !Array.isArray(json.users) || json.users.length === 0) return null;
     const user: unknown = json.users[0];
     if (!isRecord(user)) return null;
+    // BH6-38: a DISABLED account's tokens must not verify — the
+    // lookup happily returns the record for a token minted
+    // before the disable, so the flag is checked explicitly.
+    if (user.disabled === true) return null;
     return typeof user.localId === 'string' && user.localId ? user.localId : null;
   } catch {
     return null;
@@ -608,6 +652,10 @@ export interface SubscriptionDoc {
   /** Recipient language (Wave S #15); 'en' when the document
    * predates the field or carries anything unrecognised. */
   lang: PushLang;
+  /** The document's updatedAtMs as listed (0 when absent) —
+   * BH6-39 compares a 410 cleanup re-read against it so a fresh
+   * re-put racing the cleanup is never deleted. */
+  updatedAtMs: number;
 }
 
 function subscriptionsCollectionUrl(
@@ -657,7 +705,18 @@ export function parsePushSubscriptionsListPage(json: unknown): {
     const langField = raw.fields.lang;
     const lang: PushLang =
       isRecord(langField) && langField.stringValue === 'bn' ? 'bn' : 'en';
-    docs.push({ id, topics, enc, lang });
+    // BH6-39: the listed updatedAtMs, in the same integer/double
+    // forms parseLiveDocUpdatedAtMs accepts (0 = unknown).
+    const stampField = raw.fields.updatedAtMs;
+    let updatedAtMs = 0;
+    if (isRecord(stampField)) {
+      const rawStamp = stampField.integerValue ?? stampField.doubleValue;
+      const parsed = typeof rawStamp === 'string' ? Number(rawStamp) : rawStamp;
+      if (typeof parsed === 'number' && Number.isFinite(parsed) && parsed > 0) {
+        updatedAtMs = parsed;
+      }
+    }
+    docs.push({ id, topics, enc, lang, updatedAtMs });
   }
   return {
     docs,
@@ -665,13 +724,19 @@ export function parsePushSubscriptionsListPage(json: unknown): {
   };
 }
 
-/** Page through the whole collection, up to MAX_SUBSCRIPTION_DOCS. */
+/** Page through the whole collection, up to MAX_SUBSCRIPTION_DOCS.
+ * Hitting the cap with pages still unread is reported through
+ * the in-house error channel (BH6-15): it means the collection
+ * holds more documents than any honest subscriber base explains
+ * — exactly the flood shape the raised cap defends against — and
+ * delivery to the tail beyond the cap must not fail silently. */
 async function listPushSubscriptions(
   firebase: { apiKey: string; projectId: string },
   fetcher: RestFetcher,
 ): Promise<SubscriptionDoc[]> {
   const all: SubscriptionDoc[] = [];
   let pageToken: string | undefined;
+  let truncated = false;
   while (all.length < MAX_SUBSCRIPTION_DOCS) {
     const res = await fetcher(subscriptionsCollectionUrl(firebase, pageToken));
     if (!res.ok) throw new Error('subscriptions-list-failed');
@@ -679,6 +744,15 @@ async function listPushSubscriptions(
     all.push(...page.docs);
     if (!page.nextPageToken) break;
     pageToken = page.nextPageToken;
+    if (all.length >= MAX_SUBSCRIPTION_DOCS) truncated = true;
+  }
+  if (truncated) {
+    reportError(
+      new Error(
+        `push_subscriptions fan-out truncated at ${MAX_SUBSCRIPTION_DOCS} documents`,
+      ),
+      'pushSendCore.listPushSubscriptions',
+    );
   }
   return all.slice(0, MAX_SUBSCRIPTION_DOCS);
 }
@@ -727,24 +801,29 @@ function isGoneError(error: unknown): boolean {
  * The whole notify flow: validate → configured? → caller
  * authenticated? (Wave S #5) → match really live? → caller
  * authorized for THIS match (live owner, or the claim-holding
- * scorer via the sharing state)? → list → filter by topic →
- * decrypt + deliver with bounded parallelism, rendering the
- * notification per recipient language in kind mode (Wave S #15)
- * → delete the documents the push service says are gone. The
+ * scorer via the sharing state)? → team topic bound to THIS
+ * match's teams (BH6-03)? → list → filter by topic → decrypt +
+ * verify the endpoint binding (BH6-05) + deliver with bounded
+ * parallelism, rendering the notification per recipient language
+ * (Wave S #15) → delete the documents the push service says are
+ * gone, re-read first so a racing re-put survives (BH6-39). The
  * response carries COUNTS ONLY ({ sent, gone, skipped }) —
- * endpoints never leave the server.
+ * endpoints never leave the server. When every delivery attempt
+ * failed, the status is 502 rather than 200 (BH6-20).
  */
 export async function handlePushNotify(
   body: unknown,
   deps: PushSendDeps,
 ): Promise<PushSendResult> {
   const validation = validatePushNotifyBody(body);
-  if (!validation.ok) return { status: 400, body: { error: validation.error } };
+  if (!validation.ok) {
+    return { status: validation.status ?? 400, body: { error: validation.error } };
+  }
   if (!deps.vapid || !deps.wrapPrivateKey) {
     return { status: 503, body: { error: 'push-not-configured' } };
   }
 
-  const { matchId, topic, payload, kind, params } = validation.value;
+  const { matchId, topic, kind, params } = validation.value;
 
   // Wave S #5: the caller must be a signed-in user. The token is
   // verified server-side (identitytoolkit lookup by default); any
@@ -777,6 +856,19 @@ export async function handlePushNotify(
     if (claimHolder !== uid) return { status: 403, body: { error: 'forbidden' } };
   }
 
+  // BH6-03: a team topic is authorized only for one of THIS
+  // match's two teams. Caller authorization (above) proves the
+  // caller may announce for this match; without this binding it
+  // also let them announce — fake results included — to ANY
+  // other team's followers, whose subscriptions the fan-out
+  // would happily deliver to.
+  if (topic.startsWith('team:')) {
+    const teamName = topic.slice('team:'.length).trim();
+    if (teamName !== liveState.teamA && teamName !== liveState.teamB) {
+      return { status: 403, body: { error: 'forbidden' } };
+    }
+  }
+
   let docs: SubscriptionDoc[];
   try {
     docs = await listPushSubscriptions(deps.firebase, deps.fetcher);
@@ -787,28 +879,30 @@ export async function handlePushNotify(
   const decrypt = deps.decryptor ?? createEncDecryptor(deps.wrapPrivateKey);
   // The click-through URL is built HERE from the matchId — the
   // request payload carries no URL at all (Bug Hunt 5 A5-7).
-  // Kind mode renders per recipient language (cached per lang);
-  // legacy mode delivers the caller's payload as-is to everyone.
+  // The notification is rendered per recipient language from
+  // the server-side templates (cached per lang).
   const payloadJsonByLang = new Map<PushLang, string>();
   const payloadJsonFor = (lang: PushLang): string => {
-    if (kind && params) {
-      let json = payloadJsonByLang.get(lang);
-      if (!json) {
-        json = JSON.stringify({
-          ...renderPushNotification(kind, params, lang, matchId),
-          url: `/live/${matchId}`,
-        });
-        payloadJsonByLang.set(lang, json);
-      }
-      return json;
+    let json = payloadJsonByLang.get(lang);
+    if (!json) {
+      json = JSON.stringify({
+        ...renderPushNotification(kind, params, lang, matchId),
+        url: `/live/${matchId}`,
+      });
+      payloadJsonByLang.set(lang, json);
     }
-    return JSON.stringify({ ...(payload as PushNotifyPayload), url: `/live/${matchId}` });
+    return json;
   };
   const targets = docs.filter((d) => d.topics.includes(topic));
 
   let sent = 0;
   let gone = 0;
   let skipped = 0;
+  /** Real delivery failures (BH6-20): send attempts that errored
+   * for a transient reason — network, a push-service 5xx. Gone
+   * (404/410) and skipped documents are NOT failures: nothing was
+   * attempted for them, or the attempt's outcome is final. */
+  let failed = 0;
   for (let i = 0; i < targets.length; i += FANOUT_CHUNK_SIZE) {
     const chunk = targets.slice(i, i + FANOUT_CHUNK_SIZE);
     await Promise.allSettled(
@@ -822,6 +916,17 @@ export async function handlePushNotify(
           skipped += 1;
           return;
         }
+        // BH6-05: the document id IS the sha256 of the endpoint
+        // it may deliver to (the client computes it at subscribe
+        // time). A document whose decrypted endpoint hashes to a
+        // DIFFERENT id is a replay — someone copied a victim's
+        // public ciphertext into their own document to duplicate
+        // or misdirect its notifications. Never deliver to it.
+        const boundId = createHash('sha256').update(subscription.endpoint).digest('hex');
+        if (boundId !== target.id) {
+          skipped += 1;
+          return;
+        }
         try {
           await deps.sender(subscription, payloadJsonFor(target.lang));
           sent += 1;
@@ -830,21 +935,43 @@ export async function handlePushNotify(
             gone += 1;
             // The push service says this subscription is gone for
             // good — remove its document so it stops costing
-            // reads. Best-effort: a failed delete is retried by
-            // the next event's 410.
+            // reads. BH6-39: re-read the document first and
+            // delete ONLY when its updatedAtMs is still the one
+            // listed in this fan-out — a subscriber who re-put
+            // the document (a fresh subscribe racing this
+            // cleanup) must not lose the live subscription to a
+            // stale 410. Any doubt (re-read failed, stamp moved)
+            // keeps the document; the next event's 410 retries.
             try {
-              await deps.fetcher(subscriptionDocUrl(deps.firebase, target.id), {
-                method: 'DELETE',
-              });
+              const fresh = await deps.fetcher(subscriptionDocUrl(deps.firebase, target.id));
+              const freshStamp = fresh.ok
+                ? parseLiveDocUpdatedAtMs(await fresh.json())
+                : null;
+              if (freshStamp !== null && freshStamp === target.updatedAtMs) {
+                await deps.fetcher(subscriptionDocUrl(deps.firebase, target.id), {
+                  method: 'DELETE',
+                });
+              }
             } catch {
               // Cleanup is opportunistic; delivery already happened.
             }
           } else {
+            failed += 1;
             skipped += 1;
           }
         }
       }),
     );
+  }
+  // BH6-20: deliveries were attempted and EVERY one failed —
+  // answering 200 would make the client consume its dedupe state
+  // and the notification would be lost permanently. 502 (with
+  // the same counts) makes the publisher retry the transition on
+  // the next publish. Every other outcome keeps 200: some sent,
+  // only gones (final, nothing to retry), or no delivery was
+  // attempted at all (no matching/bound subscribers).
+  if (failed > 0 && sent === 0 && gone === 0) {
+    return { status: 502, body: { sent, gone, skipped } };
   }
   return { status: 200, body: { sent, gone, skipped } };
 }

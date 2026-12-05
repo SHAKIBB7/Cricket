@@ -210,11 +210,14 @@ function branchyBackup() {
     // Wave Y1 (audit #24) fixture note: e-ok carries the real
     // DomainEvent shape (type + payload) — the file import's
     // parse-time validation now drops events without them (no
-    // real export produced the shorthand form). e-branch is
-    // dropped with its conflict-branch match either way.
+    // real export produced the shorthand form). Bug Hunt 6
+    // BH6-45: version + timestamp added for the same reason —
+    // both are required finite numbers under the BH6-45 guard.
+    // e-branch is dropped with its conflict-branch match
+    // either way.
     matchEvents: [
-      { eventId: 'e-ok', matchId: 'm-ok', type: 'BALL_SCORED', payload: {} },
-      { eventId: 'e-branch', matchId: 'm-ok_local_conflict_111', type: 'BALL_SCORED', payload: {} },
+      { eventId: 'e-ok', matchId: 'm-ok', version: 1, timestamp: 1767225600000, type: 'BALL_SCORED', payload: {} },
+      { eventId: 'e-branch', matchId: 'm-ok_local_conflict_111', version: 1, timestamp: 1767225600000, type: 'BALL_SCORED', payload: {} },
     ],
     teams: [
       { id: 't-ok', name: 'Team OK', players: [], createdAt: T, updatedAt: T },
@@ -240,9 +243,10 @@ describe('D3-2 — conflict branches are dropped for every entity type, both res
 
     expect(result.success).toBe(true);
     // All four branch records (one per type) are counted as
-    // dropped. (Wave Y1: the counter no longer double-counts
-    // via keepValid as the D-L4 code did — conflict records are
-    // counted once, from the conflict-id sets.)
+    // dropped. (Bug Hunt 6 BH6-44: every dropped record counts
+    // exactly once — guard failures via the guard, conflict
+    // drops via the conflict filter's delta, and the branch's
+    // event counts too, so the true total here is 5.)
     expect(result.dropped).toBeGreaterThanOrEqual(4);
     expect((await db.matches.toArray()).map((m: any) => m.id)).toEqual(['m-ok']);
     expect((await db.teams.toArray()).map((t: any) => t.id)).toEqual(['t-ok']);

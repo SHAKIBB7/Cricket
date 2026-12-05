@@ -84,6 +84,18 @@ export function DeleteAccountSection({ onNotify, onDeleted }: DeleteAccountSecti
             ),
           });
         }
+        // Bug Hunt 6 BH6-46/BH6-47: same honesty for the push
+        // subscription cleanup — the account IS deleted, but a
+        // subscription document may have survived as an orphan.
+        if (result.warnings?.includes('pushSubscription')) {
+          onNotify?.({
+            type: 'info',
+            text: t(
+              'profile_delete_account_push_warning',
+              'Note: your push notification subscription could not be fully removed, so an orphaned subscription record may remain.',
+            ),
+          });
+        }
         onDeleted?.();
         break;
       case 'cloud-delete-failed': {

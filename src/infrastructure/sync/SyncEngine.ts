@@ -39,13 +39,16 @@ import { supabase, getSupabaseClient, setSupabaseAuthToken, checkSupabaseConfigu
 import { auth, checkFirebaseConfigured, isPlaceholderOrEmpty } from '../auth/firebase';
 import { MatchScorecard, CricketGround } from '@/domain/cricket/types';
 import { Tournament } from '@/domain/tournament/types';
+import { resolveTournamentFormat } from '@/domain/tournament/shared';
 import { normalizeTeamPlayers } from '@/domain/teams/playerIdentity';
 import { StorageManagerService } from '../storage/StorageManagerService';
 import {
   assembleEventChunks,
-  splitEventsIntoChunks,
+  chunkSetIsAuthoritative,
+  planEventChunkWrites,
   utf8ByteLength,
-  type EventChunk,
+  EVENT_CHUNK_COUNT_KEY,
+  type PlannedEventChunk,
 } from './eventChunks';
 import { reportError } from '@/lib/errorReporter';
 
@@ -183,6 +186,43 @@ export function hasLegacyTopLevelSharing(
   );
 }
 
+/**
+ * Bug Hunt 6 BH6-01/02: the DELTA a queued UPSERT_MATCH_SHARING
+ * op intends, recorded by MatchSharingService at queue time.
+ * The op's payload keeps the full post-change snapshot
+ * (scorerUids / claim fields) for backward compatibility, and
+ * the delta records the list as it was BEFORE the change
+ * (baseScorerUids) plus which parts the change touches. At
+ * execution the engine derives adds = snapshot − base and
+ * removes = base − snapshot and applies them onto the CURRENT
+ * cloud state, so a scorer who joined after the op was queued
+ * is never evicted by it and a scorer removed elsewhere is
+ * never resurrected by it (the pre-BH6 executor wrote the
+ * snapshot wholesale). claimTouched distinguishes "this change
+ * sets/clears the claim" from "the claim is not mine to move";
+ * claimOnly marks a non-owner claim op, whose write must never
+ * carry scorerUids at all (BH6-16 — the rules' scorer branch
+ * denies any diff touching the list). Ops queued by older
+ * builds carry no sharingDelta and take the legacy path in the
+ * executor.
+ */
+export interface SharingOpDelta {
+  baseScorerUids: string[];
+  claimTouched: boolean;
+  claimOnly: boolean;
+}
+
+/** The scorer list a sharing/state-shaped record carries,
+ * normalised to usable uid strings. */
+export function sharingStateScorerUids(
+  state: Record<string, unknown> | null | undefined,
+): string[] {
+  if (!state || !Array.isArray(state.scorerUids)) return [];
+  return state.scorerUids.filter(
+    (entry): entry is string => typeof entry === 'string' && entry.length > 0,
+  );
+}
+
 /** Ball-by-ball domain events ride along on stored and synced scorecard
  * payloads without being part of the MatchScorecard type. Reads them
  * structurally so replication code never needs an any-cast. */
@@ -267,6 +307,32 @@ export function stripUndefinedForFirestore<T>(value: T): T {
   }
   return value;
 }
+
+/**
+ * Bug Hunt 6 BH6-09: opposite-operation pairs for outbox
+ * cancellation. Queueing one side removes PENDING/FAILED rows
+ * of the other side for the same entity — the user's LATEST
+ * intent wins, and a parked op can never resurrect state a
+ * later opposite op already superseded (a FAILED UPSERT
+ * reviving after the match was deleted; a FAILED DELETE
+ * reviving after the record was re-created). A match's sharing
+ * ops belong to the match: a DELETE_MATCH cancels them too,
+ * and either match upsert flavour cancels a parked
+ * DELETE_MATCH.
+ */
+const OPPOSITE_OP_TYPES: Partial<
+  Record<SyncQueueRecord['operationType'], SyncQueueRecord['operationType'][]>
+> = {
+  DELETE_MATCH: ['UPSERT_MATCH', 'UPSERT_MATCH_SHARING'],
+  UPSERT_MATCH: ['DELETE_MATCH'],
+  UPSERT_MATCH_SHARING: ['DELETE_MATCH'],
+  DELETE_TEAM: ['UPSERT_TEAM'],
+  UPSERT_TEAM: ['DELETE_TEAM'],
+  DELETE_TOURNAMENT: ['UPSERT_TOURNAMENT'],
+  UPSERT_TOURNAMENT: ['DELETE_TOURNAMENT'],
+  DELETE_GROUND: ['UPSERT_GROUND'],
+  UPSERT_GROUND: ['DELETE_GROUND'],
+};
 
 export class SyncEngine {
   private static debounceTimer: any = null;
@@ -502,21 +568,27 @@ export class SyncEngine {
     }, delay);
   }
 
-  private static lastCreatedAtMs = 0;
-  private static subMsCounter = 0;
+  private static lastIssuedStampMs = 0;
 
   /**
    * Generates a strictly monotonically increasing ISO timestamp for FIFO queue ordering.
+   *
+   * Bug Hunt 6 BH6-30: the previous two-counter scheme reset
+   * its base whenever Date.now() advanced past lastCreatedAtMs
+   * WITHOUT accounting for the sub-ms increments it had already
+   * issued on top of that base — the stubbed sequence
+   * [1000,1000,1000,1000,1002] produced 1000,1001,1002,1003,1002,
+   * so a later op could sort BEFORE an earlier one and the
+   * outbox FIFO could invert for same-entity ops. The single
+   * high-water mark below can never issue a stamp at or below
+   * any previously issued stamp, whatever the clock does.
    */
   private static generateMonotonicTimestamp(): string {
     const now = Date.now();
-    if (now <= this.lastCreatedAtMs) {
-      this.subMsCounter++;
-    } else {
-      this.lastCreatedAtMs = now;
-      this.subMsCounter = 0;
-    }
-    return new Date(this.lastCreatedAtMs + this.subMsCounter).toISOString();
+    const next =
+      now > this.lastIssuedStampMs ? now : this.lastIssuedStampMs + 1;
+    this.lastIssuedStampMs = next;
+    return new Date(next).toISOString();
   }
 
   /** Sync-op metadata schema stamped on every queued op (P7). */
@@ -604,6 +676,32 @@ export class SyncEngine {
       const provenance = await this.opProvenance();
 
       await db.transaction('rw', db.sync_queue, async () => {
+        // Bug Hunt 6 BH6-09: opposite-op cancellation. A DELETE
+        // for an entity removes its PENDING/FAILED UPSERT rows
+        // (for a match, its SHARING rows too); an UPSERT removes
+        // a parked PENDING/FAILED DELETE. Without this, the
+        // parked side outlived the user's newer intent and the
+        // auto-revive machinery (audit #7) eventually executed
+        // it — resurrecting deleted records in Dexie and the
+        // cloud, or deleting re-created ones.
+        if (resolvedEntityId) {
+          const oppositeTypes = OPPOSITE_OP_TYPES[operationType];
+          if (oppositeTypes) {
+            const victims = await db.sync_queue
+              .where('entityId')
+              .equals(resolvedEntityId)
+              .and(
+                (r) =>
+                  (r.status === 'PENDING' || r.status === 'FAILED') &&
+                  oppositeTypes.includes(r.operationType),
+              )
+              .toArray();
+            for (const victim of victims) {
+              await db.sync_queue.delete(victim.clientOpId);
+            }
+          }
+        }
+
         // Coalesce high-frequency UPSERTs on the same entity
         if (
           resolvedEntityId &&
@@ -640,6 +738,16 @@ export class SyncEngine {
               )
               .first();
             if (!laterDelete) {
+            // Bug Hunt 6 BH6-01/02: a coalesced SHARING op must
+            // keep the FIRST op's delta base — the newer payload
+            // alone only knows the list before ITS change, so
+            // executing with the newer base would silently drop
+            // the earlier change's adds/removes from the delta
+            // the executor applies onto the cloud state.
+            const effectivePayload =
+              operationType === 'UPSERT_MATCH_SHARING'
+                ? this.mergeCoalescedSharingPayload(existing.payload, payload)
+                : payload;
             // Update the existing queue entry with latest snapshot payload.
             // P3-L6: do NOT refresh createdAt or reset retryCount
             // here. Refreshing createdAt broke the FIFO ordering
@@ -649,7 +757,7 @@ export class SyncEngine {
             // attempts toward FAILED parking — a partial bypass
             // of the F12-1 parking fix.
             await db.sync_queue.update(existing.clientOpId, {
-              payload,
+              payload: effectivePayload,
               // Refresh provenance on coalesce: the op may have
               // been queued as a guest before sign-in.
               ...provenance,
@@ -688,6 +796,48 @@ export class SyncEngine {
       this.lastQueueFailureMessage = err instanceof Error ? err.message : String(err);
       return false;
     }
+  }
+
+  /**
+   * Bug Hunt 6 BH6-01/02: merges the delta of a coalesced
+   * UPSERT_MATCH_SHARING op. The surviving payload is the
+   * NEWER op's snapshot (the latest intent), but its delta
+   * base must reach back to the OLDER op's base — the list as
+   * it was before the FIRST coalesced change — with the claim
+   * flags combined (touched if either touched it; claimOnly
+   * only if BOTH were claim-only, since a single list change
+   * in the chain makes the merged op a list write). When the
+   * older op carries no delta (queued by a pre-BH6 build), the
+   * merged op degrades to the legacy snapshot path: the base
+   * of the chain is unknowable, and the executor's legacy
+   * freshness guard is the protection that remains.
+   */
+  private static mergeCoalescedSharingPayload(
+    existingPayload: any,
+    nextPayload: any,
+  ): any {
+    const existingDelta = existingPayload?.sharingDelta as
+      | SharingOpDelta
+      | undefined;
+    const nextDelta = nextPayload?.sharingDelta as
+      | SharingOpDelta
+      | undefined;
+    if (!nextDelta) return nextPayload;
+    if (!existingDelta) {
+      const degraded = { ...nextPayload };
+      delete degraded.sharingDelta;
+      return degraded;
+    }
+    return {
+      ...nextPayload,
+      sharingDelta: {
+        baseScorerUids: Array.isArray(existingDelta.baseScorerUids)
+          ? existingDelta.baseScorerUids
+          : [],
+        claimTouched: !!existingDelta.claimTouched || !!nextDelta.claimTouched,
+        claimOnly: !!existingDelta.claimOnly && !!nextDelta.claimOnly,
+      },
+    };
   }
 
   /**
@@ -1060,10 +1210,56 @@ export class SyncEngine {
     currentUid?: string | null,
     now: number = Date.now(),
   ): Promise<number> {
+    // Bug Hunt 6 BH6-48: fail CLOSED on a missing uid. The
+    // per-op provenance guard below used to disable itself
+    // when currentUid was null (`op.userId && currentUid &&
+    // ...`), so a caller without a session revived EVERY
+    // user's parked ops — which would then execute (and burn
+    // their budgets / write) under whoever signed in next.
+    // Revival is a per-user healing step; no uid, no revival.
+    if (!currentUid) return 0;
     try {
       const failed = await db.sync_queue.where('status').equals('FAILED').toArray();
       let revived = 0;
       for (const op of failed) {
+        // Bug Hunt 6 BH6-09 (defence in depth): a FAILED op
+        // whose entity has a DELETE queued AFTER it is
+        // superseded — drop the row instead of reviving it, so
+        // a parked upsert can never resurrect a deleted record
+        // (and a parked delete never deletes a re-created one:
+        // a later DELETE row supersedes an earlier FAILED one
+        // the same way). queueMutation now cancels opposite
+        // ops at queue time; this covers rows queued before
+        // that fix and any path that bypassed it.
+        if (op.entityId) {
+          const oppositeTypes = OPPOSITE_OP_TYPES[op.operationType] ?? [];
+          const deleteTypes = oppositeTypes.filter((t) =>
+            t.startsWith('DELETE_'),
+          );
+          if (
+            op.operationType.startsWith('DELETE_') &&
+            !deleteTypes.includes(op.operationType)
+          ) {
+            deleteTypes.push(op.operationType);
+          }
+          if (deleteTypes.length > 0) {
+            const superseding = await db.sync_queue
+              .where('entityId')
+              .equals(op.entityId)
+              .and(
+                (r) =>
+                  r.clientOpId !== op.clientOpId &&
+                  (r.status === 'PENDING' || r.status === 'FAILED') &&
+                  deleteTypes.includes(r.operationType) &&
+                  r.createdAt > op.createdAt,
+              )
+              .first();
+            if (superseding) {
+              await db.sync_queue.delete(op.clientOpId);
+              continue;
+            }
+          }
+        }
         if (op.userId && currentUid && op.userId !== currentUid) {
           continue;
         }
@@ -1228,32 +1424,41 @@ export class SyncEngine {
   }
 
   /**
-   * Wave Y2: uploads a match's event chunks to
+   * Wave Y2: uploads a match's planned event chunks to
    * matches/{id}/eventChunks, uploading only what changed.
    *
-   * The local log is split into version-range chunks
-   * (eventChunks.ts); each chunk's checksum is recomputed and
-   * compared with the checksums this device last synced (Dexie
-   * sync_meta). Differing chunks are (re)written; chunks this
-   * device previously synced that no longer exist locally (an
-   * undo emptied the range) are deleted. The stored checksums
-   * are updated ONLY after every write lands, so a failure
-   * mid-way leaves the meta stale and the next attempt redoes
-   * exactly the unfinished chunks — chunk writes are idempotent
-   * (same id, same content), so a redo is harmless.
+   * The plan (eventChunks.ts planEventChunkWrites) splits the
+   * local log into chunk documents; each document's checksum
+   * is compared with the checksums this device last synced
+   * (Dexie sync_meta). Differing documents are (re)written.
+   * The stored checksums are updated ONLY after every write
+   * lands, so a failure mid-way leaves the meta stale and the
+   * next attempt redoes exactly the unfinished documents —
+   * chunk writes are idempotent (same id, same content), so a
+   * redo is harmless. sync_meta keeps this checksum-skip role.
    *
-   * An EMPTY event list skips chunk sync entirely: the gather
-   * in UPSERT_MATCH is best-effort, and an empty result means
+   * Bug Hunt 6 BH6-12: emptied ranges are reconciled against
+   * the CLOUD, not against sync_meta. The meta-driven deletion
+   * only ever removed ranges THIS device had previously synced,
+   * so a second/fresh device (empty meta — the multi-scorer
+   * hand-off shape) could never delete a range it emptied: the
+   * cloud chunk survived and every pull resurrected the undone
+   * events, permanently. After the writes, the subcollection
+   * is listed and every cloud document the new local plan does
+   * not produce is deleted. (Deleting an id the list raced is
+   * a no-op in Firestore.)
+   *
+   * An EMPTY plan skips chunk sync entirely: the gather in
+   * UPSERT_MATCH is best-effort, and an empty result means
    * "no log available here" — never a licence to delete the
    * cloud's chunks. (A real log always carries MATCH_CREATED,
    * even after every ball is undone.)
    */
   private static async pushEventChunks(
     matchId: string,
-    events: unknown[],
+    plan: PlannedEventChunk[],
   ): Promise<void> {
-    if (!Array.isArray(events) || events.length === 0) return;
-    const chunks: EventChunk[] = splitEventsIntoChunks(events);
+    if (!Array.isArray(plan) || plan.length === 0) return;
     let stored: Record<string, string> = {};
     try {
       const meta = await db.sync_meta.get(matchId);
@@ -1265,30 +1470,38 @@ export class SyncEngine {
       // upload everything. Safe direction.
     }
 
-    const { doc, setDoc, deleteDoc } = await import('firebase/firestore');
+    const { collection, getDocs, doc, setDoc, deleteDoc } = await import(
+      'firebase/firestore'
+    );
     const { firestore } = await import('../auth/firebase');
 
     const nextChecksums: Record<string, string> = {};
-    for (const chunk of chunks) {
-      nextChecksums[chunk.chunkId] = chunk.checksum;
-      if (stored[chunk.chunkId] === chunk.checksum) continue;
+    for (const planned of plan) {
+      nextChecksums[planned.docId] = planned.checksum;
+      if (stored[planned.docId] === planned.checksum) continue;
       await setDoc(
-        doc(firestore, 'matches', matchId, 'eventChunks', chunk.chunkId),
+        doc(firestore, 'matches', matchId, 'eventChunks', planned.docId),
         stripUndefinedForFirestore({
-          fromVersion: chunk.fromVersion,
-          toVersion: chunk.toVersion,
-          events: chunk.events,
-          checksum: chunk.checksum,
+          fromVersion: planned.fromVersion,
+          toVersion: planned.toVersion,
+          events: planned.events,
+          checksum: planned.checksum,
           updatedAtMs: Date.now(),
         }),
       );
     }
-    // Chunks this device synced before that the local log no
-    // longer produces (their whole version range was undone):
-    // delete them, or reassembly would resurrect the events.
-    for (const staleId of Object.keys(stored)) {
-      if (!(staleId in nextChecksums)) {
-        await deleteDoc(doc(firestore, 'matches', matchId, 'eventChunks', staleId));
+    // BH6-12: delete every cloud chunk document the new local
+    // plan does not produce (their events were undone/emptied
+    // on SOME device — possibly one that never synced them),
+    // or reassembly would resurrect the events.
+    const cloudSnap = await getDocs(
+      collection(firestore, 'matches', matchId, 'eventChunks'),
+    );
+    for (const cloudDoc of cloudSnap?.docs ?? []) {
+      if (!(cloudDoc.id in nextChecksums)) {
+        await deleteDoc(
+          doc(firestore, 'matches', matchId, 'eventChunks', cloudDoc.id),
+        );
       }
     }
 
@@ -1306,13 +1519,30 @@ export class SyncEngine {
 
   /**
    * Wave Y2: reads and reassembles a match's eventChunks from
-   * Firestore. Returns the reassembled list when at least one
-   * valid chunk document exists, or null when there are no
-   * chunks (a pre-Y2 document) or the read fails — callers
-   * dual-read: chunks are authoritative when present, the
-   * match document's embedded events are the fallback.
+   * Firestore. Bug Hunt 6 BH6-13 made the result tri-state:
+   *
+   *  - 'none': no usable chunk documents (a pre-Y2 match) or
+   *    the read failed — callers dual-read: the document's
+   *    embedded events are the fallback.
+   *  - 'incomplete': chunk documents exist but the set is not
+   *    complete (a gap, or a count mismatch against the light
+   *    document's EVENT_CHUNK_COUNT_KEY stamp) — the classic
+   *    mid-push window. Callers must behave as if NO cloud
+   *    events are available: install nothing, delete nothing.
+   *    Falling back to the embedded copy would be wrong too —
+   *    a document carrying chunks is mid-migration or newer,
+   *    and its embedded copy (if any) is the stale one.
+   *  - 'complete': the set is authoritative (chunkSetIsAuthoritative)
+   *    and `events` is the reassembled log.
    */
-  private static async fetchEventChunks(matchId: string): Promise<unknown[] | null> {
+  private static async fetchEventChunks(
+    matchId: string,
+    expectedChunkCount?: number,
+  ): Promise<
+    | { state: 'none' }
+    | { state: 'incomplete' }
+    | { state: 'complete'; events: unknown[] }
+  > {
     try {
       const { collection, getDocs } = await import('firebase/firestore');
       const { firestore } = await import('../auth/firebase');
@@ -1326,41 +1556,141 @@ export class SyncEngine {
           return null;
         }
       });
+      const usable = docs.filter(
+        (doc) =>
+          !!doc &&
+          typeof doc.fromVersion === 'number' &&
+          Number.isFinite(doc.fromVersion) &&
+          Array.isArray(doc.events),
+      );
+      if (usable.length === 0) return { state: 'none' };
+      if (!chunkSetIsAuthoritative(docs, expectedChunkCount)) {
+        return { state: 'incomplete' };
+      }
       const assembled = assembleEventChunks(docs);
-      return assembled.length > 0 ? assembled : null;
+      return assembled.length > 0
+        ? { state: 'complete', events: assembled }
+        : { state: 'none' };
     } catch {
-      return null;
+      return { state: 'none' };
     }
   }
 
   /**
    * Wave Y2 dual-read for a Firestore match document: the
    * event list a pull (or the invite-join pull-in) should
-   * install locally. Event chunks win when they exist; the
-   * document's embedded events serve pre-Y2 documents. When
-   * chunks win, the scorecard's own embedded copy (present only
-   * on a not-yet-migrated document) is REMOVED from the passed
-   * scorecard, so the local record never carries a stale log
-   * that a later upsert would mistake for the current one (the
-   * UPSERT gather prefers an embedded list over Dexie).
+   * install locally. Event chunks win when they exist AND are
+   * complete (BH6-13); the document's embedded events serve
+   * pre-Y2 documents. When chunks win, the scorecard's own
+   * embedded copy (present only on a not-yet-migrated document)
+   * is REMOVED from the passed scorecard, so the local record
+   * never carries a stale log that a later upsert would mistake
+   * for the current one (the UPSERT gather prefers an embedded
+   * list over Dexie). When the chunk set is present but
+   * INCOMPLETE, this returns undefined — no cloud events are
+   * available this pull, and the caller's local log must be
+   * left exactly as it is.
    * Returns undefined when neither source has events.
+   *
+   * The BH6-13 chunk-count stamp is a wire-only field: it is
+   * read from the cloud document here and then stripped from
+   * every object the caller might install locally, so the
+   * local Dexie record stays clean.
    */
   static async resolveCloudMatchEvents(
     matchId: string,
     data: Record<string, unknown>,
     scorecard?: unknown,
   ): Promise<unknown[] | undefined> {
-    const chunkEvents = await this.fetchEventChunks(matchId);
-    if (chunkEvents && chunkEvents.length > 0) {
+    const rawStamp =
+      (data?.scorecard_data as Record<string, unknown> | undefined)?.[
+        EVENT_CHUNK_COUNT_KEY
+      ] ??
+      (scorecard as Record<string, unknown> | undefined)?.[
+        EVENT_CHUNK_COUNT_KEY
+      ];
+    const expectedChunkCount =
+      typeof rawStamp === 'number' && Number.isFinite(rawStamp) && rawStamp >= 0
+        ? rawStamp
+        : undefined;
+    // Strip the wire-only stamp wherever it rode in.
+    if (data && typeof data === 'object') {
+      delete (data as Record<string, unknown>)[EVENT_CHUNK_COUNT_KEY];
+      if (data.scorecard_data && typeof data.scorecard_data === 'object') {
+        delete (data.scorecard_data as Record<string, unknown>)[
+          EVENT_CHUNK_COUNT_KEY
+        ];
+      }
+    }
+    if (scorecard && typeof scorecard === 'object') {
+      delete (scorecard as Record<string, unknown>)[EVENT_CHUNK_COUNT_KEY];
+    }
+
+    const fetched = await this.fetchEventChunks(matchId, expectedChunkCount);
+    if (fetched.state === 'complete') {
       if (scorecard && typeof scorecard === 'object') {
         delete (scorecard as { events?: unknown }).events;
       }
       if (data && typeof data.scorecard_data === 'object' && data.scorecard_data !== null) {
         delete (data.scorecard_data as { events?: unknown }).events;
       }
-      return chunkEvents;
+      return fetched.events;
+    }
+    if (fetched.state === 'incomplete') {
+      return undefined;
     }
     return scorecardEvents(data?.scorecard_data) || scorecardEvents(scorecard);
+  }
+
+  /**
+   * Bug Hunt 6 BH6-10: true when a remote document's updatedAt
+   * stamp is strictly NEWER than the queued payload's. The
+   * push paths used to upsert unconditionally, and syncNow
+   * pushes BEFORE it pulls — so an offline device reconnecting
+   * with an older edit overwrote the newer synced edit on both
+   * backends before the pull's conflict branching ever ran.
+   * With the guard, the stale write stands down (the op is
+   * acked as executed) and the pull phase of the same syncNow
+   * converges the record. Any missing/unparseable stamp reads
+   * as "not newer": the guard may only veto a write it can
+   * prove is stale.
+   */
+  private static isRemoteStampNewer(
+    remoteStamp: unknown,
+    payloadStamp: unknown,
+  ): boolean {
+    const remoteMs =
+      typeof remoteStamp === 'string' ? Date.parse(remoteStamp) : NaN;
+    const payloadMs =
+      typeof payloadStamp === 'string' ? Date.parse(payloadStamp) : NaN;
+    return (
+      Number.isFinite(remoteMs) &&
+      Number.isFinite(payloadMs) &&
+      remoteMs > payloadMs
+    );
+  }
+
+  /**
+   * Bug Hunt 6 BH6-10: reads a Firestore document's updatedAt
+   * and reports whether it is newer than the payload's stamp
+   * (see isRemoteStampNewer). Any failure — missing document,
+   * unreadable remote — reports false: the guard never blocks
+   * a write it cannot prove stale.
+   */
+  private static async remoteDocIsNewer(
+    firestore: unknown,
+    segments: string[],
+    payloadStamp: unknown,
+  ): Promise<boolean> {
+    try {
+      const { doc, getDoc } = await import('firebase/firestore');
+      const snap = await getDoc(doc(firestore as any, ...segments));
+      if (!snap.exists()) return false;
+      const data = snap.data() as Record<string, any> | undefined;
+      return this.isRemoteStampNewer(data?.updatedAt, payloadStamp);
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -1402,6 +1732,31 @@ export class SyncEngine {
           events: eventsForReplication && eventsForReplication.length > 0 ? eventsForReplication : undefined,
         };
 
+        // Bug Hunt 6 BH6-35: the serialized copy that BOTH
+        // backends store must NOT carry the sharing fields.
+        // The Wave R2 fix moved sharing truth to the
+        // matches/{id}/sharing/state subdocument and stopped
+        // writing the fields as match-document keys — but they
+        // still rode inside this scorecard_data blob, so every
+        // PUBLIC match exposed its scorer list and the active
+        // claim to any reader (Firestore public reads and the
+        // Supabase public view alike), defeating the R2 privacy
+        // goal. The strip applies ONLY to this serialized copy:
+        // the local Dexie record (op.payload / scorecard) keeps
+        // its fields untouched, and pull paths converge sharing
+        // from the subdocument (applySharingState), tolerating
+        // the fields' absence here.
+        delete scorecardPayload.scorerUids;
+        delete scorecardPayload.activeScorerUid;
+        // Bug Hunt 6 BH6-13: the event-chunk count stamp is a
+        // Firestore-light-payload-only wire field (set on the
+        // branch's own copy below); a record that somehow
+        // carries one locally must not leak it into either
+        // backend's stored copy.
+        delete (scorecardPayload as Record<string, unknown>)[
+          EVENT_CHUNK_COUNT_KEY
+        ];
+
         const payloadToUpload = {
           id: scorecard.id,
           // Phase 3.1a: a listed scorer pushing a shared match
@@ -1424,30 +1779,53 @@ export class SyncEngine {
         };
 
         if (!isPlaceholderOrEmpty(process.env.NEXT_PUBLIC_SUPABASE_URL)) {
+          // Bug Hunt 6 BH6-10: LWW guard (Supabase leg). Read
+          // the remote row's stamp first; a NEWER remote row
+          // means this payload is a stale offline edit — skip
+          // the upsert and let the pull converge. Best-effort:
+          // an unreadable remote never blocks the write.
+          let supabaseStale = false;
           try {
-            const { error } = await supaClient.from('matches').upsert(payloadToUpload);
-            if (error && session.provider === 'supabase') throw error;
-            // Bug hunt 2026-11-26 D-L5: for a Firebase session a
-            // failed Supabase dual-write used to be acked in complete
-            // silence, leaving the two backends permanently diverged
-            // with no signal anywhere. The op still succeeds on the
-            // authoritative backend, but the divergence is now loud.
-            if (error) {
-              console.error(
-                '[SyncEngine] Supabase dual-write failed for a Firebase session — backends diverged for op',
-                op.clientOpId,
-                error,
-              );
+            const { data: remoteRow } = await supaClient
+              .from('matches')
+              .select('updated_at')
+              .eq('id', scorecard.id)
+              .maybeSingle();
+            if (
+              remoteRow &&
+              this.isRemoteStampNewer(remoteRow.updated_at, scorecard.updatedAt)
+            ) {
+              supabaseStale = true;
             }
-          } catch (supaErr) {
-            if (session.provider === 'supabase') throw supaErr;
+          } catch {
+            // Proceed with the write — see above.
+          }
+          if (!supabaseStale) {
+            try {
+              const { error } = await supaClient.from('matches').upsert(payloadToUpload);
+              if (error && session.provider === 'supabase') throw error;
+              // Bug hunt 2026-11-26 D-L5: for a Firebase session a
+              // failed Supabase dual-write used to be acked in complete
+              // silence, leaving the two backends permanently diverged
+              // with no signal anywhere. The op still succeeds on the
+              // authoritative backend, but the divergence is now loud.
+              if (error) {
+                console.error(
+                  '[SyncEngine] Supabase dual-write failed for a Firebase session — backends diverged for op',
+                  op.clientOpId,
+                  error,
+                );
+              }
+            } catch (supaErr) {
+              if (session.provider === 'supabase') throw supaErr;
+            }
           }
         }
 
         // When authenticated via Firebase, also sync to Cloud Firestore
         if (session.provider === 'firebase' && checkFirebaseConfigured()) {
           try {
-            const { doc, setDoc } = await import('firebase/firestore');
+            const { doc, setDoc, getDoc } = await import('firebase/firestore');
             const { firestore } = await import('../auth/firebase');
 
             // Ensure result conforms to Firestore schema rules (must be string, null, or absent)
@@ -1467,9 +1845,10 @@ export class SyncEngine {
             // the sharing/state subdocument now (the rules no
             // longer admit them on the match document), and
             // sharing changes travel as UPSERT_MATCH_SHARING
-            // ops (below). The scorecard_data blob still embeds
-            // the record's sharing fields — that is the LOCAL
-            // record's shape, unchanged; the subdocument is the
+            // ops (below). Bug Hunt 6 BH6-35: the scorecard_data
+            // blob no longer embeds them either (stripped from
+            // scorecardPayload at construction) — the LOCAL
+            // record keeps its fields, the subdocument is the
             // cloud truth and wins at pull time
             // (applySharingState).
             //
@@ -1491,6 +1870,10 @@ export class SyncEngine {
               ...(scorecardPayload as Record<string, unknown>),
             };
             delete lightScorecardPayload.events;
+            // BH6-13: no stale stamp rides the light payload —
+            // the only stamp is the fresh one the branch sets
+            // from this push's chunk plan (below).
+            delete lightScorecardPayload[EVENT_CHUNK_COUNT_KEY];
 
             const matchDocData = stripUndefinedForFirestore({
               id: scorecard.id,
@@ -1537,17 +1920,70 @@ export class SyncEngine {
               throw guardError;
             }
 
-            await setDoc(doc(firestore, 'matches', scorecard.id), matchDocData, { merge: true });
+            // Bug Hunt 6 BH6-10: LWW guard (Firestore leg). A
+            // NEWER remote document means this payload is a
+            // stale offline edit — skip BOTH the document write
+            // and the chunk upload (the chunks belong to the
+            // payload's older log and would corrupt the newer
+            // remote's reassembly), and let the pull phase of
+            // this syncNow converge the record. Best-effort: an
+            // unreadable remote never blocks the write.
+            let firestoreStale = false;
+            try {
+              const remoteSnap = await getDoc(
+                doc(firestore, 'matches', scorecard.id),
+              );
+              if (remoteSnap.exists()) {
+                const remoteData = remoteSnap.data() as Record<string, any>;
+                const remoteStamp =
+                  remoteData.updatedAt ?? remoteData.scorecard_data?.updatedAt;
+                if (this.isRemoteStampNewer(remoteStamp, scorecard.updatedAt)) {
+                  firestoreStale = true;
+                }
+              }
+            } catch {
+              // Proceed with the write — see above.
+            }
 
-            // Wave Y2: the event log itself, as chunks. Runs
-            // after the document write so a pulled match always
-            // has its (light) document before its chunks are
-            // discovered; a chunk failure fails the op, whose
-            // retry redoes both writes idempotently.
-            await this.pushEventChunks(
-              scorecard.id,
-              eventsForReplication ?? [],
-            );
+            if (!firestoreStale) {
+              // Bug Hunt 6 BH6-49 + BH6-13: plan the chunk
+              // writes BEFORE any Firestore write of this op.
+              // The plan byte-splits oversized ranges; a single
+              // event too large for any grid-valid chunk
+              // document fails the op HERE — before the network —
+              // with a clear, reported reason, instead of an
+              // opaque server rejection mid-upload. The plan's
+              // document count is also the completeness stamp
+              // (BH6-13) the light document carries so pullers
+              // can tell a complete chunk set from a mid-push
+              // partial one.
+              let chunkPlan: PlannedEventChunk[];
+              try {
+                chunkPlan = planEventChunkWrites(eventsForReplication ?? []);
+              } catch (planErr) {
+                const guardError = new Error(
+                  `Event chunk sync for match ${scorecard.id} cannot proceed: ${
+                    planErr instanceof Error ? planErr.message : String(planErr)
+                  }`,
+                );
+                reportError(guardError, 'SyncEngine.UPSERT_MATCH.chunkSizeGuard');
+                throw guardError;
+              }
+              if (chunkPlan.length > 0) {
+                (matchDocData.scorecard_data as Record<string, unknown>)[
+                  EVENT_CHUNK_COUNT_KEY
+                ] = chunkPlan.length;
+              }
+
+              await setDoc(doc(firestore, 'matches', scorecard.id), matchDocData, { merge: true });
+
+              // Wave Y2: the event log itself, as chunks. Runs
+              // after the document write so a pulled match always
+              // has its (light) document before its chunks are
+              // discovered; a chunk failure fails the op, whose
+              // retry redoes both writes idempotently.
+              await this.pushEventChunks(scorecard.id, chunkPlan);
+            }
           } catch (fsErr) {
             console.warn('[SyncEngine] Firestore match sync notice:', fsErr);
             throw fsErr;
@@ -1563,11 +1999,7 @@ export class SyncEngine {
         // rules now read them — never to the match document.
         // A merge setDoc on the subdocument alone, so a claim
         // hand-off can never clobber scorecard content written
-        // by the current scorer, and a scorer's claim op never
-        // has to resend (or be blocked by) the list: for a
-        // claim-only change MatchSharingService sends the
-        // CURRENT list back unchanged, which is what the rules'
-        // scorer branch on the subdocument requires.
+        // by the current scorer.
         // Field shape on the subdocument: the claim keys are
         // ABSENT when unclaimed (deleteField on merge), the
         // claimed-at stamp is an epoch-ms NUMBER (the local
@@ -1577,6 +2009,18 @@ export class SyncEngine {
         // for (a stale join proof never survives one). The
         // owner's inviteToken is NOT carried by this op: merge
         // leaves it untouched.
+        // Bug Hunt 6 (BH6-01/02/16/36): the op now carries a
+        // DELTA (SharingOpDelta) and the executor reads the
+        // CURRENT cloud state first, applying the delta onto
+        // it — never the queued snapshot wholesale; a
+        // claim-only (non-owner) op writes no scorerUids key
+        // at all; an op whose intent is already reflected
+        // writes nothing; and a non-owner op meeting a MISSING
+        // state (a rules-denied create by construction) is
+        // dropped with its phantom local claim reverted
+        // instead of parking FAILED. Ops queued by pre-BH6
+        // builds carry no delta and take the guarded legacy
+        // path at the bottom of this case.
         // Firestore-only: the rules are the enforcement point,
         // and syncNow holds these ops under non-Firebase
         // sessions. A setDoc (not updateDoc) so the FIRST
@@ -1593,11 +2037,13 @@ export class SyncEngine {
           activeScorerUid?: string | null;
           activeScorerClaimedAt?: string | null;
           updatedAt?: string;
+          sharingDelta?: SharingOpDelta;
         };
         const sharingId = sharing?.id || op.entityId;
         if (sharingId && checkFirebaseConfigured()) {
-          const { doc, setDoc, updateDoc, deleteField } = await import('firebase/firestore');
+          const { doc, setDoc, updateDoc, deleteField, getDoc } = await import('firebase/firestore');
           const { firestore } = await import('../auth/firebase');
+          const stateRef = doc(firestore, 'matches', sharingId, 'sharing', 'state');
           const claimedAtMs =
             typeof sharing.activeScorerClaimedAt === 'string'
               ? Date.parse(sharing.activeScorerClaimedAt)
@@ -1605,27 +2051,70 @@ export class SyncEngine {
           const hasClaim =
             typeof sharing.activeScorerUid === 'string' &&
             sharing.activeScorerUid.length > 0;
-          await setDoc(
-            doc(firestore, 'matches', sharingId, 'sharing', 'state'),
-            stripUndefinedForFirestore({
-              scorerUids: Array.isArray(sharing.scorerUids) ? sharing.scorerUids : [],
-              activeScorerUid: hasClaim ? sharing.activeScorerUid : deleteField(),
-              activeScorerClaimedAt:
-                hasClaim && Number.isFinite(claimedAtMs) ? claimedAtMs : deleteField(),
-              joinToken: deleteField(),
-            }),
-            { merge: true },
-          );
+          const payloadList = sharingStateScorerUids({
+            scorerUids: sharing.scorerUids,
+          });
+          const sameUidSet = (a: string[], b: string[]): boolean =>
+            a.length === b.length && a.every((u) => b.includes(u));
+
+          // Bug Hunt 6 BH6-01/02: read the CURRENT cloud state
+          // before writing anything. The pre-BH6 executor wrote
+          // the op's queued snapshot wholesale, so a parked op
+          // reviving late (or any op racing a join) evicted
+          // scorers who had joined since the snapshot and
+          // resurrected scorers removed since. A read failure
+          // with permission-denied / not-found means the same
+          // as absence for the branches below (a listed scorer
+          // reading a never-created state is denied by the
+          // rules); any other failure aborts the op into the
+          // normal retry machinery.
+          let cloudState: Record<string, unknown> | null = null;
+          let cloudStateMissing = false;
+          try {
+            const snap = await getDoc(stateRef);
+            if (snap.exists()) {
+              cloudState = snap.data() as Record<string, unknown>;
+            } else {
+              cloudStateMissing = true;
+            }
+          } catch (err) {
+            const code = (err as { code?: string } | null)?.code;
+            if (code === 'permission-denied' || code === 'not-found') {
+              cloudStateMissing = true;
+            } else {
+              throw err;
+            }
+          }
+
+          // Who is executing: the payload's owner stamp, or —
+          // when the state is missing or the op is a legacy one
+          // — the match document's own userId (read best
+          // effort; an unreadable document proves nothing).
+          let matchData: Record<string, unknown> | null = null;
+          if (cloudStateMissing || !sharing.sharingDelta) {
+            try {
+              const mSnap = await getDoc(doc(firestore, 'matches', sharingId));
+              if (mSnap.exists()) {
+                matchData = mSnap.data() as Record<string, unknown>;
+              }
+            } catch {
+              matchData = null;
+            }
+          }
+          const isOwnerExecution =
+            (!!sharing.ownerUid && sharing.ownerUid === session.uid) ||
+            (!!matchData && matchData.userId === session.uid);
+
           // Wave R2 migration cleanup, owner executions only:
           // strip the legacy top-level sharing keys off the
           // match document (the pull migration does the same on
           // sight; whichever runs first wins, the other finds
           // nothing to do). A scorer's execution must NOT
           // attempt it — the match-document rules admit no
-          // scorer write there outside the claim model, and a
-          // failure must not fail the subdocument write that
-          // already landed, so this is best-effort throughout.
-          if (sharing.ownerUid && sharing.ownerUid === session.uid) {
+          // scorer write there outside the claim model — and a
+          // failure must not fail the subdocument write, so
+          // this is best-effort throughout.
+          const stripLegacyTopLevelKeys = async (): Promise<void> => {
             try {
               await updateDoc(doc(firestore, 'matches', sharingId), {
                 scorerUids: deleteField(),
@@ -1637,6 +2126,165 @@ export class SyncEngine {
               // landed — it will be created WITHOUT the legacy
               // keys, so there is nothing to clean) or already
               // migrated. Never fail the sharing op for it.
+            }
+          };
+
+          const delta = sharing.sharingDelta;
+          if (cloudStateMissing && !isOwnerExecution) {
+            // Bug Hunt 6 BH6-36: a non-owner op with NO cloud
+            // state can only be a CREATE, and state creation is
+            // owner-only — the write is rules-denied by
+            // construction (the pre-migration first-claim case).
+            // Retrying it only parks it FAILED while the local
+            // record keeps a phantom claim. Drop the op row
+            // (syncNow's ack path treats the vanished row as
+            // done) and revert the local claim when it is still
+            // exactly the claim this op carried; convergence
+            // handles the rest.
+            try {
+              await db.sync_queue.delete(op.clientOpId);
+            } catch {
+              // If even the drop fails, returning normally still
+              // leaves the row for the standard machinery.
+            }
+            if (hasClaim) {
+              try {
+                const local = await db.matches.get(sharingId);
+                if (
+                  local &&
+                  (local.activeScorerUid ?? null) === sharing.activeScorerUid &&
+                  (local.activeScorerClaimedAt ?? null) ===
+                    (sharing.activeScorerClaimedAt ?? null)
+                ) {
+                  await db.matches.update(sharingId, {
+                    activeScorerUid: null,
+                    activeScorerClaimedAt: null,
+                  });
+                }
+              } catch {
+                // Bookkeeping only — the next pull converges.
+              }
+            }
+          } else if (delta) {
+            // ── Delta path (BH6-01/02/16): apply the op's
+            // intended adds/removes onto the CURRENT cloud
+            // list; the claim moves only when this change
+            // touched it; a claim-only op never writes the
+            // list at all.
+            const baseList = sharingStateScorerUids({
+              scorerUids: delta.baseScorerUids,
+            });
+            // The base the delta applies onto: the live cloud
+            // list when the state exists; the legacy top level
+            // when this write creates the state for a
+            // pre-migration match; otherwise the op's own base
+            // (a first create — the post-change snapshot IS
+            // the result).
+            const cloudList = cloudState
+              ? sharingStateScorerUids(cloudState)
+              : matchData && hasLegacyTopLevelSharing(matchData)
+                ? sharingStateScorerUids(matchData)
+                : baseList;
+            const added = payloadList.filter((u) => !baseList.includes(u));
+            const removed = baseList.filter((u) => !payloadList.includes(u));
+            const nextList = cloudList.filter((u) => !removed.includes(u));
+            for (const u of added) {
+              if (!nextList.includes(u)) nextList.push(u);
+            }
+            const cloudClaimUid =
+              cloudState && typeof cloudState.activeScorerUid === 'string'
+                ? cloudState.activeScorerUid
+                : null;
+            const cloudClaimMs =
+              cloudState && typeof cloudState.activeScorerClaimedAt === 'number'
+                ? cloudState.activeScorerClaimedAt
+                : NaN;
+            const claimReflected =
+              !delta.claimTouched ||
+              (cloudClaimUid === (hasClaim ? sharing.activeScorerUid : null) &&
+                (!hasClaim || cloudClaimMs === claimedAtMs));
+            const listReflected = sameUidSet(nextList, cloudList);
+            // BH6-01(b): an op whose intent is already fully
+            // reflected writes NOTHING — unless a stale
+            // joinToken is still sitting on the state, which
+            // only a real write clears (the rules' joinToken
+            // discipline waits for exactly that next write).
+            const joinTokenPresent = !!cloudState && 'joinToken' in cloudState;
+            const fullyReflected =
+              !!cloudState &&
+              claimReflected &&
+              (delta.claimOnly || listReflected) &&
+              !joinTokenPresent;
+            if (!fullyReflected) {
+              const writeData: Record<string, unknown> = {};
+              if (!delta.claimOnly) {
+                writeData.scorerUids = nextList;
+              }
+              if (delta.claimTouched) {
+                writeData.activeScorerUid = hasClaim
+                  ? sharing.activeScorerUid
+                  : deleteField();
+                writeData.activeScorerClaimedAt =
+                  hasClaim && Number.isFinite(claimedAtMs)
+                    ? claimedAtMs
+                    : deleteField();
+              }
+              writeData.joinToken = deleteField();
+              await setDoc(
+                stateRef,
+                stripUndefinedForFirestore(writeData),
+                { merge: true },
+              );
+            }
+            if (isOwnerExecution) {
+              await stripLegacyTopLevelKeys();
+            }
+          } else {
+            // ── Legacy path: an op queued by a pre-BH6 build
+            // carries only the full snapshot. The state
+            // document may not carry an updatedAt field (the
+            // rules' hasOnly forbids it), so the state's own
+            // freshness stamp is its claim stamp: when the
+            // cloud claim is NEWER than the op and the cloud
+            // state differs from the snapshot, the cloud has
+            // moved on — skip the write and let convergence
+            // win (BH6-01c). Otherwise apply the snapshot
+            // exactly as the pre-BH6 executor did.
+            const payloadMs =
+              typeof sharing.updatedAt === 'string'
+                ? Date.parse(sharing.updatedAt)
+                : NaN;
+            const cloudClaimMs =
+              cloudState && typeof cloudState.activeScorerClaimedAt === 'number'
+                ? cloudState.activeScorerClaimedAt
+                : NaN;
+            const cloudClaimUid =
+              cloudState && typeof cloudState.activeScorerUid === 'string'
+                ? cloudState.activeScorerUid
+                : null;
+            const stateDiffers =
+              !!cloudState &&
+              (!sameUidSet(sharingStateScorerUids(cloudState), payloadList) ||
+                cloudClaimUid !== (hasClaim ? sharing.activeScorerUid : null));
+            const cloudIsNewer =
+              Number.isFinite(cloudClaimMs) &&
+              Number.isFinite(payloadMs) &&
+              cloudClaimMs > payloadMs;
+            if (!(cloudState && cloudIsNewer && stateDiffers)) {
+              await setDoc(
+                stateRef,
+                stripUndefinedForFirestore({
+                  scorerUids: payloadList,
+                  activeScorerUid: hasClaim ? sharing.activeScorerUid : deleteField(),
+                  activeScorerClaimedAt:
+                    hasClaim && Number.isFinite(claimedAtMs) ? claimedAtMs : deleteField(),
+                  joinToken: deleteField(),
+                }),
+                { merge: true },
+              );
+              if (isOwnerExecution) {
+                await stripLegacyTopLevelKeys();
+              }
             }
           }
         }
@@ -1696,6 +2344,17 @@ export class SyncEngine {
             try {
               const { doc, deleteDoc } = await import('firebase/firestore');
               const { firestore } = await import('../auth/firebase');
+              // Bug Hunt 6 BH6-19: the sharing/state
+              // subdocument must be deleted BEFORE the match
+              // document — its delete rule evaluates ownership
+              // through the parent, so once the parent is gone
+              // the state is a permanent orphan (still joinable
+              // via the retired invite link, and a later restore
+              // of the match would resurrect its revoked
+              // scorers + token). deleteDoc on an absent state
+              // succeeds silently, so a match that never had
+              // one proceeds unchanged.
+              await deleteDoc(doc(firestore, 'matches', id, 'sharing', 'state'));
               await deleteDoc(doc(firestore, 'matches', id));
             } catch (fsErr) {
               console.warn('[SyncEngine] Firestore match delete notice:', fsErr);
@@ -1745,16 +2404,23 @@ export class SyncEngine {
           try {
             const { doc, setDoc } = await import('firebase/firestore');
             const { firestore } = await import('../auth/firebase');
-            await setDoc(doc(firestore, 'teams', team.id), stripUndefinedForFirestore({
-              id: team.id,
-              userId: session.uid,
-              name: team.name,
-              captain: team.captain || '',
-              manager: team.manager || '',
-              players: team.players || [],
-              createdAt: team.createdAt || new Date().toISOString(),
-              updatedAt: team.updatedAt || new Date().toISOString(),
-            }), { merge: true });
+            // Bug Hunt 6 BH6-10: LWW guard — a newer remote
+            // team means this payload is stale; stand down and
+            // let the pull converge.
+            if (
+              !(await this.remoteDocIsNewer(firestore, ['teams', team.id], team.updatedAt))
+            ) {
+              await setDoc(doc(firestore, 'teams', team.id), stripUndefinedForFirestore({
+                id: team.id,
+                userId: session.uid,
+                name: team.name,
+                captain: team.captain || '',
+                manager: team.manager || '',
+                players: team.players || [],
+                createdAt: team.createdAt || new Date().toISOString(),
+                updatedAt: team.updatedAt || new Date().toISOString(),
+              }), { merge: true });
+            }
           } catch (fsErr) {
             console.warn('[SyncEngine] Firestore team sync notice:', fsErr);
             throw fsErr;
@@ -1800,7 +2466,14 @@ export class SyncEngine {
       }
 
       case 'UPSERT_TOURNAMENT': {
-        const tourney = op.payload;
+        // Bug Hunt 6 BH6-11: the payload must ALWAYS serialize a
+        // valid format. A legacy record's undefined format was
+        // dropped by stripUndefinedForFirestore, leaving the doc
+        // without a field the rules' hasAll requires — the write
+        // was denied and the tournament never synced. Resolve it
+        // (fixtures carry the signal; default knockout) before
+        // either backend sees the record.
+        const tourney = { ...op.payload, format: resolveTournamentFormat(op.payload) };
         if (!isPlaceholderOrEmpty(process.env.NEXT_PUBLIC_SUPABASE_URL)) {
           const { error } = await supaClient.from('tournaments').upsert({
             id: tourney.id,
@@ -1830,19 +2503,24 @@ export class SyncEngine {
           try {
             const { doc, setDoc } = await import('firebase/firestore');
             const { firestore } = await import('../auth/firebase');
-            await setDoc(doc(firestore, 'tournaments', tourney.id), stripUndefinedForFirestore({
-              id: tourney.id,
-              userId: session.uid,
-              name: tourney.name,
-              format: tourney.format,
-              teams: tourney.teams || [],
-              fixtures: tourney.fixtures || [],
-              leagueMeetings: tourney.leagueMeetings || 1,
-              matchOvers: tourney.matchOvers || 20,
-              champion: tourney.champion || null,
-              createdAt: tourney.createdAt || new Date().toISOString(),
-              updatedAt: tourney.updatedAt || new Date().toISOString(),
-            }), { merge: true });
+            // Bug Hunt 6 BH6-10: LWW guard — see UPSERT_TEAM.
+            if (
+              !(await this.remoteDocIsNewer(firestore, ['tournaments', tourney.id], tourney.updatedAt))
+            ) {
+              await setDoc(doc(firestore, 'tournaments', tourney.id), stripUndefinedForFirestore({
+                id: tourney.id,
+                userId: session.uid,
+                name: tourney.name,
+                format: tourney.format,
+                teams: tourney.teams || [],
+                fixtures: tourney.fixtures || [],
+                leagueMeetings: tourney.leagueMeetings || 1,
+                matchOvers: tourney.matchOvers || 20,
+                champion: tourney.champion || null,
+                createdAt: tourney.createdAt || new Date().toISOString(),
+                updatedAt: tourney.updatedAt || new Date().toISOString(),
+              }), { merge: true });
+            }
           } catch (fsErr) {
             console.warn('[SyncEngine] Firestore tournament sync notice:', fsErr);
             throw fsErr;
@@ -1918,7 +2596,11 @@ export class SyncEngine {
           try {
             const { doc, setDoc } = await import('firebase/firestore');
             const { firestore } = await import('../auth/firebase');
-            await setDoc(doc(firestore, 'grounds', ground.id), stripUndefinedForFirestore({
+            // Bug Hunt 6 BH6-10: LWW guard — see UPSERT_TEAM.
+            if (
+              !(await this.remoteDocIsNewer(firestore, ['grounds', ground.id], ground.updatedAt))
+            ) {
+              await setDoc(doc(firestore, 'grounds', ground.id), stripUndefinedForFirestore({
               id: ground.id,
               userId: session.uid,
               name: ground.name,
@@ -1941,7 +2623,8 @@ export class SyncEngine {
               detectionRadiusMeters: ground.detectionRadiusMeters ?? null,
               createdAt: ground.createdAt || ground.updatedAt || new Date().toISOString(),
               updatedAt: ground.updatedAt || new Date().toISOString(),
-            }), { merge: true });
+              }), { merge: true });
+            }
           } catch (fsErr) {
             console.warn('[SyncEngine] Firestore ground sync notice:', fsErr);
             throw fsErr;
@@ -2464,6 +3147,19 @@ export class SyncEngine {
             // and this compares equal — a no-op.
             if (sharingState) {
               await this.convergeLocalSharing(local, sharingState);
+            } else if (!hasLegacyTopLevelSharing(data)) {
+              // Bug Hunt 6 BH6-36: the cloud has NO sharing
+              // state for this match at all — no subdocument
+              // and no legacy top level (a present top level is
+              // migrated on sight above instead). A local record
+              // that still thinks the match is shared is
+              // carrying phantom fields (e.g. a claim whose op
+              // the executor dropped because the state it would
+              // create is owner-only): converge it onto the
+              // EMPTY state through the same guard, which skips
+              // records with unsynced local changes — a live
+              // queued op keeps its fields until it executes.
+              await this.convergeLocalSharing(local, {});
             }
           }
         } catch (fsMatchPullErr) {

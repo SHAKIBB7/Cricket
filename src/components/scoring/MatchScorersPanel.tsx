@@ -54,6 +54,8 @@ export function sharingReasonKey(reason: SharingFailureReason): string {
       return 'share_err_already_listed';
     case 'list-full':
       return 'share_err_list_full';
+    case 'unavailable':
+      return 'share_err_unavailable';
   }
 }
 

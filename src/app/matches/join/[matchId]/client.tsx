@@ -8,12 +8,15 @@
  *  - signed out: an explanation + the app's Google sign-in; the
  *    join resumes automatically once auth resolves (the effect
  *    re-runs on the user change — no manual second step).
- *  - signed in: one joinMatchViaInvite call. Before it, the
- *    LOCAL record (when this device already holds the match)
- *    classifies two no-write outcomes honestly: the recipient
- *    owns the match ('own'), or is already listed ('already' —
- *    success-with-note; the rules deny a re-join, so attempting
- *    the write would misreport it as a bad link).
+ *  - signed in: one joinMatchViaInvite call, which verifies
+ *    against the CLOUD (Bug Hunt 6 BH6-17/18/37): the owner is
+ *    recognised from the match document ('own'), an
+ *    already-listed scorer gets the joined outcome
+ *    ('already'), and only a caller who is neither written
+ *    nor listed hears the link is dead. The page deliberately
+ *    does NOT classify from the local record any more — a
+ *    stale local copy used to strand a removed-then-reinvited
+ *    scorer on "Already a scorer" without any join attempt.
  *  - failures keep the service's honesty: 'invalid-link' covers
  *    a wrong/rotated token, a missing sharing state AND a full
  *    scorer list — indistinguishable from the joiner's side by
@@ -30,23 +33,8 @@ import { CheckCircle2, Link2Off, Loader2, Lock, UserCheck, Users } from 'lucide-
 import { useShellRouteParam } from '@/lib/useShellRouteParam';
 import { useAuth } from '@/context/AuthContext';
 import { useLanguage } from '@/context/LanguageContext';
-import { MatchRepository } from '@/infrastructure/storage/MatchRepository';
 import { MatchSharingService } from '@/infrastructure/storage/MatchSharingService';
-import { isListedScorer, isMatchOwner } from '@/domain/cricket/matchSharing';
 import type { MatchScorecard } from '@/domain/cricket/types';
-
-export type LocalJoinState = 'own' | 'already' | null;
-
-/** No-write outcomes decidable from a locally held record. */
-export function localJoinState(
-  match: MatchScorecard | null | undefined,
-  uid: string | null | undefined,
-): LocalJoinState {
-  if (!match || !uid) return null;
-  if (isMatchOwner(match, uid)) return 'own';
-  if (isListedScorer(match, uid)) return 'already';
-  return null;
-}
 
 type JoinPhase =
   | 'checking'
@@ -99,21 +87,10 @@ export default function JoinMatchPage() {
 
     let cancelled = false;
     void (async () => {
-      // Local classification first: own / already-listed need no
-      // cloud write (and the write would be denied as a re-join).
-      let local: MatchScorecard | null = null;
-      try {
-        local = (await MatchRepository.getMatch(matchId)) ?? null;
-      } catch {
-        local = null;
-      }
-      if (cancelled) return;
-      const localState = localJoinState(local, uid);
-      if (localState) {
-        setMatch(local);
-        setPhase(localState);
-        return;
-      }
+      // Bug Hunt 6 BH6-37: NO local classification — the
+      // service verifies ownership and membership against the
+      // cloud (BH6-17/18), so a stale local record can no
+      // longer strand a removed-then-reinvited scorer.
       setPhase('joining');
       const result = await MatchSharingService.joinMatchViaInvite(
         matchId,
@@ -123,7 +100,9 @@ export default function JoinMatchPage() {
       if (cancelled) return;
       if (result.ok) {
         setMatch(result.match);
-        setPhase('success');
+        setPhase(result.alreadyMember ? 'already' : 'success');
+      } else if (result.reason === 'own-match') {
+        setPhase('own');
       } else if (result.reason === 'unavailable') {
         setPhase('unavailable');
       } else {

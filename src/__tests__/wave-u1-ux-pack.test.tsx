@@ -26,7 +26,7 @@ import { act } from 'react';
 import { LanguageProvider } from '../context/LanguageContext';
 import { TRANSLATIONS } from '../i18n';
 import { MatchScorersPanel } from '../components/scoring/MatchScorersPanelBody';
-import JoinMatchPage, { localJoinState } from '../app/matches/join/[matchId]/client';
+import JoinMatchPage from '../app/matches/join/[matchId]/client';
 import {
   buildRematchPrefill,
   consumeRematchPrefill,
@@ -296,20 +296,32 @@ describe('join page states', () => {
     expect(mocks.joinCalls.length).toBe(2);
   });
 
-  it('already-a-scorer is classified locally without a join write', async () => {
+  // Bug Hunt 6 BH6-37: the page no longer classifies from the
+  // local record — a stale local copy listing the user used to
+  // short-circuit to "Already a scorer" with NO join attempt,
+  // stranding a removed-then-reinvited scorer. The service
+  // verifies membership against the cloud; the page routes
+  // through it even when the local record lists the user.
+  it('a stale local record listing the user does NOT short-circuit — the service decides (already)', async () => {
     mocks.authUser = { uid: SCORER };
     mocks.localMatch = makeMatch({ scorerUids: [SCORER] });
+    mocks.joinResult = {
+      ok: true,
+      match: makeMatch({ scorerUids: [SCORER] }),
+      alreadyMember: true,
+    };
     await render(<JoinMatchPage />);
+    expect(mocks.joinCalls.length).toBe(1);
     expect(container.querySelector('[data-testid="join-already"]')).toBeTruthy();
-    expect(mocks.joinCalls).toEqual([]);
   });
 
-  it('own match is classified locally without a join write', async () => {
+  it('own match comes from the service cloud check, not the local record', async () => {
     mocks.authUser = { uid: OWNER };
     mocks.localMatch = makeMatch();
+    mocks.joinResult = { ok: false, reason: 'own-match' };
     await render(<JoinMatchPage />);
+    expect(mocks.joinCalls.length).toBe(1);
     expect(container.querySelector('[data-testid="join-own"]')).toBeTruthy();
-    expect(mocks.joinCalls).toEqual([]);
   });
 
   it('missing token shows the incomplete-link state and never joins', async () => {
@@ -320,14 +332,6 @@ describe('join page states', () => {
     expect(mocks.joinCalls).toEqual([]);
   });
 
-  it('localJoinState classifies owner / listed / stranger', () => {
-    const m = makeMatch({ scorerUids: [SCORER] });
-    expect(localJoinState(m, OWNER)).toBe('own');
-    expect(localJoinState(m, SCORER)).toBe('already');
-    expect(localJoinState(m, JOINER)).toBeNull();
-    expect(localJoinState(null, OWNER)).toBeNull();
-    expect(localJoinState(m, null)).toBeNull();
-  });
 });
 
 // ── #14: rematch prefill handoff ────────────────────────────

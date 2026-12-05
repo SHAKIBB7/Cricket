@@ -7,7 +7,7 @@
  */
 
 import { Player, Bowler, InningsData, MatchScorecard, DismissalType, DomainEvent } from '../types';
-import { strikeRate, economyRate, cleanPlayerName, isMatchNoResult, isMatchTie } from '../formatters';
+import { strikeRate, economyRate, cleanPlayerName, splitFielderCredit, isMatchNoResult, isMatchTie } from '../formatters';
 import { DotBallAnalytics } from './DotBallAnalytics';
 
 /**
@@ -2141,7 +2141,8 @@ export class ManOfTheMatchEngine {
       const addFieldingEvent = (rawFielder: string, dType?: DismissalType | string) => {
         if (!rawFielder) return;
         // Handle shared run-outs, e.g. "Smith / Jones" or "Smith & Jones"
-        const fielders = rawFielder.split(/[/&,]/).map((s) => cleanPlayerName(s)).filter(Boolean);
+        // (splitFielderCredit in formatters — shared with careerStats, BH6-28).
+        const fielders = splitFielderCredit(rawFielder);
         for (const fName of fielders) {
           const key = `${fieldingTeam.toLowerCase()}:${fName.toLowerCase()}`;
           if (!map.has(key)) {
@@ -2220,12 +2221,41 @@ export class ManOfTheMatchEngine {
           if (ev.type === 'BALL_SCORED' && ev.payload?.isWicket && ev.payload?.fielderName) {
             const evInnNum = ev.payload.inningsNumber ?? 1;
             if (evInnNum === inn.inningsNumber) {
-              const dName = cleanPlayerName(ev.payload.dismissedPlayer || ev.payload.strikerName);
+              // The engine stamps the victim as `dismissedBatter`
+              // (and the facer as `striker`); the older
+              // `dismissedPlayer` / `strikerName` spellings are
+              // read as fallbacks for imported logs.
+              const dName = cleanPlayerName(
+                ev.payload.dismissedBatter ||
+                  ev.payload.dismissedPlayer ||
+                  ev.payload.striker ||
+                  ev.payload.strikerName
+              );
               // Phase 1: a stamped payload dedupes on the dismissed
               // batter's stable id, matching sources 1–2.
-              const dKey = ev.payload.dismissedPlayerId
-                ? dedupeKeyFor(ev.payload.dismissedPlayerId, '')
-                : dName.toLowerCase();
+              // Bug Hunt 6 BH6-27: an UNSTAMPED (legacy) payload
+              // must land in the SAME key space — sources 1–2 key a
+              // resolved batter by stable id, so keying the event
+              // by name alone never collided and the catch was
+              // counted twice (+25 phantom fielding points). Resolve
+              // the victim by name against the innings' player
+              // records and use the record's stable id when it has
+              // one; only a victim no record can name falls back to
+              // the name key, exactly as sources 1–2 do for
+              // id-less records.
+              let dKey: string;
+              if (ev.payload.dismissedPlayerId) {
+                dKey = dedupeKeyFor(ev.payload.dismissedPlayerId, '');
+              } else {
+                const record = dName
+                  ? (inn.players || []).find(
+                      (p) => cleanPlayerName(p.name).toLowerCase() === dName.toLowerCase()
+                    )
+                  : undefined;
+                dKey = record?.playerId
+                  ? dedupeKeyFor(record.playerId, '')
+                  : dName.toLowerCase();
+              }
               if (dKey && !processedDismissedBatters.has(dKey)) {
                 addFieldingEvent(ev.payload.fielderName, ev.payload.dismissalType);
                 processedDismissedBatters.add(dKey);

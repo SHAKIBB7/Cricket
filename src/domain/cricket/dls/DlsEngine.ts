@@ -18,7 +18,12 @@
  *        • If R2 == R1: Revised Target = Team1_Runs + 1
  *        • If R2 > R1: Revised Target = floor(Team1_Runs + (R2 - R1) * (G50 / 100)) + 1
  *    - Par Score:
- *        • Par Score = floor(Team1_Runs * (R2_used / R1))  [when R2 <= R1]
+ *        • Par Score = floor(Team1_Runs * min(R2_used, R1) / R1
+ *                        + G50 * max(0, R2_used - R1) / 100)
+ *          (the first R1 of used resource is valued proportionally
+ *          to Team 1's score; used resource beyond R1 is valued at
+ *          G50, mirroring the R2 > R1 target formula — so par at
+ *          full resource use equals Revised Target − 1.)
  *    - ICC Playing Conditions Minimum Overs Thresholds:
  *        • T20: Minimum 5 overs per side required for a valid DLS result.
  *        • ODI: Minimum 20 overs per side required for a valid DLS result.
@@ -242,8 +247,8 @@ export class DlsEngine {
     const t1InitialResource = this.getResourcePercentage(originalOvers, 0);
     let r1 = t1InitialResource;
 
-    if (input.interruptions && input.interruptions.length > 0) {
-      const inn1Interruptions = input.interruptions.filter((i) => i.innings === 1);
+    const inn1Interruptions = (input.interruptions || []).filter((i) => i.innings === 1);
+    if (inn1Interruptions.length > 0) {
       for (const inter of inn1Interruptions) {
         const bowled = this.parseOversBalls(inter.oversBowledAtInterruption);
         const wkts = Math.max(0, Math.min(10, inter.wicketsLostAtInterruption));
@@ -255,7 +260,19 @@ export class DlsEngine {
         const lost = Math.max(0, this.getResourcePercentageDecimal(remBefore, wkts) - this.getResourcePercentageDecimal(remAfter, wkts));
         r1 -= lost;
       }
-    } else if (input.team1OversBowled !== undefined && input.team1OversBowled < originalOvers) {
+    }
+    // Bug Hunt 6 BH6-25: Team 1's early termination (team1OversBowled)
+    // is a SEPARATE resource effect from innings-1 interruptions and
+    // must apply whenever no innings-1 interruption already accounts
+    // for it. The old else-if chain dropped it whenever the
+    // interruptions array was non-empty — including when it held ONLY
+    // innings-2 interruptions — so a terminated first innings was
+    // charged its full resource and the target came out wildly low.
+    if (
+      inn1Interruptions.length === 0 &&
+      input.team1OversBowled !== undefined &&
+      input.team1OversBowled < originalOvers
+    ) {
       const bowled = this.parseOversBalls(input.team1OversBowled);
       // Bug hunt 2026-11-26 C-M7: wickets are clamped to 10, not 9 —
       // getResourcePercentage returns 0 for an all-out innings, and
@@ -341,13 +358,26 @@ export class DlsEngine {
     const remResourceNow = this.getResourcePercentageDecimal(currentRemOvers, team2WktsAtInterruption);
     const usedResourceT2 = Math.max(0, r2 - remResourceNow);
 
-    let parScore: number;
-    if (r2 <= r1) {
-      parScore = Math.max(0, Math.floor(team1Score * (usedResourceT2 / r1)));
-    } else {
-      const addedForUsed = (usedResourceT2 - r1 * (usedResourceT2 / r2)) * (g50 / 100);
-      parScore = Math.max(0, Math.floor(team1Score * (usedResourceT2 / r1) + addedForUsed));
-    }
+    // Bug Hunt 6 BH6-06: the par construction must be the SAME
+    // two-segment valuation the target formula uses. Team 1's runs
+    // buy the first R1 of resource proportionally (S runs per R1%);
+    // resource used BEYOND R1 is the excess Team 2 holds over Team
+    // 1, valued at G50 per 100% — exactly how the revised target
+    // prices the full R2. So:
+    //   par = S × min(used, R1)/R1 + G50 × max(0, used − R1)/100
+    // At used = R2 this lands exactly on revisedTarget − 1, and it
+    // reduces to the old formula when R2 ≤ R1 (used ≤ R1 there).
+    // The previous R2 > R1 branch valued the used resource twice
+    // (once proportionally past R1, once again as G50 excess on a
+    // differently-scaled share), producing pars above the target
+    // itself (probe: target 339, par 407 at 40 overs).
+    const parScore = Math.max(
+      0,
+      Math.floor(
+        team1Score * (Math.min(usedResourceT2, r1) / r1) +
+          Math.max(0, usedResourceT2 - r1) * (g50 / 100)
+      )
+    );
 
     const ballsRemaining = Math.max(0, Math.round((team2Available - t2Bowled) * 6));
     const currentRuns = Math.max(0, input.team2CurrentRuns ?? 0);

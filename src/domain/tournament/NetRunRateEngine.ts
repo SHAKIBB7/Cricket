@@ -121,7 +121,8 @@ export class NetRunRateEngine {
  }
 
  // Batters
- for (const player of inn.players || []) {
+ for (let playerIdx = 0; playerIdx < (inn.players || []).length; playerIdx++) {
+ const player = inn.players[playerIdx];
  const cleanName = cleanPlayerName(player.name);
  if (!cleanName) continue;
  const nameKey = cleanName.toLowerCase();
@@ -153,7 +154,22 @@ export class NetRunRateEngine {
  battingMap.set(key, entry);
  }
 
- if (player.runs > 0 || player.balls > 0) {
+ const wasDismissed =
+ dismissedIds.has(player.id) ||
+ (player.playerId ? dismissedIds.has(player.playerId) : false) ||
+ dismissedNames.has(nameKey);
+ // Bug Hunt 6 BH6-53: an innings is counted for everyone who
+ // actually batted — including a batter dismissed without
+ // facing a ball (run out at the non-striker's end backing up,
+ // timed out) or left not out without facing. The old
+ // runs/balls-only test gave such a batter no innings, and the
+ // finalize filter then dropped his row entirely, so a duck
+ // off 0 balls vanished from the tournament table while the
+ // career aggregation (correctly) recorded it. The crease
+ // indices identify the not-out-without-facing case, exactly
+ // as the domain batting card classifies it.
+ const atCrease = playerIdx === inn.strikerIdx || playerIdx === inn.nonStrikerIdx;
+ if (player.runs > 0 || player.balls > 0 || wasDismissed || atCrease) {
  entry.innings += 1;
  }
  entry.runs += player.runs;
@@ -173,10 +189,6 @@ export class NetRunRateEngine {
  } else if (player.runs >= 50) {
  entry.fifties += 1;
  }
- const wasDismissed =
- dismissedIds.has(player.id) ||
- (player.playerId ? dismissedIds.has(player.playerId) : false) ||
- dismissedNames.has(nameKey);
  if (wasDismissed) {
  entry.dismissals += 1;
  }
@@ -243,7 +255,10 @@ export class NetRunRateEngine {
 
  // Finalize Batting stats
  const battingLeaders = Array.from(battingMap.values())
- .filter((b) => b.runs > 0 || b.balls > 0)
+ // BH6-53: the row survives on having batted (innings > 0),
+ // not on having scored or faced — a 0-off-0 dismissal is a
+ // real innings with a real duck.
+ .filter((b) => b.innings > 0)
  .map((b) => {
  b.strikeRate = strikeRate(b.runs, b.balls);
  b.average =

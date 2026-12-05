@@ -1,7 +1,19 @@
 import { db } from '../database/dexie-db';
 import { MatchScorecard, DomainEvent, MatchStatus, MatchResultType } from '@/domain/cricket/types';
 import { queueMutationSafely } from '../sync/queueMutationSafely';
+import { canonicalStringify, fnv1aChecksum } from '../sync/eventChunks';
 import { StorageManagerService } from './StorageManagerService';
+
+/**
+ * Bug Hunt 6 BH6-08: content fingerprint of one stored/incoming
+ * event for the delta-save boundary check — the eventChunks
+ * canonical serialization (key-sorted, so field order cannot
+ * produce a false mismatch) hashed with the same FNV-1a the
+ * chunk checksums use.
+ */
+function eventBoundaryFingerprint(event: DomainEvent): string {
+  return fnv1aChecksum(canonicalStringify(event));
+}
 
 /**
  * Bug hunt 2026-11-26 D-H3: deleting a match must also end its
@@ -175,9 +187,42 @@ export class MatchRepository {
           await db.match_events.bulkPut(events);
         }
       } else {
-        const deltaEvents = events.slice(fromIndex);
-        if (deltaEvents.length > 0) {
-          await db.match_events.bulkPut(deltaEvents);
+        // Bug Hunt 6 BH6-08: the delta branch trusts that the
+        // first `fromIndex` stored events are identical to the
+        // incoming log's prefix — but the log is NOT append-only
+        // (an in-flight editHistoricalBall rewrites a stored
+        // event in place, undo splices). When the tail was
+        // rewritten at or beyond the boundary, the old code
+        // wrote NOTHING (fromIndex >= events.length) and the
+        // stale events persisted — and later synced to other
+        // devices as the truth. Verify the boundary before
+        // trusting the prefix: the stored event at position
+        // fromIndex-1 must be the incoming one, by id AND
+        // content fingerprint. Any mismatch (including a
+        // shorter stored log) falls back to the full replace
+        // above — slower, but never silently stale.
+        const storedLog = await db.match_events
+          .where('matchId')
+          .equals(scorecard.id)
+          .sortBy('version');
+        const storedBoundary = storedLog[fromIndex - 1];
+        const incomingBoundary = events[fromIndex - 1];
+        const tailIntact =
+          !!storedBoundary &&
+          !!incomingBoundary &&
+          storedBoundary.eventId === incomingBoundary.eventId &&
+          eventBoundaryFingerprint(storedBoundary) ===
+            eventBoundaryFingerprint(incomingBoundary);
+        if (!tailIntact) {
+          await db.match_events.where('matchId').equals(scorecard.id).delete();
+          if (events.length > 0) {
+            await db.match_events.bulkPut(events);
+          }
+        } else {
+          const deltaEvents = events.slice(fromIndex);
+          if (deltaEvents.length > 0) {
+            await db.match_events.bulkPut(deltaEvents);
+          }
         }
       }
       if (scorecard.status === 'ONGOING') {
@@ -274,17 +319,38 @@ export class MatchRepository {
   }
 
   /**
-   * Wave P (audit #22): cheap archive fingerprint for the career
-   * stats session cache — an index-only scan of the `updatedAt`
-   * index (record count + newest stamp) that never deserializes
-   * a single scorecard, unlike getAllMatches.
+   * Wave P (audit #22): archive fingerprint for the career stats
+   * session cache. Originally an index-only scan (record count +
+   * newest updatedAt) that never deserialized a scorecard.
+   *
+   * Bug Hunt 6 BH6-24: count + max stamp is NOT a safe cache key.
+   * Restores and sync merges can replace a record's CONTENT while
+   * preserving its updatedAt (and delete + same-stamp replacement
+   * preserves both count and max), so the memo served stale
+   * careers for the whole session. The fingerprint now folds a
+   * per-record FNV-1a hash of each record's canonical JSON (in
+   * updatedAt index order) into the key: any content change to
+   * any record moves it. Reading + hashing the records is real
+   * work, but it is still far cheaper than the aggregation the
+   * cache exists to skip (identity indexing + per-player
+   * grouping over every innings of every match).
    */
-  static async getArchiveFingerprint(): Promise<{ count: number; maxUpdatedAt: string }> {
-    const keys = await db.matches.orderBy('updatedAt').keys();
-    return {
-      count: keys.length,
-      maxUpdatedAt: keys.length ? String(keys[keys.length - 1]) : '',
-    };
+  static async getArchiveFingerprint(): Promise<{
+    count: number;
+    maxUpdatedAt: string;
+    contentHash: string;
+  }> {
+    const records = await db.matches.orderBy('updatedAt').toArray();
+    let maxUpdatedAt = '';
+    let contentHash = '';
+    for (const record of records) {
+      const stamp = record.updatedAt || '';
+      if (stamp > maxUpdatedAt) maxUpdatedAt = stamp;
+      contentHash = fnv1aChecksum(
+        `${contentHash}|${record.id}:${fnv1aChecksum(canonicalStringify(record))}`
+      );
+    }
+    return { count: records.length, maxUpdatedAt, contentHash };
   }
 
   static async countOngoingMatches(): Promise<number> {
