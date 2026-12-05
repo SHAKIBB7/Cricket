@@ -158,12 +158,12 @@ export function MatchScorersPanel({
       className="rounded-xl border border-[var(--border)] bg-muted/60 p-3 space-y-2.5"
     >
       <div>
-        <p className="flex items-center gap-1.5 text-[13px] font-extrabold leading-tight text-[var(--foreground)]">
+        <p className="flex items-center gap-1.5 text-md font-extrabold leading-tight text-[var(--foreground)]">
           <Users className="w-4 h-4 shrink-0" aria-hidden="true" />
           {t('share_scorers_title', 'Scorers')}
         </p>
         {iAmOwner && (
-          <p className="pt-0.5 text-[11px] font-semibold leading-snug text-[var(--muted-foreground)]">
+          <p className="pt-0.5 text-sm font-semibold leading-snug text-[var(--muted-foreground)]">
             {t(
               'share_scorers_subtitle',
               'Add co-scorers by their Scorer ID — only one person scores at a time, using the claim below.',
@@ -175,7 +175,7 @@ export function MatchScorersPanel({
       {iAmOwner && (
         <>
           {scorers.length === 0 ? (
-            <p className="text-[11px] font-semibold text-[var(--muted-foreground)]">
+            <p className="text-sm font-semibold text-[var(--muted-foreground)]">
               {t('share_no_scorers', 'No scorers added yet')}
             </p>
           ) : (
@@ -186,13 +186,13 @@ export function MatchScorersPanel({
                   data-testid="scorer-row"
                   className="flex items-center gap-2 rounded-lg bg-[var(--card)] border border-[var(--border)] px-2.5 py-1.5"
                 >
-                  <span className="min-w-0 flex-1 truncate text-[11px] font-mono text-[var(--foreground)]">
+                  <span className="min-w-0 flex-1 truncate text-sm font-mono text-[var(--foreground)]">
                     {truncateUid(uid)}
                   </span>
                   <button
                     type="button"
                     onClick={() => copyUid(uid)}
-                    className="shrink-0 inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                    className="shrink-0 inline-flex items-center gap-1 text-sm font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
                   >
                     {copiedUid === uid ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                     <span>{copiedUid === uid ? t('copied', 'Copied!') : t('share_copy_id', 'Copy ID')}</span>
@@ -224,13 +224,13 @@ export function MatchScorersPanel({
               onChange={(e) => setNewScorerUid(e.target.value)}
               placeholder={t('share_add_placeholder', 'Paste a Scorer ID (UID)')}
               aria-label={t('share_add_placeholder', 'Paste a Scorer ID (UID)')}
-              className="min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--card)] px-2.5 py-2 text-[11px] font-mono text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50"
+              className="min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--card)] px-2.5 py-2 text-sm font-mono text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50"
             />
             <button
               type="button"
               disabled={busy || newScorerUid.trim().length === 0}
               onClick={handleAdd}
-              className="shrink-0 rounded-lg bg-[var(--primary)] px-3 py-2 text-[11px] font-extrabold text-[var(--primary-foreground)] transition-all active:scale-95 disabled:opacity-40 cursor-pointer"
+              className="shrink-0 rounded-lg bg-[var(--primary)] px-3 py-2 text-sm font-extrabold text-[var(--primary-foreground)] transition-all active:scale-95 disabled:opacity-40 cursor-pointer"
             >
               {t('share_add_button', 'Add')}
             </button>
@@ -240,11 +240,11 @@ export function MatchScorersPanel({
               path — the UID form above stays as the advanced
               alternative. */}
           <div className="space-y-1.5 border-t border-[var(--border)] pt-2.5" data-testid="invite-link-block">
-            <p className="flex items-center gap-1.5 text-[11px] font-extrabold leading-tight text-[var(--foreground)]">
+            <p className="flex items-center gap-1.5 text-sm font-extrabold leading-tight text-[var(--foreground)]">
               <Link2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               {t('share_invite_title', 'Invite link')}
             </p>
-            <p className="text-[11px] font-semibold leading-snug text-[var(--muted-foreground)]">
+            <p className="text-sm font-semibold leading-snug text-[var(--muted-foreground)]">
               {t('share_invite_desc', 'Anyone with this link can join as a scorer after signing in.')}
             </p>
             {inviteLink ? (
@@ -252,14 +252,14 @@ export function MatchScorersPanel({
                 <div className="flex items-center gap-2">
                   <span
                     data-testid="invite-link-text"
-                    className="min-w-0 flex-1 truncate rounded-lg border border-[var(--border)] bg-[var(--card)] px-2.5 py-2 text-[11px] font-mono text-[var(--foreground)]"
+                    className="min-w-0 flex-1 truncate rounded-lg border border-[var(--border)] bg-[var(--card)] px-2.5 py-2 text-sm font-mono text-[var(--foreground)]"
                   >
                     {inviteLink}
                   </span>
                   <button
                     type="button"
                     onClick={copyInviteLink}
-                    className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-[var(--primary)] px-3 py-2 text-[11px] font-extrabold text-[var(--primary-foreground)] transition-all active:scale-95 cursor-pointer"
+                    className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-[var(--primary)] px-3 py-2 text-sm font-extrabold text-[var(--primary-foreground)] transition-all active:scale-95 cursor-pointer"
                   >
                     {copiedLink ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                     <span>{copiedLink ? t('copied', 'Copied!') : t('share_copy_id', 'Copy ID')}</span>
@@ -269,7 +269,7 @@ export function MatchScorersPanel({
                   type="button"
                   disabled={inviteBusy}
                   onClick={() => setShowRegenConfirm(true)}
-                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--muted-foreground)] hover:text-[var(--foreground)] disabled:opacity-40 cursor-pointer"
+                  className="inline-flex items-center gap-1 text-sm font-bold text-[var(--muted-foreground)] hover:text-[var(--foreground)] disabled:opacity-40 cursor-pointer"
                 >
                   <RefreshCw className="w-3 h-3" />
                   <span>{t('share_invite_regenerate', 'Regenerate link')}</span>
@@ -280,13 +280,13 @@ export function MatchScorersPanel({
                 type="button"
                 disabled={inviteBusy}
                 onClick={() => void runInviteOp(false)}
-                className="rounded-lg bg-[var(--primary)] px-3 py-2 text-[11px] font-extrabold text-[var(--primary-foreground)] transition-all active:scale-95 disabled:opacity-40 cursor-pointer"
+                className="rounded-lg bg-[var(--primary)] px-3 py-2 text-sm font-extrabold text-[var(--primary-foreground)] transition-all active:scale-95 disabled:opacity-40 cursor-pointer"
               >
                 {t('share_invite_create', 'Create invite link')}
               </button>
             )}
             {inviteError && (
-              <p role="alert" className="flex flex-wrap items-center gap-2 text-[11px] font-bold leading-snug text-red-600 dark:text-red-400">
+              <p role="alert" className="flex flex-wrap items-center gap-2 text-sm font-bold leading-snug text-red-600 dark:text-red-400">
                 <span>{t('share_invite_error', 'Could not create the invite link — check your connection and try again.')}</span>
                 <button
                   type="button"
@@ -303,7 +303,7 @@ export function MatchScorersPanel({
       )}
 
       {error && (
-        <p role="alert" className="text-[11px] font-bold leading-snug text-red-600 dark:text-red-400">
+        <p role="alert" className="text-sm font-bold leading-snug text-red-600 dark:text-red-400">
           {error}
         </p>
       )}
@@ -312,10 +312,10 @@ export function MatchScorersPanel({
           only the owner gets the Release action. */}
       <div className="flex items-center gap-2 border-t border-[var(--border)] pt-2.5">
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] font-extrabold leading-tight text-[var(--foreground)]">
+          <p className="text-sm font-extrabold leading-tight text-[var(--foreground)]">
             {t('share_claim_label', 'Scoring claim')}
           </p>
-          <p className="truncate text-[11px] font-semibold leading-tight text-[var(--muted-foreground)]">
+          <p className="truncate text-sm font-semibold leading-tight text-[var(--muted-foreground)]">
             {claimHolderText(holder, currentUid, t)}
           </p>
         </div>
@@ -330,7 +330,7 @@ export function MatchScorersPanel({
                 'Scoring claim released',
               )
             }
-            className="btn-secondary shrink-0 text-[11px] !py-1.5 disabled:opacity-40"
+            className="btn-secondary shrink-0 text-sm !py-1.5 disabled:opacity-40"
           >
             {t('share_release_claim', 'Release claim')}
           </button>

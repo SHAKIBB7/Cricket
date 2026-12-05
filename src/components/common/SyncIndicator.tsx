@@ -238,7 +238,7 @@ export function SyncIndicator({ variant = 'full' }: SyncIndicatorProps) {
           ) : (
             <span className={`w-2 h-2 rounded-full shrink-0 ${current.dotColor}`} />
           )}
-          <span className="hidden sm:inline text-[11px] truncate" suppressHydrationWarning>{current.label}</span>
+          <span className="hidden sm:inline text-sm truncate" suppressHydrationWarning>{current.label}</span>
           {isUpdateAvailable && (
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-bounce ml-0.5" />
           )}
@@ -272,7 +272,7 @@ export function SyncIndicator({ variant = 'full' }: SyncIndicatorProps) {
             <button
               type="button"
               onClick={applyUpdate}
-              className="flex items-center justify-between w-full px-2 py-1 bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/30 text-emerald-700 dark:text-emerald-400 rounded-lg text-[11px] font-bold transition-all cursor-pointer"
+              className="flex items-center justify-between w-full px-2 py-1 bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/30 text-emerald-700 dark:text-emerald-400 rounded-lg text-sm font-bold transition-all cursor-pointer"
             >
               <span className="flex items-center gap-1">
                 <ArrowUpCircle className="w-3 h-3 text-emerald-500" />
@@ -281,7 +281,7 @@ export function SyncIndicator({ variant = 'full' }: SyncIndicatorProps) {
               <span className="underline">{t('sync_apply', 'Apply')}</span>
             </button>
             {onScoringRoute && (
-              <p className="px-1 text-[10px] leading-tight text-muted-foreground">
+              <p className="px-1 text-xs leading-tight text-muted-foreground">
                 {t('sync_applies_after_match', 'Applies after this match — your data is safe.')}
               </p>
             )}
@@ -383,7 +383,7 @@ export function SyncIndicator({ variant = 'full' }: SyncIndicatorProps) {
                 {lastSyncedAt && (
                   <div className="flex items-center justify-between p-2 rounded-lg bg-muted/50">
                     <span className="text-[var(--muted-foreground)]">{t('sync_last_acknowledged', 'Last Acknowledged:')}</span>
-                    <span className="text-[var(--foreground)] font-mono text-[11px]" suppressHydrationWarning>
+                    <span className="text-[var(--foreground)] font-mono text-sm" suppressHydrationWarning>
                       {lastSyncedAt.toLocaleTimeString()}
                     </span>
                   </div>
@@ -399,13 +399,13 @@ export function SyncIndicator({ variant = 'full' }: SyncIndicatorProps) {
                       {storageEstimate?.persisted ? t('sync_persisted', 'Persisted') : t('sync_best_effort', 'Best-Effort')}
                     </span>
                   </div>
-                  <div className="text-[11px] text-[var(--muted-foreground)]">
+                  <div className="text-sm text-[var(--muted-foreground)]">
                     {storageEstimate && storageEstimate.quotaMB > 0
                       ? `${storageEstimate.usageMB} ${t('sync_mb_used_of', 'MB used of')} ${storageEstimate.quotaMB} ${t('sync_mb_limit', 'MB limit')}`
                       : t('sync_storage_monitoring', 'Offline database active (monitoring quota)')}
                   </div>
                   {storageEstimate?.isLowSpace && (
-                    <div className="text-[11px] font-semibold text-amber-500">
+                    <div className="text-sm font-semibold text-amber-500">
                       {t('sync_low_space', 'Low storage space — consider exporting a backup.')}
                     </div>
                   )}
@@ -421,7 +421,7 @@ export function SyncIndicator({ variant = 'full' }: SyncIndicatorProps) {
                       {isOfflineReady ? t('sync_verified_ready', 'Verified & Ready') : isSetupInProgress ? `${offlineSetup.progress}%` : t('sync_incomplete', 'Incomplete')}
                     </span>
                   </div>
-                  <div className="text-[11px] text-[var(--muted-foreground)]">
+                  <div className="text-sm text-[var(--muted-foreground)]">
                     {isOfflineReady
                       ? t('sync_readiness_ready_desc', 'App shell, starter squads, and match engine are locally stored for offline use.')
                       : offlineSetup.message || t('sync_readiness_preparing_desc', 'Connecting to prepare offline resources.')}

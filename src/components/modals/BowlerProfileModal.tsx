@@ -447,7 +447,7 @@ function BowlerProfileModalContent({
        </button>
      </div>
      {validationError && (
-       <span className="text-[11px] font-semibold text-rose-400">
+       <span className="text-sm font-semibold text-rose-400">
          {validationError}
        </span>
      )}
@@ -581,7 +581,7 @@ function BowlerProfileModalContent({
  {ov.log.filter((t) => !isPenaltyToken(t)).map((token, ballIdx) => (
  <div
  key={ballIdx}
- className={`w-6 h-6 rounded-full flex items-center justify-center ${token.length > 3 ? 'text-[9px]' : token.length > 2 ? 'text-[10px]' : 'text-caption'} font-bold border ${getBallCircleStyle(
+ className={`w-6 h-6 rounded-full flex items-center justify-center ${token.length > 3 ? 'text-xs' : token.length > 2 ? 'text-xs' : 'text-caption'} font-bold border ${getBallCircleStyle(
  token
 )} shadow-xs`}
  title={`${t('modal_ball_word', 'Ball')} ${ballIdx + 1}: ${token}`}

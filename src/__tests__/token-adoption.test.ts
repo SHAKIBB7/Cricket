@@ -3,7 +3,7 @@
  *
  * Shared components must express semantic surface/text/border/primary
  * roles through the CSS-var design tokens in globals.css — the only way
- * all three themes (light / dark / sunlight) stay correct. The literal
+ * all themes (light / dark) stay correct. The literal
  * Tailwind pairs below were swept out; this test keeps them out.
  *
  * Exemptions (whole-file, deliberate designs — see TOKEN_ADOPTION_REPORT.md):
@@ -109,6 +109,123 @@ describe('token adoption in app pages (Phase 18 Batch 2)', () => {
       const src = fs.readFileSync(full, 'utf8');
       for (const pattern of PAGE_BANNED_PATTERNS) {
         if (src.includes(pattern)) violations.push(`${rel}: ${pattern}`);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+});
+
+/**
+ * Adoption pass guard (2026-12-05).
+ *
+ * Component/page/feature sources must size type and radius from the
+ * tailwind.config scales and take colours from the design tokens
+ * (globals.css vars / config channel colors) or, for JS/SVG value
+ * contexts, from src/lib/theme/palette-constants.ts.
+ *
+ * Allowlists (documented in ADOPTION_PASS_REPORT.md):
+ * - FONT_ALLOWLIST: sizes with no scale step within 1px at the mobile
+ *   reference width — sub-scale micro-labels (8/8.5px), between-step
+ *   values (17/20px), and the bespoke umpire/live big-type numerals
+ *   (23/24/26/31/88px; the semantic score tokens bundle weight/leading
+ *   changes, so they are not pure size snaps for those surfaces).
+ * - RADIUS_ALLOWLIST: radii between the sparse radius steps (the
+ *   config scale jumps 16 -> 24 -> pill; hero/sheet/chip radii of
+ *   10/14/18/20/22/26/28/30/32px have no step within 1px).
+ * - Pure white/black hexes (#fff/#ffffff/#000/#000000) are fixed
+ *   neutrals (SVG artwork strokes, on-danger label).
+ * - Numeric rgb/rgba literals are allowed only for the scrim/tint
+ *   channels white (255,255,255), black (0,0,0) and slate-900
+ *   (15,23,42) — the documented scrim / on-gradient tint keep-set —
+ *   and inside shadow-[...] arbitrary values (glow/elevation tints).
+ *
+ * Whole-file exemptions (deliberate fixed designs / non-UI sources):
+ * - modals/BatsmanProfileModal + BowlerProfileModal (as above).
+ * - app/layout.tsx: the pre-hydration bootstrap inlines token values
+ *   before globals.css can load — it is a token copy, kept in sync by
+ *   color-contrast-wcag.test.ts.
+ * - app/global-error.tsx: standalone crisis page; renders when the
+ *   app shell itself has failed, so it carries a self-contained palette.
+ * - app/live/[matchId]/opengraph-image.tsx and features/scoring/pdf +
+ *   features/scoring/share: generated-media renderers (share images,
+ *   print documents) whose palettes belong to the generated artifact.
+ */
+describe('adoption pass: arbitrary sizes and colour literals stay out', () => {
+  const SRC = process.cwd();
+  const SCAN_ROOTS: Array<[string, string]> = [
+    ['components', path.join(SRC, 'src', 'components')],
+    ['app', path.join(SRC, 'src', 'app')],
+    ['features', path.join(SRC, 'src', 'features')],
+  ];
+  const EXEMPT_FILES = new Set([
+    'components/modals/BatsmanProfileModal.tsx',
+    'components/modals/BowlerProfileModal.tsx',
+    'app/layout.tsx',
+    'app/global-error.tsx',
+    'app/live/[matchId]/opengraph-image.tsx',
+  ]);
+  const EXEMPT_PREFIXES = ['features/scoring/pdf/', 'features/scoring/share/'];
+  const FONT_ALLOWLIST = new Set(['8px', '8.5px', '17px', '20px', '23px', '24px', '26px', '31px', '88px']);
+  const RADIUS_ALLOWLIST = new Set(['10px', '14px', '18px', '20px', '22px', '26px', '28px', '30px', '32px']);
+  const NEUTRAL_HEXES = new Set(['#fff', '#ffffff', '#000', '#000000']);
+  const KEEP_CHANNELS = new Set(['255,255,255', '0,0,0', '15,23,42']);
+
+  function listSources(dir: string, base: string): Array<{ rel: string; full: string }> {
+    const out: Array<{ rel: string; full: string }> = [];
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      const rel = path.join(base, entry.name);
+      if (entry.isDirectory()) out.push(...listSources(full, rel));
+      else if (entry.name.endsWith('.tsx') || entry.name.endsWith('.ts')) out.push({ rel, full });
+    }
+    return out;
+  }
+
+  const files = SCAN_ROOTS.flatMap(([base, dir]) => listSources(dir, base)).filter(
+    ({ rel }) => !EXEMPT_FILES.has(rel) && !EXEMPT_PREFIXES.some((p) => rel.startsWith(p)),
+  );
+
+  it('finds the source tree to guard', () => {
+    expect(files.length).toBeGreaterThan(100);
+  });
+
+  it('no arbitrary font sizes outside the allowlist', () => {
+    const violations: string[] = [];
+    for (const { rel, full } of files) {
+      const src = fs.readFileSync(full, 'utf8');
+      for (const m of src.matchAll(/text-\[(\d+(?:\.\d+)?px)\]/g)) {
+        if (!FONT_ALLOWLIST.has(m[1])) violations.push(`${rel}: text-[${m[1]}]`);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it('no arbitrary radii outside the allowlist', () => {
+    const violations: string[] = [];
+    for (const { rel, full } of files) {
+      const src = fs.readFileSync(full, 'utf8');
+      for (const m of src.matchAll(/rounded(?:-(?:t|b|l|r|tl|tr|bl|br|s|e))?-\[(\d+(?:\.\d+)?px)\]/g)) {
+        if (!RADIUS_ALLOWLIST.has(m[1])) violations.push(`${rel}: rounded-[${m[1]}]`);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it('no colour literals outside tokens / palette-constants', () => {
+    const violations: string[] = [];
+    for (const { rel, full } of files) {
+      const raw = fs.readFileSync(full, 'utf8');
+      // Glow/elevation shadow tints are a documented keep-set.
+      const src = raw.replace(/shadow-\[[^\]]*\]/g, '');
+      for (const m of src.matchAll(/#[0-9a-fA-F]{3,8}\b/g)) {
+        if (!NEUTRAL_HEXES.has(m[0].toLowerCase())) violations.push(`${rel}: hex ${m[0]}`);
+      }
+      for (const m of src.matchAll(/rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/g)) {
+        const channels = `${m[1]},${m[2]},${m[3]}`;
+        if (!KEEP_CHANNELS.has(channels)) violations.push(`${rel}: rgb literal ${channels}`);
+      }
+      for (const m of src.matchAll(/hsla?\(\s*\d/g)) {
+        violations.push(`${rel}: hsl literal ${m[0]}`);
       }
     }
     expect(violations).toEqual([]);

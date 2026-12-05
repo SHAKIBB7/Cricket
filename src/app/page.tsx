@@ -1,7 +1,7 @@
 'use client';
 
 import { teamDisplayName } from '@/lib/teamDisplayName';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -23,12 +23,7 @@ import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
 import { MediaReveal, RevealImg } from '@/components/motion/MediaReveal';
 import { preloadImages } from '@/lib/preload-images';
 import { LiveNowSection } from '@/components/live/LiveNowSection';
-import { QuickStartCard } from '@/components/home/QuickStartCard';
-
-/** Wave U2 (#13): local flag for the first-run Quick Start card —
- *  same `csp_*_v1` localStorage pattern as the grounds heal flag.
- *  (Module-local: page files may not export arbitrary constants.) */
-const QUICKSTART_DISMISSED_KEY = 'csp_quickstart_dismissed_v1';
+import { BROADCAST_GREEN } from '@/lib/theme/palette-constants';
 
 const StadiumLottieAnimation = dynamic(
   () =>
@@ -56,30 +51,6 @@ export default function HomePage() {
   const [teamCount, setTeamCount] = useState<number>(0);
   const [tournamentCount, setTournamentCount] = useState<number>(0);
   const [isDashboardLoading, setIsDashboardLoading] = useState(true);
-  // Wave U2 (#13): Quick Start dismissal — read from localStorage
-  // in an effect only (never during render), so the first paint
-  // matches the server exactly; the card additionally gates on
-  // the finished load, so it cannot flash for existing users.
-  const [quickStartDismissed, setQuickStartDismissed] = useState(false);
-
-  useEffect(() => {
-    try {
-      if (window.localStorage.getItem(QUICKSTART_DISMISSED_KEY)) {
-        setQuickStartDismissed(true);
-      }
-    } catch {
-      // Storage unavailable — the card simply stays available.
-    }
-  }, []);
-
-  const dismissQuickStart = useCallback(() => {
-    setQuickStartDismissed(true);
-    try {
-      window.localStorage.setItem(QUICKSTART_DISMISSED_KEY, '1');
-    } catch {
-      // Best-effort persistence; the in-memory dismissal stands.
-    }
-  }, []);
   // Motion system (TAIMUR, 2026-11-11): fast dashboard loads render
   // plainly; slow ones show skeletons past 150ms and arm a one-shot
   // staggered scale-in reveal for the loaded sections.
@@ -190,14 +161,14 @@ export default function HomePage() {
             <div className="flex items-center gap-3.5 sm:gap-4 min-w-0 w-full sm:w-auto text-left">
               <div className="bg-slate-900/80 border border-emerald-500/30 rounded-2xl p-1.5 shrink-0 flex items-center justify-center shadow-md shadow-emerald-500/10">
                 <MediaReveal ready={stadiumReady} poster="/assets/illustrations/stadium_poster.png" fadeOnly className="h-12 w-12 shrink-0">
-                  <StadiumLottieAnimation size="tile" accentColor="#34C759" onReady={() => setStadiumReady(true)} />
+                  <StadiumLottieAnimation size="tile" accentColor={BROADCAST_GREEN} onReady={() => setStadiumReady(true)} />
                 </MediaReveal>
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="flex relative h-2 w-2">
-                    <span className="animate-ping absolute inline-flex bg-[#34C759] opacity-75 rounded-full h-full w-full" />
-                    <span className="relative inline-flex bg-[#34C759] rounded-full h-2 w-2" />
+                    <span className="animate-ping absolute inline-flex bg-broadcast-green opacity-75 rounded-full h-full w-full" />
+                    <span className="relative inline-flex bg-broadcast-green rounded-full h-2 w-2" />
                   </span>
                   <span className="font-extrabold uppercase tracking-wider text-caption text-emerald-400">
                     {t('home_live_arena', 'Live Match Arena')} • Cric Scorer Pro
@@ -305,17 +276,6 @@ export default function HomePage() {
           </RevealItem>
         </RevealGroup>
       ) : null}
-
-      {/* ── QUICK START (Wave U2, audit #13) ──
-          First-run onboarding: shown only once the dashboard has
-          loaded with ZERO matches on this device and the user has
-          not dismissed it. Gating on the finished load (not just
-          the zero count, which is also the pre-load value) keeps
-          the card from ever flashing for an existing user; once
-          the user has a match it never returns. */}
-      {!isDashboardLoading && totalMatches === 0 && !quickStartDismissed && (
-        <QuickStartCard onDismiss={dismissQuickStart} />
-      )}
 
       {/* ── HERO ACTION CARDS ── */}
         <RevealGroup active={reveal} className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">

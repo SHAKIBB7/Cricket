@@ -37,7 +37,7 @@ function StatTable({ rows }: { rows: { label: string; value: string }[] }) {
     <div className="grid grid-cols-2 sm:grid-cols-3 gap-px bg-[var(--border)] rounded-xl overflow-hidden border border-[var(--border)]">
       {rows.map((r) => (
         <div key={r.label} className="bg-[var(--card)] px-3 py-2.5">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">
+          <p className="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">
             {r.label}
           </p>
           <p className="text-body font-black text-[var(--foreground)] num-font">
@@ -364,7 +364,7 @@ export default function PlayerProfilePage() {
                 <span className="font-bold text-body-sm text-[var(--foreground)] truncate">
                   {app.teamFor} vs {app.teamAgainst}
                 </span>
-                <span className="text-[10px] font-bold text-[var(--muted-foreground)] shrink-0">
+                <span className="text-xs font-bold text-[var(--muted-foreground)] shrink-0">
                   {app.createdAt
                     ? new Date(app.createdAt).toLocaleDateString()
                     : ''}

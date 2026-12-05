@@ -37,11 +37,11 @@ export const MatchProgressBar = React.memo(function MatchProgressBar({
       <div className="flex items-center justify-between text-xs font-bold leading-tight select-none">
         {/* Left: INNINGS PROGRESS and immediately to its right: OVER 0.5 / 5 Ov */}
         <div className="flex items-center gap-2.5 sm:gap-4 truncate">
-          <span className="text-white/85 uppercase tracking-wider text-[11px] sm:text-xs font-extrabold">
+          <span className="text-white/85 uppercase tracking-wider text-sm sm:text-xs font-extrabold">
             {t('mp_innings_progress', 'INNINGS PROGRESS')}
           </span>
-          <div className="inline-flex items-center gap-1 num-font text-white text-[11px] sm:text-xs font-bold [font-variant-numeric:tabular-nums]">
-            <span className="text-white/90 uppercase text-[10px] sm:text-xs tracking-wider">
+          <div className="inline-flex items-center gap-1 num-font text-white text-sm sm:text-xs font-bold [font-variant-numeric:tabular-nums]">
+            <span className="text-white/90 uppercase text-xs sm:text-xs tracking-wider">
               {t('sb_over', 'OVER')}
             </span>
             <span className="font-extrabold text-white">
@@ -52,7 +52,7 @@ export const MatchProgressBar = React.memo(function MatchProgressBar({
 
         {/* Right: Actual Innings Completion Percentage (No duplicate CRR / Proj) */}
         <div className="flex items-center gap-1 num-font text-right shrink-0 [font-variant-numeric:tabular-nums]">
-          <span className="text-emerald-300 font-extrabold text-[11px] sm:text-xs">
+          <span className="text-emerald-300 font-extrabold text-sm sm:text-xs">
             <MotionNumber value={Math.round(percentage)} />%
           </span>
         </div>
@@ -68,7 +68,7 @@ export const MatchProgressBar = React.memo(function MatchProgressBar({
         aria-label={`${t('mp_progress_pre', 'Innings progress:')} ${Math.round(percentage)}%`}
       >
         <motion.div
-          className="h-full rounded-full bg-gradient-to-r from-emerald-500 via-emerald-400 to-[#00E575] shadow-[0_0_10px_rgba(52,211,153,0.5)] transition-colors"
+          className="h-full rounded-full bg-gradient-to-r from-emerald-500 via-emerald-400 to-broadcast-bright shadow-[0_0_10px_rgba(52,211,153,0.5)] transition-colors"
           initial={false}
           animate={{
             width: `${percentage}%`,

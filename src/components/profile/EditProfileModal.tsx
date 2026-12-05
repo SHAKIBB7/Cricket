@@ -274,7 +274,7 @@ export function EditProfileModal({
                 <h3 className="font-semibold text-body-small text-[var(--foreground)]">
                   {t('avatar_selection', 'Profile Picture / Avatar')}
                 </h3>
-                <p className="text-[12px] text-[var(--muted-foreground)] mt-0.5">
+                <p className="text-base text-[var(--muted-foreground)] mt-0.5">
                   {t('profile_avatar_upload_hint', 'Upload an image (PNG, JPG, WebP up to 2MB) or pick a cricket preset below.')}
                 </p>
               </div>
@@ -355,7 +355,7 @@ export function EditProfileModal({
               <label htmlFor="modal-display-name" className="font-semibold text-[var(--foreground)]">
                 {t('edit_name', 'Display Name')}
               </label>
-              <span className={`text-[11px] font-mono ${nameInput.length > 50 ? 'text-red-500 font-bold' : 'text-[var(--muted-foreground)]'}`}>
+              <span className={`text-sm font-mono ${nameInput.length > 50 ? 'text-red-500 font-bold' : 'text-[var(--muted-foreground)]'}`}>
                 {nameInput.length} / 50
               </span>
             </div>
@@ -373,7 +373,7 @@ export function EditProfileModal({
               placeholder={t('profile_display_name_placeholder', 'Enter your cricket display name')}
               className="bg-[var(--card)] border border-[var(--border)] focus:border-emerald-500 focus-visible:ring-2 focus-visible:ring-emerald-500/20 px-3.5 py-2.5 rounded-xl text-body-small outline-none w-full text-[var(--foreground)] transition-all font-medium shadow-inset"
             />
-            <p className="text-[11px] text-[var(--muted-foreground)]">
+            <p className="text-sm text-[var(--muted-foreground)]">
               {t('profile_display_name_hint', 'This name is shown across your match scorecards, PDF match reports, and tournaments.')}
             </p>
           </div>

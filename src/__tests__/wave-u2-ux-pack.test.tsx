@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 /**
  * Wave U2 (audit fix-all, 2026-12-05) — UX pack part 2:
- *  - #13 onboarding + help: the Home Quick Start card (renders its
- *    three deep-linked steps, dismisses via the callback) and the
- *    /help page (all seven concept sections render); the Home gate
- *    itself is source-pinned (Home is never mounted by any suite —
- *    same approach as U1's center/score pins).
+ *  - #13 help: the /help page (all seven concept sections render)
+ *    and the Profile → /help link are pinned below. The Home Quick
+ *    Start card shipped with this wave was REMOVED on 2026-12-05
+ *    at TAIMUR's order; its absence from Home is source-pinned
+ *    instead (Home is never mounted by any suite — same approach
+ *    as U1's center/score pins).
  *  - #17 touch targets: OverBallButton renders 44px-class targets
  *    (h-11 + w-11 / min-w-11) in static markup; the score-header
  *    theme chip pin lives in the score-client source assertions.
@@ -27,7 +28,6 @@ import { act } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { LanguageProvider } from '../context/LanguageContext';
 import { TRANSLATIONS } from '../i18n';
-import { QuickStartCard } from '../components/home/QuickStartCard';
 import HelpPage from '../app/help/page';
 import { OverBallButton } from '../components/scoring/OverBallButton';
 import {
@@ -182,7 +182,7 @@ describe('Wave U2 #17 — OverBallButton 44px targets', () => {
   });
 });
 
-describe('Wave U2 #13 — Quick Start card + Help page', () => {
+describe('Wave U2 #13 — Help page (Quick Start card removed 2026-12-05)', () => {
   let container: HTMLDivElement;
   let root: Root;
 
@@ -197,32 +197,6 @@ describe('Wave U2 #13 — Quick Start card + Help page', () => {
       root.unmount();
     });
     container.remove();
-  });
-
-  it('renders the three deep-linked steps and the dismiss control', async () => {
-    const onDismiss = vi.fn();
-    await act(async () => {
-      root.render(
-        <LanguageProvider>
-          <QuickStartCard onDismiss={onDismiss} />
-        </LanguageProvider>
-      );
-    });
-    const text = container.textContent ?? '';
-    expect(text).toContain('Quick Start');
-    expect(text).toContain('Create your teams');
-    expect(text).toContain('Start a match');
-    expect(text).toContain('Score ball by ball');
-    const hrefs = Array.from(container.querySelectorAll('a')).map((a) => a.getAttribute('href'));
-    expect(hrefs).toContain('/teams');
-    expect(hrefs).toContain('/matches/new');
-    expect(hrefs).toContain('/help');
-    const dismiss = container.querySelector('button[aria-label="Dismiss quick start"]');
-    expect(dismiss).not.toBeNull();
-    await act(async () => {
-      dismiss!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    });
-    expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 
   it('renders all seven help sections with their headings', async () => {
@@ -246,11 +220,13 @@ describe('Wave U2 #13 — Quick Start card + Help page', () => {
     expect(text).toContain('Push notifications & following a team');
   });
 
-  it('pins the Home gate: zero matches + loaded + not dismissed', () => {
+  it('pins the Quick Start card ABSENCE from Home (removed at TAIMUR’s order)', () => {
     const home = readSrc('src/app/page.tsx');
-    expect(home).toContain('totalMatches === 0 && !quickStartDismissed');
-    expect(home).toContain("QUICKSTART_DISMISSED_KEY = 'csp_quickstart_dismissed_v1'");
-    expect(home).toContain('<QuickStartCard onDismiss={dismissQuickStart} />');
+    expect(home).not.toContain('QuickStartCard');
+    expect(home).not.toContain('QUICKSTART_DISMISSED_KEY');
+    expect(home).not.toContain('quickStartDismissed');
+    expect(home).not.toContain('home-quickstart-card');
+    expect(fs.existsSync(path.join(process.cwd(), 'src/components/home/QuickStartCard.tsx'))).toBe(false);
   });
 
   it('pins the Profile → /help link', () => {
@@ -261,7 +237,7 @@ describe('Wave U2 #13 — Quick Start card + Help page', () => {
 });
 
 describe('Wave U2 #16 — catalogue coverage', () => {
-  const PREFIXES = ['quickstart_', 'help_', 'score_kbd_', 'profile_', 'modal_', 'center_', 'score_', 'grounds_'];
+  const PREFIXES = ['help_', 'score_kbd_', 'profile_', 'modal_', 'center_', 'score_', 'grounds_'];
   const EXACT = ['score_keyboard_shortcuts', 'live_wicket_word', 'analytics_head_to_head_match'];
 
   it('every Wave U2 key exists in both dictionaries with non-empty BN', () => {

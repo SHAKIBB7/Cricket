@@ -340,7 +340,7 @@ export function PdfLoadingOverlay({
                     <div className="flex flex-col min-w-0 flex-1">
                       <span className="truncate">{t(stepItem.labelKey, stepItem.labelFallback)}</span>
                       {isActive && (
-                        <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium animate-pulse motion-reduce:animate-none">
+                        <span className="text-xs text-emerald-600 dark:text-emerald-400 font-medium animate-pulse motion-reduce:animate-none">
                           {t(stepItem.actionKey, stepItem.actionFallback)}
                         </span>
                       )}

@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { useLanguage } from '@/context/LanguageContext';
+import { CHESS_CONIC_GRADIENT } from '@/lib/theme/palette-constants';
 
 export interface TargetChessModeButtonProps {
   isActive: boolean;
@@ -17,7 +18,7 @@ export function TargetChessModeButton({
   const { t } = useLanguage();
   // Multicolor AI liquid gradient spectrum (Cyan -> Blue -> Purple/Violet -> Magenta/Pink -> Stadium Emerald -> Cyan)
   const aiMulticolorGradient =
-    'conic-gradient(from 0deg, #06b6d4 0%, #3b82f6 18%, #8b5cf6 36%, #ec4899 54%, #10b981 74%, #06b6d4 100%)';
+    CHESS_CONIC_GRADIENT;
 
   return (
     <div
@@ -61,10 +62,10 @@ export function TargetChessModeButton({
           onClick={onToggle}
           aria-pressed={isActive}
           title={t('chess_toggle', 'Toggle Target Chess Mode')}
-          className={`relative z-10 flex items-center justify-center gap-1.5 px-3 py-1 sm:px-3.5 sm:py-1 rounded-full font-bold text-[11px] sm:text-xs select-none transition-all duration-200 active:scale-[0.98] ${
+          className={`relative z-10 flex items-center justify-center gap-1.5 px-3 py-1 sm:px-3.5 sm:py-1 rounded-full font-bold text-sm sm:text-xs select-none transition-all duration-200 active:scale-[0.98] ${
             isActive
-              ? 'bg-gradient-to-r from-emerald-100/90 via-teal-100/80 to-emerald-100/90 dark:from-[#0d2a1d]/90 dark:via-[#103425]/85 dark:to-[#0d2a1d]/90 text-emerald-950 dark:text-emerald-100 border border-emerald-400/50 shadow-elev1'
-              : 'bg-gradient-to-r from-emerald-50/90 via-teal-50/80 to-slate-100/90 dark:from-[#0d1e17]/90 dark:via-[#0e241c]/85 dark:to-[#0f1d24]/90 text-slate-800 dark:text-emerald-100 hover:text-emerald-950 dark:hover:text-emerald-50 border border-emerald-500/20 dark:border-emerald-500/30'
+              ? 'bg-gradient-to-r from-emerald-100/90 via-teal-100/80 to-emerald-100/90 dark:from-well-3/90 dark:via-well-1/85 dark:to-well-3/90 text-emerald-950 dark:text-emerald-100 border border-emerald-400/50 shadow-elev1'
+              : 'bg-gradient-to-r from-emerald-50/90 via-teal-50/80 to-slate-100/90 dark:from-well-7/90 dark:via-well-4/85 dark:to-well-6/90 text-slate-800 dark:text-emerald-100 hover:text-emerald-950 dark:hover:text-emerald-50 border border-emerald-500/20 dark:border-emerald-500/30'
           }`}
         >
           <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-500 via-purple-500 to-pink-500 font-black text-xs leading-none select-none">
@@ -72,7 +73,7 @@ export function TargetChessModeButton({
           </span>
           <span className="tracking-tight whitespace-nowrap">{t('chess_mode', 'Target Chess Mode')}</span>
           {isActive && (
-            <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] uppercase tracking-wider font-black bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-400/40 leading-none">
+            <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-full text-xs uppercase tracking-wider font-black bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-400/40 leading-none">
               {t('chess_active', 'Active')}
             </span>
           )}

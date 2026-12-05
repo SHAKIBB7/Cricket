@@ -14,7 +14,7 @@ const src = fs.readFileSync(path.resolve(__dirname, '../app/tournaments/page.tsx
 
 describe('Tournaments Matchday Trophy card', () => {
   it('renders the navy band with the gold trophy medallion', () => {
-    expect(src).toContain('bg-[#181868]');
+    expect(src).toContain('bg-tourney-navy');
     expect(src).toContain('border-amber-400/70');
     expect(src).toContain('text-amber-400');
   });
@@ -22,7 +22,7 @@ describe('Tournaments Matchday Trophy card', () => {
   it('shows a localised short format pill on the band', () => {
     expect(src).toContain("tr('tournaments_format_league_short', 'League')");
     expect(src).toContain("tr('tournaments_format_knockout_short', 'Knockout')");
-    expect(src).toContain('bg-[#e8b850] text-[#181868]');
+    expect(src).toContain('bg-tourney-gold text-tourney-navy');
   });
 
   it('keeps delete on the band with its confirm flow handler', () => {
@@ -46,7 +46,7 @@ describe('Tournaments Matchday Trophy card', () => {
   });
 
   it('a champion replaces progress with the gold band', () => {
-    expect(src).toContain('bg-[#e8b850] flex items-center gap-2.5 px-4 py-2.5 mt-auto');
+    expect(src).toContain('bg-tourney-gold flex items-center gap-2.5 px-4 py-2.5 mt-auto');
     expect(src).toContain("tr('tournaments_champion', 'Champion')");
     expect(src).toContain('{t.champion}');
   });

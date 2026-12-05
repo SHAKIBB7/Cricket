@@ -299,7 +299,7 @@ export function GoogleDriveBackupSection({
           className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-caption text-red-600 dark:text-red-400 flex items-start gap-2"
         >
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-          <div className="flex-1 text-[12px] leading-relaxed">{errorNotice}</div>
+          <div className="flex-1 text-base leading-relaxed">{errorNotice}</div>
           <button
             type="button"
             onClick={() => setErrorNotice(null)}
@@ -318,7 +318,7 @@ export function GoogleDriveBackupSection({
           data-testid="backup-now-button"
           onClick={handleCreateBackup}
           disabled={isBackingUp || isRestoringId !== null}
-          className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50 text-white font-semibold text-[13px] inline-flex items-center gap-2 transition-colors shadow-elev2"
+          className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50 text-white font-semibold text-md inline-flex items-center gap-2 transition-colors shadow-elev2"
         >
           {isBackingUp ? (
             <>
@@ -338,7 +338,7 @@ export function GoogleDriveBackupSection({
           data-testid="refresh-backups-button"
           onClick={handleListBackups}
           disabled={isLoadingBackups || isBackingUp}
-          className="px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--muted)] text-[var(--foreground)] text-[13px] font-medium inline-flex items-center gap-1.5 transition-colors"
+          className="px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--muted)] text-[var(--foreground)] text-md font-medium inline-flex items-center gap-1.5 transition-colors"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isLoadingBackups ? 'animate-spin' : ''}`} />
           <span>{backups.length > 0 ? t('gd_refresh_archives', 'Refresh Archives') : t('gd_view_archives', 'View Drive Archives')}</span>
@@ -349,11 +349,11 @@ export function GoogleDriveBackupSection({
       {backups.length > 0 ? (
         <div data-testid="backups-list" className="space-y-2 pt-2 border-t border-[var(--border)]">
           <div className="flex items-center justify-between text-caption text-[var(--muted-foreground)] px-1">
-            <span className="font-semibold text-[12px] text-[var(--foreground)]">
+            <span className="font-semibold text-base text-[var(--foreground)]">
               {t('gd_available_snapshots', 'Available Drive Snapshots')} ({backups.length})
             </span>
             {lastBackupTime && (
-              <span className="text-[11px]">{t('gd_latest', 'Latest:')} {formatDate(lastBackupTime)}</span>
+              <span className="text-sm">{t('gd_latest', 'Latest:')} {formatDate(lastBackupTime)}</span>
             )}
           </div>
 
@@ -367,11 +367,11 @@ export function GoogleDriveBackupSection({
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <FileText className="w-4 h-4 text-blue-500 shrink-0" />
-                    <p className="font-semibold text-[12.5px] text-[var(--foreground)] truncate">
+                    <p className="font-semibold text-md text-[var(--foreground)] truncate">
                       {file.name}
                     </p>
                   </div>
-                  <div className="flex items-center gap-3 text-[11px] text-[var(--muted-foreground)] mt-1 ml-6">
+                  <div className="flex items-center gap-3 text-sm text-[var(--muted-foreground)] mt-1 ml-6">
                     <span className="inline-flex items-center gap-1">
                       <Calendar className="w-3 h-3 text-[var(--muted-foreground)]" />
                       {formatDate(file.createdTime)}
@@ -388,7 +388,7 @@ export function GoogleDriveBackupSection({
                     data-testid={`restore-backup-button-${file.id}`}
                     onClick={() => setSelectedBackupForRestore(file)}
                     disabled={isRestoringId !== null || isDeletingId === file.id}
-                    className="px-2.5 py-1.5 rounded-lg border border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 text-[12px] font-semibold inline-flex items-center gap-1 transition-colors disabled:opacity-50"
+                    className="px-2.5 py-1.5 rounded-lg border border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 text-base font-semibold inline-flex items-center gap-1 transition-colors disabled:opacity-50"
                   >
                     {isRestoringId === file.id ? (
                       <>
@@ -425,11 +425,11 @@ export function GoogleDriveBackupSection({
         </div>
       ) : (
         <div className="bg-muted/20 rounded-xl p-3 border border-[var(--border)] text-caption text-[var(--muted-foreground)] space-y-1">
-          <p className="font-medium text-[var(--foreground)] text-[12px] flex items-center gap-1.5">
+          <p className="font-medium text-[var(--foreground)] text-base flex items-center gap-1.5">
             <ShieldCheck className="w-4 h-4 text-blue-500 shrink-0" />
             <span>{t('gd_recovery_title', 'Disaster Recovery & Independent Snapshot Archive')}</span>
           </p>
-          <p className="text-[11.5px] leading-relaxed">
+          <p className="text-sm leading-relaxed">
             {t('gd_recovery_desc', 'Google Drive backups are self-contained JSON archives stored directly in your Google Drive under least-privilege permissions. You can restore your complete database on any device or browser even without server connectivity.')}
           </p>
         </div>
@@ -460,10 +460,10 @@ export function GoogleDriveBackupSection({
             </div>
 
             <div className="space-y-3 text-caption text-[var(--muted-foreground)]">
-              <p className="text-[12.5px] text-[var(--foreground)] font-medium">
+              <p className="text-md text-[var(--foreground)] font-medium">
                 {t('gd_restore_snapshot_label', 'Restore snapshot:')} <span className="font-semibold">{selectedBackupForRestore.name}</span>
               </p>
-              <p className="text-[12px] leading-relaxed">
+              <p className="text-base leading-relaxed">
                 {t('fb_choose_restore', 'Choose how you want to restore this archive into your local IndexedDB storage:')}
               </p>
 
@@ -485,10 +485,10 @@ export function GoogleDriveBackupSection({
                     className="mt-0.5 text-blue-600 focus-visible:ring-blue-500"
                   />
                   <div>
-                    <span className="font-bold text-[12.5px] text-[var(--foreground)] block">
+                    <span className="font-bold text-md text-[var(--foreground)] block">
                       {t('fb_merge_title', 'Merge with Local Data (Recommended)')}
                     </span>
-                    <span className="text-[11.5px] text-[var(--muted-foreground)]">
+                    <span className="text-sm text-[var(--muted-foreground)]">
                       {t('gd_merge_desc', 'Upserts matches, squads, and tournaments from the backup without deleting newer local records.')}
                     </span>
                   </div>
@@ -510,10 +510,10 @@ export function GoogleDriveBackupSection({
                     className="mt-0.5 text-amber-600 focus-visible:ring-amber-500"
                   />
                   <div>
-                    <span className="font-bold text-[12.5px] text-amber-600 dark:text-amber-400 block">
+                    <span className="font-bold text-md text-amber-600 dark:text-amber-400 block">
                       {t('fb_replace_title', 'Replace Local Data Completely')}
                     </span>
-                    <span className="text-[11.5px] text-[var(--muted-foreground)]">
+                    <span className="text-sm text-[var(--muted-foreground)]">
                       {t('gd_replace_desc', 'Clears current local database tables and replaces them entirely with the exact snapshot from this backup.')}
                     </span>
                   </div>
@@ -527,7 +527,7 @@ export function GoogleDriveBackupSection({
                 type="button"
                 onClick={() => setSelectedBackupForRestore(null)}
                 disabled={isRestoringId !== null}
-                className="px-3.5 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--muted)] text-[var(--foreground)] text-[12.5px] font-medium transition-colors"
+                className="px-3.5 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--muted)] text-[var(--foreground)] text-md font-medium transition-colors"
               >
                 {t('cancel', 'Cancel')}
               </button>
@@ -536,7 +536,7 @@ export function GoogleDriveBackupSection({
                 data-testid="confirm-restore-button"
                 onClick={handleConfirmRestore}
                 disabled={isRestoringId !== null}
-                className="px-4 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-[12.5px] inline-flex items-center gap-1.5 transition-colors shadow-elev2 disabled:opacity-50"
+                className="px-4 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-md inline-flex items-center gap-1.5 transition-colors shadow-elev2 disabled:opacity-50"
               >
                 {isRestoringId ? (
                   <>

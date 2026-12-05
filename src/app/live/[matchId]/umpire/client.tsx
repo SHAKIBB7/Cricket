@@ -10,8 +10,8 @@
  * remaining, the pair at the crease, the bowler, this over's
  * balls, win% and the DLS par. No tabs, no commentary, no graphs.
  *
- * Design: the broadcast page's deep-green header zone (#0B3D2E →
- * #065F46, emerald #34D399 score) stretched to the full screen —
+ * Design: the broadcast page's deep-green header zone (brand-925 →
+ * brand-900, emerald brand-400 score) stretched to the full screen —
  * the deliberate dark "broadcast" surface, like the profile modals.
  *
  * Data notes: innings-1 balls remaining needs the match's over
@@ -47,10 +47,10 @@ function totalOversFromFormat(formatLabel: string): number | null {
  * emerald, 6 = solid emerald, W = solid red. */
 function bigChipClass(token: string): string {
   let tone = 'border-white/40 bg-white text-slate-800';
-  if (token === 'W') tone = 'border-transparent bg-[#DC2626] text-white';
-  else if (token === '4') tone = 'border-transparent bg-[#047857] text-white';
-  else if (token === '6') tone = 'border-transparent bg-[#059669] text-white';
-  return `flex h-11 w-11 flex-none items-center justify-center rounded-full border-2 text-[15px] font-extrabold ${tone}`;
+  if (token === 'W') tone = 'border-transparent bg-live-wicket text-white';
+  else if (token === '4') tone = 'border-transparent bg-brand-800 text-white';
+  else if (token === '6') tone = 'border-transparent bg-brand-600 text-white';
+  return `flex h-11 w-11 flex-none items-center justify-center rounded-full border-2 text-xl font-extrabold ${tone}`;
 }
 
 function BigBallTokens({ tokens, padToSix = false }: { tokens: string[]; padToSix?: boolean }) {
@@ -77,8 +77,8 @@ function BigBallTokens({ tokens, padToSix = false }: { tokens: string[]; padToSi
 function BigStat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-2xl bg-white/10 px-4 py-3">
-      <p className="text-[40px] font-black leading-none tabular-nums text-white">{value}</p>
-      <p className="mt-1.5 text-[12px] font-bold uppercase tracking-[0.08em] text-emerald-100/70">
+      <p className="text-6xl font-black leading-none tabular-nums text-white">{value}</p>
+      <p className="mt-1.5 text-base font-bold uppercase tracking-[0.08em] text-emerald-100/70">
         {label}
       </p>
     </div>
@@ -110,7 +110,7 @@ export default function UmpireMatchPage() {
   }, []);
 
   const shell = (children: React.ReactNode) => (
-    <div className="min-h-screen bg-gradient-to-b from-[#0B3D2E] to-[#065F46] text-white">
+    <div className="min-h-screen bg-gradient-to-b from-brand-925 to-brand-900 text-white">
       <div className="mx-auto flex min-h-screen w-full max-w-2xl flex-col px-5 py-4">{children}</div>
     </div>
   );
@@ -136,7 +136,7 @@ export default function UmpireMatchPage() {
         </p>
         <Link
           href={`/live/${matchId}`}
-          className="mt-1 rounded-full bg-[#1B7A4E] px-4 py-2 text-sm font-bold text-white active:scale-95"
+          className="mt-1 rounded-full bg-brand-700 px-4 py-2 text-sm font-bold text-white active:scale-95"
         >
           {t('live_umpire_full_view', 'Full live view')}
         </Link>
@@ -168,7 +168,7 @@ export default function UmpireMatchPage() {
       <div className="text-right">
         {isLive ? (
           <p className="flex items-center justify-end gap-2 text-sm font-black tracking-[0.14em]">
-            <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#34D399]" />
+            <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-brand-400" />
             LIVE
           </p>
         ) : (
@@ -177,7 +177,7 @@ export default function UmpireMatchPage() {
           </p>
         )}
         {(doc.updatedAtMs ?? 0) > 0 && (
-          <p className="mt-0.5 text-[11px] font-semibold text-emerald-100/50">
+          <p className="mt-0.5 text-sm font-semibold text-emerald-100/50">
             {t('score_live_last_published', 'Last published')}{' '}
             {new Date(doc.updatedAtMs).toLocaleTimeString([], {
               hour: '2-digit',
@@ -192,10 +192,10 @@ export default function UmpireMatchPage() {
 
   const titleBlock = (
     <div className="mt-3">
-      <p className="text-[12px] font-black uppercase tracking-[0.22em] text-[#34D399]">
+      <p className="text-base font-black uppercase tracking-[0.22em] text-brand-400">
         {t('live_umpire_title', 'Umpire View')}
       </p>
-      <p className="mt-1 truncate text-[15px] font-bold text-emerald-50/90">
+      <p className="mt-1 truncate text-xl font-bold text-emerald-50/90">
         {doc.teamA} vs {doc.teamB} · {doc.formatLabel}
       </p>
     </div>
@@ -210,7 +210,7 @@ export default function UmpireMatchPage() {
         {header}
         {titleBlock}
         <div className="flex flex-1 flex-col justify-center py-8">
-          <p className="text-[34px] font-black leading-tight">
+          <p className="text-5xl font-black leading-tight">
             {doc.resultText ?? doc.statusLine}
           </p>
           <div className="mt-6 space-y-3">
@@ -219,10 +219,10 @@ export default function UmpireMatchPage() {
                 key={inn.inningsNumber}
                 className="flex items-baseline justify-between rounded-2xl bg-white/10 px-4 py-3"
               >
-                <span className="truncate text-[19px] font-extrabold uppercase">{inn.team}</span>
+                <span className="truncate text-2xl font-extrabold uppercase">{inn.team}</span>
                 <span className="text-[24px] font-black tabular-nums">
                   {inn.runs}/{inn.wickets}{' '}
-                  <span className="text-[16px] font-bold text-emerald-100/70">
+                  <span className="text-xl font-bold text-emerald-100/70">
                     ({inn.oversText} ov)
                   </span>
                 </span>
@@ -288,10 +288,10 @@ export default function UmpireMatchPage() {
         <p className="truncate text-[24px] font-extrabold uppercase tracking-wide">
           {cur.battingTeam}
         </p>
-        <p className="text-[88px] font-black leading-none tabular-nums text-[#34D399]">
+        <p className="text-[88px] font-black leading-none tabular-nums text-brand-400">
           {cur.runs}/{cur.wickets}
         </p>
-        <p className="mt-1 text-[28px] font-bold tabular-nums text-emerald-50">
+        <p className="mt-1 text-4xl font-bold tabular-nums text-emerald-50">
           {cur.oversText} ov{totalOvers != null ? ` / ${totalOvers}` : ''}
         </p>
       </div>
@@ -340,24 +340,24 @@ export default function UmpireMatchPage() {
         <div className="mt-5">
           <div className="flex items-end justify-between gap-3">
             <p className="min-w-0">
-              <span className="block truncate text-[12px] font-bold uppercase tracking-[0.06em] text-emerald-100/70">
+              <span className="block truncate text-base font-bold uppercase tracking-[0.06em] text-emerald-100/70">
                 {cur.battingTeam}
               </span>
               <span className="text-[26px] font-black leading-none">{cur.winPct}%</span>
             </p>
-            <p className="pb-0.5 text-center text-[12px] font-semibold text-emerald-100/60">
+            <p className="pb-0.5 text-center text-base font-semibold text-emerald-100/60">
               {t('live_win_predictor', 'Realtime Win %')}
             </p>
             <p className="min-w-0 text-right">
-              <span className="block truncate text-[12px] font-bold uppercase tracking-[0.06em] text-emerald-100/70">
+              <span className="block truncate text-base font-bold uppercase tracking-[0.06em] text-emerald-100/70">
                 {cur.bowlingTeam}
               </span>
               <span className="text-[26px] font-black leading-none">{100 - cur.winPct}%</span>
             </p>
           </div>
-          <div className="mt-2 flex h-3 overflow-hidden rounded-full bg-[#34D399]">
+          <div className="mt-2 flex h-3 overflow-hidden rounded-full bg-brand-400">
             <div
-              className="h-full bg-[#1B7A4E] transition-all duration-500"
+              className="h-full bg-brand-700 transition-all duration-500"
               style={{ width: `${cur.winPct}%` }}
             />
           </div>
@@ -367,13 +367,13 @@ export default function UmpireMatchPage() {
       {/* DLS par (innings 2, rain situations). */}
       {dlsPar && (
         <div className="mt-5 flex items-baseline justify-between rounded-2xl bg-white/10 px-4 py-3">
-          <span className="text-[15px] font-bold text-emerald-100/80">
+          <span className="text-xl font-bold text-emerald-100/80">
             {t('live_dls_par', 'DLS Par')}
           </span>
           <span className="text-[24px] font-black tabular-nums">
             {dlsPar.par}
             {dlsPar.delta > 0 && (
-              <span className="ml-2 text-[17px] font-extrabold text-[#34D399]">
+              <span className="ml-2 text-[17px] font-extrabold text-brand-400">
                 +{dlsPar.delta} {t('live_ahead', 'ahead')}
               </span>
             )}
@@ -397,7 +397,7 @@ export default function UmpireMatchPage() {
           {cur.striker && (
             <div className="flex items-baseline justify-between gap-3">
               <span className="truncate text-[23px] font-extrabold">
-                {cur.striker.name} <span className="text-[#34D399]">*</span>
+                {cur.striker.name} <span className="text-brand-400">*</span>
               </span>
               <span className="text-[23px] font-black tabular-nums">
                 {cur.striker.runs}{' '}
@@ -424,12 +424,12 @@ export default function UmpireMatchPage() {
             <>
               <div className="border-t border-white/15" />
               <div className="flex items-baseline justify-between gap-3">
-                <span className="truncate text-[21px] font-bold text-emerald-50/90">
+                <span className="truncate text-3xl font-bold text-emerald-50/90">
                   {cur.bowler.name}
                 </span>
-                <span className="text-[21px] font-black tabular-nums">
+                <span className="text-3xl font-black tabular-nums">
                   {cur.bowler.wickets}-{cur.bowler.runs}{' '}
-                  <span className="text-[16px] font-bold text-emerald-100/70">
+                  <span className="text-xl font-bold text-emerald-100/70">
                     ({cur.bowler.oversText} ov)
                   </span>
                 </span>
@@ -442,7 +442,7 @@ export default function UmpireMatchPage() {
       {/* This over, ball by ball. */}
       {thisOver && (
         <div className="mt-5">
-          <p className="mb-2 text-[13px] font-bold uppercase tracking-[0.08em] text-emerald-100/70">
+          <p className="mb-2 text-md font-bold uppercase tracking-[0.08em] text-emerald-100/70">
             {t('live_this_over', 'This over')} · {t('live_over', 'Over')} {thisOver.over}
           </p>
           <div className="flex flex-wrap items-center gap-2">

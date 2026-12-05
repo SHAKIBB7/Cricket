@@ -4,8 +4,9 @@ import React, { useEffect, useRef, useMemo } from 'react';
 import { useLanguage } from '@/context/LanguageContext';
 import { useReducedMotion } from 'framer-motion';
 import type { AnimationItem } from 'lottie-web';
+import { BROADCAST_GREEN } from '@/lib/theme/palette-constants';
 interface StrikerLottieAnimationProps {
-  /** Accent color to tint the striker batsman (defaults to team accent #34C759) */
+  /** Accent color to tint the striker batsman (defaults to BROADCAST_GREEN) */
   accentColor?: string;
   className?: string;
 }
@@ -19,7 +20,7 @@ function parseHexToRgb(hexColor: string): [number, number, number] {
     hex = hex.split('').map((c) => c + c).join('');
   }
   const num = parseInt(hex, 16);
-  if (isNaN(num)) return [0.204, 0.78, 0.349]; // default #34C759
+  if (isNaN(num)) return [0.204, 0.78, 0.349]; // default BROADCAST_GREEN
   return [
     ((num >> 16) & 255) / 255,
     ((num >> 8) & 255) / 255,
@@ -81,7 +82,7 @@ function customizeAnimationColors(data: any, accentColor: string): any {
  *
  * Lightweight Lottie player for the active striker batsman.
  * Features:
- * - Dynamic color synchronization with Team Accent / Stadium Green (#34C759)
+ * - Dynamic color synchronization with Team Accent / Stadium Green (BROADCAST_GREEN)
  * - Static CSS drop-shadow glow (the previous framer-motion `filter`
  *   keyframe loop re-rastered every frame on the hottest screen in the
  *   app — navjank audit H2; a static drop-shadow is visually equivalent)
@@ -92,7 +93,7 @@ function customizeAnimationColors(data: any, accentColor: string): any {
  */
 export const StrikerLottieAnimation = React.memo(
   function StrikerLottieAnimation({
-    accentColor = '#34C759',
+    accentColor = BROADCAST_GREEN,
     className = '',
   }: StrikerLottieAnimationProps) {
     const { t } = useLanguage();

@@ -472,7 +472,7 @@ export default function MatchSummaryPage() {
             </div>
             <div className="min-w-0">
               <span className="font-extrabold text-xs sm:text-sm block truncate">{t('summary_tournament_recorded', 'Tournament Result Auto-Recorded')}</span>
-              <span className="text-[11px] opacity-80 block truncate">{t('summary_points_updated', 'Points Table & NRR updated for')} {syncedTournament.name}</span>
+              <span className="text-sm opacity-80 block truncate">{t('summary_points_updated', 'Points Table & NRR updated for')} {syncedTournament.name}</span>
             </div>
           </div>
           <Link
@@ -492,7 +492,7 @@ export default function MatchSummaryPage() {
               <Zap className="w-5 h-5 fill-white" />
             </div>
             <div className="min-w-0">
-              <span className="text-[10px] uppercase font-black text-purple-600 dark:text-purple-400 tracking-wider block">
+              <span className="text-xs uppercase font-black text-purple-600 dark:text-purple-400 tracking-wider block">
                 {t('summary_super_over_completed', 'Super Over Completed')}
               </span>
               <h4 className="font-extrabold text-sm truncate text-[var(--foreground)]">
@@ -521,7 +521,7 @@ export default function MatchSummaryPage() {
               <Zap className="w-5 h-5 fill-white" />
             </div>
             <div className="min-w-0">
-              <span className="text-[10px] uppercase font-black text-purple-600 dark:text-purple-400 tracking-wider block">
+              <span className="text-xs uppercase font-black text-purple-600 dark:text-purple-400 tracking-wider block">
                 {t('summary_tiebreaker', 'Tie-Breaker Available')}
               </span>
               <h4 className="font-extrabold text-sm text-[var(--foreground)]">
@@ -775,7 +775,7 @@ export default function MatchSummaryPage() {
                     {t('center_mom', 'Man of the Match')}
                   </span>
                   {mom.confidence !== undefined && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded-full font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 leading-none">
+                    <span className="text-xs px-1.5 py-0.5 rounded-full font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 leading-none">
                       {Math.round(mom.confidence * 100)}% {t('center_conf', 'Conf')}
                     </span>
                   )}
@@ -803,25 +803,25 @@ export default function MatchSummaryPage() {
 
           {/* Impact Breakdown */}
           {mom.breakdown && (
-            <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-5 gap-1.5 pt-2 border-t border-amber-500/20 text-[11px]">
+            <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-5 gap-1.5 pt-2 border-t border-amber-500/20 text-sm">
               <div className="bg-amber-500/10 rounded-lg p-1.5 text-center">
-                <span className="block text-[var(--muted-foreground)] font-medium text-[10px]">{t('batting', 'Batting')}</span>
+                <span className="block text-[var(--muted-foreground)] font-medium text-xs">{t('batting', 'Batting')}</span>
                 <span className="font-black text-amber-600 dark:text-amber-400">{mom.breakdown.battingImpact}</span>
               </div>
               <div className="bg-amber-500/10 rounded-lg p-1.5 text-center">
-                <span className="block text-[var(--muted-foreground)] font-medium text-[10px]">{t('bowling', 'Bowling')}</span>
+                <span className="block text-[var(--muted-foreground)] font-medium text-xs">{t('bowling', 'Bowling')}</span>
                 <span className="font-black text-amber-600 dark:text-amber-400">{mom.breakdown.bowlingImpact}</span>
               </div>
               <div className="bg-amber-500/10 rounded-lg p-1.5 text-center">
-                <span className="block text-[var(--muted-foreground)] font-medium text-[10px]">{t('center_fielding', 'Fielding')}</span>
+                <span className="block text-[var(--muted-foreground)] font-medium text-xs">{t('center_fielding', 'Fielding')}</span>
                 <span className="font-black text-amber-600 dark:text-amber-400">{mom.breakdown.fieldingImpact}</span>
               </div>
               <div className="bg-amber-500/10 rounded-lg p-1.5 text-center">
-                <span className="block text-[var(--muted-foreground)] font-medium text-[10px]">{t('center_pressure', 'Pressure')}</span>
+                <span className="block text-[var(--muted-foreground)] font-medium text-xs">{t('center_pressure', 'Pressure')}</span>
                 <span className="font-black text-amber-600 dark:text-amber-400">{mom.breakdown.pressureImpact}</span>
               </div>
               <div className="bg-amber-500/10 rounded-lg p-1.5 text-center">
-                <span className="block text-[var(--muted-foreground)] font-medium text-[10px]">{t('center_result', 'Result')}</span>
+                <span className="block text-[var(--muted-foreground)] font-medium text-xs">{t('center_result', 'Result')}</span>
                 <span className="font-black text-amber-600 dark:text-amber-400">{mom.breakdown.resultImpact}</span>
               </div>
             </div>
@@ -839,7 +839,7 @@ export default function MatchSummaryPage() {
 
           {/* Runner Up Mention */}
           {mom.runnerUp && (
-            <div className="text-[11px] text-[var(--muted-foreground)] flex items-center justify-between pt-0.5">
+            <div className="text-sm text-[var(--muted-foreground)] flex items-center justify-between pt-0.5">
               <span>{t('summary_runner_up', 'Runner-up:')} <b className="text-[var(--foreground)]">{mom.runnerUp.playerName}</b></span>
               <span className="font-bold text-amber-500">{mom.runnerUp.finalScore} {t('center_pts', 'pts')}</span>
             </div>
@@ -856,7 +856,7 @@ export default function MatchSummaryPage() {
                 <Sparkles className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <span className="text-[10px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400 block leading-none">
+                <span className="text-xs font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400 block leading-none">
                   {narrativeLang === 'bn' ? 'সম্পাদকীয় ম্যাচ রিভিউ' : 'Editorial Match Review'}
                 </span>
                 <h3 className="font-extrabold text-sm sm:text-base truncate text-[var(--foreground)] mt-0.5">
@@ -891,7 +891,7 @@ export default function MatchSummaryPage() {
           {/* Key Match Highlights Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 text-xs">
             <div className="bg-muted/50 border border-[var(--border)] rounded-xl p-3 flex flex-col gap-1">
-              <span className="font-extrabold text-emerald-600 dark:text-emerald-400 text-[11px] uppercase tracking-wider flex items-center gap-1.5">
+              <span className="font-extrabold text-emerald-600 dark:text-emerald-400 text-sm uppercase tracking-wider flex items-center gap-1.5">
                 🏏 {narrativeLang === 'bn' ? 'ব্যাটিং চিত্র' : 'Batting Highlights'}
               </span>
               <p className="text-[var(--muted-foreground)] leading-relaxed">
@@ -900,7 +900,7 @@ export default function MatchSummaryPage() {
             </div>
 
             <div className="bg-muted/50 border border-[var(--border)] rounded-xl p-3 flex flex-col gap-1">
-              <span className="font-extrabold text-blue-600 dark:text-blue-400 text-[11px] uppercase tracking-wider flex items-center gap-1.5">
+              <span className="font-extrabold text-blue-600 dark:text-blue-400 text-sm uppercase tracking-wider flex items-center gap-1.5">
                 🎯 {narrativeLang === 'bn' ? 'বোলিং পারফরম্যান্স' : 'Bowling Highlights'}
               </span>
               <p className="text-[var(--muted-foreground)] leading-relaxed">

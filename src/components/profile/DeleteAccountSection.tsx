@@ -134,13 +134,13 @@ export function DeleteAccountSection({ onNotify, onDeleted }: DeleteAccountSecti
 
   return (
     <div className="pt-3 mt-1 border-t border-red-500/20 space-y-3">
-      <p className="font-medium text-[var(--foreground)] text-[12px]">
+      <p className="font-medium text-[var(--foreground)] text-base">
         {t(
           'profile_delete_account_details',
           'Unlike the local clear above, this also deletes your cloud data and the account itself. It is permanent and cannot be undone.',
         )}
       </p>
-      <ul className="list-disc list-inside space-y-1 text-[11px] opacity-90 pl-1 text-red-600/90 dark:text-red-400/90">
+      <ul className="list-disc list-inside space-y-1 text-sm opacity-90 pl-1 text-red-600/90 dark:text-red-400/90">
         <li>
           {t(
             'profile_delete_account_item_cloud',
@@ -162,7 +162,7 @@ export function DeleteAccountSection({ onNotify, onDeleted }: DeleteAccountSecti
       </ul>
 
       {stage === 'failed' && (
-        <p className="text-[11px] font-medium text-red-600 dark:text-red-400" role="alert">
+        <p className="text-sm font-medium text-red-600 dark:text-red-400" role="alert">
           {t(
             'profile_delete_account_failed',
             'Some cloud data could not be deleted ({collections}). Your account was NOT deleted — check your connection and try again.',
@@ -175,7 +175,7 @@ export function DeleteAccountSection({ onNotify, onDeleted }: DeleteAccountSecti
         </p>
       )}
       {stage === 'recent-login' && (
-        <p className="text-[11px] font-medium text-amber-600 dark:text-amber-400" role="alert">
+        <p className="text-sm font-medium text-amber-600 dark:text-amber-400" role="alert">
           {t(
             'profile_delete_account_recent_login',
             'For security, Firebase needs a recent sign-in before an account can be deleted. Sign out, sign in again, then retry the deletion.',

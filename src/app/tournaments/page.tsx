@@ -324,11 +324,11 @@ export default function TournamentsPage() {
      bands' navy, and a gold rule ties the header to the cards. */}
  <div className="pt-3 sm:pt-4">
  <div className="flex items-center gap-3">
- <span className="flex items-center justify-center w-11 h-11 rounded-full bg-[#181868] shrink-0">
- <Trophy className="text-[#e8b850] w-5 h-5" />
+ <span className="flex items-center justify-center w-11 h-11 rounded-full bg-tourney-navy shrink-0">
+ <Trophy className="text-tourney-gold w-5 h-5" />
  </span>
  <div className="min-w-0">
- <h1 className="font-black tracking-tight text-h2 text-[#181868] dark:text-white">
+ <h1 className="font-black tracking-tight text-h2 text-tourney-navy dark:text-white">
  <span>{tr('home_tournaments_leagues', 'Tournaments & Leagues')}</span>
  </h1>
  <p className="text-caption">
@@ -336,7 +336,7 @@ export default function TournamentsPage() {
  </p>
  </div>
  </div>
- <div className="h-[3px] rounded-full bg-[#e8b850] mt-3" />
+ <div className="h-[3px] rounded-full bg-tourney-gold mt-3" />
  </div>
 
  {/* Tournaments Grid */}
@@ -425,19 +425,19 @@ export default function TournamentsPage() {
      The name is 20px and the medallion/pill compact so the
      longest real name (NARSINGDI TOPY) fits the row at 393px
      without truncation — verified by on-screen measurement. */}
- <div className="bg-[#181868] flex items-center gap-2 px-3 py-2.5">
+ <div className="bg-tourney-navy flex items-center gap-2 px-3 py-2.5">
  <div className="flex items-center justify-center w-8 h-8 rounded-full border-2 border-amber-400/70 shrink-0">
  <Trophy className="w-4 h-4 text-amber-400" />
  </div>
  <h2 className="font-black tracking-tight truncate text-[20px] leading-tight text-white flex-1 min-w-0">{t.name}</h2>
- <span className="shrink-0 bg-[#e8b850] text-[#181868] font-extrabold uppercase tracking-wider px-2 py-1 rounded-full text-[10px]">
+ <span className="shrink-0 bg-tourney-gold text-tourney-navy font-extrabold uppercase tracking-wider px-2 py-1 rounded-full text-xs">
  {t.format === 'league'
  ? tr('tournaments_format_league_short', 'League')
  : tr('tournaments_format_knockout_short', 'Knockout')}
  </span>
  <button
  onClick={(e) => handleDelete(t.id, e)}
- className="flex items-center justify-center rounded-full bg-white hover:bg-red-100 text-[#181868] hover:text-red-600 min-h-[36px] min-w-[36px] p-1.5 shrink-0 transition-colors"
+ className="flex items-center justify-center rounded-full bg-white hover:bg-red-100 text-tourney-navy hover:text-red-600 min-h-[36px] min-w-[36px] p-1.5 shrink-0 transition-colors"
  title={tr('tournaments_delete', 'Delete Tournament')}
  aria-label={tr('tournaments_delete', 'Delete Tournament')}
  >
@@ -448,30 +448,30 @@ export default function TournamentsPage() {
  {/* Stat strip: Teams / Overs / Meetings (league) or Matches */}
  <div className="grid grid-cols-3 divide-x divide-[var(--border)]">
  <div className="py-2 px-2 text-center min-w-0">
- <div className="text-[11px] font-bold uppercase tracking-wider leading-none text-[var(--muted-foreground)]">
+ <div className="text-sm font-bold uppercase tracking-wider leading-none text-[var(--muted-foreground)]">
  {tr('tournaments_teams_suffix', 'Teams')}
  </div>
- <div className="font-black truncate text-[28px] leading-none mt-1 num-font">{t.teams.length}</div>
+ <div className="font-black truncate text-4xl leading-none mt-1 num-font">{t.teams.length}</div>
  </div>
  <div className="py-2 px-2 text-center min-w-0">
- <div className="text-[11px] font-bold uppercase tracking-wider leading-none text-[var(--muted-foreground)]">
+ <div className="text-sm font-bold uppercase tracking-wider leading-none text-[var(--muted-foreground)]">
  {tr('tournaments_overs_label', 'Overs')}
  </div>
- <div className="font-black truncate text-[28px] leading-none mt-1 num-font">{t.matchOvers}</div>
+ <div className="font-black truncate text-4xl leading-none mt-1 num-font">{t.matchOvers}</div>
  </div>
  {t.format === 'league' ? (
  <div className="py-2 px-2 text-center min-w-0">
- <div className="text-[11px] font-bold uppercase tracking-wider leading-none text-[var(--muted-foreground)]">
+ <div className="text-sm font-bold uppercase tracking-wider leading-none text-[var(--muted-foreground)]">
  {tr('tournaments_meetings_suffix', 'Meetings')}
  </div>
- <div className="font-black truncate text-[28px] leading-none mt-1 num-font">{t.leagueMeetings}x</div>
+ <div className="font-black truncate text-4xl leading-none mt-1 num-font">{t.leagueMeetings}x</div>
  </div>
  ) : (
  <div className="py-2 px-2 text-center min-w-0">
- <div className="text-[11px] font-bold uppercase tracking-wider leading-none text-[var(--muted-foreground)]">
+ <div className="text-sm font-bold uppercase tracking-wider leading-none text-[var(--muted-foreground)]">
  {tr('tournaments_matches_label', 'Matches')}
  </div>
- <div className="font-black truncate text-[28px] leading-none mt-1 num-font">{t.fixtures.length}</div>
+ <div className="font-black truncate text-4xl leading-none mt-1 num-font">{t.fixtures.length}</div>
  </div>
  )}
  </div>
@@ -479,10 +479,10 @@ export default function TournamentsPage() {
  {/* Champion band or segmented progress — one segment per
      fixture, emerald as each match completes. */}
  {t.champion ? (
- <div className="bg-[#e8b850] flex items-center gap-2.5 px-4 py-2.5 mt-auto">
- <span className="flex items-center justify-center w-8 h-8 rounded-full border-2 border-[#181868]/50 shrink-0"><Trophy className="text-[#181868] w-4 h-4" /></span>
- <span className="uppercase font-bold text-white text-[11px]">{tr('tournaments_champion', 'Champion')}</span>
- <span className="font-black text-[20px] text-[#181868] truncate">{t.champion}</span>
+ <div className="bg-tourney-gold flex items-center gap-2.5 px-4 py-2.5 mt-auto">
+ <span className="flex items-center justify-center w-8 h-8 rounded-full border-2 border-tourney-navy/50 shrink-0"><Trophy className="text-tourney-navy w-4 h-4" /></span>
+ <span className="uppercase font-bold text-white text-sm">{tr('tournaments_champion', 'Champion')}</span>
+ <span className="font-black text-[20px] text-tourney-navy truncate">{t.champion}</span>
  </div>
 ) : (
  <div className="px-4 py-2.5 space-y-1.5 mt-auto border-t border-[var(--border)]">

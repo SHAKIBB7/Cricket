@@ -610,7 +610,7 @@ export function GroundSelectorModal({
                         <p className="text-caption text-[var(--muted-foreground)] truncate mt-0.5">
                           {result.address || t('gsm_address_na', 'Address not available')}
                         </p>
-                        <span className="inline-block text-[11px] font-mono text-[var(--muted-foreground)] opacity-75 mt-0.5">
+                        <span className="inline-block text-sm font-mono text-[var(--muted-foreground)] opacity-75 mt-0.5">
                           {result.latitude.toFixed(4)}, {result.longitude.toFixed(4)}
                         </span>
                       </div>
@@ -809,7 +809,7 @@ export function GroundSelectorModal({
                       <button
                         type="button"
                         onClick={handleLocateMe}
-                        className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 px-2 py-0.5 rounded-lg transition-colors"
+                        className="inline-flex items-center gap-1 text-sm font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 px-2 py-0.5 rounded-lg transition-colors"
                       >
                         <NavIcon className="w-3 h-3" /> GPS
                       </button>
@@ -923,7 +923,7 @@ export function GroundSelectorModal({
                               {ground.name}
                             </span>
                             {isSelected && (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-[var(--primary)] text-[var(--primary-foreground)] shadow-xs">
+                              <span className="px-2 py-0.5 rounded-full text-xs font-black uppercase tracking-wider bg-[var(--primary)] text-[var(--primary-foreground)] shadow-xs">
                                 {t('psm_current', 'Current')}
                               </span>
                             )}
@@ -938,7 +938,7 @@ export function GroundSelectorModal({
                               {stats?.totalMatches || 0} {stats?.totalMatches === 1 ? t('gsm_match_word', 'match') : t('gsm_matches_word', 'matches')} {t('gsm_played', 'played')}
                             </span>
                             <span>•</span>
-                            <span className="font-mono text-[11px]">
+                            <span className="font-mono text-sm">
                               {ground.latitude.toFixed(4)}, {ground.longitude.toFixed(4)}
                             </span>
                           </div>

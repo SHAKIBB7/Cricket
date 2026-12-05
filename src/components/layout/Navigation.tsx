@@ -17,6 +17,7 @@ import { CricketBottomNavigation, CricketDesktopNavigation } from '@/components/
 import { HapticFeedbackService } from '@/infrastructure/haptics/HapticFeedbackService';
 import { PRIMARY_TABS, signalTabNavigation } from '@/lib/navigation-direction';
 import { isEmbeddedWebView } from '@/lib/platform';
+import { resolveThemePreference } from '@/lib/theme/resolve-theme';
 
 export const PRIMARY_NAV_ROUTES = [
   '/',
@@ -44,7 +45,7 @@ export function Navigation({ children }: { children: React.ReactNode }) {
   const { activeView, toggleView } = useScoringView();
   const { language, t } = useLanguage();
   const [isDark, setIsDark] = useState(false);
-  const [currentTheme, setCurrentTheme] = useState<'light' | 'dark' | 'sunlight'>('light');
+  const [currentTheme, setCurrentTheme] = useState<'light' | 'dark'>('light');
 
   const isBottomNavVisible = shouldShowBottomNavigation(pathname);
 
@@ -61,28 +62,25 @@ export function Navigation({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    // Theme check - synchronizes React state without redundant DOM class mutations if already applied
+    // Theme check - synchronizes React state without redundant DOM class mutations if already applied.
+    // Resolution lives in resolveThemePreference (dark is the
+    // flagship default when nothing is stored; a stored value for
+    // a theme the app no longer ships resolves to light). The
+    // layout.tsx init script has already applied the same result
+    // to the document class before first paint, so this effect
+    // only aligns React state — no flash, no hydration mismatch.
     const saved = localStorage.getItem('theme');
-    const isDarkTarget = saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches);
-    const isSunlightTarget = saved === 'sunlight';
+    const isDarkTarget = resolveThemePreference(saved) === 'dark';
 
-    if (isSunlightTarget) {
-      if (!document.documentElement.classList.contains('sunlight')) {
-        document.documentElement.classList.remove('dark');
-        document.documentElement.classList.add('sunlight');
-      }
-      setCurrentTheme('sunlight');
-      setIsDark(false);
-    } else if (isDarkTarget) {
+    if (isDarkTarget) {
       if (!document.documentElement.classList.contains('dark')) {
-        document.documentElement.classList.remove('sunlight');
         document.documentElement.classList.add('dark');
       }
       setCurrentTheme('dark');
       setIsDark(true);
     } else {
-      if (document.documentElement.classList.contains('dark') || document.documentElement.classList.contains('sunlight')) {
-        document.documentElement.classList.remove('dark', 'sunlight');
+      if (document.documentElement.classList.contains('dark')) {
+        document.documentElement.classList.remove('dark');
       }
       setCurrentTheme('light');
       setIsDark(false);
@@ -91,19 +89,12 @@ export function Navigation({ children }: { children: React.ReactNode }) {
 
   const toggleTheme = () => {
     if (currentTheme === 'light') {
-      document.documentElement.classList.remove('sunlight');
       document.documentElement.classList.add('dark');
       localStorage.setItem('theme', 'dark');
       setCurrentTheme('dark');
       setIsDark(true);
-    } else if (currentTheme === 'dark') {
-      document.documentElement.classList.remove('dark');
-      document.documentElement.classList.add('sunlight');
-      localStorage.setItem('theme', 'sunlight');
-      setCurrentTheme('sunlight');
-      setIsDark(false);
     } else {
-      document.documentElement.classList.remove('dark', 'sunlight');
+      document.documentElement.classList.remove('dark');
       localStorage.setItem('theme', 'light');
       setCurrentTheme('light');
       setIsDark(false);
@@ -393,17 +384,9 @@ export function Navigation({ children }: { children: React.ReactNode }) {
               suppressHydrationWarning
               className="bg-[var(--muted)] hover:text-[var(--foreground)] transition-all active:scale-95 duration-150 p-2 sm:p-2.5 rounded-xl text-[var(--muted-foreground)] min-w-[40px] sm:min-w-[44px] min-h-[40px] sm:min-h-[44px] flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 relative before:content-[''] before:absolute before:-inset-1 before:min-w-[44px] before:min-h-[44px]"
               aria-label={t('nav_toggle_theme', 'Toggle theme')}
-              title={
-                currentTheme === 'sunlight'
-                  ? 'Switch to Light Mode'
-                  : isDark
-                  ? 'Switch to Sunlight High-Contrast Mode'
-                  : 'Switch to Dark Mode'
-              }
+              title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
             >
-              {currentTheme === 'sunlight' ? (
-                <Sun className="w-4 h-4 text-amber-500 stroke-[2] transition-transform duration-200" />
-              ) : isDark ? (
+              {isDark ? (
                 <Sun className="w-4 h-4 text-amber-400 stroke-[2] transition-transform duration-200" />
               ) : (
                 <Moon className="w-4 h-4 text-[var(--foreground)] stroke-[2] transition-transform duration-200" />

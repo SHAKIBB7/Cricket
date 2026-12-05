@@ -37,7 +37,7 @@ export function SharedMatchBadge({ match, currentUid }: SharedMatchBadgeProps) {
     return (
       <span
         data-testid="shared-match-badge"
-        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20"
+        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-extrabold uppercase bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20"
       >
         <Users className="w-3 h-3" aria-hidden="true" />
         {t('share_badge_shared', 'Shared')}
@@ -51,7 +51,7 @@ export function SharedMatchBadge({ match, currentUid }: SharedMatchBadgeProps) {
       <span
         data-testid="shared-out-indicator"
         title={t('share_badge_shared_out', 'Shared with scorers')}
-        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase bg-[var(--muted)] text-[var(--muted-foreground)] border border-[var(--border)]"
+        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-extrabold uppercase bg-[var(--muted)] text-[var(--muted-foreground)] border border-[var(--border)]"
       >
         <Users className="w-3 h-3" aria-hidden="true" />
         {scorers.length}

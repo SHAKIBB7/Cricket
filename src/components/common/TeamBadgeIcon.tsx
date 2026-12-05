@@ -3,6 +3,7 @@
 import React from 'react';
 import { StadiumLottieAnimation } from './StadiumLottieAnimation';
 import { PlaneLottieAnimation } from './PlaneLottieAnimation';
+import { BROADCAST_GREEN, PLANE_ACCENT } from '@/lib/theme/palette-constants';
 
 export interface TeamBadgeIconProps {
   type: 'home' | 'away' | 'host' | 'visitor' | 'running' | 'current';
@@ -62,14 +63,14 @@ function TeamBadgeIconComponent({
           isHome ? (
             <StadiumLottieAnimation
               size={size}
-              accentColor={accentColor || '#34C759'}
+              accentColor={accentColor || BROADCAST_GREEN}
               className="w-full h-full"
               priority={priority}
             />
           ) : (
             <PlaneLottieAnimation
               size={size}
-              accentColor={accentColor || '#3B82F6'}
+              accentColor={accentColor || PLANE_ACCENT}
               className="w-full h-full"
               priority={priority}
             />

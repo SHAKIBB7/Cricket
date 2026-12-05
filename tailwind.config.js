@@ -46,6 +46,64 @@ module.exports = {
         warning: 'rgb(var(--warning-rgb) / <alpha-value>)',
         success: 'rgb(var(--success-rgb) / <alpha-value>)',
         info: 'rgb(var(--info-rgb) / <alpha-value>)',
+        // Signature gold (Colour programme 2026-12-05): LIVE-badge
+        // moments only — never body text or general buttons.
+        gold: {
+          DEFAULT: 'rgb(var(--gold-rgb) / <alpha-value>)',
+          foreground: 'rgb(var(--gold-foreground-rgb) / <alpha-value>)',
+        },
+        // Adoption pass (2026-12-05): the fixed palettes from
+        // globals.css as alpha-capable channel colors, so component
+        // classes name tokens (bg-brand-700, text-tourney-gold,
+        // bg-live-wicket, dark:from-well-3/90) instead of hex
+        // literals. All are theme-invariant fixed designs.
+        brand: {
+          50: 'rgb(var(--brand-50-rgb) / <alpha-value>)',
+          100: 'rgb(var(--brand-100-rgb) / <alpha-value>)',
+          200: 'rgb(var(--brand-200-rgb) / <alpha-value>)',
+          300: 'rgb(var(--brand-300-rgb) / <alpha-value>)',
+          400: 'rgb(var(--brand-400-rgb) / <alpha-value>)',
+          500: 'rgb(var(--brand-500-rgb) / <alpha-value>)',
+          600: 'rgb(var(--brand-600-rgb) / <alpha-value>)',
+          700: 'rgb(var(--brand-700-rgb) / <alpha-value>)',
+          800: 'rgb(var(--brand-800-rgb) / <alpha-value>)',
+          900: 'rgb(var(--brand-900-rgb) / <alpha-value>)',
+          925: 'rgb(var(--brand-925-rgb) / <alpha-value>)',
+          950: 'rgb(var(--brand-950-rgb) / <alpha-value>)',
+        },
+        tourney: {
+          navy: 'rgb(var(--tourney-navy-rgb) / <alpha-value>)',
+          'navy-deep': 'rgb(var(--tourney-navy-deep-rgb) / <alpha-value>)',
+          gold: 'rgb(var(--tourney-gold-rgb) / <alpha-value>)',
+        },
+        live: {
+          sage: 'rgb(var(--live-sage-rgb) / <alpha-value>)',
+          mist: 'rgb(var(--live-mist-rgb) / <alpha-value>)',
+          'sage-soft': 'rgb(var(--live-sage-soft-rgb) / <alpha-value>)',
+          fog: 'rgb(var(--live-fog-rgb) / <alpha-value>)',
+          'sage-pale': 'rgb(var(--live-sage-pale-rgb) / <alpha-value>)',
+          pine: 'rgb(var(--live-pine-rgb) / <alpha-value>)',
+          abyss: 'rgb(var(--live-abyss-rgb) / <alpha-value>)',
+          wicket: 'rgb(var(--live-wicket-rgb) / <alpha-value>)',
+          'wicket-deep': 'rgb(var(--live-wicket-deep-rgb) / <alpha-value>)',
+          'wicket-bright': 'rgb(var(--live-wicket-bright-rgb) / <alpha-value>)',
+          amber: 'rgb(var(--live-amber-rgb) / <alpha-value>)',
+        },
+        broadcast: {
+          green: 'rgb(var(--broadcast-green-rgb) / <alpha-value>)',
+          red: 'rgb(var(--broadcast-red-rgb) / <alpha-value>)',
+          bright: 'rgb(var(--broadcast-bright-rgb) / <alpha-value>)',
+        },
+        well: {
+          1: 'rgb(var(--well-1-rgb) / <alpha-value>)',
+          2: 'rgb(var(--well-2-rgb) / <alpha-value>)',
+          3: 'rgb(var(--well-3-rgb) / <alpha-value>)',
+          4: 'rgb(var(--well-4-rgb) / <alpha-value>)',
+          5: 'rgb(var(--well-5-rgb) / <alpha-value>)',
+          6: 'rgb(var(--well-6-rgb) / <alpha-value>)',
+          7: 'rgb(var(--well-7-rgb) / <alpha-value>)',
+        },
+        mint: 'rgb(var(--mint-rgb) / <alpha-value>)',
         cricket: {
           pitch: '#1b7a4e',
           grass: '#2e7d32',

@@ -59,7 +59,7 @@ export function OverBallButton({
       }`
     : `h-11 ${
         isMultiChar
-          ? 'min-w-11 px-2 text-[11px] sm:text-xs'
+          ? 'min-w-11 px-2 text-sm sm:text-xs'
           : 'w-11 aspect-square text-xs sm:text-sm'
       }`;
 

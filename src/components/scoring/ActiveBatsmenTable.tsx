@@ -4,6 +4,7 @@ import { strikeRate, cleanPlayerName } from '@/domain/cricket/formatters';
 import { motion, AnimatePresence, useReducedMotion, Transition } from 'framer-motion';
 import { StrikerLottieAnimation } from './StrikerLottieAnimation';
 import { useLanguage } from '@/context/LanguageContext';
+import { BROADCAST_GREEN, HOVER_TINTS } from '@/lib/theme/palette-constants';
 
 interface ActiveBatsmenTableProps {
   striker?: Player;
@@ -41,7 +42,7 @@ export const ActiveBatsmenTable = React.memo(function ActiveBatsmenTable({
   nonStriker,
   strikerIdx,
   nonStrikerIdx,
-  accentColor = '#34C759',
+  accentColor = BROADCAST_GREEN,
   onSelectBatsman,
 }: ActiveBatsmenTableProps) {
   const { t } = useLanguage();
@@ -116,7 +117,7 @@ export const ActiveBatsmenTable = React.memo(function ActiveBatsmenTable({
                     battingPosition: idx + 1,
                   });
                 }}
-                whileHover={{ scale: 1.01, backgroundColor: isStriker ? 'rgba(16, 185, 129, 0.15)' : 'rgba(156, 163, 175, 0.15)' }}
+                whileHover={{ scale: 1.01, backgroundColor: isStriker ? 'rgb(var(--brand-500-rgb) / 0.15)' : HOVER_TINTS.grey }}
                 whileTap={{ scale: 0.98 }}
                 className={`cursor-pointer transition-colors group ${
                   isStriker 
@@ -138,8 +139,8 @@ export const ActiveBatsmenTable = React.memo(function ActiveBatsmenTable({
                     {isStriker && (
                       <span className="inline-flex items-center gap-1 shrink-0">
                         <span className="flex relative shrink-0 h-2 w-2 ml-0.5" role="img" aria-label={t('abt_active_striker', 'Active Striker')} title={t('abt_active_striker', 'Active Striker')}>
-                          <span className="animate-ping absolute inline-flex bg-[#34C759] opacity-75 rounded-full h-full w-full" />
-                          <span className="relative inline-flex bg-[#34C759] rounded-full h-2 w-2" />
+                          <span className="animate-ping absolute inline-flex bg-broadcast-green opacity-75 rounded-full h-full w-full" />
+                          <span className="relative inline-flex bg-broadcast-green rounded-full h-2 w-2" />
                         </span>
                         <StrikerLottieAnimation accentColor={accentColor} />
                       </span>

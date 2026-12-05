@@ -162,7 +162,7 @@ export function CricketBottomNavigation({ pathname, language = 'en', t }: Cricke
               }}
               aria-hidden="true"
             >
-              <div className="w-full h-full rounded-[20px] sm:rounded-[22px] bg-[#ebfbf2]/85 dark:bg-emerald-950/60 border border-emerald-500/25 dark:border-emerald-500/40 shadow-[0_2px_12px_rgba(16,185,129,0.15),inset_0_1.5px_1px_rgba(255,255,255,0.92)] dark:shadow-[0_2px_14px_rgba(16,185,129,0.25),inset_0_1.5px_1px_rgba(255,255,255,0.18)] relative overflow-hidden flex flex-col justify-end items-center pb-1">
+              <div className="w-full h-full rounded-[20px] sm:rounded-[22px] bg-mint/85 dark:bg-emerald-950/60 border border-emerald-500/25 dark:border-emerald-500/40 shadow-[0_2px_12px_rgba(16,185,129,0.15),inset_0_1.5px_1px_rgba(255,255,255,0.92)] dark:shadow-[0_2px_14px_rgba(16,185,129,0.25),inset_0_1.5px_1px_rgba(255,255,255,0.18)] relative overflow-hidden flex flex-col justify-end items-center pb-1">
                 {/* Water-drop liquid meniscus reflection: authentic surface tension sheen */}
                 <div
                   className="absolute top-0 inset-x-1.5 h-[45%] rounded-t-[18px] bg-gradient-to-b from-white/80 via-white/25 to-transparent dark:from-white/20 dark:to-transparent pointer-events-none"
@@ -175,7 +175,7 @@ export function CricketBottomNavigation({ pathname, language = 'en', t }: Cricke
                 />
                 {/* Emerald Active Indicator Bar gliding continuously with the track */}
                 <div
-                  className="h-[3px] w-5 sm:w-6 rounded-full bg-[#10b981] shadow-xs opacity-100 scale-100 relative z-10"
+                  className="h-[3px] w-5 sm:w-6 rounded-full bg-brand-500 shadow-xs opacity-100 scale-100 relative z-10"
                   aria-hidden="true"
                 />
               </div>
@@ -217,7 +217,7 @@ export function CricketBottomNavigation({ pathname, language = 'en', t }: Cricke
                     className={`w-9 h-9 sm:w-9.5 sm:h-9.5 flex items-center justify-center shrink-0 transition-[transform,opacity,background-color,border-color] duration-200 ${
                       isEffectivelyActive
                         ? ''
-                        : 'rounded-full bg-[#f1f5f9]/80 dark:bg-slate-800/70 group-hover:bg-white/80 dark:group-hover:bg-slate-700/70 group-hover:scale-105 shadow-[inset_0_1px_1px_rgba(255,255,255,0.6)] dark:shadow-[inset_0_1px_1px_rgba(255,255,255,0.08)]'
+                        : 'rounded-full bg-slate-100/80 dark:bg-slate-800/70 group-hover:bg-white/80 dark:group-hover:bg-slate-700/70 group-hover:scale-105 shadow-[inset_0_1px_1px_rgba(255,255,255,0.6)] dark:shadow-[inset_0_1px_1px_rgba(255,255,255,0.08)]'
                     }`}
                   >
                     <Icon
@@ -233,9 +233,9 @@ export function CricketBottomNavigation({ pathname, language = 'en', t }: Cricke
 
                   {/* Typography with Balanced Baseline */}
                   <span
-                    className={`text-[10px] xs:text-[10.5px] sm:text-[11.5px] leading-tight text-center tracking-tight whitespace-nowrap max-w-full px-0.5 mt-0.5 transition-colors duration-200 ${
+                    className={`text-xs xs:text-xs sm:text-sm leading-tight text-center tracking-tight whitespace-nowrap max-w-full px-0.5 mt-0.5 transition-colors duration-200 ${
                       isEffectivelyActive
-                        ? 'font-bold text-[#059669] dark:text-emerald-400'
+                        ? 'font-bold text-brand-600 dark:text-emerald-400'
                         : 'font-medium text-[var(--muted-foreground)] group-hover:text-[var(--foreground)]'
                     }`}
                   >

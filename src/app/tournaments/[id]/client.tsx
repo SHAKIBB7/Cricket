@@ -370,11 +370,11 @@ export default function TournamentDetailPage() {
  <BackButton
  fallbackUrl="/tournaments"
  showLabel={false}
- className="bg-[#181868] hover:bg-[#101048] rounded-full shadow-elev1 [&_svg]:text-white"
+ className="bg-tourney-navy hover:bg-tourney-navy-deep rounded-full shadow-elev1 [&_svg]:text-white"
  title={t('tournaments_id_back', 'Back to Tournaments')}
  size="sm"
  />
- <h2 className="font-extrabold text-base sm:text-lg text-[#181868] dark:text-white tracking-tight truncate leading-none">
+ <h2 className="font-extrabold text-base sm:text-lg text-tourney-navy dark:text-white tracking-tight truncate leading-none">
  {t('tournaments_id_details', 'Tournament Details')}
  </h2>
  </div>
@@ -383,12 +383,12 @@ export default function TournamentDetailPage() {
  <button
  type="button"
  onClick={handleExportCsv}
- className="inline-flex items-center gap-1.5 bg-transparent text-[#181868] dark:text-white font-bold uppercase tracking-wider px-3 py-1 rounded-full text-caption border border-[#181868]/30 dark:border-white/30 hover:bg-[#181868]/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+ className="inline-flex items-center gap-1.5 bg-transparent text-tourney-navy dark:text-white font-bold uppercase tracking-wider px-3 py-1 rounded-full text-caption border border-tourney-navy/30 dark:border-white/30 hover:bg-tourney-navy/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
  >
  <Download className="w-3.5 h-3.5" />
  {t('export_csv', 'Export CSV')}
  </button>
- <span className="bg-[#e8b850] text-[#181868] font-extrabold uppercase tracking-wider px-3 py-1 rounded-full text-caption">
+ <span className="bg-tourney-gold text-tourney-navy font-extrabold uppercase tracking-wider px-3 py-1 rounded-full text-caption">
  {tournament.format}
  </span>
  </div>
@@ -398,38 +398,38 @@ export default function TournamentDetailPage() {
  {/* Hero Banner + docked tab window (Refined Hero, TAIMUR 2026-11-11) */}
  <RevealItem>
  <div className="relative">
- <div className="relative overflow-hidden bg-[#181868] shadow-elev3 rounded-3xl text-white space-y-3 px-6 pt-6 pb-11 sm:px-8 sm:pt-8 sm:pb-12">
+ <div className="relative overflow-hidden bg-tourney-navy shadow-elev3 rounded-3xl text-white space-y-3 px-6 pt-6 pb-11 sm:px-8 sm:pt-8 sm:pb-12">
  <div className="relative flex items-center justify-between gap-4">
  <div className="flex items-center gap-3.5 min-w-0">
- <div className="w-11 h-11 rounded-full border-2 border-[#e8b850]/70 flex items-center justify-center shrink-0">
- <Trophy className="w-5 h-5 text-[#e8b850]" />
+ <div className="w-11 h-11 rounded-full border-2 border-tourney-gold/70 flex items-center justify-center shrink-0">
+ <Trophy className="w-5 h-5 text-tourney-gold" />
  </div>
  <h1 className="font-black tracking-tight text-h1 truncate">{tournament.name}</h1>
  </div>
 
  <div className="flex items-center gap-3 sm:gap-4 shrink-0">
  <div className="text-center">
- <p className="text-[10px] font-bold uppercase tracking-wider text-white/60 leading-none">{t('tournaments_teams_suffix', 'Teams')}</p>
+ <p className="text-xs font-bold uppercase tracking-wider text-white/60 leading-none">{t('tournaments_teams_suffix', 'Teams')}</p>
  <p className="text-xl sm:text-2xl font-black leading-none mt-1.5 num-font">{tournament.teams.length}</p>
  </div>
  <div className="w-px self-stretch bg-white/15" />
  <div className="text-center">
- <p className="text-[10px] font-bold uppercase tracking-wider text-white/60 leading-none">{t('overs', 'Overs')}</p>
+ <p className="text-xs font-bold uppercase tracking-wider text-white/60 leading-none">{t('overs', 'Overs')}</p>
  <p className="text-xl sm:text-2xl font-black leading-none mt-1.5 num-font">{tournament.matchOvers}</p>
  </div>
  <div className="w-px self-stretch bg-white/15" />
  <div className="text-center">
- <p className="text-[10px] font-bold uppercase tracking-wider text-white/60 leading-none">{t('tournaments_id_fixtures', 'Fixtures')}</p>
+ <p className="text-xs font-bold uppercase tracking-wider text-white/60 leading-none">{t('tournaments_id_fixtures', 'Fixtures')}</p>
  <p className="text-xl sm:text-2xl font-black leading-none mt-1.5 num-font">{tournament.fixtures.length}</p>
  </div>
  </div>
  </div>
 
  {tournament.champion && (
- <div className="bg-[#e8b850]/15 border border-[#e8b850]/40 flex items-center p-3 rounded-2xl gap-3">
- <Award className="shrink-0 text-[#e8b850] w-8 h-8" />
+ <div className="bg-tourney-gold/15 border border-tourney-gold/40 flex items-center p-3 rounded-2xl gap-3">
+ <Award className="shrink-0 text-tourney-gold w-8 h-8" />
  <div>
- <span className="uppercase font-bold text-[#e8b850]">{t('tournaments_id_champion', 'Tournament Champion')}</span>
+ <span className="uppercase font-bold text-tourney-gold">{t('tournaments_id_champion', 'Tournament Champion')}</span>
  <p className="font-black text-card-title">{tournament.champion}</p>
  </div>
  </div>
@@ -437,13 +437,13 @@ export default function TournamentDetailPage() {
  </div>
 
  {/* Tabs — docked window under the hero */}
- <div className="relative z-10 mx-2 sm:mx-3 -mt-8 flex gap-1 overflow-x-auto no-scrollbar rounded-2xl border border-[var(--border)] border-t-[3px] border-t-[#e8b850] bg-[var(--card)] p-1.5 shadow-elev2">
+ <div className="relative z-10 mx-2 sm:mx-3 -mt-8 flex gap-1 overflow-x-auto no-scrollbar rounded-2xl border border-[var(--border)] border-t-[3px] border-t-tourney-gold bg-[var(--card)] p-1.5 shadow-elev2">
  <button
  onClick={() => setActiveTab('fixtures')}
- className={`flex-1 shrink-0 whitespace-nowrap rounded-xl px-2 min-h-[38px] text-[11px] sm:text-caption font-bold leading-none flex items-center justify-center transition-colors ${
+ className={`flex-1 shrink-0 whitespace-nowrap rounded-xl px-2 min-h-[38px] text-sm sm:text-caption font-bold leading-none flex items-center justify-center transition-colors ${
  activeTab === 'fixtures'
- ? 'bg-[#181868] text-white ring-1 ring-[#e8b850]/70 shadow-elev1'
- : 'text-[#181868] dark:text-slate-200 hover:bg-[#181868]/5 dark:hover:bg-white/10'
+ ? 'bg-tourney-navy text-white ring-1 ring-tourney-gold/70 shadow-elev1'
+ : 'text-tourney-navy dark:text-slate-200 hover:bg-tourney-navy/5 dark:hover:bg-white/10'
  }`}
  >
  {t('tournaments_id_fixtures', 'Fixtures')} ({tournament.fixtures.length})
@@ -451,10 +451,10 @@ export default function TournamentDetailPage() {
 
  <button
  onClick={() => setActiveTab('schedule')}
- className={`flex-1 shrink-0 whitespace-nowrap rounded-xl px-2 min-h-[38px] text-[11px] sm:text-caption font-bold leading-none flex items-center justify-center transition-colors ${
+ className={`flex-1 shrink-0 whitespace-nowrap rounded-xl px-2 min-h-[38px] text-sm sm:text-caption font-bold leading-none flex items-center justify-center transition-colors ${
  activeTab === 'schedule'
- ? 'bg-[#181868] text-white ring-1 ring-[#e8b850]/70 shadow-elev1'
- : 'text-[#181868] dark:text-slate-200 hover:bg-[#181868]/5 dark:hover:bg-white/10'
+ ? 'bg-tourney-navy text-white ring-1 ring-tourney-gold/70 shadow-elev1'
+ : 'text-tourney-navy dark:text-slate-200 hover:bg-tourney-navy/5 dark:hover:bg-white/10'
  }`}
  >
  {t('tournaments_id_schedule', 'Schedule & Bracket')}
@@ -463,10 +463,10 @@ export default function TournamentDetailPage() {
  {isLeagueTournament(tournament) && (
  <button
  onClick={() => setActiveTab('standings')}
- className={`flex-1 shrink-0 whitespace-nowrap rounded-xl px-2 min-h-[38px] text-[11px] sm:text-caption font-bold leading-none flex items-center justify-center transition-colors ${
+ className={`flex-1 shrink-0 whitespace-nowrap rounded-xl px-2 min-h-[38px] text-sm sm:text-caption font-bold leading-none flex items-center justify-center transition-colors ${
  activeTab === 'standings'
- ? 'bg-[#181868] text-white ring-1 ring-[#e8b850]/70 shadow-elev1'
- : 'text-[#181868] dark:text-slate-200 hover:bg-[#181868]/5 dark:hover:bg-white/10'
+ ? 'bg-tourney-navy text-white ring-1 ring-tourney-gold/70 shadow-elev1'
+ : 'text-tourney-navy dark:text-slate-200 hover:bg-tourney-navy/5 dark:hover:bg-white/10'
  }`}
  >
  {t('tournaments_id_points_table', 'Points Table')}
@@ -476,10 +476,10 @@ export default function TournamentDetailPage() {
  {isLeagueTournament(tournament) && tournament.teams.length >= 4 && (
  <button
  onClick={() => setActiveTab('playoffs')}
- className={`flex-1 shrink-0 whitespace-nowrap rounded-xl px-2 min-h-[38px] text-[11px] sm:text-caption font-bold leading-none flex items-center justify-center transition-colors ${
+ className={`flex-1 shrink-0 whitespace-nowrap rounded-xl px-2 min-h-[38px] text-sm sm:text-caption font-bold leading-none flex items-center justify-center transition-colors ${
  activeTab === 'playoffs'
- ? 'bg-[#181868] text-white ring-1 ring-[#e8b850]/70 shadow-elev1'
- : 'text-[#181868] dark:text-slate-200 hover:bg-[#181868]/5 dark:hover:bg-white/10'
+ ? 'bg-tourney-navy text-white ring-1 ring-tourney-gold/70 shadow-elev1'
+ : 'text-tourney-navy dark:text-slate-200 hover:bg-tourney-navy/5 dark:hover:bg-white/10'
  }`}
  >
  {t('tournaments_id_playoffs', 'IPL Playoffs')}
@@ -488,10 +488,10 @@ export default function TournamentDetailPage() {
 
  <button
  onClick={() => setActiveTab('leaders')}
- className={`flex-1 shrink-0 whitespace-nowrap rounded-xl px-2 min-h-[38px] text-[11px] sm:text-caption font-bold leading-none flex items-center justify-center transition-colors ${
+ className={`flex-1 shrink-0 whitespace-nowrap rounded-xl px-2 min-h-[38px] text-sm sm:text-caption font-bold leading-none flex items-center justify-center transition-colors ${
  activeTab === 'leaders'
- ? 'bg-[#181868] text-white ring-1 ring-[#e8b850]/70 shadow-elev1'
- : 'text-[#181868] dark:text-slate-200 hover:bg-[#181868]/5 dark:hover:bg-white/10'
+ ? 'bg-tourney-navy text-white ring-1 ring-tourney-gold/70 shadow-elev1'
+ : 'text-tourney-navy dark:text-slate-200 hover:bg-tourney-navy/5 dark:hover:bg-white/10'
  }`}
  >
  {t('tournaments_id_leaderboards', 'Leaderboards')}
@@ -515,12 +515,12 @@ export default function TournamentDetailPage() {
  className="bg-[var(--card)] border border-[var(--border)] shadow-elev1 rounded-2xl overflow-hidden"
  >
  {/* Matchday Navy strip — TAIMUR picked style (1), 2026-11-11 */}
- <div className="bg-[#181868] px-4 py-2 flex items-center justify-between gap-2 border-b-[3px] border-[#e8b850]">
- <span className="font-bold uppercase tracking-wider text-[11px] text-[#e8b850]">
+ <div className="bg-tourney-navy px-4 py-2 flex items-center justify-between gap-2 border-b-[3px] border-tourney-gold">
+ <span className="font-bold uppercase tracking-wider text-sm text-tourney-gold">
  {t('tournaments_id_match', 'Match')} {idx + 1} • {t('tournaments_id_round', 'Round')} {fixture.round} • {fixture.stage}
  </span>
  {fixture.isTie && (
- <span className="bg-[#e8b850] text-[#181868] font-extrabold py-0.5 rounded-full text-caption px-2 shrink-0">
+ <span className="bg-tourney-gold text-tourney-navy font-extrabold py-0.5 rounded-full text-caption px-2 shrink-0">
  {t('tournaments_id_tied', 'TIED')}
  </span>
 )}
@@ -547,7 +547,7 @@ export default function TournamentDetailPage() {
  </div>
 
  {fixture.winner && (
- <p className="flex items-center gap-1.5 font-bold text-caption text-[#181868] dark:text-white pt-1">
+ <p className="flex items-center gap-1.5 font-bold text-caption text-tourney-navy dark:text-white pt-1">
  <Trophy className="w-3.5 h-3.5 text-amber-500 shrink-0" />
  <span>{t('tournaments_id_winner', 'Winner:')} {fixture.winner}</span>
  </p>
@@ -577,7 +577,7 @@ export default function TournamentDetailPage() {
  ) : (
  <button
  onClick={() => handleLaunchMatch(fixture)}
- className="bg-[#181868] hover:bg-[#101048] text-white font-bold flex items-center justify-center active:scale-[0.98] transition-all px-3.5 rounded-xl text-caption gap-1.5 min-h-[40px] py-2 shadow-[0_10px_24px_-10px_rgba(24,24,104,0.55)] w-full dark:ring-1 dark:ring-white/20"
+ className="bg-tourney-navy hover:bg-tourney-navy-deep text-white font-bold flex items-center justify-center active:scale-[0.98] transition-all px-3.5 rounded-xl text-caption gap-1.5 min-h-[40px] py-2 shadow-[0_10px_24px_-10px_rgba(24,24,104,0.55)] w-full dark:ring-1 dark:ring-white/20"
  >
  <Play className="fill-current shrink-0 w-3.5 h-3.5" />
  <span>{t('tournaments_id_score_match', 'Score Match')}</span>
@@ -599,10 +599,10 @@ export default function TournamentDetailPage() {
  : handleRecordWinner(fixture.id, fixture.homeTeam)
  }
  tone={fixture.winner === fixture.homeTeam ? 'red' : 'gold'}
- className={`px-2 py-2 rounded-lg border text-[11px] font-bold min-h-[44px] transition-colors text-center ${
+ className={`px-2 py-2 rounded-lg border text-sm font-bold min-h-[44px] transition-colors text-center ${
  fixture.winner === fixture.homeTeam
- ? 'bg-[#181868] text-white border-[#181868] shadow-elev2'
- : 'bg-[var(--card)] text-[#181868] dark:text-slate-100 border-[#181868]/25 hover:border-[#181868]/60 shadow-elev1'
+ ? 'bg-tourney-navy text-white border-tourney-navy shadow-elev2'
+ : 'bg-[var(--card)] text-tourney-navy dark:text-slate-100 border-tourney-navy/25 hover:border-tourney-navy/60 shadow-elev1'
  }`}
  title={`${fixture.homeTeam} ${t('tournaments_id_won', 'Won')}`}
  >
@@ -618,10 +618,10 @@ export default function TournamentDetailPage() {
  : handleRecordWinner(fixture.id, fixture.awayTeam!)
  }
  tone={fixture.winner === fixture.awayTeam ? 'red' : 'gold'}
- className={`px-2 py-2 rounded-lg border text-[11px] font-bold min-h-[44px] transition-colors text-center ${
+ className={`px-2 py-2 rounded-lg border text-sm font-bold min-h-[44px] transition-colors text-center ${
  fixture.winner === fixture.awayTeam
- ? 'bg-[#181868] text-white border-[#181868] shadow-elev2'
- : 'bg-[var(--card)] text-[#181868] dark:text-slate-100 border-[#181868]/25 hover:border-[#181868]/60 shadow-elev1'
+ ? 'bg-tourney-navy text-white border-tourney-navy shadow-elev2'
+ : 'bg-[var(--card)] text-tourney-navy dark:text-slate-100 border-tourney-navy/25 hover:border-tourney-navy/60 shadow-elev1'
  }`}
  title={`${fixture.awayTeam} ${t('tournaments_id_won', 'Won')}`}
  >
@@ -639,17 +639,17 @@ export default function TournamentDetailPage() {
  : handleRecordTie(fixture.id)
  }
  tone={fixture.isTie ? 'red' : 'gold'}
- className={`px-2 py-2 rounded-lg border text-[11px] font-bold min-h-[44px] transition-colors text-center ${
+ className={`px-2 py-2 rounded-lg border text-sm font-bold min-h-[44px] transition-colors text-center ${
  fixture.isTie
- ? 'bg-[#e8b850] text-[#181868] border-[#e8b850] shadow-elev2'
- : 'bg-[var(--card)] text-[#181868] dark:text-amber-200 border-[#e8b850]/70 hover:border-[#e8b850] shadow-elev1'
+ ? 'bg-tourney-gold text-tourney-navy border-tourney-gold shadow-elev2'
+ : 'bg-[var(--card)] text-tourney-navy dark:text-amber-200 border-tourney-gold/70 hover:border-tourney-gold shadow-elev1'
  }`}
  title={t('tournaments_id_tie', 'Tie')}
  >
  {t('tournaments_id_tie', 'Tie')}
  </HoldResultButton>
  </div>
- <p className="text-[11px] leading-tight text-center text-[var(--muted-foreground)]">
+ <p className="text-sm leading-tight text-center text-[var(--muted-foreground)]">
  {t('tournaments_id_hold_hint', 'Hold 3s to set a result · hold the set result 5s to clear it')}
  </p>
  <HoldResultButton
@@ -660,7 +660,7 @@ export default function TournamentDetailPage() {
  : handleRecordNoResult(fixture.id)
  }
  tone={isNoResult ? 'red' : 'gold'}
- className={`w-full px-2 py-1.5 rounded-lg border border-dashed text-[11px] font-bold min-h-[36px] transition-colors text-center ${
+ className={`w-full px-2 py-1.5 rounded-lg border border-dashed text-sm font-bold min-h-[36px] transition-colors text-center ${
  isNoResult
  ? 'bg-[var(--muted)] text-[var(--foreground)] border-[var(--border)]'
  : 'bg-transparent text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
@@ -670,7 +670,7 @@ export default function TournamentDetailPage() {
  {t('tournaments_id_no_result', 'No Result')}
  </HoldResultButton>
  {fixture.isTie && (isKnockoutTournament(tournament) || fixture.stage !== 'league') && (
- <p className="text-[11px] leading-tight text-center font-semibold text-amber-600 dark:text-amber-400">
+ <p className="text-sm leading-tight text-center font-semibold text-amber-600 dark:text-amber-400">
  {t('tournaments_id_tie_blocks', 'A tie blocks the bracket — clear it (hold Tie 5s), then set a winner.')}
  </p>
  )}
@@ -690,7 +690,7 @@ export default function TournamentDetailPage() {
  <div className="flex flex-wrap items-center gap-2">
  <button
  onClick={handleGenerateLeague}
- className="bg-[#181868] hover:bg-[#101048] text-white font-bold px-4 rounded-xl text-caption min-h-[40px] py-2 active:scale-[0.98] transition-all shadow-[0_10px_24px_-10px_rgba(24,24,104,0.55)]"
+ className="bg-tourney-navy hover:bg-tourney-navy-deep text-white font-bold px-4 rounded-xl text-caption min-h-[40px] py-2 active:scale-[0.98] transition-all shadow-[0_10px_24px_-10px_rgba(24,24,104,0.55)]"
  >
  {leagueSchedule.length > 0 ? t('schedule_regenerate_rr', 'Regenerate Round-Robin') : t('schedule_generate_rr', 'Generate Round-Robin Fixtures')}
  </button>
@@ -698,7 +698,7 @@ export default function TournamentDetailPage() {
  <button
  onClick={handleGenerateKnockout}
  disabled={standingsTeamCount < 4}
- className="bg-[var(--card)] border border-[#181868]/30 dark:border-white/30 text-[#181868] dark:text-white hover:bg-[#181868]/5 dark:hover:bg-white/10 font-bold px-4 rounded-xl text-caption min-h-[40px] py-2 disabled:opacity-50 active:scale-[0.98] transition-all shadow-elev1"
+ className="bg-[var(--card)] border border-tourney-navy/30 dark:border-white/30 text-tourney-navy dark:text-white hover:bg-tourney-navy/5 dark:hover:bg-white/10 font-bold px-4 rounded-xl text-caption min-h-[40px] py-2 disabled:opacity-50 active:scale-[0.98] transition-all shadow-elev1"
  >
  {t('schedule_generate_knockout', 'Generate Knockout Bracket (Top 4)')}
  </button>
@@ -730,8 +730,8 @@ export default function TournamentDetailPage() {
  .map((round) => (
  <div key={round} className="space-y-2">
  <div className="flex items-center gap-2">
- <span className="w-6 h-[3px] rounded-full bg-[#e8b850] shrink-0" />
- <h3 className="font-black uppercase tracking-wider text-caption text-[#181868] dark:text-white">
+ <span className="w-6 h-[3px] rounded-full bg-tourney-gold shrink-0" />
+ <h3 className="font-black uppercase tracking-wider text-caption text-tourney-navy dark:text-white">
  {t('schedule_round', 'Round')} {round}
  </h3>
  </div>
@@ -754,7 +754,7 @@ export default function TournamentDetailPage() {
  <p className="text-caption text-[var(--muted-foreground)]">{scoreLine}</p>
  )}
  {fixture.winner && (
- <p className="flex items-center gap-1.5 font-bold text-caption text-[#181868] dark:text-white">
+ <p className="flex items-center gap-1.5 font-bold text-caption text-tourney-navy dark:text-white">
  <Trophy className="w-3.5 h-3.5 text-amber-500 shrink-0" />
  <span>{t('tournaments_id_winner', 'Winner:')} {fixture.winner}</span>
  </p>
@@ -765,7 +765,7 @@ export default function TournamentDetailPage() {
  <span
  className={`font-extrabold uppercase py-0.5 rounded-full text-caption px-2 ${
  fixture.status === 'COMPLETED'
- ? 'bg-[#181868]/10 text-[#181868] dark:bg-white/10 dark:text-slate-200'
+ ? 'bg-tourney-navy/10 text-tourney-navy dark:bg-white/10 dark:text-slate-200'
  : 'bg-[var(--muted)] text-[var(--muted-foreground)]'
  }`}
  >
@@ -775,7 +775,7 @@ export default function TournamentDetailPage() {
  {fixture.matchId && (
  <Link
  href={`/matches/center/${fixture.matchId}`}
- className="font-bold text-[#181868] dark:text-white hover:underline text-caption"
+ className="font-bold text-tourney-navy dark:text-white hover:underline text-caption"
  >
  {t('schedule_view_match', 'View Match')}
  </Link>
@@ -792,8 +792,8 @@ export default function TournamentDetailPage() {
  {isLeagueTournament(tournament) && (semiSchedule.length > 0 || finalSchedule.length > 0) && (
  <div className="space-y-3">
  <div className="flex items-center gap-2">
- <span className="w-6 h-[3px] rounded-full bg-[#e8b850] shrink-0" />
- <h3 className="font-black uppercase tracking-wider text-caption text-[#181868] dark:text-white">
+ <span className="w-6 h-[3px] rounded-full bg-tourney-gold shrink-0" />
+ <h3 className="font-black uppercase tracking-wider text-caption text-tourney-navy dark:text-white">
  {t('schedule_legacy_knockouts', 'Legacy Knockout Results')}
  </h3>
  </div>
@@ -817,7 +817,7 @@ export default function TournamentDetailPage() {
  <p className="text-caption text-[var(--muted-foreground)]">{scoreLine}</p>
  )}
  {fixture.winner && (
- <p className="flex items-center gap-1.5 font-bold text-caption text-[#181868] dark:text-white">
+ <p className="flex items-center gap-1.5 font-bold text-caption text-tourney-navy dark:text-white">
  <Trophy className="w-3.5 h-3.5 text-amber-500 shrink-0" />
  <span>{t('tournaments_id_winner', 'Winner:')} {fixture.winner}</span>
  </p>
@@ -830,7 +830,7 @@ export default function TournamentDetailPage() {
  {fixture.matchId && (
  <Link
  href={`/matches/center/${fixture.matchId}`}
- className="font-bold text-[#181868] dark:text-white hover:underline text-caption"
+ className="font-bold text-tourney-navy dark:text-white hover:underline text-caption"
  >
  {t('schedule_view_match', 'View Match')}
  </Link>
@@ -845,20 +845,20 @@ export default function TournamentDetailPage() {
  {!isLeagueTournament(tournament) && (semiSchedule.length > 0 || finalSchedule.length > 0) && (
  <div className="space-y-3">
  <div className="flex items-center gap-2">
- <span className="w-6 h-[3px] rounded-full bg-[#e8b850] shrink-0" />
- <h3 className="font-black uppercase tracking-wider text-caption text-[#181868] dark:text-white">
+ <span className="w-6 h-[3px] rounded-full bg-tourney-gold shrink-0" />
+ <h3 className="font-black uppercase tracking-wider text-caption text-tourney-navy dark:text-white">
  {t('schedule_knockout_bracket', 'Knockout Bracket')}
  </h3>
  </div>
  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
  <div className="space-y-3">
- <p className="font-bold text-caption uppercase tracking-wider text-[#181868] dark:text-white">{t('schedule_semi_finals', 'Semi-Finals')}</p>
+ <p className="font-bold text-caption uppercase tracking-wider text-tourney-navy dark:text-white">{t('schedule_semi_finals', 'Semi-Finals')}</p>
  {semiSchedule.map((fixture, i) => {
  const scoreLine = fixtureScoreLine(fixture);
  return (
  <div key={fixture.id} className="bg-[var(--card)] border border-[var(--border)] shadow-elev1 rounded-2xl overflow-hidden">
- <div className="bg-[#181868] px-4 py-1.5 border-b-[3px] border-[#e8b850]">
- <span className="text-[11px] font-bold uppercase tracking-wider text-[#e8b850]">
+ <div className="bg-tourney-navy px-4 py-1.5 border-b-[3px] border-tourney-gold">
+ <span className="text-sm font-bold uppercase tracking-wider text-tourney-gold">
  {t('schedule_semi_final', 'Semi-Final')} {i + 1}
  </span>
  </div>
@@ -868,13 +868,13 @@ export default function TournamentDetailPage() {
  </p>
  {scoreLine && <p className="text-caption text-[var(--muted-foreground)]">{scoreLine}</p>}
  {fixture.winner && (
- <p className="flex items-center gap-1.5 font-bold text-caption text-[#181868] dark:text-white">
+ <p className="flex items-center gap-1.5 font-bold text-caption text-tourney-navy dark:text-white">
  <Trophy className="w-3.5 h-3.5 text-amber-500 shrink-0" />
  <span>{t('tournaments_id_winner', 'Winner:')} {fixture.winner}</span>
  </p>
  )}
  {fixture.matchId && (
- <Link href={`/matches/center/${fixture.matchId}`} className="font-bold text-[#181868] dark:text-white hover:underline text-caption">
+ <Link href={`/matches/center/${fixture.matchId}`} className="font-bold text-tourney-navy dark:text-white hover:underline text-caption">
  {t('schedule_view_match', 'View Match')}
  </Link>
  )}
@@ -884,15 +884,15 @@ export default function TournamentDetailPage() {
  })}
  </div>
  <div className="space-y-3">
- <p className="font-bold text-caption uppercase tracking-wider text-[#181868] dark:text-white">{t('schedule_final', 'Final')}</p>
+ <p className="font-bold text-caption uppercase tracking-wider text-tourney-navy dark:text-white">{t('schedule_final', 'Final')}</p>
  {finalSchedule.map((fixture) => {
  const scoreLine = fixtureScoreLine(fixture);
  const undecided = isPlaceholderTeam(fixture.homeTeam) || isPlaceholderTeam(fixture.awayTeam);
  return (
- <div key={fixture.id} className="bg-[var(--card)] border border-[#e8b850]/60 shadow-elev1 rounded-2xl overflow-hidden">
- <div className="bg-[#e8b850] px-4 py-1.5 flex items-center gap-1.5">
- <Trophy className="w-3.5 h-3.5 text-[#181868]" />
- <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#181868]">
+ <div key={fixture.id} className="bg-[var(--card)] border border-tourney-gold/60 shadow-elev1 rounded-2xl overflow-hidden">
+ <div className="bg-tourney-gold px-4 py-1.5 flex items-center gap-1.5">
+ <Trophy className="w-3.5 h-3.5 text-tourney-navy" />
+ <span className="text-sm font-extrabold uppercase tracking-wider text-tourney-navy">
  {t('schedule_final', 'Final')}
  </span>
  </div>
@@ -908,12 +908,12 @@ export default function TournamentDetailPage() {
  </p>
  {scoreLine && <p className="text-caption text-[var(--muted-foreground)]">{scoreLine}</p>}
  {fixture.winner && (
- <p className="font-black text-[#181868] dark:text-white text-caption flex items-center gap-1.5">
+ <p className="font-black text-tourney-navy dark:text-white text-caption flex items-center gap-1.5">
  <Trophy className="w-3.5 h-3.5 text-amber-500" /> {t('tournaments_champion', 'Champion')}: {fixture.winner}
  </p>
  )}
  {fixture.matchId && (
- <Link href={`/matches/center/${fixture.matchId}`} className="font-bold text-[#181868] dark:text-white hover:underline text-caption">
+ <Link href={`/matches/center/${fixture.matchId}`} className="font-bold text-tourney-navy dark:text-white hover:underline text-caption">
  {t('schedule_view_match', 'View Match')}
  </Link>
  )}
@@ -931,7 +931,7 @@ export default function TournamentDetailPage() {
  {/* Tab 2: Standings / Points Table */}
  {activeTab === 'standings' && (
  <div className="floating-card shadow-elev1 overflow-hidden">
- <div className="grid grid-cols-[24px_1fr_26px_26px_26px_26px_52px_32px] items-center gap-1 px-4 py-2.5 bg-[var(--muted)] border-b border-[var(--border)] text-[10px] font-extrabold uppercase tracking-wider text-[var(--muted-foreground)]">
+ <div className="grid grid-cols-[24px_1fr_26px_26px_26px_26px_52px_32px] items-center gap-1 px-4 py-2.5 bg-[var(--muted)] border-b border-[var(--border)] text-xs font-extrabold uppercase tracking-wider text-[var(--muted-foreground)]">
  <span className="leading-none">#</span>
  <span className="leading-none">{t('tournaments_id_team', 'Team')}</span>
  <span className="text-center leading-none">P</span>
@@ -1032,7 +1032,7 @@ export default function TournamentDetailPage() {
  <div className="space-y-6">
  {/* MVP — Player of the Tournament (Phase 3.3) */}
  <div className="floating-card shadow-elev1 overflow-hidden">
- <div className="bg-gradient-to-r from-amber-600 to-[#e8b850] flex items-center gap-2.5 px-4 py-3.5">
+ <div className="bg-gradient-to-r from-amber-600 to-tourney-gold flex items-center gap-2.5 px-4 py-3.5">
  <span className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center shrink-0">
  <Trophy className="w-[18px] h-[18px] text-white" />
  </span>
@@ -1042,7 +1042,7 @@ export default function TournamentDetailPage() {
  </div>
 
  {mvpLeaders.length > 0 && (
- <div className="grid grid-cols-[28px_1fr_54px_54px_54px] items-center gap-2 px-4 py-2 bg-[var(--muted)] border-b border-[var(--border)] text-[10px] font-extrabold uppercase tracking-wider text-[var(--muted-foreground)]">
+ <div className="grid grid-cols-[28px_1fr_54px_54px_54px] items-center gap-2 px-4 py-2 bg-[var(--muted)] border-b border-[var(--border)] text-xs font-extrabold uppercase tracking-wider text-[var(--muted-foreground)]">
  <span />
  <span className="leading-none">{t('tournaments_id_col_player', 'Player')}</span>
  <span className="text-right leading-none">{t('tournaments_id_col_mom', 'MoM')}</span>
@@ -1061,9 +1061,9 @@ export default function TournamentDetailPage() {
  ) : (
  mvpLeaders.slice(0, 10).map((entry, i) => (
  <div key={entry.playerId ?? `name:${entry.name.toLowerCase()}`} className={`grid grid-cols-[28px_1fr_54px_54px_54px] items-center gap-2 px-4 py-3 hover:bg-muted/30 ${i === 0 ? 'bg-amber-500/[0.07] dark:bg-amber-500/10' : ''}`}>
- <span className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-extrabold shrink-0 ${
+ <span className={`w-6 h-6 rounded-full flex items-center justify-center text-sm font-extrabold shrink-0 ${
  i === 0
- ? 'bg-[#e8b850] text-[#181868]'
+ ? 'bg-tourney-gold text-tourney-navy'
  : i < 3
  ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
  : 'text-[var(--muted-foreground)]'
@@ -1099,7 +1099,7 @@ export default function TournamentDetailPage() {
  </div>
 
  {battingLeaders.length > 0 && (
- <div className="grid grid-cols-[28px_1fr_46px_54px_54px] items-center gap-2 px-4 py-2 bg-[var(--muted)] border-b border-[var(--border)] text-[10px] font-extrabold uppercase tracking-wider text-[var(--muted-foreground)]">
+ <div className="grid grid-cols-[28px_1fr_46px_54px_54px] items-center gap-2 px-4 py-2 bg-[var(--muted)] border-b border-[var(--border)] text-xs font-extrabold uppercase tracking-wider text-[var(--muted-foreground)]">
  <span />
  <span className="leading-none">{t('tournaments_id_col_batsman', 'Batsman')}</span>
  <span className="text-right leading-none">{t('tournaments_id_col_runs', 'Runs')}</span>
@@ -1116,7 +1116,7 @@ export default function TournamentDetailPage() {
 ) : (
  battingLeaders.slice(0, 10).map((b, i) => (
  <div key={`${b.name}|${b.team}`} className={`grid grid-cols-[28px_1fr_46px_54px_54px] items-center gap-2 px-4 py-3 hover:bg-muted/30 ${i === 0 ? 'bg-orange-500/[0.07] dark:bg-orange-500/10' : ''}`}>
- <span className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-extrabold shrink-0 ${
+ <span className={`w-6 h-6 rounded-full flex items-center justify-center text-sm font-extrabold shrink-0 ${
  i === 0
  ? 'bg-orange-600 text-white'
  : i < 3
@@ -1153,7 +1153,7 @@ export default function TournamentDetailPage() {
  </div>
 
  {bowlingLeaders.length > 0 && (
- <div className="grid grid-cols-[28px_1fr_54px_54px_46px] items-center gap-2 px-4 py-2 bg-[var(--muted)] border-b border-[var(--border)] text-[10px] font-extrabold uppercase tracking-wider text-[var(--muted-foreground)]">
+ <div className="grid grid-cols-[28px_1fr_54px_54px_46px] items-center gap-2 px-4 py-2 bg-[var(--muted)] border-b border-[var(--border)] text-xs font-extrabold uppercase tracking-wider text-[var(--muted-foreground)]">
  <span />
  <span className="leading-none">{t('tournaments_id_col_bowler', 'Bowler')}</span>
  <span className="text-right leading-none">{t('tournaments_id_col_wkts', 'Wkts')}</span>
@@ -1170,7 +1170,7 @@ export default function TournamentDetailPage() {
 ) : (
  bowlingLeaders.slice(0, 10).map((b, i) => (
  <div key={`${b.name}|${b.team}`} className={`grid grid-cols-[28px_1fr_54px_54px_46px] items-center gap-2 px-4 py-3 hover:bg-muted/30 ${i === 0 ? 'bg-purple-500/[0.07] dark:bg-purple-500/10' : ''}`}>
- <span className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-extrabold shrink-0 ${
+ <span className={`w-6 h-6 rounded-full flex items-center justify-center text-sm font-extrabold shrink-0 ${
  i === 0
  ? 'bg-purple-600 text-white'
  : i < 3

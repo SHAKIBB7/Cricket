@@ -5,8 +5,8 @@ import * as path from 'path';
 /**
  * Phase 17 — Strict color accuracy & contrast (automated validation).
  *
- * Parses the semantic tokens in src/app/globals.css for all three themes
- * (:root light, .dark, .sunlight) and asserts WCAG 2.2 AA contrast:
+ * Parses the semantic tokens in src/app/globals.css for both themes
+ * (:root light, .dark) and asserts WCAG 2.2 AA contrast:
  *  - every text-bearing token >= 4.5:1 on background / card / muted
  *  - primary button label >= 4.5:1
  *  - borders >= 1.8:1 surface separation (decorative dividers sit below
@@ -45,7 +45,6 @@ function contrast(fg: string, bg: string): number {
 const THEMES: Record<string, string> = {
   light: ':root',
   dark: '.dark',
-  sunlight: '.sunlight',
 };
 
 const TEXT_TOKENS = ['foreground', 'card-foreground', 'muted-foreground', 'accent', 'danger', 'warning', 'success', 'info'];
@@ -76,6 +75,15 @@ describe('Phase 17: semantic token contrast (WCAG 2.2 AA)', () => {
 
       it('primary button label >= 4.5:1', () => {
         expect(contrast(t['primary-foreground'], t['primary'])).toBeGreaterThanOrEqual(4.5);
+      });
+
+      it('signature gold pairing >= 4.5:1 (LIVE badge label)', () => {
+        // Colour programme (2026-12-05): --gold is a moment-surface
+        // token; its label is --gold-foreground (near-black), never
+        // white — white on this gold is only 1.92:1.
+        expect(t['gold'], `--gold defined in ${themeName}`).toBeTruthy();
+        expect(t['gold-foreground'], `--gold-foreground defined in ${themeName}`).toBeTruthy();
+        expect(contrast(t['gold-foreground'], t['gold'])).toBeGreaterThanOrEqual(4.5);
       });
 
       it('border surface separation >= 1.8:1 (no invisible borders)', () => {

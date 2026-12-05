@@ -231,7 +231,7 @@ export function DlsModal({
                   <h3 className="font-extrabold text-base leading-tight">
                     {t('dls_title', 'DLS Rain Interruption Calculator')}
                   </h3>
-                  <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded-full bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30">
+                  <span className="text-xs uppercase font-bold px-1.5 py-0.5 rounded-full bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30">
                     {t('dls_standard', 'Standard')}
                   </span>
                 </div>
@@ -269,7 +269,7 @@ export function DlsModal({
                   {t('dls_confirm_title', 'Confirm DLS Target Update')}
                 </span>
               </div>
-              <p className="text-[11px] text-[var(--muted-foreground)] leading-tight">
+              <p className="text-sm text-[var(--muted-foreground)] leading-tight">
                 {`${t('dls_confirm_pre', 'DLS is already active on this match. Are you sure you want to update the match target to')} ${dlsResult.revisedTarget} ${t('dls_confirm_mid', 'runs from')} ${dlsResult.oversAvailable} ${t('dls_confirm_post', 'overs?')}`}
               </p>
               <div className="flex items-center gap-2 pt-1">
@@ -313,7 +313,7 @@ export function DlsModal({
                 <button
                   type="button"
                   onClick={handleReset}
-                  className="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-600 dark:text-rose-400 font-extrabold text-[11px] transition-colors border border-rose-500/30 shrink-0 ml-2 active:scale-95"
+                  className="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-600 dark:text-rose-400 font-extrabold text-sm transition-colors border border-rose-500/30 shrink-0 ml-2 active:scale-95"
                 >
                   {t('dls_disable', 'Disable DLS')}
                 </button>
@@ -360,7 +360,7 @@ export function DlsModal({
 
           {/* Revised Target / Par Score Hero Box */}
           <div className="bg-gradient-to-tr from-blue-600/15 via-blue-500/5 to-transparent border border-blue-500/30 rounded-2xl p-4 text-center space-y-1.5">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400 block">
+            <span className="text-sm font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400 block">
               {calculationMode === 'live_par_score'
                 ? t('dls_par_label', 'Current DLS Par Score')
                 : t('dls_revised_label', 'Revised Target Score')}
@@ -542,7 +542,7 @@ export function DlsModal({
           {/* Quick Reduction Preset Buttons (for 2nd innings) */}
           {calculationMode === '2nd_innings_curtailed' && (
             <div className="space-y-1.5 pt-1">
-              <span className="text-[11px] font-semibold text-[var(--muted-foreground)] block">
+              <span className="text-sm font-semibold text-[var(--muted-foreground)] block">
                 {t('dls_presets', 'Quick Overs Presets:')}
               </span>
               <div className="flex items-center flex-wrap gap-1.5">
@@ -565,7 +565,7 @@ export function DlsModal({
           )}
 
           {/* Professional DLS Disclaimer Note as required by International Standards */}
-          <div className="flex items-start gap-2 bg-muted/50 border border-border/60 rounded-xl p-2.5 text-[11px] text-[var(--muted-foreground)] leading-tight">
+          <div className="flex items-start gap-2 bg-muted/50 border border-border/60 rounded-xl p-2.5 text-sm text-[var(--muted-foreground)] leading-tight">
             <Info className="w-3.5 h-3.5 shrink-0 text-blue-500 mt-0.5" />
             <span>
               {t('dls_disclaimer', 'This implements the official ICC Duckworth-Lewis Standard Edition model for non-international & club fixtures. Proprietary Professional Edition is licensed separately by the ICC.')}

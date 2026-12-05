@@ -164,7 +164,7 @@ export function LocalFileBackupSection({ onRestoreComplete, onNotify }: LocalFil
           </div>
           <div className="min-w-0">
             <h3 className="font-bold text-base text-[var(--foreground)] truncate">{t('fb_title', 'Backup & Restore (File)')}</h3>
-            <p className="text-[12px] text-[var(--muted-foreground)] leading-snug">
+            <p className="text-base text-[var(--muted-foreground)] leading-snug">
               {t('fb_desc', 'A portable JSON backup saved on this device — no account or cloud needed.')}
             </p>
           </div>
@@ -180,7 +180,7 @@ export function LocalFileBackupSection({ onRestoreComplete, onNotify }: LocalFil
       {errorNotice && (
         <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-caption text-red-600 dark:text-red-400 flex items-start gap-2">
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-          <div className="flex-1 text-[12px] leading-relaxed">{errorNotice}</div>
+          <div className="flex-1 text-base leading-relaxed">{errorNotice}</div>
           <button
             type="button"
             onClick={() => setErrorNotice(null)}
@@ -199,7 +199,7 @@ export function LocalFileBackupSection({ onRestoreComplete, onNotify }: LocalFil
           data-testid="file-backup-download-button"
           onClick={handleExport}
           disabled={isExporting || isImporting}
-          className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 disabled:opacity-50 text-white font-semibold text-[13px] inline-flex items-center gap-2 transition-colors shadow-elev2"
+          className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 disabled:opacity-50 text-white font-semibold text-md inline-flex items-center gap-2 transition-colors shadow-elev2"
         >
           {isExporting ? (
             <>
@@ -218,7 +218,7 @@ export function LocalFileBackupSection({ onRestoreComplete, onNotify }: LocalFil
           data-testid="file-backup-restore-button"
           onClick={() => fileInputRef.current?.click()}
           disabled={isExporting || isImporting}
-          className="px-4 py-2 rounded-xl bg-[var(--card)] hover:bg-[var(--muted)] border border-[var(--border)] disabled:opacity-50 text-[var(--foreground)] font-semibold text-[13px] inline-flex items-center gap-2 transition-colors shadow-elev1"
+          className="px-4 py-2 rounded-xl bg-[var(--card)] hover:bg-[var(--muted)] border border-[var(--border)] disabled:opacity-50 text-[var(--foreground)] font-semibold text-md inline-flex items-center gap-2 transition-colors shadow-elev1"
         >
           <Upload className="w-4 h-4" />
           <span>{t('fb_restore_from_file', 'Restore from file…')}</span>
@@ -258,25 +258,25 @@ export function LocalFileBackupSection({ onRestoreComplete, onNotify }: LocalFil
             </div>
 
             <div className="space-y-3 text-caption text-[var(--muted-foreground)]">
-              <p className="text-[12.5px] text-[var(--foreground)] font-medium">
+              <p className="text-md text-[var(--foreground)] font-medium">
                 {t('fb_backup_file_label', 'Backup file:')} <span className="font-semibold">{pendingImport.fileName}</span>
                 {pendingImport.exportedAt && (
-                  <span className="block text-[11.5px] font-normal text-[var(--muted-foreground)]">
+                  <span className="block text-sm font-normal text-[var(--muted-foreground)]">
                     {t('fb_exported', 'Exported')} {new Date(pendingImport.exportedAt).toLocaleString()}
                   </span>
                 )}
               </p>
-              <p className="text-[12px] leading-relaxed">
+              <p className="text-base leading-relaxed">
                 {pendingImport.counts.matches} {t('fb_matches', 'matches')} · {pendingImport.counts.matchEvents} {t('fb_ball_events', 'ball-by-ball events')} ·{' '}
                 {pendingImport.counts.teams} {t('fb_squads', 'squads')} · {pendingImport.counts.tournaments} {t('fb_tournaments', 'tournaments')} ·{' '}
                 {pendingImport.counts.grounds} {t('fb_venues', 'venues')}
               </p>
               {pendingImport.dropped > 0 && (
-                <p className="text-[12px] leading-relaxed text-amber-600 dark:text-amber-400">
+                <p className="text-base leading-relaxed text-amber-600 dark:text-amber-400">
                   {pendingImport.dropped} {t('fb_dropped_invalid', 'invalid record(s) in the file were dropped as unsafe')}
                 </p>
               )}
-              <p className="text-[12px] leading-relaxed">
+              <p className="text-base leading-relaxed">
                 {t('fb_choose_restore', 'Choose how you want to restore this archive into your local IndexedDB storage:')}
               </p>
 
@@ -298,10 +298,10 @@ export function LocalFileBackupSection({ onRestoreComplete, onNotify }: LocalFil
                     className="mt-0.5 text-blue-600 focus-visible:ring-blue-500"
                   />
                   <div>
-                    <span className="font-bold text-[12.5px] text-[var(--foreground)] block">
+                    <span className="font-bold text-md text-[var(--foreground)] block">
                       {t('fb_merge_title', 'Merge with Local Data (Recommended)')}
                     </span>
-                    <span className="text-[11.5px] text-[var(--muted-foreground)]">
+                    <span className="text-sm text-[var(--muted-foreground)]">
                       {t('fb_merge_desc', 'Adds new records and updates only where the file copy is newer — newer local records are never overwritten.')}
                     </span>
                   </div>
@@ -323,10 +323,10 @@ export function LocalFileBackupSection({ onRestoreComplete, onNotify }: LocalFil
                     className="mt-0.5 text-amber-600 focus-visible:ring-amber-500"
                   />
                   <div>
-                    <span className="font-bold text-[12.5px] text-amber-600 dark:text-amber-400 block">
+                    <span className="font-bold text-md text-amber-600 dark:text-amber-400 block">
                       {t('fb_replace_title', 'Replace Local Data Completely')}
                     </span>
-                    <span className="text-[11.5px] text-[var(--muted-foreground)]">
+                    <span className="text-sm text-[var(--muted-foreground)]">
                       {t('fb_replace_desc', 'Clears current local database tables and replaces them entirely with this file. A snapshot of your current data is downloaded to this device before anything is erased.')}
                     </span>
                   </div>
@@ -340,7 +340,7 @@ export function LocalFileBackupSection({ onRestoreComplete, onNotify }: LocalFil
                 type="button"
                 onClick={() => setPendingImport(null)}
                 disabled={isImporting}
-                className="px-3.5 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--muted)] text-[var(--foreground)] text-[12.5px] font-medium transition-colors"
+                className="px-3.5 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--muted)] text-[var(--foreground)] text-md font-medium transition-colors"
               >
                 {t('cancel', 'Cancel')}
               </button>
@@ -349,7 +349,7 @@ export function LocalFileBackupSection({ onRestoreComplete, onNotify }: LocalFil
                 data-testid="file-confirm-restore-button"
                 onClick={handleConfirmRestore}
                 disabled={isImporting}
-                className={`px-4 py-1.5 rounded-xl text-white font-semibold text-[12.5px] inline-flex items-center gap-1.5 transition-colors shadow-elev2 disabled:opacity-50 ${
+                className={`px-4 py-1.5 rounded-xl text-white font-semibold text-md inline-flex items-center gap-1.5 transition-colors shadow-elev2 disabled:opacity-50 ${
                   restoreMode === 'replace'
                     ? 'bg-amber-600 hover:bg-amber-700'
                     : 'bg-emerald-600 hover:bg-emerald-700'

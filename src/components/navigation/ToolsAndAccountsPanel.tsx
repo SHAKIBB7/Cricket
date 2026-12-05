@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ChevronRight, ChevronDown, Moon, Sun, RefreshCw, CheckCircle2, ArrowUpCircle } from 'lucide-react';
 import { useSyncStatus } from '@/context/SyncContext';
 import { useAuth } from '@/context/AuthContext';
+import { BRAND_HEX, UI_ICON_HEX } from '@/lib/theme/palette-constants';
 
 function useOptionalSyncStatus() {
   try {
@@ -29,9 +30,9 @@ export interface ToolsAndAccountsPanelProps {
   toggleView?: (view: 'scoreboard' | 'matches' | 'advancedAnalytics') => void;
   language?: string;
   t?: (key: string, fallback?: string) => string;
-  currentTheme?: 'light' | 'dark' | 'sunlight';
+  currentTheme?: 'light' | 'dark';
   toggleTheme?: () => void;
-  setTheme?: (theme: 'light' | 'dark' | 'sunlight') => void;
+  setTheme?: (theme: 'light' | 'dark') => void;
 }
 
 /**
@@ -144,7 +145,7 @@ export function ToolsAndAccountsPanel({
   return (
     <section
       aria-label={tr('nav_tools_aria', 'Tools and Accounts')}
-      className="bg-[var(--card)] rounded-3xl lg:rounded-[24px] border border-[var(--border)] shadow-elev1 p-3 lg:p-3.5 xl:p-4 space-y-2 lg:space-y-2.5 relative overflow-hidden select-none transition-colors duration-200"
+      className="bg-[var(--card)] rounded-3xl lg:roundedNone-3xl border border-[var(--border)] shadow-elev1 p-3 lg:p-3.5 xl:p-4 space-y-2 lg:space-y-2.5 relative overflow-hidden select-none transition-colors duration-200"
     >
       {/* Decorative Watermark (Cricket batsman & slogan, subtle, non-intrusive) */}
       <svg
@@ -158,7 +159,7 @@ export function ToolsAndAccountsPanel({
           x="88"
           y="11"
           textAnchor="end"
-          className="text-[10px] font-bold italic fill-[var(--muted-foreground)]"
+          className="text-xs font-bold italic fill-[var(--muted-foreground)]"
         >
           {language === 'bn' ? (t ? t('better_tools') : 'সেরা টুলস') : 'Better Tools'}
         </text>
@@ -166,7 +167,7 @@ export function ToolsAndAccountsPanel({
           x="88"
           y="23"
           textAnchor="end"
-          className="text-[10px] font-bold italic fill-[var(--muted-foreground)]"
+          className="text-xs font-bold italic fill-[var(--muted-foreground)]"
         >
           {language === 'bn' ? (t ? t('better_cricket') : 'সেরা ক্রিকেট') : 'Better Cricket'}
         </text>
@@ -176,15 +177,15 @@ export function ToolsAndAccountsPanel({
       <header className="flex items-center gap-2.5 lg:gap-3 pb-1 relative z-10">
         {/* Cricket Shield Emblem */}
         <div
-          className="w-10 h-10 lg:w-11 lg:h-11 rounded-[14px] lg:rounded-[16px] bg-[#ebfbf2] dark:bg-emerald-950/60 border border-emerald-500/20 flex items-center justify-center shrink-0 shadow-xs"
+          className="w-10 h-10 lg:w-11 lg:h-11 rounded-[14px] lg:roundedNone-2xl bg-mint dark:bg-emerald-950/60 border border-emerald-500/20 flex items-center justify-center shrink-0 shadow-xs"
           aria-hidden="true"
         >
           <svg width="22" height="24" viewBox="0 0 24 26" fill="none" xmlns="http://www.w3.org/2000/svg">
             {/* Shield Outline and Gradient Fill */}
             <path
               d="M12 1L3 4.5V11.5C3 17.5 6.8 23.1 12 25C17.2 23.1 21 17.5 21 11.5V4.5L12 1Z"
-              fill="#059669"
-              stroke="#047857"
+              fill={BRAND_HEX[600]}
+              stroke={BRAND_HEX[800]}
               strokeWidth="1.2"
             />
             {/* Horizontal Cricket Bail */}
@@ -201,10 +202,10 @@ export function ToolsAndAccountsPanel({
 
         {/* Title & Subtitle */}
         <div className="min-w-0 flex-1">
-          <h2 className="text-[14px] lg:text-[15px] xl:text-[15.5px] font-extrabold text-[var(--foreground)] tracking-tight leading-tight truncate">
+          <h2 className="text-lg lg:text-xl xl:text-xl font-extrabold text-[var(--foreground)] tracking-tight leading-tight truncate">
             {tr('nav_tools_accounts', 'Tools & Accounts')}
           </h2>
-          <p className="text-[10px] lg:text-[10.5px] xl:text-[11px] text-[var(--muted-foreground)] font-normal leading-tight truncate mt-0.5">
+          <p className="text-xs lg:text-xs xl:text-sm text-[var(--muted-foreground)] font-normal leading-tight truncate mt-0.5">
             {tr('nav_tools_subtitle', 'Manage your account settings, preferences and integrations')}
           </p>
         </div>
@@ -224,16 +225,16 @@ export function ToolsAndAccountsPanel({
             type="button"
             data-testid="desktop-update-apply"
             onClick={() => syncCtx.applyUpdate()}
-            className="w-full flex items-center justify-between gap-2 p-2.5 lg:p-3 rounded-[16px] lg:rounded-[18px] bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/30 text-emerald-700 dark:text-emerald-400 transition-all duration-200 active:scale-[0.99] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
+            className="w-full flex items-center justify-between gap-2 p-2.5 lg:p-3 roundedNone-2xl lg:rounded-[18px] bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/30 text-emerald-700 dark:text-emerald-400 transition-all duration-200 active:scale-[0.99] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
           >
-            <span className="flex items-center gap-2 text-[13px] lg:text-[13.5px] font-bold">
+            <span className="flex items-center gap-2 text-md lg:text-lg font-bold">
               <ArrowUpCircle className="w-4 h-4 text-emerald-500 shrink-0" />
               <span>{tr('sync_update_ready', 'Update Ready')}</span>
             </span>
-            <span className="text-[12px] font-bold underline">{tr('sync_apply', 'Apply')}</span>
+            <span className="text-base font-bold underline">{tr('sync_apply', 'Apply')}</span>
           </button>
           {isScoringScreen && (
-            <p className="px-1 pt-1 text-[10px] leading-tight text-[var(--muted-foreground)]">
+            <p className="px-1 pt-1 text-xs leading-tight text-[var(--muted-foreground)]">
               {tr('sync_applies_after_match', 'Applies after this match — your data is safe.')}
             </p>
           )}
@@ -249,33 +250,33 @@ export function ToolsAndAccountsPanel({
           role="menuitem"
           aria-current={isAnalyticsActive ? 'page' : undefined}
           aria-label={analyticsLabel}
-          className={`group flex items-center justify-between p-2 lg:p-2.5 rounded-[16px] lg:rounded-[18px] transition-all duration-200 ease-out active:scale-[0.99] motion-reduce:transform-none border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 dark:focus-visible:ring-emerald-400/40 focus-visible:ring-offset-1 ${
+          className={`group flex items-center justify-between p-2 lg:p-2.5 roundedNone-2xl lg:rounded-[18px] transition-all duration-200 ease-out active:scale-[0.99] motion-reduce:transform-none border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 dark:focus-visible:ring-emerald-400/40 focus-visible:ring-offset-1 ${
             isAnalyticsActive
-              ? 'bg-[#ebfbf2] dark:bg-emerald-950/40 border-emerald-500/25 shadow-xs'
+              ? 'bg-mint dark:bg-emerald-950/40 border-emerald-500/25 shadow-xs'
               : 'bg-slate-50/70 hover:bg-slate-100/90 dark:bg-slate-800/40 dark:hover:bg-slate-800/80 border-[var(--border)]'
           }`}
         >
           <div className="flex items-center gap-2.5 lg:gap-3 min-w-0 flex-1">
             {/* 40-44px Mint Squircle Analytics Icon */}
             <div
-              className="w-10 h-10 lg:w-11 lg:h-11 rounded-[14px] lg:rounded-[15px] bg-[#ebfbf2] dark:bg-emerald-950/70 border border-emerald-500/20 text-[#059669] dark:text-emerald-400 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 motion-reduce:transform-none transition-transform duration-200"
+              className="w-10 h-10 lg:w-11 lg:h-11 rounded-[14px] lg:roundedNone-2xl bg-mint dark:bg-emerald-950/70 border border-emerald-500/20 text-brand-600 dark:text-emerald-400 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 motion-reduce:transform-none transition-transform duration-200"
               aria-hidden="true"
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <line x1="6" y1="20" x2="6" y2="13" />
                 <line x1="12" y1="20" x2="12" y2="8" />
                 <line x1="18" y1="20" x2="18" y2="4" />
-                <circle cx="17.5" cy="5.5" r="3.5" fill="#10b981" stroke="none" />
+                <circle cx="17.5" cy="5.5" r="3.5" fill={BRAND_HEX[500]} stroke="none" />
                 <path d="M16 6.5L19 4M19 4H16.8M19 4V6.2" stroke="#ffffff" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </div>
 
             {/* Labels Column */}
             <div className="min-w-0 flex-1">
-              <span className="block text-[13.5px] lg:text-[14px] font-bold whitespace-nowrap text-[var(--foreground)] group-hover:text-emerald-700 dark:group-hover:text-emerald-400 leading-snug transition-colors">
+              <span className="block text-lg lg:text-lg font-bold whitespace-nowrap text-[var(--foreground)] group-hover:text-emerald-700 dark:group-hover:text-emerald-400 leading-snug transition-colors">
                 {analyticsLabel}
               </span>
-              <span className="block text-[10.5px] lg:text-[11px] text-[var(--muted-foreground)] leading-tight truncate mt-0.5">
+              <span className="block text-xs lg:text-sm text-[var(--muted-foreground)] leading-tight truncate mt-0.5">
                 {tr('nav_analytics_desc', 'View your performance, match statistics and insights')}
               </span>
             </div>
@@ -283,8 +284,8 @@ export function ToolsAndAccountsPanel({
 
           {/* Right Area: Live Data Badge & Chevron */}
           <div className="flex items-center gap-1.5 shrink-0 ml-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 lg:py-1 rounded-full text-[9.5px] lg:text-[10px] font-semibold bg-[#ebfbf2] dark:bg-emerald-950/80 text-[#047857] dark:text-emerald-400 border border-emerald-500/25 shrink-0">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#10b981] animate-pulse motion-reduce:animate-none" />
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 lg:py-1 rounded-full text-xs lg:text-xs font-semibold bg-mint dark:bg-emerald-950/80 text-brand-800 dark:text-emerald-400 border border-emerald-500/25 shrink-0">
+              <span className="w-1.5 h-1.5 rounded-full bg-brand-500 animate-pulse motion-reduce:animate-none" />
               {tr('nav_live_data', 'Live Data')}
             </span>
             <ChevronRight className="w-3.5 h-3.5 text-[var(--muted-foreground)] group-hover:translate-x-0.5 motion-reduce:transform-none transition-transform duration-200" />
@@ -297,16 +298,16 @@ export function ToolsAndAccountsPanel({
           role="menuitem"
           aria-current={isProfileActive ? 'page' : undefined}
           aria-label={profileLabel}
-          className={`group flex items-center justify-between p-2 lg:p-2.5 rounded-[16px] lg:rounded-[18px] transition-all duration-200 ease-out active:scale-[0.99] motion-reduce:transform-none border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 dark:focus-visible:ring-blue-400/40 focus-visible:ring-offset-1 ${
+          className={`group flex items-center justify-between p-2 lg:p-2.5 roundedNone-2xl lg:rounded-[18px] transition-all duration-200 ease-out active:scale-[0.99] motion-reduce:transform-none border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 dark:focus-visible:ring-blue-400/40 focus-visible:ring-offset-1 ${
             isProfileActive
-              ? 'bg-[#eff6ff] dark:bg-blue-950/40 border-blue-500/25 shadow-xs'
+              ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-500/25 shadow-xs'
               : 'bg-slate-50/70 hover:bg-slate-100/90 dark:bg-slate-800/40 dark:hover:bg-slate-800/80 border-[var(--border)]'
           }`}
         >
           <div className="flex items-center gap-2.5 lg:gap-3 min-w-0 flex-1">
             {/* 40-44px Soft Blue Squircle User & Cog Icon */}
             <div
-              className="w-10 h-10 lg:w-11 lg:h-11 rounded-[14px] lg:rounded-[15px] bg-[#eff6ff] dark:bg-blue-950/70 border border-blue-500/20 text-[#2563eb] dark:text-blue-400 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 motion-reduce:transform-none transition-transform duration-200"
+              className="w-10 h-10 lg:w-11 lg:h-11 rounded-[14px] lg:roundedNone-2xl bg-blue-50 dark:bg-blue-950/70 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 motion-reduce:transform-none transition-transform duration-200"
               aria-hidden="true"
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -314,17 +315,17 @@ export function ToolsAndAccountsPanel({
                 <circle cx="12" cy="7" r="4" />
                 <path d="M5 21v-2a4 4 0 0 1 4-4h4" />
                 {/* Small Cog badge at bottom right */}
-                <circle cx="18" cy="18" r="3" fill="#2563eb" stroke="#1d4ed8" strokeWidth="1" />
+                <circle cx="18" cy="18" r="3" fill={UI_ICON_HEX.blue600} stroke={UI_ICON_HEX.blue700} strokeWidth="1" />
                 <path d="M18 16.5v3M16.5 18h3" stroke="#ffffff" strokeWidth="1" strokeLinecap="round" />
               </svg>
             </div>
 
             {/* Labels Column */}
             <div className="min-w-0 flex-1">
-              <span className="block text-[13.5px] lg:text-[14px] font-bold whitespace-nowrap text-[var(--foreground)] group-hover:text-blue-700 dark:group-hover:text-blue-400 leading-snug transition-colors">
+              <span className="block text-lg lg:text-lg font-bold whitespace-nowrap text-[var(--foreground)] group-hover:text-blue-700 dark:group-hover:text-blue-400 leading-snug transition-colors">
                 {profileLabel}
               </span>
-              <span className="block text-[10.5px] lg:text-[11px] text-[var(--muted-foreground)] leading-tight truncate mt-0.5">
+              <span className="block text-xs lg:text-sm text-[var(--muted-foreground)] leading-tight truncate mt-0.5">
                 {tr('nav_profile_desc', 'Manage your account, profile information and security')}
               </span>
             </div>
@@ -333,7 +334,7 @@ export function ToolsAndAccountsPanel({
           {/* Right Area: User Badge & Chevron */}
           <div className="flex items-center gap-1.5 shrink-0 ml-2">
             {userDisplayName ? (
-              <span className="max-w-[70px] lg:max-w-[85px] truncate px-2 py-0.5 rounded-full text-[9.5px] lg:text-[10px] font-semibold bg-blue-50 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+              <span className="max-w-[70px] lg:max-w-[85px] truncate px-2 py-0.5 rounded-full text-xs lg:text-xs font-semibold bg-blue-50 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
                 {userDisplayName}
               </span>
             ) : null}
@@ -346,12 +347,12 @@ export function ToolsAndAccountsPanel({
           href="/profile#sync"
           role="menuitem"
           aria-label={cloudSyncLabel}
-          className="group flex items-center justify-between p-2 lg:p-2.5 rounded-[16px] lg:rounded-[18px] bg-slate-50/70 hover:bg-slate-100/90 dark:bg-slate-800/40 dark:hover:bg-slate-800/80 border border-[var(--border)] transition-all duration-200 ease-out active:scale-[0.99] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500/40 dark:focus-visible:ring-purple-400/40 focus-visible:ring-offset-1"
+          className="group flex items-center justify-between p-2 lg:p-2.5 roundedNone-2xl lg:rounded-[18px] bg-slate-50/70 hover:bg-slate-100/90 dark:bg-slate-800/40 dark:hover:bg-slate-800/80 border border-[var(--border)] transition-all duration-200 ease-out active:scale-[0.99] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500/40 dark:focus-visible:ring-purple-400/40 focus-visible:ring-offset-1"
         >
           <div className="flex items-center gap-2.5 lg:gap-3 min-w-0 flex-1">
             {/* 40-44px Soft Purple Squircle Cloud Sync Icon */}
             <div
-              className="w-10 h-10 lg:w-11 lg:h-11 rounded-[14px] lg:rounded-[15px] bg-[#f5f3ff] dark:bg-purple-950/70 border border-purple-500/20 text-[#7c3aed] dark:text-purple-400 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 motion-reduce:transform-none transition-transform duration-200"
+              className="w-10 h-10 lg:w-11 lg:h-11 rounded-[14px] lg:roundedNone-2xl bg-violet-50 dark:bg-purple-950/70 border border-purple-500/20 text-violet-600 dark:text-purple-400 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 motion-reduce:transform-none transition-transform duration-200"
               aria-hidden="true"
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -364,10 +365,10 @@ export function ToolsAndAccountsPanel({
 
             {/* Labels Column */}
             <div className="min-w-0 flex-1">
-              <span className="block text-[13.5px] lg:text-[14px] font-bold whitespace-nowrap text-[var(--foreground)] group-hover:text-purple-700 dark:group-hover:text-purple-400 leading-snug transition-colors">
+              <span className="block text-lg lg:text-lg font-bold whitespace-nowrap text-[var(--foreground)] group-hover:text-purple-700 dark:group-hover:text-purple-400 leading-snug transition-colors">
                 {cloudSyncLabel}
               </span>
-              <span className="block text-[10.5px] lg:text-[11px] text-[var(--muted-foreground)] leading-tight truncate mt-0.5">
+              <span className="block text-xs lg:text-sm text-[var(--muted-foreground)] leading-tight truncate mt-0.5">
                 {tr('nav_sync_desc', 'Your data is safely synced across all devices')}
               </span>
             </div>
@@ -377,16 +378,16 @@ export function ToolsAndAccountsPanel({
           <div className="flex items-center gap-1.5 shrink-0 ml-2">
             <div className="flex flex-col items-end text-right">
               {isSyncingLocal || syncState === 'SYNCING' ? (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[9.5px] lg:text-[10px] font-bold bg-blue-50 dark:bg-blue-950/80 text-blue-600 dark:text-blue-400 border border-blue-500/25 shrink-0">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs lg:text-xs font-bold bg-blue-50 dark:bg-blue-950/80 text-blue-600 dark:text-blue-400 border border-blue-500/25 shrink-0">
                   <RefreshCw className="w-2.5 h-2.5 animate-spin motion-reduce:animate-none" />
                   {tr('nav_syncing', 'Syncing')}
                 </span>
               ) : !isOnline || syncState === 'OFFLINE' ? (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[9.5px] lg:text-[10px] font-bold bg-[var(--muted)] text-[var(--muted-foreground)] border border-[var(--border)] shrink-0">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs lg:text-xs font-bold bg-[var(--muted)] text-[var(--muted-foreground)] border border-[var(--border)] shrink-0">
                   {tr('network_offline', 'Offline')}
                 </span>
               ) : syncState === 'ERROR' ? (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[9.5px] lg:text-[10px] font-bold bg-rose-50 dark:bg-rose-950/80 text-rose-600 dark:text-rose-400 border border-rose-500/25 shrink-0">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs lg:text-xs font-bold bg-rose-50 dark:bg-rose-950/80 text-rose-600 dark:text-rose-400 border border-rose-500/25 shrink-0">
                   {tr('nav_queued', 'Queued')}
                 </span>
               ) : (
@@ -399,18 +400,18 @@ export function ToolsAndAccountsPanel({
                       handleManualSync(e);
                     }
                   }}
-                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[9.5px] lg:text-[10px] font-bold bg-[#ebfbf2] dark:bg-emerald-950/80 text-[#047857] dark:text-emerald-400 border border-emerald-500/25 shrink-0 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 transition-colors"
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs lg:text-xs font-bold bg-mint dark:bg-emerald-950/80 text-brand-800 dark:text-emerald-400 border border-emerald-500/25 shrink-0 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 transition-colors"
                   title={tr('nav_cloud_sync_active', 'Cloud Sync Active')}
                   aria-label={tr('nav_trigger_sync_aria', 'Trigger manual sync')}
                 >
-                  <CheckCircle2 className="w-2.5 h-2.5 text-[#10b981]" />
+                  <CheckCircle2 className="w-2.5 h-2.5 text-brand-500" />
                   {tr('synced', 'Synced')}
                 </span>
               )}
 
               {/* Real Last Sync Timestamp */}
               {relativeTime && (
-                <span className="text-[8.5px] lg:text-[9px] text-[var(--muted-foreground)] mt-0.5 leading-none">
+                <span className="text-[8.5px] lg:text-xs text-[var(--muted-foreground)] mt-0.5 leading-none">
                   {relativeTime}
                 </span>
               )}
@@ -432,12 +433,12 @@ export function ToolsAndAccountsPanel({
               toggleTheme?.();
             }
           }}
-          className="group flex items-center justify-between p-2 lg:p-2.5 rounded-[16px] lg:rounded-[18px] bg-slate-50/70 hover:bg-slate-100/90 dark:bg-slate-800/40 dark:hover:bg-slate-800/80 border border-[var(--border)] transition-all duration-200 ease-out active:scale-[0.99] motion-reduce:transform-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/40 dark:focus-visible:ring-amber-400/40 focus-visible:ring-offset-1"
+          className="group flex items-center justify-between p-2 lg:p-2.5 roundedNone-2xl lg:rounded-[18px] bg-slate-50/70 hover:bg-slate-100/90 dark:bg-slate-800/40 dark:hover:bg-slate-800/80 border border-[var(--border)] transition-all duration-200 ease-out active:scale-[0.99] motion-reduce:transform-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/40 dark:focus-visible:ring-amber-400/40 focus-visible:ring-offset-1"
         >
           <div className="flex items-center gap-2.5 lg:gap-3 min-w-0 flex-1">
             {/* 40-44px Soft Amber Squircle Dual Sun & Moon Icon */}
             <div
-              className="w-10 h-10 lg:w-11 lg:h-11 rounded-[14px] lg:rounded-[15px] bg-[#fefce8] dark:bg-amber-950/70 border border-amber-500/20 text-[#d97706] dark:text-amber-400 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 motion-reduce:transform-none transition-transform duration-200"
+              className="w-10 h-10 lg:w-11 lg:h-11 rounded-[14px] lg:roundedNone-2xl bg-yellow-50 dark:bg-amber-950/70 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 motion-reduce:transform-none transition-transform duration-200"
               aria-hidden="true"
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -448,10 +449,10 @@ export function ToolsAndAccountsPanel({
 
             {/* Labels Column */}
             <div className="min-w-0 flex-1">
-              <span className="block text-[13.5px] lg:text-[14px] font-bold whitespace-nowrap text-[var(--foreground)] group-hover:text-amber-700 dark:group-hover:text-amber-400 leading-snug transition-colors">
+              <span className="block text-lg lg:text-lg font-bold whitespace-nowrap text-[var(--foreground)] group-hover:text-amber-700 dark:group-hover:text-amber-400 leading-snug transition-colors">
                 {appearanceLabel}
               </span>
-              <span className="block text-[10.5px] lg:text-[11px] text-[var(--muted-foreground)] leading-tight truncate mt-0.5">
+              <span className="block text-xs lg:text-sm text-[var(--muted-foreground)] leading-tight truncate mt-0.5">
                 {tr('nav_appearance_desc', 'Customize theme, display and visual preferences')}
               </span>
             </div>
@@ -466,19 +467,14 @@ export function ToolsAndAccountsPanel({
                 e.stopPropagation();
                 toggleTheme?.();
               }}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] lg:text-[11px] font-semibold bg-[var(--muted)] hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700/80 text-[var(--foreground)] border border-[var(--border)] transition-colors shrink-0 cursor-pointer shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
-              title={tr('nav_theme_toggle_title', 'Click to toggle theme (Light / Dark / Sunlight)')}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs lg:text-sm font-semibold bg-[var(--muted)] hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700/80 text-[var(--foreground)] border border-[var(--border)] transition-colors shrink-0 cursor-pointer shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
+              title={tr('nav_theme_toggle_title', 'Click to toggle theme (Light / Dark)')}
               aria-label={`${tr('nav_current_theme', 'Current theme:')} ${currentTheme}${tr('nav_click_cycle', '. Click to cycle.')}`}
             >
               {currentTheme === 'dark' ? (
                 <>
                   <Moon className="w-3 h-3 text-[var(--foreground)]" />
                   <span>{tr('dark_mode', 'Dark')}</span>
-                </>
-              ) : currentTheme === 'sunlight' ? (
-                <>
-                  <Sun className="w-3 h-3 text-amber-500" />
-                  <span>{tr('nav_sunlight', 'Sunlight')}</span>
                 </>
               ) : (
                 <>

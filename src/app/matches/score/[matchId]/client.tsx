@@ -134,6 +134,7 @@ const PlayerSelectionModal = dynamic(
 
 import { TargetProgressBar } from '@/components/scoring/TargetProgressBar';
 import { MatchProgressBar } from '@/components/scoring/MatchProgressBar';
+import { BROADCAST_GREEN, BRAND_HEX } from '@/lib/theme/palette-constants';
 
 interface OverBallButtonProps {
   ball: string;
@@ -188,7 +189,7 @@ const OverBallButton = React.memo(React.forwardRef<HTMLButtonElement, OverBallBu
         }`
       : `h-11 ${
           isMultiChar
-            ? 'min-w-11 px-2 text-[11px] sm:text-xs'
+            ? 'min-w-11 px-2 text-sm sm:text-xs'
             : 'w-11 aspect-square text-xs sm:text-sm'
         }`;
 
@@ -2040,9 +2041,9 @@ export default function LiveScoringPage() {
             <div className="absolute top-1 left-1/4 w-28 h-32 bg-emerald-300/10 -rotate-12 blur-xl" />
             <div className="absolute bottom-0 inset-x-0 h-3/5 bg-gradient-to-t from-emerald-600/20 via-emerald-800/10 to-transparent" />
             <svg className="absolute inset-0 w-full h-full opacity-[0.07]" viewBox="0 0 600 200" fill="none" preserveAspectRatio="none">
-              <circle cx="150" cy="40" r="30" fill="#34C759" filter="blur(15px)" />
-              <circle cx="450" cy="40" r="30" fill="#34C759" filter="blur(15px)" />
-              <path d="M 0 150 Q 300 110 600 150 L 600 200 L 0 200 Z" fill="#10b981" />
+              <circle cx="150" cy="40" r="30" fill={BROADCAST_GREEN} filter="blur(15px)" />
+              <circle cx="450" cy="40" r="30" fill={BROADCAST_GREEN} filter="blur(15px)" />
+              <path d="M 0 150 Q 300 110 600 150 L 600 200 L 0 200 Z" fill={BRAND_HEX[500]} />
               <line x1="150" y1="40" x2="140" y2="150" stroke="#ffffff" strokeWidth="1.5" strokeOpacity="0.3" />
               <line x1="450" y1="40" x2="460" y2="150" stroke="#ffffff" strokeWidth="1.5" strokeOpacity="0.3" />
             </svg>
@@ -2055,12 +2056,12 @@ export default function LiveScoringPage() {
               {(engine.advancedSettings?.isSuperOver || inn.isFreeHit) && (
                 <div className="flex items-center gap-1.5 flex-wrap pb-0.5">
                   {engine.advancedSettings?.isSuperOver && (
-                    <span className="bg-purple-600 text-white font-black text-[9px] px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0 animate-pulse shadow-xs">
+                    <span className="bg-purple-600 text-white font-black text-xs px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0 animate-pulse shadow-xs">
                       {t('score_super_over_badge', '⚡ Super Over')}
                     </span>
                   )}
                   {inn.isFreeHit && (
-                    <span className="bg-[#FF3B30] text-white font-bold text-[10px] uppercase tracking-wider animate-bounce inline-block px-2 py-0.5 rounded-full shadow-xs">
+                    <span className="bg-broadcast-red text-white font-bold text-xs uppercase tracking-wider animate-bounce inline-block px-2 py-0.5 rounded-full shadow-xs">
                       {t('free_hit', 'FREE HIT')}
                     </span>
                   )}
@@ -2087,7 +2088,7 @@ export default function LiveScoringPage() {
                     </span>
                   </div>
                   {/* Innings Label Directly Below Team Name */}
-                  <span className="text-[11px] sm:text-xs font-semibold text-emerald-100/80 tracking-wide leading-tight mt-0.5">
+                  <span className="text-sm sm:text-xs font-semibold text-emerald-100/80 tracking-wide leading-tight mt-0.5">
                     {engine.currentInningsNumber === 1 ? '1st Innings' : '2nd Innings'}
                   </span>
                 </div>
@@ -2098,14 +2099,14 @@ export default function LiveScoringPage() {
                 /* 2nd Innings (Chase): [ TARGET 120 | CRR 7.20 ] (RRR preserved) */
                 <div className="flex flex-col items-start gap-1 pt-0.5">
                   <div className="inline-flex items-center flex-wrap rounded-full bg-black/35 border border-emerald-500/25 px-3 py-1 self-start select-none gap-x-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
-                    <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-emerald-200/80">
+                    <span className="text-xs sm:text-sm font-bold uppercase tracking-wider text-emerald-200/80">
                       {isDlsApplied ? 'DLS TARGET' : 'TARGET'}
                     </span>
-                    <span className="text-xs sm:text-sm font-black text-[#34C759] num-font [font-variant-numeric:tabular-nums]">
+                    <span className="text-xs sm:text-sm font-black text-broadcast-green num-font [font-variant-numeric:tabular-nums]">
                       <MotionNumber value={engine.targetScore} />
                     </span>
                     <span className="text-emerald-500/35 font-light text-xs">|</span>
-                    <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-emerald-200/80">
+                    <span className="text-xs sm:text-sm font-bold uppercase tracking-wider text-emerald-200/80">
                       CRR
                     </span>
                     <span className="text-xs sm:text-sm font-black text-white num-font [font-variant-numeric:tabular-nums]">
@@ -2119,11 +2120,11 @@ export default function LiveScoringPage() {
                     className="inline-flex items-center rounded-full bg-black/25 border border-emerald-500/20 px-2.5 py-0.5 select-none gap-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]"
                     title={`Total Scheduled Match Overs: ${Math.max(1, Number(engine.totalOvers) || Number(engine.advancedSettings?.originalTotalOvers) || 20)}`}
                   >
-                    <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-emerald-200/80">
+                    <span className="text-xs sm:text-xs font-bold uppercase tracking-wider text-emerald-200/80">
                       OVERS
                     </span>
                     <span className="text-emerald-500/35 font-light text-xs select-none">|</span>
-                    <span className="text-[11px] sm:text-xs font-black text-white num-font [font-variant-numeric:tabular-nums]">
+                    <span className="text-sm sm:text-xs font-black text-white num-font [font-variant-numeric:tabular-nums]">
                       {Math.max(1, Number(engine.totalOvers) || Number(engine.advancedSettings?.originalTotalOvers) || 20)}
                     </span>
                   </div>
@@ -2132,7 +2133,7 @@ export default function LiveScoringPage() {
                       existed only in the desktop tree — the phone, the owner's
                       actual device, never showed par/ahead/behind in a chase) */}
                   {isDlsApplied && liveDls && (
-                    <div className="inline-flex items-center gap-2 text-[11px] sm:text-xs font-semibold select-none pt-0.5" title={t('score_dls_title', 'Live DLS Par Score & Rain Stoppage Target')}>
+                    <div className="inline-flex items-center gap-2 text-sm sm:text-xs font-semibold select-none pt-0.5" title={t('score_dls_title', 'Live DLS Par Score & Rain Stoppage Target')}>
                       <span className="text-cyan-300 font-bold tracking-wider">{t('score_dls_par', 'DLS PAR')}</span>
                       <span className="font-bold num-font text-white [font-variant-numeric:tabular-nums]">{liveDls.parScore}</span>
                       <span className="text-white/40">•</span>
@@ -2152,7 +2153,7 @@ export default function LiveScoringPage() {
               ) : (
                 /* 1st Innings: [ CRR 7.20 ] (Projected score disabled/hidden per requirements) */
                 <div className="inline-flex items-center rounded-full bg-black/35 border border-emerald-500/25 px-3.5 py-1 mt-1.5 self-start select-none shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
-                  <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-emerald-200/80 mr-1.5">
+                  <span className="text-xs sm:text-xs font-bold uppercase tracking-wider text-emerald-200/80 mr-1.5">
                     CRR
                   </span>
                   <span className="text-xs sm:text-sm font-black text-white num-font [font-variant-numeric:tabular-nums]">
@@ -2200,7 +2201,7 @@ export default function LiveScoringPage() {
               {/* Overs & Balls Left Strip */}
               <div className="flex items-center justify-between w-full text-xs font-semibold select-none px-0.5">
                 <div className="flex items-baseline gap-1">
-                  <span className="text-[9px] sm:text-[10px] font-bold tracking-widest text-emerald-200/90 uppercase">
+                  <span className="text-xs sm:text-xs font-bold tracking-widest text-emerald-200/90 uppercase">
                     OVER
                   </span>
                   <span className="num-font font-black text-white text-xs sm:text-sm [font-variant-numeric:tabular-nums]">
@@ -2270,7 +2271,7 @@ export default function LiveScoringPage() {
         {/* 3. OVER DELIVERIES TIMELINE STRIP + QUICK ACTIONS */}
         <div className="bg-[var(--card)] border border-[var(--border)] flex items-center justify-between shrink-0 rounded-xl gap-2 sm:gap-3 min-w-0 px-3 py-2 sm:px-3.5 sm:py-2.5 shadow-elev1">
           <div className="flex items-center shrink-0 text-[var(--foreground)]">
-            <span className="text-[15px] sm:text-base font-extrabold tracking-tight select-none">{t('score_over', 'Over')}</span>
+            <span className="text-xl sm:text-base font-extrabold tracking-tight select-none">{t('score_over', 'Over')}</span>
           </div>
 
           <div
@@ -2279,7 +2280,7 @@ export default function LiveScoringPage() {
             className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 overflow-x-auto no-scrollbar scroll-smooth py-0.5 justify-start sm:justify-center"
           >
             {inn.thisOverLog.length === 0 ? (
-              <span className="italic truncate text-[var(--muted-foreground)] text-xs sm:text-[13px] px-1 select-none">
+              <span className="italic truncate text-[var(--muted-foreground)] text-xs sm:text-md px-1 select-none">
                 {t('score_awaiting_first_ball', 'Awaiting first ball...')}
               </span>
             ) : (
@@ -2476,9 +2477,9 @@ export default function LiveScoringPage() {
           <div className="absolute top-1 left-1/3 w-32 h-36 bg-emerald-300/10 -rotate-12 blur-2xl" />
           <div className="absolute bottom-0 inset-x-0 h-3/5 bg-gradient-to-t from-emerald-600/20 via-emerald-800/10 to-transparent" />
           <svg className="absolute inset-0 w-full h-full opacity-[0.08]" viewBox="0 0 800 240" fill="none" preserveAspectRatio="none">
-            <circle cx="200" cy="50" r="40" fill="#34C759" filter="blur(20px)" />
-            <circle cx="600" cy="50" r="40" fill="#34C759" filter="blur(20px)" />
-            <path d="M 0 170 Q 400 125 800 170 L 800 240 L 0 240 Z" fill="#10b981" />
+            <circle cx="200" cy="50" r="40" fill={BROADCAST_GREEN} filter="blur(20px)" />
+            <circle cx="600" cy="50" r="40" fill={BROADCAST_GREEN} filter="blur(20px)" />
+            <path d="M 0 170 Q 400 125 800 170 L 800 240 L 0 240 Z" fill={BRAND_HEX[500]} />
             <line x1="200" y1="50" x2="190" y2="170" stroke="#ffffff" strokeWidth="1.5" strokeOpacity="0.3" />
             <line x1="600" y1="50" x2="610" y2="170" stroke="#ffffff" strokeWidth="1.5" strokeOpacity="0.3" />
           </svg>
@@ -2496,7 +2497,7 @@ export default function LiveScoringPage() {
                   </span>
                 )}
                 {inn.isFreeHit && (
-                  <span className="bg-[#FF3B30] font-bold uppercase tracking-wider animate-bounce shadow-md shrink-0 py-0.5 rounded-full text-xs px-2.5 text-white">
+                  <span className="bg-broadcast-red font-bold uppercase tracking-wider animate-bounce shadow-md shrink-0 py-0.5 rounded-full text-xs px-2.5 text-white">
                     {t('free_hit', 'FREE HIT')}
                   </span>
                 )}
@@ -2537,7 +2538,7 @@ export default function LiveScoringPage() {
                   <span className="text-xs font-bold uppercase tracking-wider text-emerald-200/80">
                     {isDlsApplied ? 'DLS TARGET' : 'TARGET'}
                   </span>
-                  <span className="text-sm sm:text-base font-black text-[#34C759] num-font [font-variant-numeric:tabular-nums]">
+                  <span className="text-sm sm:text-base font-black text-broadcast-green num-font [font-variant-numeric:tabular-nums]">
                     <MotionNumber value={engine.targetScore} />
                   </span>
                   <span className="text-emerald-500/35 font-light text-xs">|</span>
@@ -2555,7 +2556,7 @@ export default function LiveScoringPage() {
                   className="inline-flex items-center rounded-full bg-black/25 border border-emerald-500/20 px-3 py-0.5 select-none gap-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]"
                   title={`Total Scheduled Match Overs: ${Math.max(1, Number(engine.totalOvers) || Number(engine.advancedSettings?.originalTotalOvers) || 20)}`}
                 >
-                  <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-emerald-200/80">
+                  <span className="text-xs sm:text-xs font-bold uppercase tracking-wider text-emerald-200/80">
                     OVERS
                   </span>
                   <span className="text-emerald-500/35 font-light text-xs select-none">|</span>
@@ -2665,7 +2666,7 @@ export default function LiveScoringPage() {
                 <span className="font-black num-font text-emerald-300 text-base lg:text-lg leading-none [font-variant-numeric:tabular-nums]">
                   {remainingBalls}
                 </span>
-                <span className="text-[9px] font-bold tracking-widest text-emerald-200/90 uppercase leading-none mt-0.5">
+                <span className="text-xs font-bold tracking-widest text-emerald-200/90 uppercase leading-none mt-0.5">
                   {t('score_balls_left', 'Balls Left')}
                 </span>
               </div>
@@ -3135,7 +3136,7 @@ export default function LiveScoringPage() {
                   aria-hidden="true"
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="text-[13px] font-extrabold leading-tight text-[var(--foreground)]">
+                  <p className="text-md font-extrabold leading-tight text-[var(--foreground)]">
                     {liveOn
                       ? language === 'bn'
                         ? 'লাইভ সম্প্রচার চলছে'
@@ -3144,7 +3145,7 @@ export default function LiveScoringPage() {
                         ? 'লাইভ সম্প্রচার'
                         : 'Live broadcast'}
                   </p>
-                  <p className="text-[11px] font-semibold leading-tight text-[var(--muted-foreground)]">
+                  <p className="text-sm font-semibold leading-tight text-[var(--muted-foreground)]">
                     {liveOn
                       ? language === 'bn'
                         ? 'যে কেউ অ্যাপ থেকে এই ম্যাচটি লাইভ দেখতে পারছে'
@@ -3160,13 +3161,13 @@ export default function LiveScoringPage() {
                       so this line is the scorer's only window into
                       a dead broadcast. */}
                   {liveOn && liveHealth?.state === 'ok' && liveHealth.lastSuccessAt != null && (
-                    <p className="pt-1 text-[11px] font-bold leading-tight text-emerald-600 dark:text-emerald-400">
+                    <p className="pt-1 text-sm font-bold leading-tight text-emerald-600 dark:text-emerald-400">
                       ✓ {t('score_live_last_published', 'Last published')}{' '}
                       {new Date(liveHealth.lastSuccessAt).toLocaleTimeString()}
                     </p>
                   )}
                   {liveOn && liveHealth?.state === 'failing' && (
-                    <p className="pt-1 text-[11px] font-bold leading-tight text-red-600 dark:text-red-400">
+                    <p className="pt-1 text-sm font-bold leading-tight text-red-600 dark:text-red-400">
                       ⚠ {t('score_live_publish_failing', 'Live publish is failing')}
                       {liveHealth.errorCode ? ` (${liveHealth.errorCode})` : ''}
                     </p>
@@ -3177,7 +3178,7 @@ export default function LiveScoringPage() {
                   role="switch"
                   aria-checked={liveOn}
                   onClick={handleToggleLive}
-                  className={`shrink-0 rounded-full px-3.5 py-2 text-[12px] font-extrabold tracking-wide transition-all active:scale-95 ${
+                  className={`shrink-0 rounded-full px-3.5 py-2 text-base font-extrabold tracking-wide transition-all active:scale-95 ${
                     liveOn
                       ? 'bg-red-500 text-white shadow-[0_6px_16px_rgba(239,68,68,0.35)]'
                       : 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-[0_6px_16px_rgba(5,150,105,0.3)]'

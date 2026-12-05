@@ -375,7 +375,7 @@ export default function GroundsPage() {
               {mapsError ||
                 t('grounds_maps_error_default', 'Google Maps could not be loaded right now. Please check your connection and try again later. All your saved grounds, match records, and custom offline grounds remain fully functional below.')}
             </span>
-            <div className="text-[11px] opacity-90 pt-0.5">
+            <div className="text-sm opacity-90 pt-0.5">
               <span>{t('grounds_tip', 'Tip: All saved grounds and match stats remain 100% accessible. You can also add custom grounds manually below.')}</span>
             </div>
           </div>
@@ -476,7 +476,7 @@ export default function GroundsPage() {
                 <h4 className="font-bold text-body-small truncate text-emerald-700 dark:text-emerald-400">
                   {selectedGround.name}
                 </h4>
-                <p className="text-[11px] text-[var(--muted-foreground)] truncate">
+                <p className="text-sm text-[var(--muted-foreground)] truncate">
                   {selectedStats?.totalMatches || 0} {t('tournaments_matches_suffix', 'matches')} • {selectedGround.address || t('grounds_address_not_listed', 'Address not listed')}
                 </p>
               </div>
@@ -525,15 +525,15 @@ export default function GroundsPage() {
               {/* Match Statistics Badges */}
               <div className="grid grid-cols-2 gap-2 text-caption">
                 <div className="p-2.5 rounded-xl bg-muted/60 border border-[var(--border)]">
-                  <span className="text-[11px] text-[var(--muted-foreground)] block">{t('grounds_matches_played', 'Matches Played')}</span>
+                  <span className="text-sm text-[var(--muted-foreground)] block">{t('grounds_matches_played', 'Matches Played')}</span>
                   <strong className="text-body font-black text-emerald-600 dark:text-emerald-400">
                     {selectedStats?.totalMatches || 0}
                   </strong>
                 </div>
 
                 <div className="p-2.5 rounded-xl bg-muted/60 border border-[var(--border)]">
-                  <span className="text-[11px] text-[var(--muted-foreground)] block">{t('grounds_most_recent', 'Most Recent')}</span>
-                  <span className="text-[12px] font-bold truncate block">
+                  <span className="text-sm text-[var(--muted-foreground)] block">{t('grounds_most_recent', 'Most Recent')}</span>
+                  <span className="text-base font-bold truncate block">
                     {selectedStats?.mostRecentMatchDate
                       ? new Date(selectedStats.mostRecentMatchDate).toLocaleDateString(undefined, {
                           month: 'short',
@@ -547,7 +547,7 @@ export default function GroundsPage() {
 
               {/* Distance from current user position */}
               {userGps && (
-                <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1.5 rounded-lg">
+                <div className="flex items-center gap-1.5 text-sm font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1.5 rounded-lg">
                   <MapPin className="w-3.5 h-3.5 shrink-0" />
                   <span>
                     ~{AutoGpsLocationService.formatDistance(
@@ -564,13 +564,13 @@ export default function GroundsPage() {
               )}
 
               {/* Geographic Coordinates & Source */}
-              <div className="flex flex-col gap-1 text-[11px] text-[var(--muted-foreground)] bg-muted/40 p-2 rounded-lg">
+              <div className="flex flex-col gap-1 text-sm text-[var(--muted-foreground)] bg-muted/40 p-2 rounded-lg">
                 <div className="flex items-center justify-between font-mono">
                   <span>Lat: {selectedGround.latitude.toFixed(5)}</span>
                   <span>•</span>
                   <span>Lng: {selectedGround.longitude.toFixed(5)}</span>
                 </div>
-                <div className="flex items-center justify-between pt-1 border-t border-border/50 text-[10px]">
+                <div className="flex items-center justify-between pt-1 border-t border-border/50 text-xs">
                   <span className="font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
                     {t('grounds_source', 'Source:')} {selectedGround.locationSource || 'MAP_SELECTED'}
                   </span>
@@ -630,7 +630,7 @@ export default function GroundsPage() {
                 <button
                   type="button"
                   onClick={() => setActivityFilter('ALL')}
-                  className={`text-[11px] py-1 px-2.5 rounded-lg font-bold transition-all ${
+                  className={`text-sm py-1 px-2.5 rounded-lg font-bold transition-all ${
                     activityFilter === 'ALL'
                       ? 'bg-[var(--card)] text-emerald-700 dark:text-emerald-400 shadow-elev2 border border-border/70 font-black'
                       : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
@@ -641,7 +641,7 @@ export default function GroundsPage() {
                 <button
                   type="button"
                   onClick={() => setActivityFilter('ACTIVE')}
-                  className={`text-[11px] py-1 px-2.5 rounded-lg font-bold transition-all ${
+                  className={`text-sm py-1 px-2.5 rounded-lg font-bold transition-all ${
                     activityFilter === 'ACTIVE'
                       ? 'bg-[var(--card)] text-emerald-700 dark:text-emerald-400 shadow-elev2 border border-border/70 font-black'
                       : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
@@ -687,7 +687,7 @@ export default function GroundsPage() {
                         <h4 className="font-bold text-body-small truncate text-emerald-800 dark:text-emerald-300">
                           {ground.name}
                         </h4>
-                        <div className="flex items-center gap-2 text-[11px] text-[var(--muted-foreground)] mt-0.5">
+                        <div className="flex items-center gap-2 text-sm text-[var(--muted-foreground)] mt-0.5">
                           <span>
                             {matchCount} {matchCount === 1 ? t('history_match_one', 'match') : t('tournaments_matches_suffix', 'matches')}
                           </span>

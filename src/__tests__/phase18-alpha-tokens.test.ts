@@ -46,13 +46,13 @@ describe('no broken var-alpha classes remain', () => {
 
 describe('channel tokens stay in sync with hex tokens', () => {
   const css = read('src/app/globals.css');
-  const blocks = [...css.matchAll(/(:root|\.dark|\.sunlight)\s*\{([^}]*)\}/g)];
+  const blocks = [...css.matchAll(/(:root|\.dark)\s*\{([^}]*)\}/g)];
 
-  it('all three theme blocks are present', () => {
-    expect(blocks.map((b) => b[1])).toEqual([':root', '.dark', '.sunlight']);
+  it('both theme blocks are present', () => {
+    expect(blocks.map((b) => b[1])).toEqual([':root', '.dark']);
   });
 
-  it.each([0, 1, 2])('theme block %i defines -rgb channels equal to its hex tokens', (i) => {
+  it.each([0, 1])('theme block %i defines -rgb channels equal to its hex tokens', (i) => {
     const body = blocks[i][2];
     for (const token of TOKENS) {
       const hex = body.match(new RegExp(`--${token}:\\s*(#[0-9a-fA-F]{6});`));

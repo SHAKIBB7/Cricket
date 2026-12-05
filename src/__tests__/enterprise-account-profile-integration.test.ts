@@ -122,7 +122,7 @@ describe('Enterprise Accounts & Profile Functional Integration Suite', () => {
   // 3. ENTERPRISE PREFERENCES & APPEARANCE (THEME & LANGUAGE)
   // ───────────────────────────────────────────────────────────────────────────
   describe('3. Enterprise Preferences & Appearance Controls', () => {
-    it('renders Theme Appearance selector with Light, Dark, and Sunlight options', () => {
+    it('renders Theme Appearance selector with Light and Dark options', () => {
       vi.spyOn(AuthContextModule, 'useAuth').mockReturnValue({
         user: {
           uid: 'user_theme_test',
@@ -150,7 +150,9 @@ describe('Enterprise Accounts & Profile Functional Integration Suite', () => {
       expect(html).toContain('Theme Appearance');
       expect(html).toContain('Light');
       expect(html).toContain('Dark');
-      expect(html).toContain('Sunlight');
+      // Sunlight theme removed (2026-12-05): the third option must
+      // never render again.
+      expect(html).not.toContain('Sunlight');
       expect(html).toContain('English');
       expect(html).toContain('বাংলা');
     });

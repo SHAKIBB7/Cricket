@@ -105,7 +105,7 @@ export function AdvancedAnalyticsPanel({ engine, onClose }: AdvancedAnalyticsPan
  <span className="font-extrabold dark:text-emerald-300 text-body-small">
  {cleanPlayerName(striker?.name)} * {t('aap_striker_suffix', '(Striker)')}
  </span>
- <span className="rounded bg-emerald-600 font-black uppercase py-0.5 text-[9px] px-2">
+ <span className="rounded bg-emerald-600 font-black uppercase py-0.5 text-xs px-2">
  {intent}
  </span>
  </div>
@@ -131,7 +131,7 @@ export function AdvancedAnalyticsPanel({ engine, onClose }: AdvancedAnalyticsPan
  <span className="font-extrabold dark:text-blue-300 text-body-small">
  {cleanPlayerName(currentBowler?.name)} {t('aap_bowler_suffix', '(Bowler)')}
  </span>
- <span className="rounded bg-blue-600 font-black uppercase py-0.5 text-[9px] px-2">
+ <span className="rounded bg-blue-600 font-black uppercase py-0.5 text-xs px-2">
  {t('aap_spell', 'Spell:')} <MotionNumber value={currentBowler?.wickets || 0} />-<MotionNumber value={currentBowler?.runs || 0} />
  </span>
  </div>

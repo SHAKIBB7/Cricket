@@ -475,7 +475,7 @@ function BatsmanProfileModalContent({
        </button>
      </div>
      {validationError && (
-       <span className="text-[11px] font-semibold text-rose-400">
+       <span className="text-sm font-semibold text-rose-400">
          {validationError}
        </span>
      )}

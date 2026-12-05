@@ -15,6 +15,7 @@ import {
   SHOT_ZONE_NAMES,
   shotZoneCenterAngle,
 } from '@/domain/cricket/wagonWheel';
+import { PITCH_COLORS, BRAND_HEX } from '@/lib/theme/palette-constants';
 
 /** Point on a circle for an angle measured clockwise from the top
  * (the wagon-wheel convention used across this feature). */
@@ -62,13 +63,13 @@ export function WagonWheelFigure({
     >
       <defs>
         <radialGradient id={gradId} cx="50%" cy="42%" r="75%">
-          <stop offset="0%" stopColor="#B9EBCB" />
-          <stop offset="70%" stopColor="#7ED492" />
-          <stop offset="100%" stopColor="#4CAF72" />
+          <stop offset="0%" stopColor={PITCH_COLORS.grassPale} />
+          <stop offset="70%" stopColor={PITCH_COLORS.grass} />
+          <stop offset="100%" stopColor={PITCH_COLORS.grassDeep} />
         </radialGradient>
       </defs>
-      <circle cx={C} cy={C} r={R} fill={`url(#${gradId})`} stroke="#2F9E63" strokeWidth={2} />
-      <circle cx={C} cy={C} r={R * 0.68} fill="none" stroke="#FFFFFF" strokeOpacity={0.55} strokeWidth={1.2} />
+      <circle cx={C} cy={C} r={R} fill={`url(#${gradId})`} stroke={PITCH_COLORS.grassLine} strokeWidth={2} />
+      <circle cx={C} cy={C} r={R * 0.68} fill="none" stroke={PITCH_COLORS.white} strokeOpacity={0.55} strokeWidth={1.2} />
       {Array.from({ length: SHOT_ZONE_COUNT }, (_, zone) => {
         const runs = runsByZone[zone] ?? 0;
         const angle = shotZoneCenterAngle(zone, leftHanded);
@@ -77,9 +78,9 @@ export function WagonWheelFigure({
           <path
             key={zone}
             d={wedgePath(C, C, R, angle)}
-            fill="#059669"
+            fill={BRAND_HEX[600]}
             fillOpacity={runs > 0 ? 0.12 + 0.5 * share : 0.03}
-            stroke="#FFFFFF"
+            stroke={PITCH_COLORS.white}
             strokeOpacity={0.5}
             strokeWidth={0.8}
           />
@@ -97,7 +98,7 @@ export function WagonWheelFigure({
             y1={C}
             x2={end.x}
             y2={end.y}
-            stroke="#065F46"
+            stroke={BRAND_HEX[900]}
             strokeWidth={3.2}
             strokeLinecap="round"
             strokeOpacity={0.75}
@@ -105,7 +106,7 @@ export function WagonWheelFigure({
         );
       })}
       {/* Pitch */}
-      <rect x={C - 5} y={C - 19} width={10} height={38} rx={2} fill="#E9DBA6" stroke="#C9B578" strokeWidth={0.8} />
+      <rect x={C - 5} y={C - 19} width={10} height={38} rx={2} fill={PITCH_COLORS.strip} stroke={PITCH_COLORS.stripLine} strokeWidth={0.8} />
       {Array.from({ length: SHOT_ZONE_COUNT }, (_, zone) => {
         const runs = runsByZone[zone] ?? 0;
         if (runs <= 0 || total <= 0) return null;
@@ -122,8 +123,8 @@ export function WagonWheelFigure({
             dominantBaseline="middle"
             fontSize={8.5}
             fontWeight={800}
-            fill="#064E33"
-            stroke="#FFFFFF"
+            fill={PITCH_COLORS.deep}
+            stroke={PITCH_COLORS.white}
             strokeOpacity={0.75}
             strokeWidth={2.4}
             paintOrder="stroke"
@@ -159,7 +160,7 @@ export function WagonZoneBars({
       {rows.map((r, i) => {
         const pct = Math.round((r.runs / total) * 100);
         return (
-          <div key={r.zone} className="flex items-center gap-2 text-[12.5px]">
+          <div key={r.zone} className="flex items-center gap-2 text-md">
             <span className="w-24 shrink-0 font-bold text-[var(--foreground)] truncate">
               {SHOT_ZONE_NAMES[r.zone]}
             </span>
@@ -168,7 +169,7 @@ export function WagonZoneBars({
                 className="block h-full rounded-full"
                 style={{
                   width: `${pct}%`,
-                  backgroundColor: i === 0 ? '#047857' : '#10B981',
+                  backgroundColor: i === 0 ? BRAND_HEX[800] : BRAND_HEX[500],
                   opacity: i === 0 ? 1 : 0.55 + 0.45 * (r.runs / (rows[0].runs || 1)),
                 }}
               />

@@ -19,7 +19,7 @@
  * recent window, capped at 10 rows.
  *
  * Layout mirrors the broadcast page: the deep-green header zone
- * (#0B3D2E → #065F46) over one continuous sheet with rounded top
+ * (brand-925 → brand-900) over one continuous sheet with rounded top
  * corners; the live cards mirror Home's LIVE NOW cards.
  *
  * Hydration-safe: the first render is always the loading state;
@@ -41,7 +41,7 @@ import type { LiveMatchDocument } from '@/domain/live/types';
 type TFn = (key: string, fallback: string) => string;
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
-  return <p className="mb-1.5 text-[12.5px] font-semibold text-slate-400">{children}</p>;
+  return <p className="mb-1.5 text-md font-semibold text-slate-400">{children}</p>;
 }
 
 /** Viewer count for one hub live card (count-only, no heartbeat —
@@ -50,7 +50,7 @@ function CardViewerCount({ matchId }: { matchId: string }) {
   const count = useLiveViewerCount(matchId, { register: false });
   if (count == null || count <= 0) return null;
   return (
-    <span className="flex shrink-0 items-center gap-1 text-[11px] font-bold tabular-nums text-[var(--muted-foreground)]">
+    <span className="flex shrink-0 items-center gap-1 text-sm font-bold tabular-nums text-[var(--muted-foreground)]">
       <Eye className="h-3.5 w-3.5" aria-hidden="true" />
       {count}
     </span>
@@ -111,11 +111,11 @@ function LiveCard({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
       className="block rounded-[20px] border border-[var(--border)] bg-[var(--card)] p-3.5 shadow-[0_6px_18px_rgba(15,23,42,0.05)] transition-transform active:scale-[0.99]"
     >
       <div className="mb-2 flex items-center gap-2">
-        <span className="flex items-center gap-1.5 rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-extrabold tracking-[0.08em] text-white">
+        <span className="flex items-center gap-1.5 rounded-full bg-red-500 px-2 py-0.5 text-xs font-extrabold tracking-[0.08em] text-white">
           <span className="h-1.5 w-1.5 rounded-full bg-white" />
           LIVE
         </span>
-        <span className="truncate text-[11.5px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
+        <span className="truncate text-sm font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
           {doc.formatLabel}
         </span>
         <CardViewerCount matchId={doc.matchId} />
@@ -131,23 +131,23 @@ function LiveCard({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
           // the same team display name.
           <div key={`${team}-${i}`} className="flex items-baseline gap-2 py-0.5">
             <span
-              className={`truncate text-[15px] font-bold ${line.batting ? 'text-[var(--foreground)]' : 'text-slate-600 dark:text-slate-300'}`}
+              className={`truncate text-xl font-bold ${line.batting ? 'text-[var(--foreground)]' : 'text-slate-600 dark:text-slate-300'}`}
             >
               {team}
             </span>
             {line.batting && (
-              <span className="shrink-0 text-[10px] font-extrabold tracking-wide text-emerald-600 dark:text-emerald-400">
+              <span className="shrink-0 text-xs font-extrabold tracking-wide text-emerald-600 dark:text-emerald-400">
                 ● BAT
               </span>
             )}
-            <span className="ml-auto shrink-0 text-[15px] font-extrabold tabular-nums text-[var(--foreground)]">
+            <span className="ml-auto shrink-0 text-xl font-extrabold tabular-nums text-[var(--foreground)]">
               {line.text}
             </span>
           </div>
         );
       })}
 
-      <div className="mt-2 rounded-[10px] bg-emerald-50 px-2.5 py-1.5 text-[12.5px] font-bold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+      <div className="mt-2 rounded-[10px] bg-emerald-50 px-2.5 py-1.5 text-md font-bold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
         {doc.statusLine}
       </div>
     </Link>
@@ -159,7 +159,7 @@ function PointsTable({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
   return (
     <div className="pt-5">
       <SectionLabel>{t('live_points_table', 'Points table')}</SectionLabel>
-      <div className="grid grid-cols-[16px_1fr_24px_24px_24px_24px_30px_44px] items-baseline border-b border-slate-200/80 pb-1.5 text-[10.5px] font-bold uppercase tracking-wide text-slate-400 dark:border-white/10">
+      <div className="grid grid-cols-[16px_1fr_24px_24px_24px_24px_30px_44px] items-baseline border-b border-slate-200/80 pb-1.5 text-xs font-bold uppercase tracking-wide text-slate-400 dark:border-white/10">
         <span>#</span>
         <span>{t('live_team', 'Team')}</span>
         <span className="text-right">P</span>
@@ -174,7 +174,7 @@ function PointsTable({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
           // C5-3: two table rows can carry the same team name —
           // key by position as well.
           key={`${row.team}-${i}`}
-          className="grid grid-cols-[16px_1fr_24px_24px_24px_24px_30px_44px] items-baseline border-b border-slate-100 py-1.5 text-[12.5px] last:border-none dark:border-white/5"
+          className="grid grid-cols-[16px_1fr_24px_24px_24px_24px_30px_44px] items-baseline border-b border-slate-100 py-1.5 text-md last:border-none dark:border-white/5"
         >
           <span className="tabular-nums text-slate-400">{i + 1}</span>
           <span className="truncate font-bold text-[var(--foreground)]">{row.team}</span>
@@ -255,21 +255,21 @@ export default function LiveTournamentHubPage() {
       {/* ===== Green header zone (mirrors the broadcast page) ===== */}
       <div
         className="-mx-4 px-4 pb-6 pt-2"
-        style={{ background: 'linear-gradient(180deg, #0B3D2E 0%, #065F46 100%)' }}
+        style={{ background: 'linear-gradient(180deg, var(--brand-925) 0%, var(--brand-900) 100%)' }}
       >
         <div className="flex items-center gap-2.5 py-1.5">
           <Link
             href="/"
             aria-label={t('live_back_home', 'Back to home')}
-            className="flex-none text-[19px] font-bold leading-none text-white"
+            className="flex-none text-2xl font-bold leading-none text-white"
           >
             ←
           </Link>
-          <h1 className="min-w-0 flex-1 truncate text-[15.5px] font-bold text-white">
+          <h1 className="min-w-0 flex-1 truncate text-xl font-bold text-white">
             {tournamentName}
           </h1>
           {liveDocs.length > 0 && (
-            <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-rose-600 px-2.5 py-1 text-[10.5px] font-extrabold tracking-[0.08em] text-white">
+            <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-rose-600 px-2.5 py-1 text-xs font-extrabold tracking-[0.08em] text-white">
               <span className="relative flex h-1.5 w-1.5">
                 <span className="absolute h-full w-full animate-ping rounded-full bg-white opacity-75" />
                 <span className="relative h-1.5 w-1.5 rounded-full bg-white" />
@@ -278,7 +278,7 @@ export default function LiveTournamentHubPage() {
             </span>
           )}
         </div>
-        <p className="truncate pb-1 pl-[30px] text-[11.5px] font-medium text-[#9DB8A9]">
+        <p className="truncate pb-1 pl-[30px] text-sm font-medium text-live-sage">
           {t('live_tournament_hub', 'Tournament hub')}
         </p>
       </div>
@@ -287,10 +287,10 @@ export default function LiveTournamentHubPage() {
       <div className="relative z-10 -mx-4 -mt-[14px] min-h-[46vh] rounded-t-[18px] bg-[var(--card)] px-4 pb-8 pt-3 shadow-[0_-6px_18px_rgba(0,0,0,0.18)]">
         {!hasAnything ? (
           <div className="flex flex-col items-center justify-center gap-2 px-2 py-14 text-center">
-            <p className="text-[15px] font-extrabold text-[var(--foreground)]">
+            <p className="text-xl font-extrabold text-[var(--foreground)]">
               {t('live_hub_no_live', 'No live matches for this tournament right now')}
             </p>
-            <p className="text-[13px] font-medium text-[var(--muted-foreground)]">
+            <p className="text-md font-medium text-[var(--muted-foreground)]">
               {t(
                 'live_hub_no_live_hint',
                 'Live matches, the points table and results from this tournament will appear here.',
@@ -305,7 +305,7 @@ export default function LiveTournamentHubPage() {
                 {liveDocs.length > 0 ? ` · ${liveDocs.length}` : ''}
               </SectionLabel>
               {liveDocs.length === 0 ? (
-                <p className="pb-1 text-[13px] font-semibold text-slate-400">
+                <p className="pb-1 text-md font-semibold text-slate-400">
                   {t('live_hub_no_live', 'No live matches for this tournament right now')}
                 </p>
               ) : (
@@ -328,10 +328,10 @@ export default function LiveTournamentHubPage() {
                     href={`/live/${doc.matchId}`}
                     className="block border-b border-slate-100 py-2.5 last:border-none dark:border-white/5"
                   >
-                    <p className="truncate text-[13.5px] font-bold text-[var(--foreground)]">
+                    <p className="truncate text-lg font-bold text-[var(--foreground)]">
                       {doc.teamA} vs {doc.teamB}
                     </p>
-                    <p className="mt-0.5 truncate text-[12.5px] font-semibold text-emerald-700 dark:text-emerald-300">
+                    <p className="mt-0.5 truncate text-md font-semibold text-emerald-700 dark:text-emerald-300">
                       {doc.resultText ?? doc.statusLine}
                     </p>
                   </Link>

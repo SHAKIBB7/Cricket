@@ -84,7 +84,7 @@ export const viewport: Viewport = {
   interactiveWidget: 'resizes-content',
   themeColor: [
     { media: '(prefers-color-scheme: light)', color: '#ffffff' },
-    { media: '(prefers-color-scheme: dark)', color: '#090d16' },
+    { media: '(prefers-color-scheme: dark)', color: '#070d0b' },
   ],
 };
 
@@ -148,7 +148,7 @@ export default function RootLayout({
         {/* Anti-FOUC & Zero-Restyle Theme Script */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem('theme');if(t==='sunlight'){document.documentElement.classList.add('sunlight');}else if(t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark');}}catch(e){}})();`,
+            __html: `(function(){try{var t=localStorage.getItem('theme');if(t===null||t==='dark'){document.documentElement.classList.add('dark');}}catch(e){document.documentElement.classList.add('dark');}})();`,
           }}
         />
         {/* Inlined Critical CSS for instant LCP rendering */}
@@ -171,28 +171,20 @@ export default function RootLayout({
                 font-display: swap;
               }
               :root {
-                --background: #f8fafc;
-                --foreground: #0f172a;
-                --card: #ffffff;
-                --border: #a8bccd;
-                --muted: #f1f5f9;
+                --background: #f5faf7;
+                --foreground: #0d1a14;
+                --card: #fcfffd;
+                --border: #9ebcab;
+                --muted: #f1f7f3;
                 --primary: #1b7a4e;
               }
               .dark {
-                --background: #090d16;
-                --foreground: #f8fafc;
-                --card: #111827;
-                --border: #3d4f6a;
-                --muted: #1e293b;
+                --background: #070d0b;
+                --foreground: #f5faf7;
+                --card: #0e1813;
+                --border: #3d5c4a;
+                --muted: #18261f;
                 --primary: #10b981;
-              }
-              .sunlight {
-                --background: #ffffff;
-                --foreground: #09090b;
-                --card: #ffffff;
-                --border: #27272a;
-                --muted: #f4f4f5;
-                --primary: #047857;
               }
               body {
                 background-color: var(--background);

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { HOLD_RING_COLORS } from '@/lib/theme/palette-constants';
 
 /**
  * Hold-to-confirm button for manually recording a tournament result
@@ -37,12 +38,12 @@ export function HoldResultButton({
   const RING_C = 2 * Math.PI * RING_R;
   const ringStroke =
     tone === 'red'
-      ? '#f87171'
+      ? HOLD_RING_COLORS.red
       : tone === 'amber'
-        ? '#f59e0b'
+        ? HOLD_RING_COLORS.amber
         : tone === 'gold'
-          ? '#d97706'
-          : '#10b981';
+          ? HOLD_RING_COLORS.amberDeep
+          : HOLD_RING_COLORS.go;
 
   const stopTimer = () => {
     if (intervalRef.current) {

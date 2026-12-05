@@ -89,7 +89,7 @@ export function ErrorLogSection() {
               key={`${entry.ts}-${i}`}
               className="rounded-lg bg-muted/60 px-2.5 py-1.5"
             >
-              <span className="block font-mono text-[10px] text-[var(--muted-foreground)]">
+              <span className="block font-mono text-xs text-[var(--muted-foreground)]">
                 {entry.ts} · {entry.source}
               </span>
               <span className="block break-words font-medium">

@@ -197,7 +197,7 @@ export function SyncConflictsSection({ onRestoreComplete, onNotify }: SyncConfli
             </p>
           </div>
         </div>
-        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 shrink-0">
+        <span className="text-sm font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 shrink-0">
           {conflicts.length}
         </span>
       </div>
@@ -210,14 +210,14 @@ export function SyncConflictsSection({ onRestoreComplete, onNotify }: SyncConfli
             data-testid={`sync-conflict-${item.branchId}`}
           >
             <div className="flex items-center gap-2 flex-wrap min-w-0">
-              <span className="text-[11px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-[var(--muted)] border border-[var(--border)] text-[var(--muted-foreground)]">
+              <span className="text-sm font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-[var(--muted)] border border-[var(--border)] text-[var(--muted-foreground)]">
                 {entityLabel(item.entityType)}
               </span>
               <span className="font-semibold text-body-small text-[var(--foreground)] truncate">
                 {item.name}
               </span>
               {item.updatedAt && (
-                <span className="text-[11px] text-[var(--muted-foreground)]">
+                <span className="text-sm text-[var(--muted-foreground)]">
                   {t('sync_conflict_updated', 'Changed')}{' '}
                   {new Date(item.updatedAt).toLocaleString()}
                 </span>

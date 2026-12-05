@@ -101,7 +101,7 @@ describe('page presentation wiring (source pins)', () => {
     // number shares its column axis. STATUS stays right-aligned.
     expect(modal).toContain('<span className="text-center">{t(\'psm_col_runs\', \'Runs\')}</span>');
     expect(modal).toContain('<span className="text-center">{t(\'psm_col_wkts\', \'Wkts\')}</span>');
-    expect(modal).toContain('text-center text-[13px] num-font');
+    expect(modal).toContain('text-center text-md num-font');
     expect(modal).toContain('<span className="text-right">{t(\'psm_status\', \'Status\')}</span>');
   });
 });

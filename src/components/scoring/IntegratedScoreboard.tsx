@@ -28,6 +28,7 @@ import { MatchProgressBar } from '@/components/scoring/MatchProgressBar';
 import { usePdfDownload } from '@/features/scoring/pdf/usePdfDownload';
 import { BackButton } from '@/components/navigation';
 import { useLanguage } from '@/context/LanguageContext';
+import { BROADCAST_GREEN, BRAND_HEX } from '@/lib/theme/palette-constants';
 
 const BatsmanProfileModal = dynamic(
   () => import('@/components/modals/BatsmanProfileModal').then((mod) => mod.BatsmanProfileModal || mod.default),
@@ -307,9 +308,9 @@ export const IntegratedScoreboard = React.memo(function IntegratedScoreboard({
           <div className="absolute top-1 left-1/4 w-28 h-32 bg-emerald-300/10 -rotate-12 blur-xl" />
           <div className="absolute bottom-0 inset-x-0 h-3/5 bg-gradient-to-t from-emerald-600/20 via-emerald-800/10 to-transparent" />
           <svg className="absolute inset-0 w-full h-full opacity-[0.08]" viewBox="0 0 600 200" fill="none" preserveAspectRatio="none">
-            <circle cx="150" cy="40" r="30" fill="#34C759" filter="blur(15px)" />
-            <circle cx="450" cy="40" r="30" fill="#34C759" filter="blur(15px)" />
-            <path d="M 0 150 Q 300 110 600 150 L 600 200 L 0 200 Z" fill="#10b981" />
+            <circle cx="150" cy="40" r="30" fill={BROADCAST_GREEN} filter="blur(15px)" />
+            <circle cx="450" cy="40" r="30" fill={BROADCAST_GREEN} filter="blur(15px)" />
+            <path d="M 0 150 Q 300 110 600 150 L 600 200 L 0 200 Z" fill={BRAND_HEX[500]} />
             <line x1="150" y1="40" x2="140" y2="150" stroke="#ffffff" strokeWidth="1.5" strokeOpacity="0.3" />
             <line x1="450" y1="40" x2="460" y2="150" stroke="#ffffff" strokeWidth="1.5" strokeOpacity="0.3" />
           </svg>
@@ -338,7 +339,7 @@ export const IntegratedScoreboard = React.memo(function IntegratedScoreboard({
                     </span>
                   )}
                 </div>
-                <span className="text-[11px] sm:text-xs font-semibold text-emerald-100/80 tracking-wide leading-tight mt-0.5">
+                <span className="text-sm sm:text-xs font-semibold text-emerald-100/80 tracking-wide leading-tight mt-0.5">
                   {selectedInnings === 1 ? t('sb_inn1', '1st Innings') : t('sb_inn2_chase', '2nd Innings Chase')}
                 </span>
               </div>
@@ -348,14 +349,14 @@ export const IntegratedScoreboard = React.memo(function IntegratedScoreboard({
             {selectedInnings === 2 && engine.targetScore > 0 ? (
               <div className="flex flex-col items-start gap-1 mt-1.5">
                 <div className="inline-flex items-center flex-wrap rounded-full bg-black/35 border border-emerald-500/25 px-3 py-1 self-start select-none gap-x-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
-                  <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-emerald-200/80">
+                  <span className="text-xs sm:text-sm font-bold uppercase tracking-wider text-emerald-200/80">
                     {isDlsApplied ? t('sb_revised_target', 'Revised Target (DLS):') : t('sb_target_label', 'Target:')}
                   </span>
-                  <span className="text-xs sm:text-sm font-black text-[#34C759] num-font [font-variant-numeric:tabular-nums]">
+                  <span className="text-xs sm:text-sm font-black text-broadcast-green num-font [font-variant-numeric:tabular-nums]">
                     <MotionNumber value={engine.targetScore} />
                   </span>
                   <span className="text-emerald-500/35 font-light text-xs">|</span>
-                  <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-emerald-200/80">
+                  <span className="text-xs sm:text-sm font-bold uppercase tracking-wider text-emerald-200/80">
                     {t('crr', 'CRR')}:
                   </span>
                   <span className="text-xs sm:text-sm font-black text-white num-font [font-variant-numeric:tabular-nums]">
@@ -369,18 +370,18 @@ export const IntegratedScoreboard = React.memo(function IntegratedScoreboard({
                   className="inline-flex items-center rounded-full bg-black/25 border border-emerald-500/20 px-2.5 py-0.5 select-none gap-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]"
                   title={`${t('sb_total_overs_title', 'Total Scheduled Match Overs')}: ${Math.max(1, Number(engine.totalOvers) || Number(engine.advancedSettings?.originalTotalOvers) || 20)}`}
                 >
-                  <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-emerald-200/80">
+                  <span className="text-xs sm:text-xs font-bold uppercase tracking-wider text-emerald-200/80">
                     {t('sb_overs_caps', 'OVERS')}
                   </span>
                   <span className="text-emerald-500/35 font-light text-xs select-none">|</span>
-                  <span className="text-[11px] sm:text-xs font-black text-white num-font [font-variant-numeric:tabular-nums]">
+                  <span className="text-sm sm:text-xs font-black text-white num-font [font-variant-numeric:tabular-nums]">
                     <MotionNumber value={Math.max(1, Number(engine.totalOvers) || Number(engine.advancedSettings?.originalTotalOvers) || 20)} />
                   </span>
                 </div>
               </div>
             ) : (
               <div className="inline-flex items-center rounded-full bg-black/35 border border-emerald-500/25 px-3.5 py-1 mt-1.5 self-start select-none shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
-                <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-emerald-200/80 mr-1.5">
+                <span className="text-xs sm:text-xs font-bold uppercase tracking-wider text-emerald-200/80 mr-1.5">
                   {t('crr', 'CRR')}:
                 </span>
                 <span className="text-xs sm:text-sm font-black text-white num-font [font-variant-numeric:tabular-nums]">
@@ -413,7 +414,7 @@ export const IntegratedScoreboard = React.memo(function IntegratedScoreboard({
             {/* Overs & Balls Left Strip */}
             <div className="flex items-center justify-between w-full text-xs font-semibold select-none px-0.5">
               <div className="flex items-baseline gap-1">
-                <span className="text-[9px] sm:text-[10px] font-bold tracking-widest text-emerald-200/90 uppercase">
+                <span className="text-xs sm:text-xs font-bold tracking-widest text-emerald-200/90 uppercase">
                   {t('sb_over', 'OVER')}
                 </span>
                 <span className="num-font font-black text-white text-xs sm:text-sm [font-variant-numeric:tabular-nums]">
@@ -439,13 +440,13 @@ export const IntegratedScoreboard = React.memo(function IntegratedScoreboard({
         {isDlsApplied && liveDls && selectedInnings === 2 && !engine.isMatchCompleted && (
           <div className="border-t border-emerald-400/15 mt-2.5 pt-2 flex items-center justify-between flex-wrap gap-2 text-xs font-semibold relative z-10">
             <div className="flex items-center gap-1.5 text-cyan-300">
-              <span className="font-extrabold tracking-wider bg-cyan-500/20 px-1.5 py-0.5 rounded text-[10px] border border-cyan-400/30">
+              <span className="font-extrabold tracking-wider bg-cyan-500/20 px-1.5 py-0.5 rounded text-xs border border-cyan-400/30">
                 {t('sb_dls_par', 'DLS PAR')}
               </span>
               <span className="font-extrabold num-font text-white [font-variant-numeric:tabular-nums]"><MotionNumber value={liveDls.parScore} /></span>
               <span className="text-white/40">•</span>
               {targetInn.totalRuns > liveDls.parScore ? (
-                <span className="text-[#34C759] font-bold">+{targetInn.totalRuns - liveDls.parScore} {t('sb_ahead', 'Ahead')}</span>
+                <span className="text-broadcast-green font-bold">+{targetInn.totalRuns - liveDls.parScore} {t('sb_ahead', 'Ahead')}</span>
               ) : targetInn.totalRuns < liveDls.parScore ? (
                 <span className="text-rose-400 font-bold">{targetInn.totalRuns - liveDls.parScore} {t('sb_behind', 'Behind')}</span>
               ) : (
@@ -453,7 +454,7 @@ export const IntegratedScoreboard = React.memo(function IntegratedScoreboard({
               )}
             </div>
             {!liveDls.isMinimumOversMet && (
-              <span className="text-[10px] text-amber-300/80 font-normal">
+              <span className="text-xs text-amber-300/80 font-normal">
                 ({liveDls.minimumOversRequired} {t('sb_min_ov_post', 'ov min for legal result)')}
               </span>
             )}
@@ -489,7 +490,7 @@ export const IntegratedScoreboard = React.memo(function IntegratedScoreboard({
             <Users className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
             <span>{t('sb_batting', 'Batting')}</span>
           </span>
-          <span className="text-[11px] font-bold text-[var(--muted-foreground)] num-font">
+          <span className="text-sm font-bold text-[var(--muted-foreground)] num-font">
             {targetInn.totalRuns} {t('runs', 'Runs')} • {targetInn.totalWickets} {t('wickets', 'Wickets')}
           </span>
         </div>
@@ -497,7 +498,7 @@ export const IntegratedScoreboard = React.memo(function IntegratedScoreboard({
         <div className="overflow-x-auto table-scroll-container">
           <table className="w-full text-caption border-collapse">
             <thead>
-              <tr className="border-b border-border/40 text-[var(--muted-foreground)] text-[11px] uppercase font-bold bg-muted/20">
+              <tr className="border-b border-border/40 text-[var(--muted-foreground)] text-sm uppercase font-bold bg-muted/20">
                 <th className="py-2 px-3 text-left align-middle">{t('scoreboard_batter_col', 'Batter')}</th>
                 <th className="py-2 px-2 text-right align-middle">R</th>
                 <th className="py-2 px-2 text-right align-middle">B</th>
@@ -569,17 +570,17 @@ export const IntegratedScoreboard = React.memo(function IntegratedScoreboard({
                               {cleanPlayerName(stableBatter.name)}
                             </button>
                             {isStriker && (
-                              <span className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-extrabold text-[10px] px-1.5 py-0.2 rounded-full leading-tight">
+                              <span className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-extrabold text-xs px-1.5 py-0.2 rounded-full leading-tight">
                                 {t('striker', 'Striker')}*
                               </span>
                             )}
                             {isNonStriker && (
-                              <span className="bg-blue-500/15 text-blue-600 dark:text-blue-400 font-extrabold text-[10px] px-1.5 py-0.2 rounded-full leading-tight">
+                              <span className="bg-blue-500/15 text-blue-600 dark:text-blue-400 font-extrabold text-xs px-1.5 py-0.2 rounded-full leading-tight">
                                 {t('non_striker', 'Non-striker')}
                               </span>
                             )}
                           </div>
-                          <span className="text-[11px] text-[var(--muted-foreground)] font-medium leading-tight">
+                          <span className="text-sm text-[var(--muted-foreground)] font-medium leading-tight">
                             {p.isDismissed ? (
                               <span className="text-red-500 dark:text-red-400">
                                 {p.dismissalText || p.dismissalType || t('sb_out_word', 'out')}
@@ -626,14 +627,14 @@ export const IntegratedScoreboard = React.memo(function IntegratedScoreboard({
             <span className="font-extrabold num-font text-emerald-600 dark:text-emerald-400">
               <MotionNumber value={totalExtras} />
             </span>
-            <span className="text-[11px] text-[var(--muted-foreground)] num-font">
+            <span className="text-sm text-[var(--muted-foreground)] num-font">
               (w <MotionNumber value={targetInn.wideRuns} />, nb <MotionNumber value={targetInn.nbRuns} />, b <MotionNumber value={targetInn.byeRuns} />, lb{' '}
               <MotionNumber value={targetInn.lbRuns} />
               {targetInn.penaltyRuns > 0 ? <>, pen <MotionNumber value={targetInn.penaltyRuns} /></> : ''})
             </span>
           </div>
 
-          <div className="flex items-center gap-1 num-font text-[11px] font-bold text-[var(--foreground)]">
+          <div className="flex items-center gap-1 num-font text-sm font-bold text-[var(--foreground)]">
             <span>{t('sb_total', 'Total:')} </span>
             <span className="font-black text-body-small">
               <MotionNumber value={targetInn.totalRuns} />/<MotionNumber value={targetInn.totalWickets} />
@@ -647,7 +648,7 @@ export const IntegratedScoreboard = React.memo(function IntegratedScoreboard({
         {/* Yet to bat (live) / Did not bat (completed) — a completed
             scorecard must still list the players who did not bat. */}
         {unbattedPlayers.length > 0 && (
-          <div className="px-3.5 py-2 border-t border-border/40 bg-[var(--card)] text-[11px]">
+          <div className="px-3.5 py-2 border-t border-border/40 bg-[var(--card)] text-sm">
             <span className="font-bold text-[var(--muted-foreground)] uppercase mr-1.5">
               {engine.isMatchCompleted ? 'Did not bat:' : 'Yet to bat:'}
             </span>
@@ -688,7 +689,7 @@ export const IntegratedScoreboard = React.memo(function IntegratedScoreboard({
             <Shield className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
             <span>{t('sb_bowling', 'Bowling')}</span>
           </span>
-          <span className="text-[11px] font-bold text-[var(--muted-foreground)] num-font">
+          <span className="text-sm font-bold text-[var(--muted-foreground)] num-font">
             {activeBowlers.length} Bowler{activeBowlers.length === 1 ? '' : 's'} Used
           </span>
         </div>
@@ -696,7 +697,7 @@ export const IntegratedScoreboard = React.memo(function IntegratedScoreboard({
         <div className="overflow-x-auto table-scroll-container">
           <table className="w-full text-caption border-collapse">
             <thead>
-              <tr className="border-b border-border/40 text-[var(--muted-foreground)] text-[11px] uppercase font-bold bg-muted/20">
+              <tr className="border-b border-border/40 text-[var(--muted-foreground)] text-sm uppercase font-bold bg-muted/20">
                 <th className="py-2 px-3 text-left align-middle">{t('bowler', 'Bowler')}</th>
                 <th className="py-2 px-2 text-right align-middle">O</th>
                 <th className="py-2 px-2 text-right align-middle">M</th>
@@ -759,7 +760,7 @@ export const IntegratedScoreboard = React.memo(function IntegratedScoreboard({
                             {cleanPlayerName(stableBowler.name)}
                           </button>
                           {isCurrentBowler && (
-                            <span className="bg-blue-500/15 text-blue-600 dark:text-blue-400 font-extrabold text-[10px] px-1.5 py-0.2 rounded-full leading-tight">
+                            <span className="bg-blue-500/15 text-blue-600 dark:text-blue-400 font-extrabold text-xs px-1.5 py-0.2 rounded-full leading-tight">
                               {t('sb_bowling', 'Bowling')}
                             </span>
                           )}
@@ -796,7 +797,7 @@ export const IntegratedScoreboard = React.memo(function IntegratedScoreboard({
             <Flame className="w-3.5 h-3.5 text-red-500" />
             <span>{t('sb_fow', 'Fall of Wickets')}</span>
           </span>
-          <span className="text-[11px] text-[var(--muted-foreground)] num-font">
+          <span className="text-sm text-[var(--muted-foreground)] num-font">
             {targetInn.fallOfWickets.length} {t('wickets', 'Wickets')}
           </span>
         </div>
@@ -845,7 +846,7 @@ export const IntegratedScoreboard = React.memo(function IntegratedScoreboard({
                       {cleanPlayerName(f.player)}
                     </span>
                   )}
-                  <span className="text-[10px] text-[var(--muted-foreground)] num-font">
+                  <span className="text-xs text-[var(--muted-foreground)] num-font">
                     ({f.over} {t('dls_ov_suffix', 'ov')})
                   </span>
                 </div>

@@ -24,6 +24,7 @@ import { EditProfileModal } from '@/components/profile/EditProfileModal';
 import { BackButton } from '@/components/navigation';
 import { ProfileSkeleton } from '@/components/common/Skeleton';
 import { useLoadReveal } from '@/hooks/useLoadReveal';
+import { resolveThemePreference } from '@/lib/theme/resolve-theme';
 import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
 import {
   Check,
@@ -52,6 +53,7 @@ import {
   CheckCircle2,
   CircleHelp,
 } from 'lucide-react';
+import { GOOGLE_BRAND } from '@/lib/theme/palette-constants';
 
 /**
  * Phase 5.2b (performance trims): UserProfileService statically
@@ -138,7 +140,7 @@ export default function ProfilePage() {
   const [copiedDiagnostics, setCopiedDiagnostics] = useState(false);
 
   // Appearance & Theme State
-  const [currentTheme, setCurrentTheme] = useState<'light' | 'dark' | 'sunlight'>('light');
+  const [currentTheme, setCurrentTheme] = useState<'light' | 'dark'>('light');
 
   const [mounted, setMounted] = useState(false);
   // Motion system (2026-11-11): tracks ONLY the first local-stats
@@ -191,18 +193,14 @@ export default function ProfilePage() {
       })
       .catch(() => {});
 
-    // Check saved theme
+    // Check saved theme — same resolver as Navigation and the
+    // layout init script (dark flagship default; a stored value
+    // for a theme the app no longer ships resolves to light).
     try {
-      const savedTheme = localStorage.getItem('theme');
-      if (savedTheme === 'sunlight') {
-        setCurrentTheme('sunlight');
-      } else if (savedTheme === 'dark' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-        setCurrentTheme('dark');
-      } else {
-        setCurrentTheme('light');
-      }
+      setCurrentTheme(resolveThemePreference(localStorage.getItem('theme')));
     } catch {
-      // Fallback
+      // Fallback: storage unreadable — the flagship default.
+      setCurrentTheme('dark');
     }
 
     // Listen for SyncEngine background queue and status changes.
@@ -317,12 +315,10 @@ export default function ProfilePage() {
     }
   }
 
-  function handleThemeChange(newTheme: 'light' | 'dark' | 'sunlight') {
-    document.documentElement.classList.remove('dark', 'sunlight');
+  function handleThemeChange(newTheme: 'light' | 'dark') {
+    document.documentElement.classList.remove('dark');
     if (newTheme === 'dark') {
       document.documentElement.classList.add('dark');
-    } else if (newTheme === 'sunlight') {
-      document.documentElement.classList.add('sunlight');
     }
     try {
       localStorage.setItem('theme', newTheme);
@@ -734,7 +730,7 @@ export default function ProfilePage() {
                             </button>
                           </div>
                           {nameError && (
-                            <p className="text-[11px] text-red-500 font-medium">{nameError}</p>
+                            <p className="text-sm text-red-500 font-medium">{nameError}</p>
                           )}
                         </form>
                       ) : (
@@ -750,7 +746,7 @@ export default function ProfilePage() {
                           <div className="flex items-center gap-2 mt-1.5 flex-wrap">
                             {isGoogleUser ? (
                               <span
-                                className="inline-flex items-center gap-1 text-[12px] font-semibold text-emerald-600 dark:text-emerald-400"
+                                className="inline-flex items-center gap-1 text-base font-semibold text-emerald-600 dark:text-emerald-400"
                                 title={t('pro_account', 'Pro Account')}
                               >
                                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
@@ -758,20 +754,20 @@ export default function ProfilePage() {
                                 <span className="sr-only">{t('pro_account', 'Pro Account')}</span>
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-blue-600 dark:text-blue-400">
+                              <span className="inline-flex items-center gap-1 text-base font-semibold text-blue-600 dark:text-blue-400">
                                 <Mail className="w-3.5 h-3.5 text-blue-500 shrink-0" />
                                 <span>{t('email_account', 'Email Account')}</span>
                               </span>
                             )}
 
-                            <span className="text-[11px] font-mono text-[var(--muted-foreground)] opacity-70">
+                            <span className="text-sm font-mono text-[var(--muted-foreground)] opacity-70">
                               • UID: {user.uid.slice(0, 8)}...{user.uid.slice(-4)}
                             </span>
 
                             <button
                               type="button"
                               onClick={handleCopyUid}
-                              className="text-[11px] text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-0.5 font-medium cursor-pointer"
+                              className="text-sm text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-0.5 font-medium cursor-pointer"
                             >
                               {copiedUid ? <Check className="w-2.5 h-2.5" /> : <Copy className="w-2.5 h-2.5" />}
                               <span>{copiedUid ? t('copied', 'Copied!') : t('copy_uid', 'Copy UID')}</span>
@@ -890,7 +886,7 @@ export default function ProfilePage() {
                     </div>
                   </div>
 
-                  <span className="text-[11px] font-semibold text-[var(--muted-foreground)] bg-[var(--muted)] px-2 py-0.5 rounded-full border border-[var(--border)] shrink-0">
+                  <span className="text-sm font-semibold text-[var(--muted-foreground)] bg-[var(--muted)] px-2 py-0.5 rounded-full border border-[var(--border)] shrink-0">
                     {t('profile_offline_active', 'Offline Active')}
                   </span>
                 </div>
@@ -902,10 +898,10 @@ export default function ProfilePage() {
                     className="w-full font-semibold bg-white hover:bg-slate-50 text-slate-900 border border-[var(--border)] py-2.5 px-3 rounded-xl text-body-small flex items-center justify-center gap-2 shadow-elev2 transition-transform active:scale-98"
                   >
                     <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                      <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                      <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                      <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
-                      <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
+                      <path fill={GOOGLE_BRAND.blue} d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                      <path fill={GOOGLE_BRAND.green} d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                      <path fill={GOOGLE_BRAND.yellow} d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
+                      <path fill={GOOGLE_BRAND.red} d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
                     </svg>
                     <span>{t('profile_sign_in_google', 'Sign In with Google')}</span>
                   </button>
@@ -913,7 +909,7 @@ export default function ProfilePage() {
 
                 {/* Email/Password Toggle */}
                 <details className="group pt-1">
-                  <summary className="text-[12px] text-emerald-700 dark:text-emerald-400 cursor-pointer select-none font-medium hover:underline">
+                  <summary className="text-base text-emerald-700 dark:text-emerald-400 cursor-pointer select-none font-medium hover:underline">
                     {t('profile_or_email', 'Or sign in with email & password')} →
                   </summary>
                   <div className="pt-2 space-y-2.5">
@@ -986,7 +982,7 @@ export default function ProfilePage() {
           {/* 2. Preferences & Display Card (Theme & Language) */}
           <RevealItem>
           <div className="bg-[var(--card)] rounded-2xl border border-[var(--border)] p-4 sm:p-5 shadow-elev1 space-y-3.5">
-            <h3 className="font-bold text-[14px] uppercase tracking-wider text-[var(--muted-foreground)]">
+            <h3 className="font-bold text-lg uppercase tracking-wider text-[var(--muted-foreground)]">
               {t('preferences', 'Preferences & Display')}
             </h3>
 
@@ -995,7 +991,7 @@ export default function ProfilePage() {
               <span className="text-caption font-semibold text-[var(--foreground)] block">
                 {t('theme_appearance', 'Theme Appearance')}
               </span>
-              <div className="grid grid-cols-3 gap-1.5 bg-[var(--muted)] p-1 rounded-xl border border-[var(--border)]">
+              <div className="grid grid-cols-2 gap-1.5 bg-[var(--muted)] p-1 rounded-xl border border-[var(--border)]">
                 <button
                   type="button"
                   onClick={() => handleThemeChange('light')}
@@ -1022,19 +1018,6 @@ export default function ProfilePage() {
                   <span>{t('dark_mode', 'Dark')}</span>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => handleThemeChange('sunlight')}
-                  className={`py-1.5 px-2 rounded-lg text-caption font-semibold flex items-center justify-center gap-1.5 transition-all ${
-                    currentTheme === 'sunlight'
-                      ? 'bg-[var(--card)] text-amber-700 dark:text-amber-400 shadow-elev2 font-bold border border-amber-500/30'
-                      : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
-                  }`}
-                  title={t('profile_sunlight_title', 'High-contrast mode for outdoor sunlight')}
-                >
-                  <Sun className="w-3.5 h-3.5 text-amber-600" />
-                  <span>{t('sunlight_mode', 'Sunlight')}</span>
-                </button>
               </div>
             </div>
 
@@ -1082,7 +1065,7 @@ export default function ProfilePage() {
                 <span className="block text-caption font-semibold text-[var(--foreground)]">
                   {t('help_title', 'Help & Guide')}
                 </span>
-                <span className="block text-[11px] text-[var(--muted-foreground)] truncate">
+                <span className="block text-sm text-[var(--muted-foreground)] truncate">
                   {t('help_subtitle', 'How the main features of the app work')}
                 </span>
               </span>
@@ -1097,14 +1080,14 @@ export default function ProfilePage() {
             <summary className="flex items-center justify-between p-4 cursor-pointer select-none hover:bg-muted/50 transition-colors">
               <div className="flex items-center gap-2 text-[var(--muted-foreground)]">
                 <Terminal className="w-4 h-4 shrink-0 text-emerald-500" />
-                <span className="font-bold text-[12px] uppercase tracking-wider text-[var(--foreground)]">
+                <span className="font-bold text-base uppercase tracking-wider text-[var(--foreground)]">
                   {t('dev_diagnostics', 'System & Developer Diagnostics')}
                 </span>
               </div>
               <ChevronDown className="w-4 h-4 text-[var(--muted-foreground)] transition-transform duration-200 group-open:rotate-180" />
             </summary>
 
-            <div className="p-4 pt-1 space-y-3 text-[11px] border-t border-[var(--border)] bg-muted/20">
+            <div className="p-4 pt-1 space-y-3 text-sm border-t border-[var(--border)] bg-muted/20">
               <div className="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-[var(--border)]">
                 <span className="font-bold text-[var(--foreground)]">Cric Scorer Pro • Version 2.5.0</span>
                 <GoogleConnectionStatusBadge user={user} isOnline={isOnline} />
@@ -1138,7 +1121,7 @@ export default function ProfilePage() {
                   {configDiagnostics.missingVariables.length > 0 && (
                     <div className="flex flex-wrap gap-1 pt-0.5">
                       {configDiagnostics.missingVariables.map((v) => (
-                        <code key={v} className="bg-[var(--muted)] px-1 rounded text-[10px] font-mono border border-[var(--border)]">
+                        <code key={v} className="bg-[var(--muted)] px-1 rounded text-xs font-mono border border-[var(--border)]">
                           {v}
                         </code>
                       ))}
@@ -1156,10 +1139,10 @@ export default function ProfilePage() {
           {/* 1. Interactive Account Overview Metrics */}
           <div className="bg-[var(--card)] rounded-2xl border border-[var(--border)] p-4 sm:p-5 shadow-elev1 space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="font-bold text-[14px] uppercase tracking-wider text-[var(--muted-foreground)]">
+              <h3 className="font-bold text-lg uppercase tracking-wider text-[var(--muted-foreground)]">
                 {t('quick_navigation', 'Account Overview & Quick Navigation')}
               </h3>
-              <span className="text-[11px] text-[var(--muted-foreground)]">{t('profile_indexeddb_cache', 'IndexedDB Local Cache')}</span>
+              <span className="text-sm text-[var(--muted-foreground)]">{t('profile_indexeddb_cache', 'IndexedDB Local Cache')}</span>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3 text-left">
@@ -1178,7 +1161,7 @@ export default function ProfilePage() {
                 <p className="text-xl sm:text-2xl font-bold text-[var(--foreground)] num-font" suppressHydrationWarning>
                   {stats.matchesCount}
                 </p>
-                <p className="text-[11px] sm:text-[12px] text-[var(--muted-foreground)] font-medium truncate mt-0.5">
+                <p className="text-sm sm:text-base text-[var(--muted-foreground)] font-medium truncate mt-0.5">
                   {t('local_matches', 'Local Matches')}
                 </p>
               </button>
@@ -1199,7 +1182,7 @@ export default function ProfilePage() {
                 <p className="text-xl sm:text-2xl font-bold text-[var(--foreground)] num-font" suppressHydrationWarning>
                   {stats.teamsCount}
                 </p>
-                <p className="text-[11px] sm:text-[12px] text-[var(--muted-foreground)] font-medium truncate mt-0.5">
+                <p className="text-sm sm:text-base text-[var(--muted-foreground)] font-medium truncate mt-0.5">
                   {t('saved_squads', 'Saved Squads')}
                 </p>
               </button>
@@ -1220,7 +1203,7 @@ export default function ProfilePage() {
                 <p className="text-xl sm:text-2xl font-bold text-[var(--foreground)] num-font" suppressHydrationWarning>
                   {stats.tournamentsCount}
                 </p>
-                <p className="text-[11px] sm:text-[12px] text-[var(--muted-foreground)] font-medium truncate mt-0.5">
+                <p className="text-sm sm:text-base text-[var(--muted-foreground)] font-medium truncate mt-0.5">
                   {t('tournaments_count', 'Tournaments')}
                 </p>
               </button>
@@ -1241,7 +1224,7 @@ export default function ProfilePage() {
                 <p className="text-xl sm:text-2xl font-bold text-[var(--foreground)] num-font" suppressHydrationWarning>
                   {stats.groundsCount}
                 </p>
-                <p className="text-[11px] sm:text-[12px] text-[var(--muted-foreground)] font-medium truncate mt-0.5">
+                <p className="text-sm sm:text-base text-[var(--muted-foreground)] font-medium truncate mt-0.5">
                   {t('venues_count', 'Venues')}
                 </p>
               </button>
@@ -1259,7 +1242,7 @@ export default function ProfilePage() {
                 <p className="text-xl sm:text-2xl font-bold text-[var(--foreground)] num-font" suppressHydrationWarning>
                   {stats.pendingSyncCount}
                 </p>
-                <p className="text-[11px] sm:text-[12px] text-[var(--muted-foreground)] font-medium truncate mt-0.5">
+                <p className="text-sm sm:text-base text-[var(--muted-foreground)] font-medium truncate mt-0.5">
                   {t('pending_sync', 'Pending Sync')}
                 </p>
               </div>
@@ -1345,11 +1328,11 @@ export default function ProfilePage() {
               <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 flex items-start gap-3">
                 <AlertCircle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
                 <div className="min-w-0 flex-1">
-                  <p className="text-[12px] font-semibold text-red-600 dark:text-red-400">
+                  <p className="text-base font-semibold text-red-600 dark:text-red-400">
                     {syncSnapshot.failedCount} {syncSnapshot.failedCount === 1 ? t('profile_item_failed', 'item failed to sync') : t('profile_items_failed', 'items failed to sync')}
                   </p>
                   {syncSnapshot.failedError && (
-                    <p className="text-[11.5px] text-[var(--muted-foreground)] leading-relaxed break-words mt-0.5">
+                    <p className="text-sm text-[var(--muted-foreground)] leading-relaxed break-words mt-0.5">
                       {syncSnapshot.failedError}
                     </p>
                   )}
@@ -1371,10 +1354,10 @@ export default function ProfilePage() {
               <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 flex items-start gap-3">
                 <AlertCircle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
                 <div className="min-w-0 flex-1">
-                  <p className="text-[12px] font-semibold text-amber-600 dark:text-amber-400">
+                  <p className="text-base font-semibold text-amber-600 dark:text-amber-400">
                     {t('profile_queue_failed_title', 'A change could not be queued for sync')} ({queueFailure.operationType})
                   </p>
-                  <p className="text-[11.5px] text-[var(--muted-foreground)] leading-relaxed break-words mt-0.5">
+                  <p className="text-sm text-[var(--muted-foreground)] leading-relaxed break-words mt-0.5">
                     {queueFailure.error}
                     {queueFailure.at ? ` — ${queueFailure.at}` : ''}
                   </p>
@@ -1385,25 +1368,25 @@ export default function ProfilePage() {
             {/* Backed-up entity metrics summary */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 border-t border-[var(--border)]">
               <div className="p-2.5 rounded-xl bg-muted/40 border border-[var(--border)]">
-                <span className="text-[11px] text-[var(--muted-foreground)] block">{t('local_matches', 'Matches')}</span>
+                <span className="text-sm text-[var(--muted-foreground)] block">{t('local_matches', 'Matches')}</span>
                 <span className="text-base font-bold text-[var(--foreground)] num-font" suppressHydrationWarning>
                   {stats.matchesCount}
                 </span>
               </div>
               <div className="p-2.5 rounded-xl bg-muted/40 border border-[var(--border)]">
-                <span className="text-[11px] text-[var(--muted-foreground)] block">{t('saved_squads', 'Squads')}</span>
+                <span className="text-sm text-[var(--muted-foreground)] block">{t('saved_squads', 'Squads')}</span>
                 <span className="text-base font-bold text-[var(--foreground)] num-font" suppressHydrationWarning>
                   {stats.teamsCount}
                 </span>
               </div>
               <div className="p-2.5 rounded-xl bg-muted/40 border border-[var(--border)]">
-                <span className="text-[11px] text-[var(--muted-foreground)] block">{t('tournaments_count', 'Tournaments')}</span>
+                <span className="text-sm text-[var(--muted-foreground)] block">{t('tournaments_count', 'Tournaments')}</span>
                 <span className="text-base font-bold text-[var(--foreground)] num-font" suppressHydrationWarning>
                   {stats.tournamentsCount}
                 </span>
               </div>
               <div className="p-2.5 rounded-xl bg-muted/40 border border-[var(--border)]">
-                <span className="text-[11px] text-[var(--muted-foreground)] block">{t('venues_count', 'Venues')}</span>
+                <span className="text-sm text-[var(--muted-foreground)] block">{t('venues_count', 'Venues')}</span>
                 <span className="text-base font-bold text-[var(--foreground)] num-font" suppressHydrationWarning>
                   {stats.groundsCount}
                 </span>
@@ -1412,15 +1395,15 @@ export default function ProfilePage() {
 
             {/* Auto-sync features explanation */}
             <div className="bg-muted/30 rounded-xl p-3 border border-[var(--border)] text-caption text-[var(--muted-foreground)] space-y-1.5">
-              <p className="font-medium text-[var(--foreground)] text-[12px] flex items-center gap-1.5">
+              <p className="font-medium text-[var(--foreground)] text-base flex items-center gap-1.5">
                 <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
                 <span>{t('profile_autosync_title', 'Zero-Friction Cross-Device Synchronization')}</span>
               </p>
-              <p className="text-[11.5px] leading-relaxed">
+              <p className="text-sm leading-relaxed">
                 {t('profile_autosync_desc', 'Log in with the same account on any smartphone, tablet, or desktop to instantly access your restored matches, teams, and settings. Offline scores queue locally and automatically upload the moment your connection is restored.')}
               </p>
               {syncSnapshot?.lastSyncedAt && (
-                <p className="text-[11px] text-[var(--muted-foreground)] pt-0.5">
+                <p className="text-sm text-[var(--muted-foreground)] pt-0.5">
                   {t('last_sync_time', 'Last synchronized')}:{' '}
                   <span className="font-medium text-[var(--foreground)]">
                     {syncSnapshot.lastSyncedAt.toLocaleTimeString()}
@@ -1465,16 +1448,16 @@ export default function ProfilePage() {
             </summary>
 
             <div className="p-4 pt-1 space-y-3 text-caption text-[var(--muted-foreground)] border-t border-red-500/20">
-              <p className="font-medium text-[var(--foreground)] text-[12px]">
+              <p className="font-medium text-[var(--foreground)] text-base">
                 {t('danger_zone_details', 'This will permanently delete all local matches, squads, tournaments, and pending sync queue items stored in IndexedDB.')}
               </p>
-              <ul className="list-disc list-inside space-y-1 text-[11px] opacity-90 pl-1 text-red-600/90 dark:text-red-400/90">
+              <ul className="list-disc list-inside space-y-1 text-sm opacity-90 pl-1 text-red-600/90 dark:text-red-400/90">
                 <li>{t('profile_danger_item_matches', 'All locally recorded match scorecards & ball-by-ball history')}</li>
                 <li>{t('profile_danger_item_teams', 'Saved teams, squads, and custom player rosters')}</li>
                 <li>{t('profile_danger_item_tournaments', 'Tournament brackets, standings, and net run rates')}</li>
                 <li>{t('profile_danger_item_queue', 'Pending mutation queue awaiting cloud sync')}</li>
               </ul>
-              <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
+              <p className="text-sm text-emerald-600 dark:text-emerald-400 font-medium">
                 ✓ {t('profile_cloud_protected', 'Remote cloud records in Firebase are protected.')}
               </p>
               <div className="pt-1.5">

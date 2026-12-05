@@ -185,7 +185,7 @@ export default function PlayersPage() {
                     {p.name}
                   </span>
                   {p.momCount > 0 && (
-                    <span className="inline-flex items-center gap-0.5 text-[10px] font-black text-amber-600 bg-amber-500/10 px-1.5 py-0.5 rounded-full shrink-0">
+                    <span className="inline-flex items-center gap-0.5 text-xs font-black text-amber-600 bg-amber-500/10 px-1.5 py-0.5 rounded-full shrink-0">
                       <Trophy size={10} />
                       {p.momCount}
                     </span>
@@ -204,7 +204,7 @@ export default function PlayersPage() {
                 <p className="text-body font-black text-[var(--foreground)] num-font">
                   {p.matchesPlayed}
                 </p>
-                <p className="text-[10px] font-bold text-[var(--muted-foreground)] uppercase tracking-wider">
+                <p className="text-xs font-bold text-[var(--muted-foreground)] uppercase tracking-wider">
                   {t('players_matches_short', 'Matches')}
                 </p>
               </div>

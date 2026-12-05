@@ -554,7 +554,7 @@ export default function MatchCenterPage() {
                                 ↗
                               </span>
                             </div>
-                            <span className="sm:hidden font-normal italic font-sans truncate text-[var(--muted-foreground)] text-[10px] sm:text-caption max-w-[140px]">
+                            <span className="sm:hidden font-normal italic font-sans truncate text-[var(--muted-foreground)] text-xs sm:text-caption max-w-[140px]">
                               {dismissal}
                             </span>
                           </div>
@@ -844,7 +844,7 @@ export default function MatchCenterPage() {
         <div className="flex items-center justify-between font-bold uppercase tracking-wider text-caption gap-2 min-w-0">
           <span className="truncate min-w-0 flex-1 leading-none">{match.venue || t('center_venue_not_set', 'Venue not set')} • {match.totalOvers} {t('overs', 'Overs')}</span>
           {match.status === 'ONGOING' ? (
-            <span className="bg-red-500/20 text-red-300 border border-red-500/30 shrink-0 py-1 px-2.5 rounded-full text-[11px] font-black leading-none inline-flex items-center gap-1.5 whitespace-nowrap">
+            <span className="bg-red-500/20 text-red-300 border border-red-500/30 shrink-0 py-1 px-2.5 rounded-full text-sm font-black leading-none inline-flex items-center gap-1.5 whitespace-nowrap">
               <span className="w-2 h-2 rounded-full bg-red-400 animate-ping inline-block" />
               {t('center_live_sync', 'LIVE SYNC')}
             </span>
@@ -935,11 +935,11 @@ export default function MatchCenterPage() {
               </div>
               <div className="min-w-0 flex-1 space-y-0.5">
                 <div className="flex items-center gap-2">
-                  <span className="font-bold uppercase tracking-wider dark:text-amber-400 text-amber-600 text-[10px] sm:text-caption leading-none block">
+                  <span className="font-bold uppercase tracking-wider dark:text-amber-400 text-amber-600 text-xs sm:text-caption leading-none block">
                     {t('center_mom', 'Man of the Match')}
                   </span>
                   {mom.confidence !== undefined && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded-full font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 leading-none">
+                    <span className="text-xs px-1.5 py-0.5 rounded-full font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 leading-none">
                       {Math.round(mom.confidence * 100)}% {t('center_conf', 'Conf')}
                     </span>
                   )}
@@ -956,7 +956,7 @@ export default function MatchCenterPage() {
               </div>
             </div>
             <div className="shrink-0 text-right flex flex-col justify-center space-y-0.5 pl-1">
-              <span className="text-[10px] sm:text-caption leading-none text-[var(--muted-foreground)] font-semibold block">
+              <span className="text-xs sm:text-caption leading-none text-[var(--muted-foreground)] font-semibold block">
                 {t('center_impact', 'Impact')}
               </span>
               <div className="font-black num-font text-base sm:text-h3 leading-tight text-amber-600 dark:text-amber-400 whitespace-nowrap">
@@ -967,25 +967,25 @@ export default function MatchCenterPage() {
 
           {/* Breakdown and AI context */}
           {mom.breakdown && (
-            <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-5 gap-1.5 pt-2 border-t border-amber-500/20 text-[11px]">
+            <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-5 gap-1.5 pt-2 border-t border-amber-500/20 text-sm">
               <div className="bg-amber-500/10 rounded-lg p-1.5 text-center">
-                <span className="block text-[var(--muted-foreground)] font-medium text-[10px]">{t('batting', 'Batting')}</span>
+                <span className="block text-[var(--muted-foreground)] font-medium text-xs">{t('batting', 'Batting')}</span>
                 <span className="font-black text-amber-600 dark:text-amber-400">{mom.breakdown.battingImpact}</span>
               </div>
               <div className="bg-amber-500/10 rounded-lg p-1.5 text-center">
-                <span className="block text-[var(--muted-foreground)] font-medium text-[10px]">{t('bowling', 'Bowling')}</span>
+                <span className="block text-[var(--muted-foreground)] font-medium text-xs">{t('bowling', 'Bowling')}</span>
                 <span className="font-black text-amber-600 dark:text-amber-400">{mom.breakdown.bowlingImpact}</span>
               </div>
               <div className="bg-amber-500/10 rounded-lg p-1.5 text-center">
-                <span className="block text-[var(--muted-foreground)] font-medium text-[10px]">{t('center_fielding', 'Fielding')}</span>
+                <span className="block text-[var(--muted-foreground)] font-medium text-xs">{t('center_fielding', 'Fielding')}</span>
                 <span className="font-black text-amber-600 dark:text-amber-400">{mom.breakdown.fieldingImpact}</span>
               </div>
               <div className="bg-amber-500/10 rounded-lg p-1.5 text-center">
-                <span className="block text-[var(--muted-foreground)] font-medium text-[10px]">{t('center_pressure', 'Pressure')}</span>
+                <span className="block text-[var(--muted-foreground)] font-medium text-xs">{t('center_pressure', 'Pressure')}</span>
                 <span className="font-black text-amber-600 dark:text-amber-400">{mom.breakdown.pressureImpact}</span>
               </div>
               <div className="bg-amber-500/10 rounded-lg p-1.5 text-center">
-                <span className="block text-[var(--muted-foreground)] font-medium text-[10px]">{t('center_result', 'Result')}</span>
+                <span className="block text-[var(--muted-foreground)] font-medium text-xs">{t('center_result', 'Result')}</span>
                 <span className="font-black text-amber-600 dark:text-amber-400">{mom.breakdown.resultImpact}</span>
               </div>
             </div>
@@ -1137,7 +1137,7 @@ export default function MatchCenterPage() {
                       setEditedVenue(match.venue || '');
                       setIsEditingVenue(true);
                     }}
-                    className="text-[11px] text-emerald-600 dark:text-emerald-400 font-bold p-0.5 hover:underline"
+                    className="text-sm text-emerald-600 dark:text-emerald-400 font-bold p-0.5 hover:underline"
                     title={t('newm_edit_ground_name', 'Edit ground name')}
                   >
                     {t('teams_edit', 'Edit')}

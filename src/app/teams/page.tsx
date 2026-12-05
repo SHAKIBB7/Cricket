@@ -459,7 +459,7 @@ export default function TeamsPage() {
                 <label className="font-bold uppercase tracking-wider text-caption">
                   {t('teams_squad_positions', '15 Squad Positions')}
                 </label>
-                <span className="text-[11px] text-[var(--muted-foreground)]">{t('teams_scroll_slots', 'Scroll down to view all slots')}</span>
+                <span className="text-sm text-[var(--muted-foreground)]">{t('teams_scroll_slots', 'Scroll down to view all slots')}</span>
               </div>
 
               <div className="grid gap-2 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 p-1 pb-4">
@@ -543,11 +543,11 @@ export default function TeamsPage() {
           same treatment as the Tournaments page header. */}
       <div className="pt-3 sm:pt-4">
         <div className="flex items-center gap-3">
-          <span className="flex items-center justify-center w-11 h-11 rounded-full bg-[#181868] shrink-0">
-            <Users className="text-[#e8b850] w-5 h-5" />
+          <span className="flex items-center justify-center w-11 h-11 rounded-full bg-tourney-navy shrink-0">
+            <Users className="text-tourney-gold w-5 h-5" />
           </span>
           <div className="min-w-0">
-            <h1 className="font-black tracking-tight text-h2 text-[#181868] dark:text-white">
+            <h1 className="font-black tracking-tight text-h2 text-tourney-navy dark:text-white">
               <span>{t('teams_title', 'Team Squad Management')}</span>
             </h1>
             <p className="text-caption">
@@ -555,7 +555,7 @@ export default function TeamsPage() {
             </p>
           </div>
         </div>
-        <div className="h-[3px] rounded-full bg-[#e8b850] mt-3" />
+        <div className="h-[3px] rounded-full bg-tourney-gold mt-3" />
       </div>
 
       {/* Success Notification Banner */}
@@ -645,7 +645,7 @@ export default function TeamsPage() {
                       {/* Matchday band (TAIMUR pick, 2026-11-10): deep-navy
                           header with a monogram crest, the team name in
                           white, and the edit/delete actions. */}
-                      <div className="bg-[#181868] flex items-center gap-2 px-3 py-2.5">
+                      <div className="bg-tourney-navy flex items-center gap-2 px-3 py-2.5">
                         <div className="flex items-center justify-center w-8 h-8 rounded-full border-2 border-white/40 font-black text-white shrink-0 text-body-small">
                           {teamInitials(team.name)}
                         </div>
@@ -655,7 +655,7 @@ export default function TeamsPage() {
                             e.stopPropagation();
                             handleOpenEditor(team);
                           }}
-                          className="flex items-center justify-center rounded-full bg-white hover:bg-slate-100 text-[#181868] min-h-[36px] min-w-[36px] p-1.5 shrink-0 transition-colors"
+                          className="flex items-center justify-center rounded-full bg-white hover:bg-slate-100 text-tourney-navy min-h-[36px] min-w-[36px] p-1.5 shrink-0 transition-colors"
                           title={t('teams_edit', 'Edit Team')}
                           aria-label={t('teams_edit', 'Edit Team')}
                         >
@@ -664,7 +664,7 @@ export default function TeamsPage() {
 
                         <button
                           onClick={(e) => handleDeleteTeam(team.id, e)}
-                          className="flex items-center justify-center rounded-full bg-white hover:bg-red-100 text-[#181868] hover:text-red-600 min-h-[36px] min-w-[36px] p-1.5 shrink-0 transition-colors"
+                          className="flex items-center justify-center rounded-full bg-white hover:bg-red-100 text-tourney-navy hover:text-red-600 min-h-[36px] min-w-[36px] p-1.5 shrink-0 transition-colors"
                           title={t('teams_delete', 'Delete Team')}
                           aria-label={t('teams_delete', 'Delete Team')}
                         >
@@ -675,7 +675,7 @@ export default function TeamsPage() {
                       {/* Stat strip: Captain / Manager / Squad n/15 */}
                       <div className="grid grid-cols-3 divide-x divide-[var(--border)]">
                         <div className="py-2 px-2 text-center min-w-0">
-                          <div className="text-[11px] font-bold uppercase tracking-wider leading-none text-[var(--muted-foreground)]">
+                          <div className="text-sm font-bold uppercase tracking-wider leading-none text-[var(--muted-foreground)]">
                             {t('teams_captain', 'Captain')}
                           </div>
                           <div className="font-extrabold truncate text-2xl leading-none mt-1">
@@ -683,7 +683,7 @@ export default function TeamsPage() {
                           </div>
                         </div>
                         <div className="py-2 px-2 text-center min-w-0">
-                          <div className="text-[11px] font-bold uppercase tracking-wider leading-none text-[var(--muted-foreground)]">
+                          <div className="text-sm font-bold uppercase tracking-wider leading-none text-[var(--muted-foreground)]">
                             {t('teams_manager', 'Manager')}
                           </div>
                           <div className="font-extrabold truncate text-2xl leading-none mt-1">
@@ -691,7 +691,7 @@ export default function TeamsPage() {
                           </div>
                         </div>
                         <div className="py-2 px-2 text-center min-w-0">
-                          <div className="text-[11px] font-bold uppercase tracking-wider leading-none text-[var(--muted-foreground)]">
+                          <div className="text-sm font-bold uppercase tracking-wider leading-none text-[var(--muted-foreground)]">
                             {t('teams_squad_label', 'Squad')}
                           </div>
                           <div className="font-extrabold truncate text-2xl leading-none mt-1 leading-none mt-1 num-font">
@@ -749,7 +749,7 @@ export default function TeamsPage() {
                                     className="flex items-center gap-2 border-b border-[var(--border)] py-2 text-caption"
                                   >
                                     <span className="num-font font-bold text-[var(--muted-foreground)] w-5 shrink-0">{idx + 1}</span>
-                                    <span className="shrink-0 rounded bg-[var(--muted)] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
+                                    <span className="shrink-0 rounded bg-[var(--muted)] px-1.5 py-0.5 text-xs font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
                                       {slotLabelText(idx)}
                                     </span>
                                     {playerName ? (

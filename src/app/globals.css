@@ -6,43 +6,154 @@
  * Semantic color tokens (Phase 17 — color accuracy & contrast).
  * Contrast verified by src/__tests__/color-contrast-wcag.test.ts:
  * every text token must reach WCAG 2.2 AA (>= 4.5:1) on background,
- * card and muted surfaces in all three themes.
+ * card and muted surfaces in both themes.
  * Changes in this pass:
  * - light --danger #ef4444 (3.76:1 as text) -> #b91c1c (6.47:1; the
  *   intermediate #dc2626 still failed on --muted at 4.41:1)
- * - sunlight --danger #dc2626 -> #b91c1c (same muted-surface failure, 4.39:1)
  * - light --warning #f59e0b (2.05:1 as text) -> #b45309 (5.02:1)
  * - dark --accent #059669 -> #10b981 (failed on dark --muted at 3.88:1;
  *   now matches dark --primary/--success, the same brighter emerald the
  *   dark theme already uses for interactive accents)
- * - sunlight --accent #059669 (3.77:1 as text) -> #047857 (5.48:1)
- * - sunlight --warning #d97706 (3.19:1 as text) -> #b45309 (5.02:1)
  * - light --border #e2e8f0 (1.18:1, effectively invisible) -> #a8bccd (1.87:1)
  * - dark --border #1f293d (1.33:1) -> #3d4f6a (2.34:1)
  * Brand/accent identity is unchanged: light accent, dark accent/primary
  * and all foreground tokens already passed and were not touched.
+ *
+ * Colour programme (2026-12-05 — CREX-style identity, one brand scale):
+ * - ONE brand emerald scale (--brand-50 … --brand-950, defined once in
+ *   :root below). Every green semantic token in BOTH themes is a step
+ *   of this scale — the derivation is pinned by
+ *   src/__tests__/color-programme.test.ts:
+ *     light --primary / --success = --brand-700 (#1b7a4e, unchanged)
+ *     light --accent              = --brand-800 (#047857; retires the
+ *       unrelated material green #2e7d32 — the last non-brand green)
+ *     dark  --primary / --accent / --success = --brand-500 (#10b981)
+ *   The remaining steps are the live page's CREX hues (400 = score
+ *   #34d399, 600 = six chip, 900 = header gradient end #065f46,
+ *   925 = header gradient top #0b3d2e), so app theme and broadcast
+ *   surface now read as one family.
+ * - Signature gold (--gold / --gold-foreground, identical in both
+ *   themes): MOMENT surfaces only — the LIVE badges. Never body or
+ *   small text, never general buttons (gold with white text is only
+ *   1.92:1; the near-black --gold-foreground pairing is 9.46:1).
+ * - Neutrals are brand-tinted: the slate greys shifted a few points
+ *   toward the brand green hue at the same lightness (light
+ *   --background #f8fafc -> #f5faf7, dark --background #090d16 ->
+ *   #070d0b, etc.). Every text pairing was recomputed; all stay
+ *   >= 4.5:1 with margin (worst touched pairing: dark
+ *   --muted-foreground on --muted, 6.13:1).
+ * - Dark is the flagship default: with no stored preference the app
+ *   now opens dark regardless of OS preference (see
+ *   src/lib/theme/resolve-theme.ts).
  */
 :root {
-  --background: #f8fafc;
-  --background-rgb: 248 250 252;
-  --foreground: #0f172a;
-  --foreground-rgb: 15 23 42;
-  --card: #ffffff;
-  --card-rgb: 255 255 255;
-  --card-foreground: #0f172a;
-  --card-foreground-rgb: 15 23 42;
+  /* Brand emerald scale — the single source every green token and
+     the live page's CREX palette derive from. Ordered by luminance. */
+  --brand-50: #ecfdf5;
+  --brand-100: #d1fae5;
+  --brand-200: #a7f3d0;
+  --brand-300: #6ee7b7;
+  --brand-400: #34d399;
+  --brand-500: #10b981;
+  --brand-600: #059669;
+  --brand-700: #1b7a4e;
+  --brand-800: #047857;
+  --brand-900: #065f46;
+  --brand-925: #0b3d2e;
+  --brand-950: #022c22;
+  /* Brand channel companions (adoption pass 2026-12-05): let Tailwind
+     alpha modifiers work on brand steps (bg-brand-700/30 …) exactly
+     as they do on the semantic tokens. Values mirror the hexes above. */
+  --brand-50-rgb: 236 253 245;
+  --brand-100-rgb: 209 250 229;
+  --brand-200-rgb: 167 243 208;
+  --brand-300-rgb: 110 231 183;
+  --brand-400-rgb: 52 211 153;
+  --brand-500-rgb: 16 185 129;
+  --brand-600-rgb: 5 150 105;
+  --brand-700-rgb: 27 122 78;
+  --brand-800-rgb: 4 120 87;
+  --brand-900-rgb: 6 95 70;
+  --brand-925-rgb: 11 61 46;
+  --brand-950-rgb: 2 44 34;
+  /* Fixed palettes (adoption pass 2026-12-05) — theme-invariant by
+     design: these surfaces (tournament navy/gold identity, the CREX
+     live broadcast pages, the broadcast scoreboard accents, dark-mode
+     banner wells, the pale mint chip tint) render identically in the
+     light and dark themes, so their colours live here as fixed tokens
+     instead of literals scattered through components. */
+  --tourney-navy: #181868;
+  --tourney-navy-rgb: 24 24 104;
+  --tourney-navy-deep: #101048;
+  --tourney-navy-deep-rgb: 16 16 72;
+  --tourney-gold: #e8b850;
+  --tourney-gold-rgb: 232 184 80;
+  --live-sage: #9db8a9;
+  --live-sage-rgb: 157 184 169;
+  --live-mist: #e8eef3;
+  --live-mist-rgb: 232 238 243;
+  --live-sage-soft: #c4dccd;
+  --live-sage-soft-rgb: 196 220 205;
+  --live-fog: #c7d2dc;
+  --live-fog-rgb: 199 210 220;
+  --live-sage-pale: #bcd4c6;
+  --live-sage-pale-rgb: 188 212 198;
+  --live-pine: #1c4d38;
+  --live-pine-rgb: 28 77 56;
+  --live-abyss: #0a2e21;
+  --live-abyss-rgb: 10 46 33;
+  --live-wicket: #dc2626;
+  --live-wicket-rgb: 220 38 38;
+  --live-wicket-deep: #7f1d1d;
+  --live-wicket-deep-rgb: 127 29 29;
+  --live-wicket-bright: #f87171;
+  --live-wicket-bright-rgb: 248 113 113;
+  --live-amber: #f59e0b;
+  --live-amber-rgb: 245 158 11;
+  --broadcast-green: #34c759;
+  --broadcast-green-rgb: 52 199 89;
+  --broadcast-red: #ff3b30;
+  --broadcast-red-rgb: 255 59 48;
+  --broadcast-bright: #00e575;
+  --broadcast-bright-rgb: 0 229 117;
+  /* Deep emerald wells — the dark-mode gradient stops of banners
+     designed light-first (chess-mode button, new-match banner). */
+  --well-1: #103425;
+  --well-1-rgb: 16 52 37;
+  --well-2: #102d22;
+  --well-2-rgb: 16 45 34;
+  --well-3: #0d2a1d;
+  --well-3-rgb: 13 42 29;
+  --well-4: #0e241c;
+  --well-4-rgb: 14 36 28;
+  --well-5: #0d221a;
+  --well-5-rgb: 13 34 26;
+  --well-6: #0f1d24;
+  --well-6-rgb: 15 29 36;
+  --well-7: #0d1e17;
+  --well-7-rgb: 13 30 23;
+  --mint: #ebfbf2;
+  --mint-rgb: 235 251 242;
+  --background: #f5faf7;
+  --background-rgb: 245 250 247;
+  --foreground: #0d1a14;
+  --foreground-rgb: 13 26 20;
+  --card: #fcfffd;
+  --card-rgb: 252 255 253;
+  --card-foreground: #0d1a14;
+  --card-foreground-rgb: 13 26 20;
   --primary: #1b7a4e;
   --primary-rgb: 27 122 78;
   --primary-foreground: #ffffff;
   --primary-foreground-rgb: 255 255 255;
-  --muted: #f1f5f9;
-  --muted-rgb: 241 245 249;
-  --muted-foreground: #475569;
-  --muted-foreground-rgb: 71 85 105;
-  --border: #a8bccd;
-  --border-rgb: 168 188 205;
-  --accent: #2e7d32;
-  --accent-rgb: 46 125 50;
+  --muted: #f1f7f3;
+  --muted-rgb: 241 247 243;
+  --muted-foreground: #3f5348;
+  --muted-foreground-rgb: 63 83 72;
+  --border: #9ebcab;
+  --border-rgb: 158 188 171;
+  --accent: #047857;
+  --accent-rgb: 4 120 87;
   --danger: #b91c1c;
   --danger-rgb: 185 28 28;
   --warning: #b45309;
@@ -51,35 +162,40 @@
   --success-rgb: 27 122 78;
   --info: #0369a1;
   --info-rgb: 3 105 161;
+  /* Signature gold — LIVE-badge moments only (see header note). */
+  --gold: #eab308;
+  --gold-rgb: 234 179 8;
+  --gold-foreground: #1c1503;
+  --gold-foreground-rgb: 28 21 3;
   /* Elevation scale (3 levels + inset). Level 1 = resting inputs/cards,
      Level 2 = raised/selected surfaces with a coloured shadow cast from
      the brand primary channels, Level 3 = floating panels/modals.
      Consumed via the shadow-elev1/2/3 + shadow-inset Tailwind utilities. */
-  --shadow-elev-1: 0 1px 2px 0 rgb(15 23 42 / 0.05), 0 2px 6px -1px rgb(15 23 42 / 0.04);
+  --shadow-elev-1: 0 1px 2px 0 rgb(13 26 20 / 0.05), 0 2px 6px -1px rgb(13 26 20 / 0.04);
   --shadow-elev-2: 0 6px 16px -4px rgb(var(--primary-rgb) / 0.3), 0 2px 6px -2px rgb(var(--primary-rgb) / 0.2);
-  --shadow-elev-3: 0 20px 40px -8px rgb(15 23 42 / 0.16), 0 8px 16px -6px rgb(15 23 42 / 0.1);
-  --shadow-inset: inset 0 1px 3px 0 rgb(15 23 42 / 0.07), inset 0 1px 1px 0 rgb(15 23 42 / 0.04);
+  --shadow-elev-3: 0 20px 40px -8px rgb(13 26 20 / 0.16), 0 8px 16px -6px rgb(13 26 20 / 0.1);
+  --shadow-inset: inset 0 1px 3px 0 rgb(13 26 20 / 0.07), inset 0 1px 1px 0 rgb(13 26 20 / 0.04);
 }
 
 .dark {
-  --background: #090d16;
-  --background-rgb: 9 13 22;
-  --foreground: #f8fafc;
-  --foreground-rgb: 248 250 252;
-  --card: #111827;
-  --card-rgb: 17 24 39;
-  --card-foreground: #f8fafc;
-  --card-foreground-rgb: 248 250 252;
+  --background: #070d0b;
+  --background-rgb: 7 13 11;
+  --foreground: #f5faf7;
+  --foreground-rgb: 245 250 247;
+  --card: #0e1813;
+  --card-rgb: 14 24 19;
+  --card-foreground: #f5faf7;
+  --card-foreground-rgb: 245 250 247;
   --primary: #10b981;
   --primary-rgb: 16 185 129;
-  --primary-foreground: #090d16;
-  --primary-foreground-rgb: 9 13 22;
-  --muted: #1e293b;
-  --muted-rgb: 30 41 59;
-  --muted-foreground: #94a3b8;
-  --muted-foreground-rgb: 148 163 184;
-  --border: #3d4f6a;
-  --border-rgb: 61 79 106;
+  --primary-foreground: #070d0b;
+  --primary-foreground-rgb: 7 13 11;
+  --muted: #18261f;
+  --muted-rgb: 24 38 31;
+  --muted-foreground: #8da898;
+  --muted-foreground-rgb: 141 168 152;
+  --border: #3d5c4a;
+  --border-rgb: 61 92 74;
   --accent: #10b981;
   --accent-rgb: 16 185 129;
   --danger: #f87171;
@@ -90,6 +206,12 @@
   --success-rgb: 16 185 129;
   --info: #38bdf8;
   --info-rgb: 56 189 248;
+  /* Signature gold — identical to light (a signature does not
+     change with the theme). LIVE-badge moments only. */
+  --gold: #eab308;
+  --gold-rgb: 234 179 8;
+  --gold-foreground: #1c1503;
+  --gold-foreground-rgb: 28 21 3;
   /* Elevation scale (dark): shadows read weakly on near-black surfaces,
      so the neutral layers lean on stronger black while the border token
      keeps carrying most of the separation. Level 2 keeps the coloured
@@ -98,100 +220,6 @@
   --shadow-elev-2: 0 6px 16px -4px rgb(var(--primary-rgb) / 0.35), 0 2px 6px -2px rgb(0 0 0 / 0.4);
   --shadow-elev-3: 0 20px 40px -8px rgb(0 0 0 / 0.55), 0 8px 16px -6px rgb(0 0 0 / 0.4);
   --shadow-inset: inset 0 1px 3px 0 rgb(0 0 0 / 0.45), inset 0 1px 1px 0 rgb(0 0 0 / 0.3);
-}
-
-.sunlight {
-  --background: #ffffff;
-  --background-rgb: 255 255 255;
-  --foreground: #09090b;
-  --foreground-rgb: 9 9 11;
-  --card: #ffffff;
-  --card-rgb: 255 255 255;
-  --card-foreground: #09090b;
-  --card-foreground-rgb: 9 9 11;
-  --primary: #047857;
-  --primary-rgb: 4 120 87;
-  --primary-foreground: #ffffff;
-  --primary-foreground-rgb: 255 255 255;
-  --muted: #f4f4f5;
-  --muted-rgb: 244 244 245;
-  --muted-foreground: #27272a;
-  --muted-foreground-rgb: 39 39 42;
-  --border: #27272a;
-  --border-rgb: 39 39 42;
-  --accent: #047857;
-  --accent-rgb: 4 120 87;
-  --danger: #b91c1c;
-  --danger-rgb: 185 28 28;
-  --warning: #b45309;
-  --warning-rgb: 180 83 9;
-  --success: #047857;
-  --success-rgb: 4 120 87;
-  --info: #0369a1;
-  --info-rgb: 3 105 161;
-  /* Elevation scale (sunlight): pure-white surfaces need somewhat
-     stronger shadows to register at all. The .sunlight button /
-     .floating-card hairline rule below still flattens DEFAULT buttons
-     and cards — there, the 1.5px borders carry the depth — but the
-     elevation exemption right after it lets elements carrying an
-     elevation utility keep their token shadow in sunlight too. */
-  --shadow-elev-1: 0 1px 2px 0 rgb(0 0 0 / 0.1), 0 2px 6px -1px rgb(0 0 0 / 0.08);
-  --shadow-elev-2: 0 6px 16px -4px rgb(var(--primary-rgb) / 0.35), 0 2px 6px -2px rgb(var(--primary-rgb) / 0.22);
-  --shadow-elev-3: 0 20px 40px -8px rgb(0 0 0 / 0.22), 0 8px 16px -6px rgb(0 0 0 / 0.14);
-  --shadow-inset: inset 0 1px 3px 0 rgb(0 0 0 / 0.12), inset 0 1px 1px 0 rgb(0 0 0 / 0.08);
-}
-
-.sunlight button,
-.sunlight .floating-card {
-  border-width: 1.5px !important;
-  border-color: var(--border) !important;
-  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.08);
-}
-
-.sunlight input,
-.sunlight select,
-.sunlight textarea {
-  border-width: 1.5px !important;
-  border-color: var(--border) !important;
-  color: var(--foreground) !important;
-}
-
-/* Elevation exemption (sunlight): the hairline rule above flattens every
-   button and .floating-card with a 0 1px 2px shadow, and being unlayered
-   CSS it beats the layered Tailwind shadow utilities. An element that
-   explicitly carries an elevation utility has opted into the depth
-   scale, so its token shadow wins in sunlight too. Scoped to exactly
-   the four elevation classes — the 1.5px borders and the rest of the
-   sunlight contrast design are untouched. (!important because the
-   competing hairline declaration lives in the same unlayered origin;
-   the last rule also preserves the .floating-card hover lift, whose
-   bridge rule appears further down.) */
-.sunlight .shadow-elev1 {
-  box-shadow: var(--shadow-elev-1) !important;
-}
-
-.sunlight .shadow-elev2 {
-  box-shadow: var(--shadow-elev-2) !important;
-}
-
-.sunlight .shadow-elev3 {
-  box-shadow: var(--shadow-elev-3) !important;
-}
-
-.sunlight .shadow-inset {
-  box-shadow: var(--shadow-inset) !important;
-}
-
-/* Audit 2026-11-10: the exemption above also defeated the designed
-   inset→elev1 lift on focus (Tailwind's layered focus: utility
-   loses to this unlayered !important). Restore the lift for the
-   focused state only; the resting inset stays flat. */
-.sunlight .shadow-inset:focus {
-  box-shadow: var(--shadow-elev-1) !important;
-}
-
-.sunlight .floating-card.shadow-elev1:hover {
-  box-shadow: var(--shadow-elev-2) !important;
 }
 
 body {
@@ -382,9 +410,7 @@ button, a, input, select {
    silently keep the default .floating-card shadow without these unlayered
    companion rules. Opted-in cards rest at Level 1 and lift to Level 2
    (the coloured shadow) on hover, mirroring the emerald border tint the
-   hover state already applies. In the sunlight theme the elevation
-   exemption (next to the hairline rule above) restores the token shadow
-   for opted-in cards there too. */
+   hover state already applies. */
 .floating-card.shadow-elev1 {
   box-shadow: var(--shadow-elev-1);
 }
@@ -456,12 +482,6 @@ button, a, input, select {
     inset 0 -1px 1px 0 rgba(16, 185, 129, 0.15);
 }
 
-.sunlight .liquid-glass-nav {
-  background: #ffffff !important;
-  border: 2px solid #27272a !important;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12) !important;
-}
-
 /* Water-Drop Surface Tension Meniscus & Volumetric Refraction */
 .water-drop-meniscus {
   background: radial-gradient(ellipse at 50% 0%, rgba(255, 255, 255, 0.75) 0%, rgba(255, 255, 255, 0.12) 60%, transparent 100%);
@@ -503,12 +523,6 @@ button, a, input, select {
     inset 0 1px 1px 0 rgba(255, 255, 255, 0.15);
 }
 
-.sunlight .liquid-glass-card {
-  background: #ffffff !important;
-  border: 2px solid #27272a !important;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12) !important;
-}
-
 /* ── MOTION PROGRESS BARS & CELEBRATION TOKENS ── */
 .motion-progress-track {
   position: relative;
@@ -521,11 +535,6 @@ button, a, input, select {
 
 .dark .motion-progress-track {
   background-color: rgba(255, 255, 255, 0.12);
-}
-
-.sunlight .motion-progress-track {
-  background-color: #e4e4e7 !important;
-  border: 1px solid #27272a !important;
 }
 
 .motion-progress-bar {

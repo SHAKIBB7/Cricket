@@ -14,7 +14,7 @@ const src = fs.readFileSync(path.resolve(__dirname, '../app/teams/page.tsx'), 'u
 
 describe('Teams Matchday card', () => {
   it('renders the navy band with the monogram crest', () => {
-    expect(src).toContain('bg-[#181868]');
+    expect(src).toContain('bg-tourney-navy');
     expect(src).toContain('teamInitials(team.name)');
     expect(src).toContain('rounded-full border-2 border-white/40');
   });

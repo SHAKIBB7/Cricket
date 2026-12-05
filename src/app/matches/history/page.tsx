@@ -313,11 +313,11 @@ export default function MatchHistoryPage() {
  {/* Title & Stats */}
  <div>
  <div className="flex items-center gap-3">
- <span className="flex items-center justify-center w-11 h-11 rounded-full bg-[#181868] shrink-0">
- <History className="text-[#e8b850] w-5 h-5" />
+ <span className="flex items-center justify-center w-11 h-11 rounded-full bg-tourney-navy shrink-0">
+ <History className="text-tourney-gold w-5 h-5" />
  </span>
  <div className="min-w-0 flex-1">
- <h1 className="font-black tracking-tight text-h2 text-[#181868] dark:text-white">
+ <h1 className="font-black tracking-tight text-h2 text-tourney-navy dark:text-white">
  <span>{t('history_title', 'Match Archive')}</span>
  </h1>
  <p className="text-caption">
@@ -338,7 +338,7 @@ export default function MatchHistoryPage() {
  </button>
  )}
  </div>
- <div className="h-[3px] rounded-full bg-[#e8b850] mt-3" />
+ <div className="h-[3px] rounded-full bg-tourney-gold mt-3" />
  </div>
 
  {/* Filter Tabs & Search — TAIMUR (2026-11-10): the permanent search
@@ -488,7 +488,7 @@ export default function MatchHistoryPage() {
  setLoading(true);
  loadMatches();
  }}
- className="px-4 rounded-xl text-caption font-bold min-h-[40px] py-2 bg-[#181868] text-white active:scale-[0.98] transition-all"
+ className="px-4 rounded-xl text-caption font-bold min-h-[40px] py-2 bg-tourney-navy text-white active:scale-[0.98] transition-all"
  >
  {t('history_retry', 'Retry')}
  </button>
@@ -527,17 +527,17 @@ export default function MatchHistoryPage() {
  </span>
  </span>
  ) : group.dayNum !== null ? (
- <span className="relative shrink-0 h-8 w-8 rounded-full bg-[#181868] ring-4 ring-[var(--background)] flex items-center justify-center text-[13px] font-extrabold text-white num-font">
+ <span className="relative shrink-0 h-8 w-8 rounded-full bg-tourney-navy ring-4 ring-[var(--background)] flex items-center justify-center text-md font-extrabold text-white num-font">
  {group.dayNum}
  </span>
  ) : (
- <span className="relative shrink-0 h-8 w-8 rounded-full bg-[#181868] ring-4 ring-[var(--background)] flex items-center justify-center">
+ <span className="relative shrink-0 h-8 w-8 rounded-full bg-tourney-navy ring-4 ring-[var(--background)] flex items-center justify-center">
  <span className="h-2 w-2 rounded-full bg-white/85" />
  </span>
  )}
  <span className="font-bold uppercase tracking-wider text-caption text-[var(--muted-foreground)]">{group.label}</span>
  {group.hasLive && (
- <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
+ <span className="px-2 py-0.5 rounded-full text-xs font-extrabold uppercase bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
  {t('history_live', 'LIVE')}
  </span>
  )}
@@ -602,14 +602,14 @@ export default function MatchHistoryPage() {
  </button>
  )}
  <span
- className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase ${
+ className={`px-2 py-0.5 rounded-full text-xs font-extrabold uppercase ${
  m.status === 'ONGOING'
  ? 'bg-emerald-500/10 text-emerald-600 border border-emerald-500/20'
  : m.status === 'PENDING'
  ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20'
  : m.status === 'ABANDONED'
  ? 'bg-[var(--muted)] text-[var(--muted-foreground)] border border-[var(--border)]'
- : 'bg-[#181868]/10 text-[#181868] dark:bg-white/10 dark:text-slate-200'
+ : 'bg-tourney-navy/10 text-tourney-navy dark:bg-white/10 dark:text-slate-200'
  }`}
  >
  {m.status === 'ONGOING'
@@ -710,9 +710,9 @@ export default function MatchHistoryPage() {
  e.stopPropagation();
  router.push(`/matches/center/${m.id}`);
  }}
- className="flex items-center justify-center bg-[#181868]/10 hover:bg-[#181868]/15 text-[#181868] dark:bg-white/10 dark:hover:bg-white/15 dark:text-slate-100 font-bold active:scale-[0.98] transition-all gap-1.5 px-3.5 rounded-xl min-h-[40px] py-2 text-caption"
+ className="flex items-center justify-center bg-tourney-navy/10 hover:bg-tourney-navy/15 text-tourney-navy dark:bg-white/10 dark:hover:bg-white/15 dark:text-slate-100 font-bold active:scale-[0.98] transition-all gap-1.5 px-3.5 rounded-xl min-h-[40px] py-2 text-caption"
  >
- <ClipboardList className="w-4 h-4 text-[#181868] dark:text-slate-100" />
+ <ClipboardList className="w-4 h-4 text-tourney-navy dark:text-slate-100" />
  {t('history_scorecard', 'Scorecard')}
  </button>
  {/* PDF sits beside Scorecard (TAIMUR, 2026-11-10); Delete stays at the far right */}
@@ -737,7 +737,7 @@ export default function MatchHistoryPage() {
       showAppToast(err?.message || t('history_err_pdf_load_failed', 'Could not load this match for PDF export.'), { variant: 'error' });
     }
   }}
-  className="bg-[#181868]/10 hover:bg-[#181868]/15 disabled:opacity-50 flex items-center justify-center p-2.5 rounded-xl text-[#181868] dark:bg-white/10 dark:hover:bg-white/15 dark:text-slate-100 min-h-[40px] min-w-[40px] active:scale-95 transition-transform"
+  className="bg-tourney-navy/10 hover:bg-tourney-navy/15 disabled:opacity-50 flex items-center justify-center p-2.5 rounded-xl text-tourney-navy dark:bg-white/10 dark:hover:bg-white/15 dark:text-slate-100 min-h-[40px] min-w-[40px] active:scale-95 transition-transform"
   title={t('download_pdf', 'Download PDF Scorecard')}
   aria-label={t('download_pdf', 'Download PDF Scorecard')}
  >
@@ -748,7 +748,7 @@ export default function MatchHistoryPage() {
  <RematchButton
   iconOnly
   loadMatch={async () => (await MatchRepository.getMatch(m.id)) ?? null}
-  className="bg-[#181868]/10 hover:bg-[#181868]/15 flex items-center justify-center p-2.5 rounded-xl text-[#181868] dark:bg-white/10 dark:hover:bg-white/15 dark:text-slate-100 min-h-[40px] min-w-[40px] active:scale-95 transition-transform"
+  className="bg-tourney-navy/10 hover:bg-tourney-navy/15 flex items-center justify-center p-2.5 rounded-xl text-tourney-navy dark:bg-white/10 dark:hover:bg-white/15 dark:text-slate-100 min-h-[40px] min-w-[40px] active:scale-95 transition-transform"
  />
  <span className="flex-1" />
  <button

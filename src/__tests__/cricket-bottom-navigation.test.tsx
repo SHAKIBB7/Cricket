@@ -102,11 +102,11 @@ describe('Cricket Navigation Suite (Mobile, Tablet & Desktop)', () => {
       expect(html).toContain('aria-label="Home"');
       expect(html).toContain('aria-current="page"');
       // Active mint green background
-      expect(html).toContain('bg-[#ebfbf2]');
+      expect(html).toContain('bg-mint');
       // Active green text
-      expect(html).toContain('text-[#059669]');
+      expect(html).toContain('text-brand-600');
       // Active indicator bar visible
-      expect(html).toContain('bg-[#10b981] shadow-xs opacity-100 scale-100');
+      expect(html).toContain('bg-brand-500 shadow-xs opacity-100 scale-100');
     });
 
     it('activates New Match when pathname is "/matches/new"', () => {
@@ -172,11 +172,11 @@ describe('Cricket Navigation Suite (Mobile, Tablet & Desktop)', () => {
         <CricketBottomNavigation pathname="/" language="en" t={mockT} />
       );
 
-      // Inactive items use #f1f5f9 circular disc
-      expect(html).toContain('bg-[#f1f5f9]');
+      // Inactive items use a slate-100 circular disc
+      expect(html).toContain('bg-slate-100');
       // Inactive items use slate-600 #475569 labels — since the Phase 17
       // token-adoption sweep that color is the --muted-foreground token
-      // (identical hex in light theme, theme-adaptive in dark/sunlight)
+      // (identical hex in light theme, theme-adaptive in dark)
       expect(html).toContain('text-[var(--muted-foreground)]');
     });
 
@@ -221,10 +221,10 @@ describe('Cricket Navigation Suite (Mobile, Tablet & Desktop)', () => {
       expect(html).toContain('shadow-[0_4px_20px_-4px_rgba(15,23,42,0.06)');
 
       // Home is active
-      expect(html).toContain('bg-[#ebfbf2]');
-      expect(html).toContain('text-[#059669]');
+      expect(html).toContain('bg-mint');
+      expect(html).toContain('text-brand-600');
       // Active indicator on right edge
-      expect(html).toContain('bg-[#10b981] shadow-xs opacity-100 scale-100');
+      expect(html).toContain('bg-brand-500 shadow-xs opacity-100 scale-100');
     });
 
     it('activates desktop items dynamically based on route', () => {
@@ -378,7 +378,7 @@ describe('Cricket Navigation Suite (Mobile, Tablet & Desktop)', () => {
 
       // The emerald active indicator bar is nested inside the fluid sliding track
       expect(html).toContain('duration-[260ms] ease-[cubic-bezier(0.32,0.72,0,1)]');
-      expect(html).toContain('h-[3px] w-5 sm:w-6 rounded-full bg-[#10b981] shadow-xs opacity-100 scale-100');
+      expect(html).toContain('h-[3px] w-5 sm:w-6 rounded-full bg-brand-500 shadow-xs opacity-100 scale-100');
     });
 
     it('positions navbar lower on viewport while maintaining Home Indicator clearance', () => {

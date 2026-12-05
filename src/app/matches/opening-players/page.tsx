@@ -334,7 +334,7 @@ export default function OpeningPlayersPage() {
             <h1 className="font-extrabold text-base sm:text-lg tracking-tight text-[var(--foreground)] truncate leading-tight">
               {language === 'bn' ? t('select_opening_players') : 'Opening Players'}
             </h1>
-            <p className="text-[11px] text-[var(--muted-foreground)] truncate hidden sm:block">
+            <p className="text-sm text-[var(--muted-foreground)] truncate hidden sm:block">
               {language === 'bn' ? '১ম ইনিংসের উদ্বোধনী ব্যাটসম্যান ও বোলার নির্বাচন করুন' : 'Select opening batters and bowler for Innings 1'}
             </p>
           </div>
@@ -383,7 +383,7 @@ export default function OpeningPlayersPage() {
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between text-caption mb-1">
                   <span className="font-bold text-body-small">{language === 'bn' ? t('striker_batsman') : 'Striker Batsman'}</span>
-                  <span className="bg-emerald-500/20 font-extrabold text-[10px] text-emerald-600 dark:text-emerald-400 py-0.5 rounded-full px-2">
+                  <span className="bg-emerald-500/20 font-extrabold text-xs text-emerald-600 dark:text-emerald-400 py-0.5 rounded-full px-2">
                     {language === 'bn' ? t('takes_strike') : 'Takes Strike'}
                   </span>
                 </div>
@@ -421,7 +421,7 @@ export default function OpeningPlayersPage() {
 
             {battingTeamSquad.length > 0 && (
               <div className="border-t border-emerald-500/15 pt-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] block mb-1">
+                <span className="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)] block mb-1">
                   {language === 'bn' ? t('quick_squad_pick') : 'Quick Squad Pick'}:
                 </span>
                 <div className="flex flex-wrap gap-1">
@@ -494,7 +494,7 @@ export default function OpeningPlayersPage() {
 
             {battingTeamSquad.length > 0 && (
               <div className="border-t border-[var(--border)] pt-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] block mb-1">
+                <span className="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)] block mb-1">
                   {language === 'bn' ? t('quick_squad_pick') : 'Quick Squad Pick'}:
                 </span>
                 <div className="flex flex-wrap gap-1">
@@ -570,7 +570,7 @@ export default function OpeningPlayersPage() {
 
               {bowlingTeamSquad.length > 0 && (
                 <div className="border-t border-blue-500/15 pt-2">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] block mb-1">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)] block mb-1">
                     {language === 'bn' ? t('quick_squad_pick') : 'Quick Squad Pick'}:
                   </span>
                   <div className="flex flex-wrap gap-1">
@@ -598,7 +598,7 @@ export default function OpeningPlayersPage() {
 
             {/* Match Snapshot */}
             <div className="bg-muted/50 rounded-xl p-3 text-caption space-y-1.5">
-              <span className="font-bold uppercase tracking-wider text-[10px] text-[var(--muted-foreground)] block">
+              <span className="font-bold uppercase tracking-wider text-xs text-[var(--muted-foreground)] block">
                 {language === 'bn' ? t('match_details_summary') : 'Match Details Summary'}
               </span>
               <div className="flex items-center justify-between text-[var(--foreground)] font-medium">

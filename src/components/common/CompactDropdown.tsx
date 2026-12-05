@@ -448,7 +448,7 @@ export function CompactDropdown<T = string | number>({
             </span>
             {selectedOption?.badge && (
               <span
-                className={`ml-1 text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded-full shrink-0 ${
+                className={`ml-1 text-xs font-extrabold uppercase px-1.5 py-0.5 rounded-full shrink-0 ${
                   selectedOption.badgeColor || 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                 }`}
               >
@@ -482,9 +482,9 @@ export function CompactDropdown<T = string | number>({
 
       {/* Helper text / error */}
       {error ? (
-        <span className="text-[11px] text-red-500 font-medium mt-1 ml-1">{error}</span>
+        <span className="text-sm text-red-500 font-medium mt-1 ml-1">{error}</span>
       ) : helperText ? (
-        <span className="text-[11px] text-[var(--muted-foreground)] mt-1 ml-1">{helperText}</span>
+        <span className="text-sm text-[var(--muted-foreground)] mt-1 ml-1">{helperText}</span>
       ) : null}
 
       {/* Dropdown Menu Panel with Framer Motion */}
@@ -603,7 +603,7 @@ export function CompactDropdown<T = string | number>({
                             {option.label}
                           </span>
                           {option.sublabel && (
-                            <span className="block truncate text-[11px] text-[var(--muted-foreground)] font-normal mt-0.5">
+                            <span className="block truncate text-sm text-[var(--muted-foreground)] font-normal mt-0.5">
                               {option.sublabel}
                             </span>
                           )}
@@ -613,7 +613,7 @@ export function CompactDropdown<T = string | number>({
                       <div className="flex items-center gap-1.5 shrink-0">
                         {option.badge && (
                           <span
-                            className={`text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-full ${
+                            className={`text-xs font-extrabold uppercase px-1.5 py-0.5 rounded-full ${
                               option.badgeColor ||
                               'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                             }`}

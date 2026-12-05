@@ -14,8 +14,8 @@
  * rounded top corners — this-over chips, the batting pair in the
  * R (B) format, the bowler in W-R format, and a continuous
  * ball-by-ball feed closed by "End of over" summary bars. Colours
- * are Cricket Scorer Pro's own: deep green #0B3D2E → #065F46,
- * emerald #10B981 / #34D399, primary green #1B7A4E.
+ * are Cricket Scorer Pro's own: deep green brand-925 → brand-900,
+ * emerald brand-500 / brand-400, primary green brand-700.
  *
  * BACKWARD COMPATIBILITY: v1 documents (schemaVersion 1) lack every
  * v2 field (per-innings extras/feed/overs, squads, pointsTable,
@@ -46,6 +46,7 @@ import type {
   LiveOverSummary,
   LiveWagonBatter,
 } from '@/domain/live/types';
+import { LIVE_CHART_COLORS, BRAND_HEX, LIVE_HEX } from '@/lib/theme/palette-constants';
 
 type Tab = 'live' | 'scorecard' | 'overs' | 'graphs' | 'info';
 type TFn = (key: string, fallback: string) => string;
@@ -80,10 +81,10 @@ function totalOversFromFormat(formatLabel: string): number | null {
 function chipClass(token: string): string {
   let tone =
     'border-slate-300 bg-white text-slate-700 dark:border-slate-500 dark:bg-transparent dark:text-slate-200';
-  if (token === 'W') tone = 'border-transparent bg-[#DC2626] text-white';
-  else if (token === '4') tone = 'border-transparent bg-[#047857] text-white';
-  else if (token === '6') tone = 'border-transparent bg-[#059669] text-white';
-  return `flex h-[28px] w-[28px] flex-none items-center justify-center rounded-full border-[1.5px] text-[12px] font-bold ${tone}`;
+  if (token === 'W') tone = 'border-transparent bg-live-wicket text-white';
+  else if (token === '4') tone = 'border-transparent bg-brand-800 text-white';
+  else if (token === '6') tone = 'border-transparent bg-brand-600 text-white';
+  return `flex h-[28px] w-[28px] flex-none items-center justify-center rounded-full border-[1.5px] text-base font-bold ${tone}`;
 }
 
 function BallChip({ token }: { token: string }) {
@@ -129,7 +130,7 @@ function feedChipLabel(item: LiveFeedItem): string {
 /** Small grey section label on the white sheet (CREX: no bands). */
 function SheetLabel({ children }: { children: React.ReactNode }) {
   return (
-    <p className="mb-1.5 text-[12.5px] font-semibold text-slate-400">{children}</p>
+    <p className="mb-1.5 text-md font-semibold text-slate-400">{children}</p>
   );
 }
 
@@ -164,7 +165,7 @@ function CreaseTable({
   })();
   return (
     <div>
-      <div className="grid grid-cols-[1fr_64px_30px_30px_52px] items-baseline border-b border-slate-200/80 pb-1.5 text-[12.5px] font-semibold text-slate-400 dark:border-white/10">
+      <div className="grid grid-cols-[1fr_64px_30px_30px_52px] items-baseline border-b border-slate-200/80 pb-1.5 text-md font-semibold text-slate-400 dark:border-white/10">
         <span>{t('live_batter', 'Batter')}</span>
         <span className="text-right">R (B)</span>
         <span className="text-right">4s</span>
@@ -174,9 +175,9 @@ function CreaseTable({
       {lines.map((bat, i) => (
         <div
           key={`${bat.name}-${i}`}
-          className="grid grid-cols-[1fr_64px_30px_30px_52px] items-baseline border-b border-slate-100 py-2 text-[13.5px] last:border-none dark:border-white/5"
+          className="grid grid-cols-[1fr_64px_30px_30px_52px] items-baseline border-b border-slate-100 py-2 text-lg last:border-none dark:border-white/5"
         >
-          <span className="min-w-0 truncate text-[14.5px] font-semibold text-[var(--foreground)]">
+          <span className="min-w-0 truncate text-lg font-semibold text-[var(--foreground)]">
             {bat.name}
             {i === creaseIdx && <span> 🏏</span>}
           </span>
@@ -223,8 +224,8 @@ function BattingTable({
   })();
   return (
     <div>
-      <div className="grid grid-cols-[1fr_38px_30px_30px_30px_52px] items-baseline border-b border-slate-200/80 pb-1.5 text-[12.5px] font-semibold text-slate-400 dark:border-white/10">
-        <span className="font-bold text-[#1B7A4E] dark:text-emerald-400">
+      <div className="grid grid-cols-[1fr_38px_30px_30px_30px_52px] items-baseline border-b border-slate-200/80 pb-1.5 text-md font-semibold text-slate-400 dark:border-white/10">
+        <span className="font-bold text-brand-700 dark:text-emerald-400">
           {t('live_batter', 'Batter')} ↓
         </span>
         <span className="text-right">R</span>
@@ -236,14 +237,14 @@ function BattingTable({
       {lines.map((bat, i) => (
         <div
           key={`${bat.name}-${i}`}
-          className="grid grid-cols-[1fr_38px_30px_30px_30px_52px] items-baseline border-b border-slate-100 py-2 text-[13.5px] last:border-none dark:border-white/5"
+          className="grid grid-cols-[1fr_38px_30px_30px_30px_52px] items-baseline border-b border-slate-100 py-2 text-lg last:border-none dark:border-white/5"
         >
           <span className="min-w-0">
-            <span className="block truncate text-[14.5px] font-semibold text-[var(--foreground)]">
+            <span className="block truncate text-lg font-semibold text-[var(--foreground)]">
               {bat.name}
               {i === creaseIdx && <span> 🏏</span>}
             </span>
-            <span className="block truncate text-[11.5px] font-medium text-slate-400">
+            <span className="block truncate text-sm font-medium text-slate-400">
               {bat.out ? (bat.dismissalText ?? 'out') : t('live_not_out', 'not out')}
             </span>
           </span>
@@ -264,7 +265,7 @@ function BattingTable({
 function BowlingTable({ lines, t }: { lines: LiveBowlerLine[]; t: TFn }) {
   return (
     <div>
-      <div className="grid grid-cols-[1fr_38px_30px_30px_30px_46px] items-baseline border-b border-slate-200/80 pb-1.5 text-[12.5px] font-semibold text-slate-400 dark:border-white/10">
+      <div className="grid grid-cols-[1fr_38px_30px_30px_30px_46px] items-baseline border-b border-slate-200/80 pb-1.5 text-md font-semibold text-slate-400 dark:border-white/10">
         <span>{t('live_bowler', 'Bowler')}</span>
         <span className="text-right">O</span>
         <span className="text-right">M</span>
@@ -275,9 +276,9 @@ function BowlingTable({ lines, t }: { lines: LiveBowlerLine[]; t: TFn }) {
       {lines.map((bowl, i) => (
         <div
           key={`${bowl.name}-${i}`}
-          className="grid grid-cols-[1fr_38px_30px_30px_30px_46px] items-baseline border-b border-slate-100 py-2 text-[13.5px] last:border-none dark:border-white/5"
+          className="grid grid-cols-[1fr_38px_30px_30px_30px_46px] items-baseline border-b border-slate-100 py-2 text-lg last:border-none dark:border-white/5"
         >
-          <span className="truncate text-[14.5px] font-semibold text-[var(--foreground)]">{bowl.name}</span>
+          <span className="truncate text-lg font-semibold text-[var(--foreground)]">{bowl.name}</span>
           <span className="text-right tabular-nums text-slate-600 dark:text-slate-300">{bowl.oversText}</span>
           <span className="text-right tabular-nums text-slate-600 dark:text-slate-300">{bowl.maidens}</span>
           <span className="text-right tabular-nums text-slate-600 dark:text-slate-300">{bowl.runs}</span>
@@ -295,14 +296,14 @@ function BowlingTable({ lines, t }: { lines: LiveBowlerLine[]; t: TFn }) {
 function LiveBowlerBlock({ bowler, t }: { bowler: LiveBowlerLine; t: TFn }) {
   return (
     <div>
-      <div className="grid grid-cols-[1fr_52px_46px_40px] items-baseline border-b border-slate-200/80 pb-1.5 text-[12.5px] font-semibold text-slate-400 dark:border-white/10">
+      <div className="grid grid-cols-[1fr_52px_46px_40px] items-baseline border-b border-slate-200/80 pb-1.5 text-md font-semibold text-slate-400 dark:border-white/10">
         <span>{t('live_bowler', 'Bowler')}</span>
         <span className="text-right">W-R</span>
         <span className="text-right">{t('live_over', 'Over')}</span>
         <span className="text-right">ER</span>
       </div>
-      <div className="grid grid-cols-[1fr_52px_46px_40px] items-baseline py-2 text-[13.5px]">
-        <span className="truncate text-[14.5px] font-semibold text-[var(--foreground)]">{bowler.name}</span>
+      <div className="grid grid-cols-[1fr_52px_46px_40px] items-baseline py-2 text-lg">
+        <span className="truncate text-lg font-semibold text-[var(--foreground)]">{bowler.name}</span>
         <span className="text-right font-extrabold tabular-nums text-[var(--foreground)]">
           {bowler.wickets}-{bowler.runs}
         </span>
@@ -349,12 +350,12 @@ function groupFeedByOver(feed: LiveFeedItem[], overs: LiveOverSummary[]): OverGr
 function BallRow({ item }: { item: LiveFeedItem }) {
   return (
     <div className="flex items-start gap-2.5 border-b border-slate-100 py-2 last:border-none dark:border-white/5">
-      <span className="w-[30px] flex-none pt-[3px] text-[13.5px] font-extrabold tabular-nums text-[var(--foreground)]">
+      <span className="w-[30px] flex-none pt-[3px] text-lg font-extrabold tabular-nums text-[var(--foreground)]">
         {item.overText}
       </span>
       <BallChip token={feedChipLabel(item)} />
       <span
-        className={`min-w-0 flex-1 pt-[3px] text-[13.5px] leading-snug ${
+        className={`min-w-0 flex-1 pt-[3px] text-lg leading-snug ${
           item.kind === 'wicket'
             ? 'font-semibold text-red-700 dark:text-red-300'
             : 'font-medium text-slate-600 dark:text-slate-300'
@@ -366,7 +367,7 @@ function BallRow({ item }: { item: LiveFeedItem }) {
   );
 }
 
-const CHART_COLORS = ['#1B7A4E', '#059669', '#F59E0B', '#3B82F6'];
+const CHART_COLORS = LIVE_CHART_COLORS;
 
 /** v1 documents carry over summaries only on `current`; lend them
  * to the current batting team's innings so the graphs still draw. */
@@ -473,7 +474,7 @@ function WormChart({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
         <polyline
           points={parPoints.map((p) => `${x(p.over)},${y(p.par)}`).join(' ')}
           fill="none"
-          stroke="#F59E0B"
+          stroke={LIVE_HEX.amber}
           strokeWidth={1.5}
           strokeDasharray="4 3"
           strokeLinejoin="round"
@@ -510,9 +511,9 @@ function ChartLegend({ doc }: { doc: LiveMatchDocument }) {
   return (
     <div className="mb-1.5 flex flex-wrap gap-x-4 gap-y-1">
       {series.map((s, si) => (
-        <span key={s.inningsNumber} className="flex items-center gap-1.5 text-[11.5px] font-bold text-[var(--foreground)]">
+        <span key={s.inningsNumber} className="flex items-center gap-1.5 text-sm font-bold text-[var(--foreground)]">
           <span
-            className="h-2.5 w-2.5 rounded-[3px]"
+            className="h-2.5 w-2.5 roundedNone-sm"
             style={{ background: CHART_COLORS[si % CHART_COLORS.length] }}
           />
           {s.team} — {s.points.length > 0 ? s.points[s.points.length - 1].cumulative : 0}
@@ -560,17 +561,17 @@ function WinPctSection({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
           <text x={2} y={y(50) - 3} fontSize={8} fill="currentColor" opacity={0.45}>
             50
           </text>
-          <polygon points={area} fill="#1B7A4E" opacity={0.12} />
-          <polyline points={line} fill="none" stroke="#1B7A4E" strokeWidth={2} strokeLinejoin="round" />
+          <polygon points={area} fill={BRAND_HEX[700]} opacity={0.12} />
+          <polyline points={line} fill="none" stroke={BRAND_HEX[700]} strokeWidth={2} strokeLinejoin="round" />
           {values.map((v, i) => (
-            <circle key={i} cx={x(i + 1)} cy={y(v)} r={2} fill="#1B7A4E" />
+            <circle key={i} cx={x(i + 1)} cy={y(v)} r={2} fill={BRAND_HEX[700]} />
           ))}
           <text
             x={Math.min(x(values.length) + 4, W - 30)}
             y={y(last) - 3}
             fontSize={8.5}
             fontWeight={700}
-            fill="#1B7A4E"
+            fill={BRAND_HEX[700]}
           >
             {last}%
           </text>
@@ -610,12 +611,12 @@ function RatesSection({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
     <div className="pt-4">
       <SheetLabel>{t('live_crr_rrr', 'CRR vs RRR')}</SheetLabel>
       <div className="mb-1.5 flex flex-wrap gap-x-4 gap-y-1">
-        <span className="flex items-center gap-1.5 text-[11.5px] font-bold text-[var(--foreground)]">
-          <span className="h-2.5 w-2.5 rounded-[3px] bg-[#059669]" />
+        <span className="flex items-center gap-1.5 text-sm font-bold text-[var(--foreground)]">
+          <span className="h-2.5 w-2.5 roundedNone-sm bg-brand-600" />
           CRR
         </span>
-        <span className="flex items-center gap-1.5 text-[11.5px] font-bold text-[var(--foreground)]">
-          <span className="h-2.5 w-2.5 rounded-[3px] bg-[#F59E0B]" />
+        <span className="flex items-center gap-1.5 text-sm font-bold text-[var(--foreground)]">
+          <span className="h-2.5 w-2.5 roundedNone-sm bg-live-amber" />
           RRR
         </span>
       </div>
@@ -623,14 +624,14 @@ function RatesSection({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
         <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={t('live_chart_run_rates', 'Run rates')}>
           <line x1={0} y1={H - padB} x2={W} y2={H - padB} stroke="currentColor" strokeOpacity={0.15} />
           {rrrLine && (
-            <polyline points={rrrLine} fill="none" stroke="#F59E0B" strokeWidth={2} strokeLinejoin="round" />
+            <polyline points={rrrLine} fill="none" stroke={LIVE_HEX.amber} strokeWidth={2} strokeLinejoin="round" />
           )}
-          <polyline points={crrLine} fill="none" stroke="#059669" strokeWidth={2} strokeLinejoin="round" />
+          <polyline points={crrLine} fill="none" stroke={BRAND_HEX[600]} strokeWidth={2} strokeLinejoin="round" />
           {points.map((p) => (
-            <circle key={`c-${p.over}`} cx={x(p.over)} cy={y(p.crr)} r={2} fill="#059669" />
+            <circle key={`c-${p.over}`} cx={x(p.over)} cy={y(p.crr)} r={2} fill={BRAND_HEX[600]} />
           ))}
           {rrrPoints.map((p) => (
-            <circle key={`r-${p.over}`} cx={x(p.over)} cy={y(p.rrr as number)} r={2} fill="#F59E0B" />
+            <circle key={`r-${p.over}`} cx={x(p.over)} cy={y(p.rrr as number)} r={2} fill={LIVE_HEX.amber} />
           ))}
           <text x={2} y={9} fontSize={8} fill="currentColor" opacity={0.45}>
             {maxRate.toFixed(0)}
@@ -687,9 +688,9 @@ function BatsmanManhattan({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
                 setInnIdx(i);
                 setBatKey(null);
               }}
-              className={`rounded-full border-[1.5px] px-3 py-1 text-[12px] font-bold transition-all active:scale-95 ${
+              className={`rounded-full border-[1.5px] px-3 py-1 text-base font-bold transition-all active:scale-95 ${
                 i === sel
-                  ? 'border-[#1B7A4E] bg-[#1B7A4E] text-white'
+                  ? 'border-brand-700 bg-brand-700 text-white'
                   : 'border-slate-300 bg-transparent text-slate-600 dark:border-slate-600 dark:text-slate-300'
               }`}
             >
@@ -704,9 +705,9 @@ function BatsmanManhattan({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
             key={keyOf(b)}
             type="button"
             onClick={() => setBatKey(keyOf(b))}
-            className={`rounded-full border-[1.5px] px-2.5 py-1 text-[12px] font-bold transition-all active:scale-95 ${
+            className={`rounded-full border-[1.5px] px-2.5 py-1 text-base font-bold transition-all active:scale-95 ${
               keyOf(b) === keyOf(batter)
-                ? 'border-[#1B7A4E] bg-[#1B7A4E] text-white'
+                ? 'border-brand-700 bg-brand-700 text-white'
                 : 'border-slate-300 bg-transparent text-slate-600 dark:border-slate-600 dark:text-slate-300'
             }`}
           >
@@ -725,7 +726,7 @@ function BatsmanManhattan({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
               width={barW}
               height={H - padB - y(runs)}
               rx={1.5}
-              fill="#1B7A4E"
+              fill={BRAND_HEX[700]}
               opacity={runs > 0 ? 0.9 : 0.25}
             />
           ))}
@@ -795,9 +796,9 @@ function LiveWagonWheel({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
                 setInnIdx(i);
                 setBatKey(null);
               }}
-              className={`rounded-full border-[1.5px] px-3 py-1 text-[12px] font-bold transition-all active:scale-95 ${
+              className={`rounded-full border-[1.5px] px-3 py-1 text-base font-bold transition-all active:scale-95 ${
                 i === sel
-                  ? 'border-[#1B7A4E] bg-[#1B7A4E] text-white'
+                  ? 'border-brand-700 bg-brand-700 text-white'
                   : 'border-slate-300 bg-transparent text-slate-600 dark:border-slate-600 dark:text-slate-300'
               }`}
             >
@@ -812,9 +813,9 @@ function LiveWagonWheel({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
             key={keyOf(b)}
             type="button"
             onClick={() => setBatKey(keyOf(b))}
-            className={`rounded-full border-[1.5px] px-2.5 py-1 text-[12px] font-bold transition-all active:scale-95 ${
+            className={`rounded-full border-[1.5px] px-2.5 py-1 text-base font-bold transition-all active:scale-95 ${
               keyOf(b) === keyOf(batter)
-                ? 'border-[#1B7A4E] bg-[#1B7A4E] text-white'
+                ? 'border-brand-700 bg-brand-700 text-white'
                 : 'border-slate-300 bg-transparent text-slate-600 dark:border-slate-600 dark:text-slate-300'
             }`}
           >
@@ -827,9 +828,9 @@ function LiveWagonWheel({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
         <WagonZoneBars runsByZone={batter.runsByZone} shotsByZone={batter.shotsByZone} />
       </div>
       {strongest && (
-        <p className="pt-2 text-[12px] font-semibold text-slate-500 dark:text-slate-400">
+        <p className="pt-2 text-base font-semibold text-slate-500 dark:text-slate-400">
           {t('wagon_insight_strongest', 'Strongest zone')}:{' '}
-          <span className="font-extrabold text-[#1B7A4E]">
+          <span className="font-extrabold text-brand-700">
             {strongest.name} — {strongest.pct}%
           </span>
         </p>
@@ -842,16 +843,16 @@ function LiveWagonWheel({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
 function momentDotClass(kind: LiveKeyMoment['kind']): string {
   switch (kind) {
     case 'wicket':
-      return 'bg-[#DC2626]';
+      return 'bg-live-wicket';
     case 'fifty':
-      return 'bg-[#34D399]';
+      return 'bg-brand-400';
     case 'hundred':
-      return 'bg-[#047857]';
+      return 'bg-brand-800';
     case 'team100':
     case 'team200':
-      return 'bg-[#F59E0B]';
+      return 'bg-live-amber';
     case 'fivefer':
-      return 'bg-[#7C3AED]';
+      return 'bg-violet-600';
     default:
       return 'bg-slate-400';
   }
@@ -864,13 +865,13 @@ function momentDotClass(kind: LiveKeyMoment['kind']): string {
 function commentaryChipClass(kind: LiveFeedItem['commentaryKind']): string {
   switch (kind) {
     case 'four':
-      return 'bg-[#047857] text-white';
+      return 'bg-brand-800 text-white';
     case 'six':
-      return 'bg-[#059669] text-white';
+      return 'bg-brand-600 text-white';
     case 'wicket':
-      return 'bg-[#DC2626] text-white';
+      return 'bg-live-wicket text-white';
     case 'milestone':
-      return 'bg-[#D97706] text-white';
+      return 'bg-amber-600 text-white';
     default:
       return 'bg-white text-slate-700 ring-1 ring-slate-300';
   }
@@ -902,7 +903,7 @@ function CommentarySection({
   return (
     <div className="mt-5">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <h3 className="text-[13px] font-extrabold uppercase tracking-wide text-slate-500">
+        <h3 className="text-md font-extrabold uppercase tracking-wide text-slate-500">
           💬 {t('live_commentary', 'Commentary')}
         </h3>
         <div
@@ -914,8 +915,8 @@ function CommentarySection({
             type="button"
             onClick={() => onLangChange('bn')}
             aria-pressed={lang === 'bn'}
-            className={`px-2.5 py-1 text-[11px] font-bold ${
-              lang === 'bn' ? 'bg-[#1B7A4E] text-white' : 'bg-white text-slate-500'
+            className={`px-2.5 py-1 text-sm font-bold ${
+              lang === 'bn' ? 'bg-brand-700 text-white' : 'bg-white text-slate-500'
             }`}
           >
             বাংলা
@@ -924,8 +925,8 @@ function CommentarySection({
             type="button"
             onClick={() => onLangChange('en')}
             aria-pressed={lang === 'en'}
-            className={`px-2.5 py-1 text-[11px] font-bold ${
-              lang === 'en' ? 'bg-[#1B7A4E] text-white' : 'bg-white text-slate-500'
+            className={`px-2.5 py-1 text-sm font-bold ${
+              lang === 'en' ? 'bg-brand-700 text-white' : 'bg-white text-slate-500'
             }`}
           >
             EN
@@ -959,23 +960,23 @@ function CommentarySection({
                   the ball's row, separating it from the next
                   over's balls listed above. */}
               {overEnd && (
-                <div className="-mx-4 bg-slate-100 px-4 py-[5px] text-center text-[11px] font-bold text-slate-500 dark:bg-white/5">
+                <div className="-mx-4 bg-slate-100 px-4 py-[5px] text-center text-sm font-bold text-slate-500 dark:bg-white/5">
                   {overEnd}
                 </div>
               )}
               <div
                 className={`-mx-4 flex items-start gap-2 px-4 py-[7px] ${rowTint}`}
               >
-                <span className="w-[30px] shrink-0 pt-[3px] text-[11px] font-semibold text-slate-400">
+                <span className="w-[30px] shrink-0 pt-[3px] text-sm font-semibold text-slate-400">
                   {item.overText}
                 </span>
                 <span
-                  className={`flex h-[22px] min-w-[22px] shrink-0 items-center justify-center rounded-full px-1 text-[10.5px] font-extrabold ${commentaryChipClass(kind)}`}
+                  className={`flex h-[22px] min-w-[22px] shrink-0 items-center justify-center rounded-full px-1 text-xs font-extrabold ${commentaryChipClass(kind)}`}
                 >
                   {chipLabel}
                 </span>
                 <span
-                  className={`min-w-0 flex-1 text-[12.5px] leading-snug text-[var(--foreground)] ${
+                  className={`min-w-0 flex-1 text-md leading-snug text-[var(--foreground)] ${
                     kind === 'milestone' ? 'font-semibold' : ''
                   }`}
                 >
@@ -1060,7 +1061,7 @@ function PushBell({
         />
       </button>
       {hint && (
-        <span className="absolute right-0 top-full z-10 mt-1 w-56 whitespace-normal rounded-md bg-slate-900 px-2 py-1.5 text-[10.5px] font-bold leading-snug text-white shadow-lg">
+        <span className="absolute right-0 top-full z-10 mt-1 w-56 whitespace-normal rounded-md bg-slate-900 px-2 py-1.5 text-xs font-bold leading-snug text-white shadow-lg">
           {hint}
         </span>
       )}
@@ -1133,7 +1134,7 @@ export default function LiveMatchPage() {
         <p className="text-sm font-medium text-[var(--muted-foreground)]">
           {t('live_not_available_hint', 'It may have ended or the broadcast was stopped.')}
         </p>
-        <Link href="/" className="mt-1 rounded-full bg-[#1B7A4E] px-4 py-2 text-sm font-bold text-white active:scale-95">
+        <Link href="/" className="mt-1 rounded-full bg-brand-700 px-4 py-2 text-sm font-bold text-white active:scale-95">
           {t('live_back_home', 'Back to home')}
         </Link>
       </div>
@@ -1292,15 +1293,15 @@ export default function LiveMatchPage() {
             {thisOver && thisOver.balls.length > 0 && (
               <div className="flex flex-wrap items-center gap-x-2 gap-y-2 border-b border-slate-100 py-3 dark:border-white/5">
                 {prevOver && (
-                  <span className="mr-1 text-[13px] font-bold text-[var(--foreground)]">
+                  <span className="mr-1 text-md font-bold text-[var(--foreground)]">
                     {prevOver.over} <span className="font-semibold text-slate-400">= {prevOver.runs}</span>
                   </span>
                 )}
-                <span className="ml-1 text-[13.5px] font-semibold text-slate-600 dark:text-slate-300">
+                <span className="ml-1 text-lg font-semibold text-slate-600 dark:text-slate-300">
                   {t('live_this_over', 'This over')}:
                 </span>
                 <BallTokens tokens={thisOver.balls} padToSix={isLive} />
-                <span className="ml-0.5 text-[13.5px] font-bold text-[var(--foreground)]">
+                <span className="ml-0.5 text-lg font-bold text-[var(--foreground)]">
                   = {thisOver.runs}
                 </span>
               </div>
@@ -1313,28 +1314,28 @@ export default function LiveMatchPage() {
               <div className="border-b border-slate-100 py-3 dark:border-white/5">
                 <div className="flex items-end">
                   <div className="w-[86px] min-w-0">
-                    <p className="truncate text-[11.5px] font-bold uppercase tracking-[0.04em] text-slate-400">
+                    <p className="truncate text-sm font-bold uppercase tracking-[0.04em] text-slate-400">
                       {cur.battingTeam}
                     </p>
-                    <p className="mt-0.5 text-[19px] font-extrabold leading-none text-[var(--foreground)]">
+                    <p className="mt-0.5 text-2xl font-extrabold leading-none text-[var(--foreground)]">
                       {cur.winPct}%
                     </p>
                   </div>
-                  <p className="flex-1 pb-0.5 text-center text-[12px] font-semibold text-slate-400">
+                  <p className="flex-1 pb-0.5 text-center text-base font-semibold text-slate-400">
                     ⓘ {t('live_win_predictor', 'Realtime Win %')}
                   </p>
                   <div className="w-[86px] min-w-0 text-right">
-                    <p className="truncate text-[11.5px] font-bold uppercase tracking-[0.04em] text-slate-400">
+                    <p className="truncate text-sm font-bold uppercase tracking-[0.04em] text-slate-400">
                       {cur.bowlingTeam}
                     </p>
-                    <p className="mt-0.5 text-[19px] font-extrabold leading-none text-[var(--foreground)]">
+                    <p className="mt-0.5 text-2xl font-extrabold leading-none text-[var(--foreground)]">
                       {100 - cur.winPct}%
                     </p>
                   </div>
                 </div>
-                <div className="mt-2.5 flex h-[7px] overflow-hidden rounded-full bg-[#34D399]">
+                <div className="mt-2.5 flex h-[7px] overflow-hidden rounded-full bg-brand-400">
                   <div
-                    className="h-full bg-[#1B7A4E] transition-all duration-500"
+                    className="h-full bg-brand-700 transition-all duration-500"
                     style={{ width: `${cur.winPct}%` }}
                   />
                 </div>
@@ -1344,10 +1345,10 @@ export default function LiveMatchPage() {
             {/* DLS par at the current chase position (Phase 2) */}
             {dlsPar && (
               <div className="flex items-baseline justify-between border-b border-slate-100 py-2.5 dark:border-white/5">
-                <span className="text-[12.5px] font-semibold text-slate-400">
+                <span className="text-md font-semibold text-slate-400">
                   {t('live_dls_par', 'DLS Par')}
                 </span>
-                <span className="text-[13.5px] font-extrabold tabular-nums text-[var(--foreground)]">
+                <span className="text-lg font-extrabold tabular-nums text-[var(--foreground)]">
                   {dlsPar.par}
                   {dlsPar.delta > 0 && (
                     <span className="ml-2 text-emerald-600 dark:text-emerald-400">
@@ -1377,7 +1378,7 @@ export default function LiveMatchPage() {
                 t={t}
               />
               {(activePship || lastWkt) && (
-                <div className="flex items-baseline justify-between gap-3 pt-2 text-[12.5px] font-semibold text-slate-400">
+                <div className="flex items-baseline justify-between gap-3 pt-2 text-md font-semibold text-slate-400">
                   <span>
                     {activePship &&
                       `P'Ship: ${activePship.runs} (${activePship.balls})`}
@@ -1400,7 +1401,7 @@ export default function LiveMatchPage() {
             {/* Ball by ball — continuous feed, "End of over" bars */}
             {(feedGroups.length > 0 || cur.feed.length > 0) && (
               <div className="pt-2">
-                <h3 className="pb-1 pt-2 text-[15px] font-extrabold text-[var(--foreground)]">
+                <h3 className="pb-1 pt-2 text-xl font-extrabold text-[var(--foreground)]">
                   {t('live_ball_by_ball', 'Ball by ball')}
                 </h3>
                 {feedGroups.length > 0
@@ -1420,7 +1421,7 @@ export default function LiveMatchPage() {
                             <BallRow key={`${item.ts}-${i}`} item={item} />
                           ))}
                           {overComplete && group.summary && (
-                            <p className="-mx-4 mt-1 bg-slate-100 px-4 py-2 text-[12.5px] font-bold text-slate-500 dark:bg-white/5 dark:text-slate-400">
+                            <p className="-mx-4 mt-1 bg-slate-100 px-4 py-2 text-md font-bold text-slate-500 dark:bg-white/5 dark:text-slate-400">
                               {t('live_end_of_over', 'End of over')} {group.over} — {group.summary.runs}{' '}
                               {t('live_runs', 'runs')} · {group.summary.wickets}{' '}
                               {group.summary.wickets === 1 ? 'wicket' : 'wickets'} · {curInn?.team}{' '}
@@ -1433,7 +1434,7 @@ export default function LiveMatchPage() {
                     })
                   : cur.feed.map((item, i) => <BallRow key={`${item.ts}-${i}`} item={item} />)}
                 {isLive && (
-                  <p className="pt-3 text-center text-[11.5px] font-semibold text-slate-400">
+                  <p className="pt-3 text-center text-sm font-semibold text-slate-400">
                     {t('live_auto_update', 'Auto-updates after every ball · no refresh needed')}
                   </p>
                 )}
@@ -1454,7 +1455,7 @@ export default function LiveMatchPage() {
 
             {curInn?.keyMoments && curInn.keyMoments.length > 0 && (
               <div className="pt-2">
-                <h3 className="pb-1 pt-2 text-[15px] font-extrabold text-[var(--foreground)]">
+                <h3 className="pb-1 pt-2 text-xl font-extrabold text-[var(--foreground)]">
                   {t('live_key_moments', 'Key moments')}
                 </h3>
                 {curInn.keyMoments.map((moment, i) => (
@@ -1462,13 +1463,13 @@ export default function LiveMatchPage() {
                     key={`${moment.overText}-${i}`}
                     className="flex items-start gap-2.5 border-b border-slate-100 py-2 last:border-none dark:border-white/5"
                   >
-                    <span className="w-[30px] flex-none pt-[3px] text-[13.5px] font-extrabold tabular-nums text-[var(--foreground)]">
+                    <span className="w-[30px] flex-none pt-[3px] text-lg font-extrabold tabular-nums text-[var(--foreground)]">
                       {moment.overText}
                     </span>
                     <span
                       className={`mt-[7px] h-2.5 w-2.5 flex-none rounded-full ${momentDotClass(moment.kind)}`}
                     />
-                    <span className="min-w-0 flex-1 pt-[3px] text-[13.5px] font-medium leading-snug text-slate-600 dark:text-slate-300">
+                    <span className="min-w-0 flex-1 pt-[3px] text-lg font-medium leading-snug text-slate-600 dark:text-slate-300">
                       {moment.text}
                     </span>
                   </div>
@@ -1502,9 +1503,9 @@ export default function LiveMatchPage() {
                       key={inn.inningsNumber}
                       type="button"
                       onClick={() => setScIndex(i)}
-                      className={`flex-1 rounded-[9px] border-[1.5px] px-2 py-2.5 text-center text-[13px] font-bold transition-all active:scale-95 ${
+                      className={`flex-1 roundedNone-lg border-[1.5px] px-2 py-2.5 text-center text-md font-bold transition-all active:scale-95 ${
                         i === selSc
-                          ? 'border-[#1B7A4E] bg-[#1B7A4E] text-white'
+                          ? 'border-brand-700 bg-brand-700 text-white'
                           : 'border-slate-300 bg-transparent text-slate-600 dark:border-slate-600 dark:text-slate-300'
                       }`}
                     >
@@ -1513,7 +1514,7 @@ export default function LiveMatchPage() {
                     </button>
                   ))}
                   {doc.innings.length === 1 && (
-                    <span className="flex-1 rounded-[9px] border-[1.5px] border-slate-300 px-2 py-2.5 text-center text-[13px] font-bold text-slate-600 dark:border-slate-600 dark:text-slate-300">
+                    <span className="flex-1 roundedNone-lg border-[1.5px] border-slate-300 px-2 py-2.5 text-center text-md font-bold text-slate-600 dark:border-slate-600 dark:text-slate-300">
                       {oppTeam}{' '}
                       <span className="font-semibold opacity-75">
                         {t('live_yet_to_bat', 'Yet to bat')}
@@ -1550,7 +1551,7 @@ export default function LiveMatchPage() {
                           t={t}
                         />
                         {extras && (
-                          <div className="flex items-baseline justify-between py-2 text-[13px]">
+                          <div className="flex items-baseline justify-between py-2 text-md">
                             <span className="font-bold text-[var(--foreground)]">
                               {t('live_extras', 'Extras')}
                             </span>
@@ -1560,14 +1561,14 @@ export default function LiveMatchPage() {
                             </span>
                           </div>
                         )}
-                        <div className="flex items-baseline justify-between border-t border-slate-200/80 py-2 text-[14.5px] font-extrabold text-[var(--foreground)] dark:border-white/10">
+                        <div className="flex items-baseline justify-between border-t border-slate-200/80 py-2 text-lg font-extrabold text-[var(--foreground)] dark:border-white/10">
                           <span>{t('live_total', 'Total')}</span>
                           <span className="tabular-nums">
                             {scInn.runs}/{scInn.wickets} ({scInn.oversText} ov) · RR {rr.toFixed(2)}
                           </span>
                         </div>
                         {scInn.yetToBat && scInn.yetToBat.length > 0 && (
-                          <p className="py-1.5 text-[12.5px] leading-relaxed text-slate-500 dark:text-slate-400">
+                          <p className="py-1.5 text-md leading-relaxed text-slate-500 dark:text-slate-400">
                             <b className="text-[var(--foreground)]">
                               {t('live_yet_to_bat', 'Yet to bat')}:
                             </b>{' '}
@@ -1575,7 +1576,7 @@ export default function LiveMatchPage() {
                           </p>
                         )}
                         {scInn.fallOfWickets && scInn.fallOfWickets.length > 0 && (
-                          <p className="py-1.5 text-[12.5px] font-medium leading-relaxed text-slate-500 dark:text-slate-400">
+                          <p className="py-1.5 text-md font-medium leading-relaxed text-slate-500 dark:text-slate-400">
                             <b className="text-[var(--foreground)]">
                               {t('live_fall_of_wickets', 'Fall of wickets')}:
                             </b>{' '}
@@ -1588,7 +1589,7 @@ export default function LiveMatchPage() {
                           </p>
                         )}
                         {scInn.partnerships && scInn.partnerships.length > 0 && (
-                          <p className="py-1.5 text-[12.5px] font-medium leading-relaxed text-slate-500 dark:text-slate-400">
+                          <p className="py-1.5 text-md font-medium leading-relaxed text-slate-500 dark:text-slate-400">
                             <b className="text-[var(--foreground)]">
                               {t('live_partnerships', 'Partnerships')}:
                             </b>{' '}
@@ -1626,7 +1627,7 @@ export default function LiveMatchPage() {
                       key={over.over}
                       className="flex items-center gap-3 border-b border-slate-100 py-2 last:border-none dark:border-white/5"
                     >
-                      <span className="min-w-[52px] max-w-[180px] truncate text-[12.5px] font-extrabold text-[var(--foreground)]">
+                      <span className="min-w-[52px] max-w-[180px] truncate text-md font-extrabold text-[var(--foreground)]">
                         {t('live_over', 'Over')} {over.over}
                         {/* Bowler of the over (snapshot field added
                             2026-12-01); absent/null on documents
@@ -1637,7 +1638,7 @@ export default function LiveMatchPage() {
                       <span className="flex flex-1 flex-wrap gap-1">
                         <BallTokens tokens={over.balls} />
                       </span>
-                      <span className="shrink-0 text-[12.5px] font-extrabold tabular-nums text-[var(--foreground)]">
+                      <span className="shrink-0 text-md font-extrabold tabular-nums text-[var(--foreground)]">
                         {over.runs} {t('live_runs', 'runs')}
                         {over.wickets > 0 ? ` · ${over.wickets}W` : ''}
                       </span>
@@ -1673,8 +1674,8 @@ export default function LiveMatchPage() {
                     <WormChart doc={doc} t={t} />
                   </div>
                   {chaseParPoints(doc).length > 0 && (
-                    <p className="pt-1 text-[11px] font-semibold text-slate-400">
-                      <span className="mr-1.5 inline-block h-0 w-4 border-t-2 border-dashed border-[#F59E0B] align-middle" />
+                    <p className="pt-1 text-sm font-semibold text-slate-400">
+                      <span className="mr-1.5 inline-block h-0 w-4 border-t-2 border-dashed border-live-amber align-middle" />
                       {t('live_dls_par', 'DLS Par')}
                     </p>
                   )}
@@ -1711,17 +1712,17 @@ export default function LiveMatchPage() {
                     key={team}
                     className="flex items-center gap-3 border-b border-slate-100 py-2 last:border-none dark:border-white/5"
                   >
-                    <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-[var(--foreground)]">
+                    <span className="min-w-0 flex-1 truncate text-md font-semibold text-[var(--foreground)]">
                       {team}
                     </span>
                     <button
                       type="button"
                       onClick={() => toggleFollow(team)}
                       aria-pressed={following}
-                      className={`shrink-0 rounded-full px-3 py-1 text-[11.5px] font-extrabold transition-all active:scale-95 ${
+                      className={`shrink-0 rounded-full px-3 py-1 text-sm font-extrabold transition-all active:scale-95 ${
                         following
-                          ? 'bg-[#1B7A4E] text-white'
-                          : 'border border-[#1B7A4E] text-[#1B7A4E] dark:text-emerald-400 dark:border-emerald-500'
+                          ? 'bg-brand-700 text-white'
+                          : 'border border-brand-700 text-brand-700 dark:text-emerald-400 dark:border-emerald-500'
                       }`}
                     >
                       {following ? t('live_following_team', 'Following') : t('live_follow', 'Follow')}
@@ -1729,7 +1730,7 @@ export default function LiveMatchPage() {
                   </div>
                 );
               })}
-              <p className="pt-1.5 text-[11px] font-semibold text-slate-400">
+              <p className="pt-1.5 text-sm font-semibold text-slate-400">
                 {t('live_follow_hint', 'Get notified when a followed team goes live')}
               </p>
             </div>
@@ -1748,9 +1749,9 @@ export default function LiveMatchPage() {
               ].map(([label, value]) => (
                 <div
                   key={label}
-                  className="flex gap-3 border-b border-slate-100 py-2 text-[13px] last:border-none dark:border-white/5"
+                  className="flex gap-3 border-b border-slate-100 py-2 text-md last:border-none dark:border-white/5"
                 >
-                  <span className="min-w-[92px] pt-0.5 text-[11px] font-extrabold uppercase tracking-wide text-slate-400">
+                  <span className="min-w-[92px] pt-0.5 text-sm font-extrabold uppercase tracking-wide text-slate-400">
                     {label}
                   </span>
                   <span className="font-semibold text-[var(--foreground)]">{value}</span>
@@ -1764,7 +1765,7 @@ export default function LiveMatchPage() {
             {doc.tournamentName && (
               <Link
                 href={`/live/tournament/${encodeURIComponent(doc.tournamentName)}`}
-                className="mt-1 flex items-center gap-2 rounded-[12px] border border-[#1B7A4E]/40 px-3 py-2.5 text-[13px] font-extrabold text-[#1B7A4E] transition-all active:scale-[0.99] dark:text-emerald-400"
+                className="mt-1 flex items-center gap-2 roundedNone-xl border border-brand-700/40 px-3 py-2.5 text-md font-extrabold text-brand-700 transition-all active:scale-[0.99] dark:text-emerald-400"
               >
                 <span className="min-w-0 flex-1 truncate">
                   {t('live_tournament_hub', 'Tournament hub')} · {doc.tournamentName}
@@ -1785,10 +1786,10 @@ export default function LiveMatchPage() {
                   // C-LOW-4: key by position too — two squads can
                   // carry the same team display name.
                   <div key={`${team}-${squadIndex}`} className="mb-3 last:mb-0">
-                    <p className="mb-1 text-[12.5px] font-extrabold text-[var(--foreground)]">{team}</p>
+                    <p className="mb-1 text-md font-extrabold text-[var(--foreground)]">{team}</p>
                     <div className="grid grid-cols-2 gap-x-3">
                       {names.map((name, i) => (
-                        <p key={`${name}-${i}`} className="py-0.5 text-[12.5px] font-medium text-slate-600 dark:text-slate-300">
+                        <p key={`${name}-${i}`} className="py-0.5 text-md font-medium text-slate-600 dark:text-slate-300">
                           <span className="mr-1.5 tabular-nums text-slate-400">{i + 1}.</span>
                           {name}
                         </p>
@@ -1802,7 +1803,7 @@ export default function LiveMatchPage() {
             {doc.pointsTable && doc.pointsTable.length > 0 && (
               <div className="pt-4">
                 <SheetLabel>{t('live_points_table', 'Points table')}</SheetLabel>
-                <div className="grid grid-cols-[16px_1fr_24px_24px_24px_24px_30px_44px] items-baseline border-b border-slate-200/80 pb-1.5 text-[10.5px] font-bold uppercase tracking-wide text-slate-400 dark:border-white/10">
+                <div className="grid grid-cols-[16px_1fr_24px_24px_24px_24px_30px_44px] items-baseline border-b border-slate-200/80 pb-1.5 text-xs font-bold uppercase tracking-wide text-slate-400 dark:border-white/10">
                   <span>#</span>
                   <span>{t('live_team', 'Team')}</span>
                   <span className="text-right">P</span>
@@ -1816,7 +1817,7 @@ export default function LiveMatchPage() {
                   <div
                     // C-LOW-4: two rows can share a team name.
                     key={`${row.team}-${i}`}
-                    className="grid grid-cols-[16px_1fr_24px_24px_24px_24px_30px_44px] items-baseline border-b border-slate-100 py-1.5 text-[12.5px] last:border-none dark:border-white/5"
+                    className="grid grid-cols-[16px_1fr_24px_24px_24px_24px_30px_44px] items-baseline border-b border-slate-100 py-1.5 text-md last:border-none dark:border-white/5"
                   >
                     <span className="tabular-nums text-slate-400">{i + 1}</span>
                     <span className="truncate font-bold text-[var(--foreground)]">{row.team}</span>
@@ -1840,23 +1841,23 @@ export default function LiveMatchPage() {
       {/* ===== Green header zone ===== */}
       <div
         className="-mx-4 px-4 pb-6 pt-2"
-        style={{ background: 'linear-gradient(180deg, #0B3D2E 0%, #065F46 100%)' }}
+        style={{ background: 'linear-gradient(180deg, var(--brand-925) 0%, var(--brand-900) 100%)' }}
       >
         {/* App bar */}
         <div className="flex items-center gap-2.5 py-1.5">
           <Link
             href="/"
             aria-label={t('live_back_home', 'Back to home')}
-            className="flex-none text-[19px] font-bold leading-none text-white"
+            className="flex-none text-2xl font-bold leading-none text-white"
           >
             ←
           </Link>
-          <h1 className="min-w-0 flex-1 truncate text-[15.5px] font-bold text-white">
+          <h1 className="min-w-0 flex-1 truncate text-xl font-bold text-white">
             {doc.teamA} vs {doc.teamB}
           </h1>
           {isLive && viewerCount != null && viewerCount > 0 && (
             <span
-              className="flex shrink-0 items-center gap-1 text-[11px] font-bold tabular-nums text-[#C4DCCD]"
+              className="flex shrink-0 items-center gap-1 text-sm font-bold tabular-nums text-live-sage-soft"
               aria-label={`${viewerCount} ${t('live_watching', 'watching')}`}
             >
               <Eye className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1864,15 +1865,15 @@ export default function LiveMatchPage() {
             </span>
           )}
           {isLive ? (
-            <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-rose-600 px-2.5 py-1 text-[10.5px] font-extrabold tracking-[0.08em] text-white">
+            <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-gold px-2.5 py-1 text-xs font-extrabold tracking-[0.08em] text-gold-foreground">
               <span className="relative flex h-1.5 w-1.5">
-                <span className="absolute h-full w-full animate-ping rounded-full bg-white opacity-75" />
-                <span className="relative h-1.5 w-1.5 rounded-full bg-white" />
+                <span className="absolute h-full w-full animate-ping rounded-full bg-gold-foreground opacity-75" />
+                <span className="relative h-1.5 w-1.5 rounded-full bg-gold-foreground" />
               </span>
               LIVE
             </span>
           ) : (
-            <span className="shrink-0 rounded-full bg-slate-700 px-2.5 py-1 text-[10.5px] font-extrabold tracking-[0.08em] text-white">
+            <span className="shrink-0 rounded-full bg-slate-700 px-2.5 py-1 text-xs font-extrabold tracking-[0.08em] text-white">
               {t('live_result_badge', 'RESULT')}
             </span>
           )}
@@ -1890,29 +1891,29 @@ export default function LiveMatchPage() {
               <Share2 className="h-[18px] w-[18px]" aria-hidden="true" />
             </button>
             {linkCopied && (
-              <span className="absolute right-0 top-full z-10 mt-1 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[10.5px] font-bold text-white shadow-lg">
+              <span className="absolute right-0 top-full z-10 mt-1 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-xs font-bold text-white shadow-lg">
                 {t('live_link_copied', 'Link copied')}
               </span>
             )}
           </span>
         </div>
         {(doc.tournamentName || doc.venue) && (
-          <p className="truncate pb-1 pl-[30px] text-[11.5px] font-medium text-[#9DB8A9]">
+          <p className="truncate pb-1 pl-[30px] text-sm font-medium text-live-sage">
             {[doc.tournamentName, doc.venue].filter(Boolean).join(' · ')}
           </p>
         )}
 
         {/* Tabs — plain text, emerald underline on the active one */}
-        <div className="flex gap-6 overflow-x-auto border-b border-[#1C4D38] px-1">
+        <div className="flex gap-6 overflow-x-auto border-b border-live-pine px-1">
           {tabs.map(([key, label]) => (
             <button
               key={key}
               type="button"
               onClick={() => setTab(key)}
-              className={`whitespace-nowrap pb-2 pt-1.5 text-[15px] transition-all active:scale-95 ${
+              className={`whitespace-nowrap pb-2 pt-1.5 text-xl transition-all active:scale-95 ${
                 tab === key
-                  ? 'border-b-[2.5px] border-[#10B981] font-bold text-white'
-                  : 'border-b-[2.5px] border-transparent font-semibold text-[#9DB8A9]'
+                  ? 'border-b-[2.5px] border-brand-500 font-bold text-white'
+                  : 'border-b-[2.5px] border-transparent font-semibold text-live-sage'
               }`}
             >
               {label}
@@ -1925,27 +1926,27 @@ export default function LiveMatchPage() {
             {/* Scorecard header strip: both scores around a ⚡ */}
             <div className="flex items-center px-1 pb-1 pt-3.5">
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[12px] font-bold uppercase tracking-[0.06em] text-[#C4DCCD]">
+                <p className="truncate text-base font-bold uppercase tracking-[0.06em] text-live-sage-soft">
                   {doc.innings[0]?.team ?? doc.teamA}
                 </p>
-                <p className="mt-0.5 text-[19px] font-extrabold leading-none text-white">
+                <p className="mt-0.5 text-2xl font-extrabold leading-none text-white">
                   {doc.innings[0] ? (
                     <>
                       {doc.innings[0].runs}-{doc.innings[0].wickets}{' '}
-                      <span className="text-[13px] font-semibold text-[#9DB8A9]">
+                      <span className="text-md font-semibold text-live-sage">
                         ({doc.innings[0].oversText})
                       </span>
                     </>
                   ) : (
-                    <span className="text-[13px] font-semibold text-[#9DB8A9]">
+                    <span className="text-md font-semibold text-live-sage">
                       {t('live_yet_to_bat', 'Yet to bat')}
                     </span>
                   )}
                 </p>
               </div>
-              <span className="flex-none px-2 text-[19px] text-amber-400">⚡</span>
+              <span className="flex-none px-2 text-2xl text-amber-400">⚡</span>
               <div className="min-w-0 flex-1 text-right">
-                <p className="truncate text-[12px] font-bold uppercase tracking-[0.06em] text-[#C4DCCD]">
+                <p className="truncate text-base font-bold uppercase tracking-[0.06em] text-live-sage-soft">
                   {doc.innings[1]?.team ??
                     (doc.innings[0]
                       ? doc.innings[0].team === doc.teamA
@@ -1953,23 +1954,23 @@ export default function LiveMatchPage() {
                         : doc.teamA
                       : doc.teamB)}
                 </p>
-                <p className="mt-0.5 text-[19px] font-extrabold leading-none text-white">
+                <p className="mt-0.5 text-2xl font-extrabold leading-none text-white">
                   {doc.innings[1] ? (
                     <>
                       {doc.innings[1].runs}-{doc.innings[1].wickets}{' '}
-                      <span className="text-[13px] font-semibold text-[#9DB8A9]">
+                      <span className="text-md font-semibold text-live-sage">
                         ({doc.innings[1].oversText})
                       </span>
                     </>
                   ) : (
-                    <span className="text-[13px] font-semibold text-[#9DB8A9]">
+                    <span className="text-md font-semibold text-live-sage">
                       {t('live_yet_to_bat', 'Yet to bat')}
                     </span>
                   )}
                 </p>
               </div>
             </div>
-            <p className="px-2 pb-1 pt-2 text-center text-[14px] font-bold text-amber-500">
+            <p className="px-2 pb-1 pt-2 text-center text-lg font-bold text-amber-500">
               {doc.resultText ?? doc.tossText ?? doc.statusLine}
             </p>
           </>
@@ -1981,27 +1982,27 @@ export default function LiveMatchPage() {
               style={
                 wicketNow
                   ? {
-                      background: 'linear-gradient(120deg, rgba(220,38,38,.30), rgba(127,29,29,.40))',
-                      borderColor: 'rgba(248,113,113,.55)',
+                      background: 'linear-gradient(120deg, rgb(var(--live-wicket-rgb) / .30), rgb(var(--live-wicket-deep-rgb) / .40))',
+                      borderColor: 'rgb(var(--live-wicket-bright-rgb) / .55)',
                     }
                   : {
-                      background: 'linear-gradient(120deg, rgba(16,185,129,.22), rgba(4,120,87,.28))',
-                      borderColor: 'rgba(16,185,129,.5)',
+                      background: 'linear-gradient(120deg, rgb(var(--brand-500-rgb) / .22), rgb(var(--brand-800-rgb) / .28))',
+                      borderColor: 'rgb(var(--brand-500-rgb) / .5)',
                     }
               }
             >
               <div className="flex items-center gap-3">
                 <span
-                  className="flex h-[46px] w-[46px] flex-none items-center justify-center rounded-full border-2 border-[#10B981] text-[15px] font-extrabold text-[#6EE7B7]"
-                  style={{ background: '#0A2E21' }}
+                  className="flex h-[46px] w-[46px] flex-none items-center justify-center rounded-full border-2 border-brand-500 text-xl font-extrabold text-brand-300"
+                  style={{ background: 'var(--live-abyss)' }}
                 >
                   {heroTeam.charAt(0)}
                 </span>
                 <div className="min-w-0">
-                  <p className="truncate text-[12.5px] font-bold uppercase tracking-[0.08em] text-[#C4DCCD]">
+                  <p className="truncate text-md font-bold uppercase tracking-[0.08em] text-live-sage-soft">
                     {heroTeam}
                   </p>
-                  <p className="text-[31px] font-extrabold leading-[1.05] text-[#34D399]">
+                  <p className="text-[31px] font-extrabold leading-[1.05] text-brand-400">
                     {heroInn ? `${heroInn.runs}-${heroInn.wickets}` : '—'}
                     {wicketNow && (
                       <span className="ml-2 align-middle text-[17px] font-extrabold uppercase tracking-wide text-rose-400">
@@ -2012,22 +2013,22 @@ export default function LiveMatchPage() {
                 </div>
                 <span className="mx-0.5 h-[44px] w-px flex-none rotate-[14deg] bg-white/30" />
                 <div className="flex-none">
-                  <p className="text-[16px] font-semibold leading-none text-[#E8EEF3]">
+                  <p className="text-xl font-semibold leading-none text-live-mist">
                     {heroInn ? heroInn.oversText : '0.0'}
                   </p>
-                  <p className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-[#9DB8A9]">
+                  <p className="mt-1 text-sm font-semibold uppercase tracking-wide text-live-sage">
                     {t('overs', 'Overs')}
                   </p>
                 </div>
                 <div className="ml-auto min-w-0 text-right">
-                  <p className="truncate text-[12.5px] font-bold uppercase tracking-[0.06em] text-[#C7D2DC]">
+                  <p className="truncate text-md font-bold uppercase tracking-[0.06em] text-live-fog">
                     {oppTeam}
                   </p>
-                  <p className="mt-0.5 text-[14.5px] font-bold leading-tight text-white">
+                  <p className="mt-0.5 text-lg font-bold leading-tight text-white">
                     {oppInn ? (
                       <>
                         {oppInn.runs}-{oppInn.wickets}{' '}
-                        <span className="text-[12px] font-semibold text-[#9DB8A9]">
+                        <span className="text-base font-semibold text-live-sage">
                           ({oppInn.oversText})
                         </span>
                       </>
@@ -2037,33 +2038,33 @@ export default function LiveMatchPage() {
                   </p>
                 </div>
               </div>
-              <p className="mt-3 border-t border-white/10 pt-2 text-[12.5px] font-semibold text-white/85">
+              <p className="mt-3 border-t border-white/10 pt-2 text-md font-semibold text-white/85">
                 {headline}
               </p>
             </div>
 
             {/* Meta strip: CRR / Projected / chase math · Toss */}
-            <div className="flex items-baseline justify-between gap-3 px-1 pb-1 pt-2.5 text-[12.5px] font-semibold text-[#BCD4C6]">
+            <div className="flex items-baseline justify-between gap-3 px-1 pb-1 pt-2.5 text-md font-semibold text-live-sage-pale">
               <span className="min-w-0 truncate">
                 {cur ? (
                   <>
-                    CRR: <b className="text-[#E8EEF3]">{cur.crr.toFixed(2)}</b>
+                    CRR: <b className="text-live-mist">{cur.crr.toFixed(2)}</b>
                     {projected != null && (
                       <>
                         {' · '}
-                        {t('live_projected', 'Projected')}: <b className="text-[#E8EEF3]">{projected}</b>
+                        {t('live_projected', 'Projected')}: <b className="text-live-mist">{projected}</b>
                       </>
                     )}
                     {cur.target != null && (
                       <>
                         {' · '}
-                        {t('live_target', 'Target')} <b className="text-[#E8EEF3]">{cur.target}</b>
+                        {t('live_target', 'Target')} <b className="text-live-mist">{cur.target}</b>
                       </>
                     )}
                     {cur.reqRate != null && (
                       <>
                         {' · REQ '}
-                        <b className="text-[#E8EEF3]">{cur.reqRate.toFixed(2)}</b>
+                        <b className="text-live-mist">{cur.reqRate.toFixed(2)}</b>
                       </>
                     )}
                   </>
@@ -2074,7 +2075,7 @@ export default function LiveMatchPage() {
               <span className="flex-none">
                 {tossWinner ? (
                   <>
-                    {t('live_info_toss', 'Toss')}: <b className="text-[#E8EEF3]">{tossWinner}</b>
+                    {t('live_info_toss', 'Toss')}: <b className="text-live-mist">{tossWinner}</b>
                   </>
                 ) : (
                   doc.formatLabel

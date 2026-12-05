@@ -221,7 +221,7 @@ export function PlayerSelectionModal({
           <PlusCircle className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
           <span>{t('psm_manual_label', 'Enter Player Name Manually')}</span>
         </label>
-        <span className="text-[10px] text-[var(--muted-foreground)]">
+        <span className="text-xs text-[var(--muted-foreground)]">
           {t('psm_custom_unlisted', 'Custom / Unlisted')}
         </span>
       </div>
@@ -255,7 +255,7 @@ export function PlayerSelectionModal({
       <p className="font-bold text-xs text-[var(--foreground)]">
         {t('psm_no_squad_pre', 'No Saved Squad for')} {teamName || t('psm_this_team', 'this team')}
       </p>
-      <p className="text-[11px] text-[var(--muted-foreground)]">
+      <p className="text-sm text-[var(--muted-foreground)]">
         {t('psm_empty_hint', "Enter the player's name manually below.")}
       </p>
     </div>
@@ -288,12 +288,12 @@ export function PlayerSelectionModal({
               <h3 className="font-extrabold text-base tracking-tight text-[var(--foreground)] truncate">
                 {modalTitle}
               </h3>
-              <p className="text-[11px] text-[var(--muted-foreground)] truncate">
+              <p className="text-sm text-[var(--muted-foreground)] truncate">
                 {teamName ? `${teamName} ${t('psm_squad_suffix', 'Squad')}` : t('psm_select_player', 'Select Player')}
               </p>
             </div>
             {maxOversLimit !== undefined && maxOversLimit > 0 && (
-              <span className="hidden min-[420px]:inline-flex items-center gap-1 shrink-0 max-w-[36vw] text-[10px] font-bold text-[var(--foreground)] bg-muted/60 border border-[var(--border)] rounded-full px-2 py-1">
+              <span className="hidden min-[420px]:inline-flex items-center gap-1 shrink-0 max-w-[36vw] text-xs font-bold text-[var(--foreground)] bg-muted/60 border border-[var(--border)] rounded-full px-2 py-1">
                 <Shield className="w-3 h-3 text-blue-600 dark:text-blue-400 shrink-0" />
                 <span className="truncate">{t('psm_limit_pre', 'Limit: Max')} {maxOversLimit} {t('psm_limit_post', 'overs per bowler')}</span>
               </span>
@@ -316,14 +316,14 @@ export function PlayerSelectionModal({
           {liveStrip && (
             <div className="mx-4 sm:mx-5 mt-3 rounded-xl bg-gradient-to-r from-emerald-950 via-emerald-900 to-emerald-950 text-white px-3.5 py-2.5 shadow-elev1">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 min-w-0 text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider">
+                <div className="flex items-center gap-1.5 min-w-0 text-xs sm:text-sm font-extrabold uppercase tracking-wider">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
                   {/* The label yields on narrow phones so the over text
                       itself never truncates next to a long score chip. */}
                   <span className="text-white/85 shrink-0 hidden min-[430px]:inline">{t('mp_innings_progress', 'INNINGS PROGRESS')}</span>
                   <span className="num-font text-white truncate">{liveStrip.overText}</span>
                 </div>
-                <span className="shrink-0 max-w-[42%] truncate text-[10px] font-extrabold num-font bg-emerald-400/20 text-emerald-300 px-2 py-0.5 rounded-md">
+                <span className="shrink-0 max-w-[42%] truncate text-xs font-extrabold num-font bg-emerald-400/20 text-emerald-300 px-2 py-0.5 rounded-md">
                   {liveStrip.scoreText}
                 </span>
               </div>
@@ -342,7 +342,7 @@ export function PlayerSelectionModal({
           {squadMembers.length > 0 ? (
             <div className="mt-3">
               <div
-                className={`grid ${BOWLER_GRID_COLS} items-center gap-x-1 sm:gap-x-1.5 px-3 sm:px-5 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] sticky top-0 z-10 bg-[var(--card)]`}
+                className={`grid ${BOWLER_GRID_COLS} items-center gap-x-1 sm:gap-x-1.5 px-3 sm:px-5 pb-1.5 text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)] sticky top-0 z-10 bg-[var(--card)]`}
                 aria-hidden="true"
               >
                 <span>{t('psm_col_player', 'Player')}</span>
@@ -386,7 +386,7 @@ export function PlayerSelectionModal({
                       {/* Player cell */}
                       <span className="flex items-center gap-2 min-w-0">
                         <span
-                          className={`w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-extrabold shrink-0 ${
+                          className={`w-7 h-7 rounded-full flex items-center justify-center text-sm font-extrabold shrink-0 ${
                             isCurrent
                               ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400'
                               : avatarClasses(cleanName)
@@ -396,11 +396,11 @@ export function PlayerSelectionModal({
                           {cleanName.charAt(0).toUpperCase()}
                         </span>
                         <span className="min-w-0">
-                          <span className="block font-bold text-[13px] sm:text-sm text-[var(--foreground)] truncate">
+                          <span className="block font-bold text-md sm:text-sm text-[var(--foreground)] truncate">
                             {cleanName}
                           </span>
                           {remaining !== null ? (
-                            <span className="flex flex-wrap items-center gap-x-1 gap-y-0.5 text-[10px] text-[var(--muted-foreground)] num-font">
+                            <span className="flex flex-wrap items-center gap-x-1 gap-y-0.5 text-xs text-[var(--muted-foreground)] num-font">
                               {maxOversLimit !== undefined && maxOversLimit <= 6 && (
                                 <span className="flex items-center gap-[2px] shrink-0" aria-hidden="true">
                                   {Array.from({ length: maxOversLimit }).map((_, i) => (
@@ -418,7 +418,7 @@ export function PlayerSelectionModal({
                               </span>
                             </span>
                           ) : !figures ? (
-                            <span className="block text-[10px] text-[var(--muted-foreground)] truncate">
+                            <span className="block text-xs text-[var(--muted-foreground)] truncate">
                               {t('psm_yet_to_bowl', 'Yet to bowl')}
                             </span>
                           ) : null}
@@ -426,16 +426,16 @@ export function PlayerSelectionModal({
                       </span>
                       {/* Figures cells — centred in their tracks so
                           1-digit and 3-digit values share one axis. */}
-                      <span className="text-center text-[13px] num-font text-[var(--foreground)]">
+                      <span className="text-center text-md num-font text-[var(--foreground)]">
                         {figures ? figures.overs : '0.0'}
                       </span>
-                      <span className="text-center text-[13px] num-font text-[var(--foreground)]">
+                      <span className="text-center text-md num-font text-[var(--foreground)]">
                         {figures ? figures.runs : 0}
                       </span>
-                      <span className="text-center text-[13px] num-font text-[var(--foreground)]">
+                      <span className="text-center text-md num-font text-[var(--foreground)]">
                         {figures ? figures.wickets : 0}
                       </span>
-                      <span className="text-center text-[13px] num-font text-[var(--muted-foreground)]">
+                      <span className="text-center text-md num-font text-[var(--muted-foreground)]">
                         {econ !== null ? econ.toFixed(2) : '—'}
                       </span>
                       {/* Status cell — content must never spill into the
@@ -443,21 +443,21 @@ export function PlayerSelectionModal({
                       <span className="flex flex-col items-end gap-0.5 min-w-0">
                         {isCurrent ? (
                           <>
-                            <span className="text-[9px] sm:text-[10px] font-extrabold px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 max-w-full whitespace-normal break-words text-center leading-tight">
+                            <span className="text-xs sm:text-xs font-extrabold px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 max-w-full whitespace-normal break-words text-center leading-tight">
                               {t('psm_bowling_now', 'Bowling now')}
                             </span>
                             {ineligibilityReason && (
-                              <span className="text-[9px] font-bold text-amber-600 dark:text-amber-400 max-w-full whitespace-normal break-words text-right leading-tight">
+                              <span className="text-xs font-bold text-amber-600 dark:text-amber-400 max-w-full whitespace-normal break-words text-right leading-tight">
                                 {ineligibilityReason}
                               </span>
                             )}
                           </>
                         ) : isExcluded ? (
-                          <span className="text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/20 max-w-full whitespace-normal break-words text-center leading-tight">
+                          <span className="text-xs sm:text-xs font-bold px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/20 max-w-full whitespace-normal break-words text-center leading-tight">
                             {ineligibilityReason}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                          <span className="inline-flex items-center gap-0.5 text-sm font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
                             {t('psm_select', 'Select')}
                             <ChevronRight className="w-3.5 h-3.5" />
                           </span>
@@ -518,7 +518,7 @@ export function PlayerSelectionModal({
                   <h3 className="font-extrabold text-base tracking-tight text-[var(--foreground)] truncate">
                     {modalTitle}
                   </h3>
-                  <p className="text-[11px] text-[var(--muted-foreground)] truncate">
+                  <p className="text-sm text-[var(--muted-foreground)] truncate">
                     {teamName ? `${teamName} ${t('psm_squad_suffix', 'Squad')}` : t('psm_select_player', 'Select Player')}
                   </p>
                 </div>
@@ -546,7 +546,7 @@ export function PlayerSelectionModal({
             <div className="overflow-y-auto overscroll-contain flex-1 min-h-0 px-4 sm:px-5 py-3 space-y-2">
               {squadMembers.length > 0 ? (
                 <>
-                  <div className="flex items-center justify-between text-[11px] font-bold text-[var(--muted-foreground)] uppercase tracking-wider mb-1">
+                  <div className="flex items-center justify-between text-sm font-bold text-[var(--muted-foreground)] uppercase tracking-wider mb-1">
                     <span>{t('psm_saved_squad', 'Saved Squad Players')} ({squadMembers.length})</span>
                     <span>{t('psm_status', 'Status')}</span>
                   </div>
@@ -587,26 +587,26 @@ export function PlayerSelectionModal({
 
                           <div className="flex items-center gap-2 shrink-0">
                             {figures && (
-                              <span className="text-[11px] text-[var(--muted-foreground)] num-font">
+                              <span className="text-sm text-[var(--muted-foreground)] num-font">
                                 {figures.overs} {t('dls_ov_suffix', 'ov')} ({figures.wickets}-{figures.runs})
                               </span>
                             )}
 
                             {isCurrent && (
-                              <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                              <span className="text-xs font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
                                 <CheckCircle2 className="w-3 h-3" />
                                 {t('psm_current', 'Current')}
                               </span>
                             )}
 
                             {isExcluded && (
-                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                              <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/20">
                                 {ineligibilityReason}
                               </span>
                             )}
 
                             {!isCurrent && !isExcluded && (
-                              <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                              <span className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">
                                 {t('psm_select', 'Select')}
                               </span>
                             )}

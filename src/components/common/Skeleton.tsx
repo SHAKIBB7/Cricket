@@ -102,7 +102,7 @@ export function TeamCardSkeleton() {
       className="floating-card shadow-elev1 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card)] select-none"
     >
       {/* Matchday band */}
-      <div className="bg-[#181868] flex items-center gap-2 px-3 py-2.5">
+      <div className="bg-tourney-navy flex items-center gap-2 px-3 py-2.5">
         <div className="w-8 h-8 rounded-full border-2 border-white/40 bg-white/20 animate-shimmer shrink-0" />
         <div className="h-5 flex-1 rounded-md bg-white/25 animate-shimmer" />
         <div className="w-8 h-8 rounded-full bg-white/20 animate-shimmer shrink-0" />
@@ -225,9 +225,9 @@ export function DetailsHeroSkeleton() {
       className="space-y-4 select-none"
     >
       <div className="relative">
-        <div className="relative overflow-hidden rounded-3xl bg-[#181868] px-6 pt-6 pb-11">
+        <div className="relative overflow-hidden rounded-3xl bg-tourney-navy px-6 pt-6 pb-11">
           <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-full border-2 border-[#e8b850]/70 bg-white/15 animate-shimmer shrink-0" />
+            <div className="w-14 h-14 rounded-full border-2 border-tourney-gold/70 bg-white/15 animate-shimmer shrink-0" />
             <div className="flex-1 min-w-0 space-y-2">
               <div className="h-6 w-1/2 rounded-md bg-white/25 animate-shimmer" />
               <div className="h-3.5 w-1/3 rounded-md bg-white/15 animate-shimmer" />
@@ -243,7 +243,7 @@ export function DetailsHeroSkeleton() {
           </div>
         </div>
         {/* Docked tab window */}
-        <div className="relative z-10 mx-2 sm:mx-3 -mt-8 flex gap-1 rounded-2xl border border-[var(--border)] border-t-[3px] border-t-[#e8b850] bg-[var(--card)] p-1.5 shadow-elev2">
+        <div className="relative z-10 mx-2 sm:mx-3 -mt-8 flex gap-1 rounded-2xl border border-[var(--border)] border-t-[3px] border-t-tourney-gold bg-[var(--card)] p-1.5 shadow-elev2">
           {Array.from({ length: 3 }).map((_, i) => (
             <Skeleton key={i} className="flex-1 h-[38px] rounded-xl" />
           ))}
@@ -256,7 +256,7 @@ export function DetailsHeroSkeleton() {
           key={i}
           className="rounded-2xl border border-[var(--border)] bg-[var(--card)] overflow-hidden shadow-elev1"
         >
-          <div className="h-10 bg-[#181868] border-b-[3px] border-[#e8b850] px-4 flex items-center">
+          <div className="h-10 bg-tourney-navy border-b-[3px] border-tourney-gold px-4 flex items-center">
             <div className="h-4 w-40 rounded-md bg-white/25 animate-shimmer" />
           </div>
           <div className="p-4 space-y-2.5">

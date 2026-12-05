@@ -3,8 +3,9 @@
 import React, { useEffect, useRef } from 'react';
 import { useLanguage } from '@/context/LanguageContext';
 import type { AnimationItem } from 'lottie-web';
+import { PLANE_ACCENT } from '@/lib/theme/palette-constants';
 export interface PlaneLottieAnimationProps {
-  /** Accent color to glow visiting airplane (defaults to Away Blue #3B82F6) */
+  /** Accent color to glow visiting airplane (defaults to PLANE_ACCENT) */
   accentColor?: string;
   size?: 'xs' | 'sm' | 'md' | 'lg';
   className?: string;
@@ -30,7 +31,7 @@ const SIZE_MAP = {
  */
 export const PlaneLottieAnimation = React.memo(
   function PlaneLottieAnimation({
-    accentColor = '#3B82F6',
+    accentColor = PLANE_ACCENT,
     size = 'md',
     className = '',
     loop = true,

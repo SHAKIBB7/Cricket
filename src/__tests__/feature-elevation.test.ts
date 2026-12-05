@@ -8,7 +8,7 @@ import * as path from 'path';
  *
  * Pins the three layers so the depth can never silently vanish:
  *  1. --shadow-elev-1/2/3 + --shadow-inset tokens exist in every theme
- *     block of globals.css (light :root, .dark, .sunlight).
+ *     block of globals.css (light :root, .dark).
  *  2. tailwind.config.js maps boxShadow elev1/elev2/elev3/inset to those
  *     tokens (classes shadow-elev1, shadow-elev2, shadow-elev3,
  *     shadow-inset).
@@ -17,11 +17,14 @@ import * as path from 'path';
  *
  * Rollout update (2026-11-10, TAIMUR approved project-wide): the
  * `elevated` prop flipped from opt-in (default false) to opt-OUT
- * (default true) on CompactDropdown and BowlingLimiterDrawer, the
- * overlay panels moved to Level 3, and globals.css gained a sunlight
- * exemption so elevation classes keep their token shadow in the
- * sunlight theme. The pins in the last describe block were updated
- * accordingly — the shadow-swap ternaries themselves are unchanged.
+ * (default true) on CompactDropdown and BowlingLimiterDrawer, and the
+ * overlay panels moved to Level 3. The pins in the last describe block
+ * were updated accordingly — the shadow-swap ternaries themselves are
+ * unchanged.
+ *
+ * Sunlight removal (2026-12-05): the third theme was dropped, so the
+ * block census below covers the two remaining theme blocks and the
+ * sunlight elevation-exemption pin was removed with the CSS it pinned.
  */
 
 const root = process.cwd();
@@ -29,15 +32,15 @@ const read = (rel: string) => fs.readFileSync(path.resolve(root, rel), 'utf-8');
 
 const TOKENS = ['--shadow-elev-1', '--shadow-elev-2', '--shadow-elev-3', '--shadow-inset'];
 
-describe('elevation tokens exist in all three theme blocks', () => {
+describe('elevation tokens exist in both theme blocks', () => {
   const css = read('src/app/globals.css');
-  const blocks = [...css.matchAll(/(:root|\.dark|\.sunlight)\s*\{([^}]*)\}/g)];
+  const blocks = [...css.matchAll(/(:root|\.dark)\s*\{([^}]*)\}/g)];
 
-  it('finds the three theme blocks in order', () => {
-    expect(blocks.map((b) => b[1])).toEqual([':root', '.dark', '.sunlight']);
+  it('finds the two theme blocks in order', () => {
+    expect(blocks.map((b) => b[1])).toEqual([':root', '.dark']);
   });
 
-  it.each([0, 1, 2])('theme block %i defines all four elevation tokens', (i) => {
+  it.each([0, 1])('theme block %i defines all four elevation tokens', (i) => {
     const body = blocks[i][2];
     for (const token of TOKENS) {
       const match = body.match(new RegExp(`${token}:\\s*([^;]+);`));
@@ -134,15 +137,6 @@ describe('shared components carry elevation by default (rollout — prop is an o
   it('overlay panels float at level 3', () => {
     expect(read('src/components/overlay/UnifiedModal.tsx')).toContain('shadow-elev3');
     expect(read('src/components/overlay/UnifiedSheet.tsx')).toContain('shadow-elev3');
-  });
-
-  it('globals.css carries the sunlight elevation exemption', () => {
-    const css = read('src/app/globals.css');
-    expect(css).toContain('.sunlight .shadow-elev1');
-    expect(css).toContain('.sunlight .shadow-elev2');
-    expect(css).toContain('.sunlight .shadow-elev3');
-    expect(css).toContain('.sunlight .shadow-inset');
-    expect(css).toMatch(/\.sunlight \.shadow-elev3\s*\{\s*box-shadow:\s*var\(--shadow-elev-3\) !important;/);
   });
 
   it('the new match page passes elevated to both shared components', () => {

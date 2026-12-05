@@ -21,6 +21,7 @@ import {
   shotZoneCenterAngle,
 } from '@/domain/cricket/wagonWheel';
 import { polarPoint, wedgePath } from '@/components/wagon/WagonWheel';
+import { PITCH_COLORS, BRAND_HEX, LIVE_HEX } from '@/lib/theme/palette-constants';
 
 type TFn = (key: string, fallback?: string) => string;
 
@@ -61,7 +62,7 @@ function ShotZonePicker({
             {runs} {runs === 1 ? t('wagon_run', 'RUN') : t('wagon_runs', 'RUNS')} —{' '}
             {t('wagon_which_way', 'which direction did the shot go?')}
           </p>
-          <p className="text-[11px] font-semibold text-[var(--muted-foreground)] mt-0.5">
+          <p className="text-sm font-semibold text-[var(--muted-foreground)] mt-0.5">
             {strikerName ? `${strikerName} · ` : ''}
             {t('wagon_tap_field', 'Tap a field zone — optional, Skip is fine')}
           </p>
@@ -77,7 +78,7 @@ function ShotZonePicker({
                 type="button"
                 data-testid={`zone-hand-${h}`}
                 onClick={() => setLh(h === 'L')}
-                className={`px-2.5 py-1 text-[11px] font-black transition-colors ${
+                className={`px-2.5 py-1 text-sm font-black transition-colors ${
                   active
                     ? 'bg-[var(--primary)] text-white'
                     : 'bg-[var(--muted)] text-[var(--muted-foreground)]'
@@ -91,8 +92,8 @@ function ShotZonePicker({
       </div>
 
       <svg viewBox="0 0 360 296" className="w-full max-w-[340px] mx-auto block mt-1" role="group" aria-label={t('wagon_field', 'Field zones')}>
-        <circle cx={C} cy={CY} r={R} fill="#7ED492" stroke="#2F9E63" strokeWidth={2} />
-        <circle cx={C} cy={CY} r={R * 0.66} fill="none" stroke="#FFFFFF" strokeOpacity={0.55} strokeWidth={1.2} />
+        <circle cx={C} cy={CY} r={R} fill={PITCH_COLORS.grass} stroke={PITCH_COLORS.grassLine} strokeWidth={2} />
+        <circle cx={C} cy={CY} r={R * 0.66} fill="none" stroke={PITCH_COLORS.white} strokeOpacity={0.55} strokeWidth={1.2} />
         {Array.from({ length: SHOT_ZONE_COUNT }, (_, zone) => {
           const angle = shotZoneCenterAngle(zone, lh);
           const isSel = selected === zone;
@@ -101,9 +102,9 @@ function ShotZonePicker({
               key={zone}
               data-testid={`zone-wedge-${zone}`}
               d={wedgePath(C, CY, R, angle)}
-              fill={isSel ? '#F59E0B' : '#4CAF72'}
+              fill={isSel ? LIVE_HEX.amber : PITCH_COLORS.grassDeep}
               fillOpacity={isSel ? 0.95 : 0.28}
-              stroke="#FFFFFF"
+              stroke={PITCH_COLORS.white}
               strokeOpacity={0.65}
               strokeWidth={1}
               className="cursor-pointer"
@@ -112,8 +113,8 @@ function ShotZonePicker({
           );
         })}
         {/* Pitch + striker marker */}
-        <rect x={C - 6} y={CY - 21} width={12} height={42} rx={2} fill="#E9DBA6" stroke="#C9B578" strokeWidth={0.8} pointerEvents="none" />
-        <circle cx={C} cy={CY + 27} r={3.4} fill="#1B7A4E" pointerEvents="none" />
+        <rect x={C - 6} y={CY - 21} width={12} height={42} rx={2} fill={PITCH_COLORS.strip} stroke={PITCH_COLORS.stripLine} strokeWidth={0.8} pointerEvents="none" />
+        <circle cx={C} cy={CY + 27} r={3.4} fill={BRAND_HEX[700]} pointerEvents="none" />
         {Array.from({ length: SHOT_ZONE_COUNT }, (_, zone) => {
           const angle = shotZoneCenterAngle(zone, lh);
           const pos = polarPoint(C, CY, R + 17, angle);
@@ -129,7 +130,7 @@ function ShotZonePicker({
               dominantBaseline="middle"
               fontSize={11.5}
               fontWeight={isSel ? 900 : 700}
-              fill={isSel ? '#B45309' : '#14532D'}
+              fill={isSel ? PITCH_COLORS.labelSelected : PITCH_COLORS.label}
               className="cursor-pointer select-none"
               onClick={() => onSelect(isSel ? null : zone)}
             >
@@ -147,7 +148,7 @@ function ShotZonePicker({
                 y1={CY}
                 x2={end.x}
                 y2={end.y}
-                stroke="#F59E0B"
+                stroke={LIVE_HEX.amber}
                 strokeWidth={3.5}
                 strokeLinecap="round"
                 pointerEvents="none"
@@ -156,7 +157,7 @@ function ShotZonePicker({
           })()}
       </svg>
 
-      <p className="text-center text-[12px] font-bold text-[var(--muted-foreground)] -mt-1">
+      <p className="text-center text-base font-bold text-[var(--muted-foreground)] -mt-1">
         {selected !== null ? (
           <>
             {t('wagon_selected', 'Selected')}:{' '}

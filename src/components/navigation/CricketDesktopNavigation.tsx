@@ -18,9 +18,9 @@ export interface CricketDesktopNavigationProps {
   toggleView?: (view: 'scoreboard' | 'matches' | 'advancedAnalytics') => void;
   language?: string;
   t: (key: string) => string;
-  currentTheme?: 'light' | 'dark' | 'sunlight';
+  currentTheme?: 'light' | 'dark';
   toggleTheme?: () => void;
-  setTheme?: (theme: 'light' | 'dark' | 'sunlight') => void;
+  setTheme?: (theme: 'light' | 'dark') => void;
 }
 
 export function CricketDesktopNavigation({
@@ -115,7 +115,7 @@ export function CricketDesktopNavigation({
               aria-label={item.label}
               className={`group flex items-center justify-between px-2.5 py-2 lg:py-2.5 rounded-2xl lg:rounded-2xl transition-all duration-200 ease-out active:scale-[0.98] select-none ${
                 isActive
-                  ? 'bg-[#ebfbf2] dark:bg-emerald-950/40 border border-emerald-500/20 dark:border-emerald-500/30 shadow-[0_1px_3px_rgba(16,185,129,0.08)]'
+                  ? 'bg-mint dark:bg-emerald-950/40 border border-emerald-500/20 dark:border-emerald-500/30 shadow-[0_1px_3px_rgba(16,185,129,0.08)]'
                   : 'bg-transparent hover:bg-[var(--muted)] dark:hover:bg-slate-800/40 border border-transparent'
               }`}
             >
@@ -141,9 +141,9 @@ export function CricketDesktopNavigation({
 
                 {/* Professional Typography */}
                 <span
-                  className={`text-[13px] lg:text-[14px] leading-tight truncate tracking-tight transition-colors duration-200 ${
+                  className={`text-md lg:text-lg leading-tight truncate tracking-tight transition-colors duration-200 ${
                     isActive
-                      ? 'font-bold text-[#047857] dark:text-emerald-400'
+                      ? 'font-bold text-brand-800 dark:text-emerald-400'
                       : 'font-semibold text-[var(--muted-foreground)] group-hover:text-[var(--foreground)]'
                   }`}
                 >
@@ -155,7 +155,7 @@ export function CricketDesktopNavigation({
               <div
                 className={`w-1.5 h-5 rounded-full transition-all duration-200 ease-out shrink-0 ${
                   isActive
-                    ? 'bg-[#10b981] shadow-xs opacity-100 scale-100'
+                    ? 'bg-brand-500 shadow-xs opacity-100 scale-100'
                     : 'bg-transparent opacity-0 scale-50'
                 }`}
                 aria-hidden="true"

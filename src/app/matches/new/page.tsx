@@ -633,7 +633,7 @@ export default function NewMatchPage() {
 
             {/* Compact Target Runs Bar (Visible only when Target Chess Mode is Active) */}
             {isChaseMode && (
-              <Entrance className="w-full flex flex-wrap items-center justify-between sm:justify-start gap-2 sm:gap-3 px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-50/90 via-teal-50/85 to-emerald-50/90 dark:from-[#0d221a]/90 dark:via-[#102d22]/85 dark:to-[#0d221a]/90 text-emerald-950 dark:text-emerald-100 border border-emerald-500/30 text-[11px] font-semibold shadow-elev1">
+              <Entrance className="w-full flex flex-wrap items-center justify-between sm:justify-start gap-2 sm:gap-3 px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-50/90 via-teal-50/85 to-emerald-50/90 dark:from-well-5/90 dark:via-well-2/85 dark:to-well-5/90 text-emerald-950 dark:text-emerald-100 border border-emerald-500/30 text-sm font-semibold shadow-elev1">
                 <span>
                   {tr('newm_target', 'Target:')} <strong className="text-emerald-600 dark:text-emerald-400 font-extrabold">{Number(targetRuns) || 100}</strong> {tr('newm_runs_in', 'runs in')} <strong>{overs}</strong> {tr('newm_ov', 'ov')}
                 </span>
@@ -680,7 +680,7 @@ export default function NewMatchPage() {
               ) : (
                 <Link
                   href="/teams"
-                  className="flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline"
+                  className="flex items-center gap-1 text-sm font-bold text-emerald-700 dark:text-emerald-400 hover:underline"
                 >
                   <PlusCircle className="w-3.5 h-3.5" />
                   <span>{tr('newm_create_team', 'Create Team')}</span>
@@ -704,7 +704,7 @@ export default function NewMatchPage() {
                     <button
                       type="button"
                       onClick={() => setShowTeamModal('home')}
-                      className="hover:underline flex items-center font-bold text-emerald-600 text-[11px] gap-1 shrink-0 ml-1"
+                      className="hover:underline flex items-center font-bold text-emerald-600 text-sm gap-1 shrink-0 ml-1"
                     >
                       <Users className="w-3 h-3" /> {tr('newm_pick', 'Pick')}
                     </button>
@@ -741,7 +741,7 @@ export default function NewMatchPage() {
                     <button
                       type="button"
                       onClick={() => setShowTeamModal('away')}
-                      className="hover:underline flex items-center font-bold text-blue-600 dark:text-blue-400 text-[11px] gap-1 shrink-0 ml-1"
+                      className="hover:underline flex items-center font-bold text-blue-600 dark:text-blue-400 text-sm gap-1 shrink-0 ml-1"
                     >
                       <Users className="w-3 h-3" /> {tr('newm_pick', 'Pick')}
                     </button>
@@ -780,7 +780,7 @@ export default function NewMatchPage() {
               <RevealGroup reveal={teamsReveal}>
               <RevealItem>
               <div className="pt-1 border-t border-border/60">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] block mb-1.5">
+                <span className="text-sm font-bold uppercase tracking-wider text-[var(--muted-foreground)] block mb-1.5">
                   {tr('newm_quick_pick', 'Quick Pick Saved Teams:')}
                 </span>
                 <div className="flex flex-wrap gap-1.5">
@@ -895,7 +895,7 @@ export default function NewMatchPage() {
                       <span className="font-bold text-emerald-800 dark:text-emerald-300 block truncate">
                         📍 {tr('newm_nearby_detected', 'Nearby Ground Detected:')} {unappliedDetectedGround.name}
                       </span>
-                      <span className="text-[11px] text-[var(--muted-foreground)] block">
+                      <span className="text-sm text-[var(--muted-foreground)] block">
                         Within {unappliedDetectedGround.detectionRadiusMeters || 100}m ring • {Math.round((unappliedDetectedGround.confidenceScore || 0.8) * 100)}% match
                       </span>
                     </div>
@@ -903,14 +903,14 @@ export default function NewMatchPage() {
                       <button
                         type="button"
                         onClick={handleApplyDetectedGround}
-                        className="px-2.5 py-1 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-lg text-[11px] shadow-xs"
+                        className="px-2.5 py-1 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-lg text-sm shadow-xs"
                       >
                         {tr('newm_use_detected', 'Use Detected')}
                       </button>
                       <button
                         type="button"
                         onClick={() => setUnappliedDetectedGround(null)}
-                        className="px-2 py-1 text-[var(--muted-foreground)] hover:text-[var(--foreground)] text-[11px]"
+                        className="px-2 py-1 text-[var(--muted-foreground)] hover:text-[var(--foreground)] text-sm"
                       >
                         {tr('newm_dismiss', 'Dismiss')}
                       </button>
@@ -937,7 +937,7 @@ export default function NewMatchPage() {
                             <button
                               type="button"
                               onClick={handleConfirmGround}
-                              className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[11px] font-bold shrink-0 shadow-2xs"
+                              className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-sm font-bold shrink-0 shadow-2xs"
                             >
                               {tr('newm_save', 'Save')}
                             </button>
@@ -947,7 +947,7 @@ export default function NewMatchPage() {
                                 setIsEditingGroundName(false);
                                 setEditedGroundName(selectedGround.name);
                               }}
-                              className="px-2 py-1 text-[var(--muted-foreground)] text-[11px]"
+                              className="px-2 py-1 text-[var(--muted-foreground)] text-sm"
                             >
                               {tr('newm_cancel', 'Cancel')}
                             </button>
@@ -959,15 +959,15 @@ export default function NewMatchPage() {
                                 {selectedGround.name}
                               </span>
                               {selectedGround.isUserDefined || selectedGround.isUserConfirmed || selectedGround.namingSource === 'MANUAL' ? (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[9px] font-extrabold tracking-wider uppercase">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-xs font-extrabold tracking-wider uppercase">
                                   <CheckCircle2 className="w-2.5 h-2.5" /> {tr('newm_user_defined', 'User-Defined')}
                                 </span>
                               ) : selectedGround.isProvisional ? (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[9px] font-extrabold tracking-wider uppercase">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-300 text-xs font-extrabold tracking-wider uppercase">
                                   {tr('newm_provisional', 'Provisional Fallback')}
                                 </span>
                               ) : selectedGround.locationSource === 'AUTO_DETECTED' ? (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 text-[9px] font-extrabold tracking-wider uppercase">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 text-xs font-extrabold tracking-wider uppercase">
                                   {tr('newm_auto_detected', 'Auto-Detected')} ({selectedGround.detectionRadiusMeters || 100}m)
                                 </span>
                               ) : null}
@@ -975,14 +975,14 @@ export default function NewMatchPage() {
 
                             {selectedGround.referencePlaceName &&
                               selectedGround.referencePlaceName.toLowerCase() !== selectedGround.name.toLowerCase() && (
-                                <p className="text-[11px] text-[var(--muted-foreground)] mt-0.5">
+                                <p className="text-sm text-[var(--muted-foreground)] mt-0.5">
                                   {tr('newm_named_after', 'Named after nearby reference:')} <strong className="text-[var(--foreground)]">{selectedGround.referencePlaceName}</strong>
                                   {selectedGround.referenceDistanceMeters !== undefined && ` (~${selectedGround.referenceDistanceMeters}m away)`}
                                 </p>
                               )}
 
                             {selectedGround.address && (
-                              <span className="text-[11px] text-[var(--muted-foreground)] block truncate mt-0.5">
+                              <span className="text-sm text-[var(--muted-foreground)] block truncate mt-0.5">
                                 {selectedGround.address}
                               </span>
                             )}
@@ -1018,7 +1018,7 @@ export default function NewMatchPage() {
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[var(--muted-foreground)] pt-1.5 border-t border-emerald-500/20">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)] pt-1.5 border-t border-emerald-500/20">
                       <div className="flex items-center gap-2">
                         <span className="font-mono">
                           {tr('newm_playing_spot', 'Playing Spot:')} {selectedGround.latitude.toFixed(4)}°, {selectedGround.longitude.toFixed(4)}°
@@ -1030,7 +1030,7 @@ export default function NewMatchPage() {
                         <button
                           type="button"
                           onClick={handleConfirmGround}
-                          className="px-2.5 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-[10px] shadow-2xs transition-colors"
+                          className="px-2.5 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs shadow-2xs transition-colors"
                         >
                           {tr('newm_confirm_ground', 'Confirm Ground')}
                         </button>
@@ -1043,7 +1043,7 @@ export default function NewMatchPage() {
                         <button
                           type="button"
                           onClick={() => setShowAlternatives(!showAlternatives)}
-                          className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 hover:underline flex items-center gap-1"
+                          className="text-sm font-bold text-emerald-700 dark:text-emerald-300 hover:underline flex items-center gap-1"
                         >
                           {showAlternatives ? tr('newm_hide_alternatives', 'Hide alternative nearby venues') : `${tr('newm_see_alternatives', 'See other nearby options')} (${smartDetectionResult.alternativeCandidates.length})`}
                         </button>
@@ -1070,13 +1070,13 @@ export default function NewMatchPage() {
                                   });
                                   setShowAlternatives(false);
                                 }}
-                                className="text-left p-2 rounded-lg border border-[var(--border)] hover:border-emerald-500 hover:bg-emerald-500/10 transition-all flex items-center justify-between text-[11px]"
+                                className="text-left p-2 rounded-lg border border-[var(--border)] hover:border-emerald-500 hover:bg-emerald-500/10 transition-all flex items-center justify-between text-sm"
                               >
                                 <div className="min-w-0 pr-1">
                                   <span className="font-bold block truncate">{alt.suggestedGroundName}</span>
-                                  <span className="text-[10px] text-[var(--muted-foreground)]">~{alt.distanceMeters}m {tr('newm_away_suffix', 'away')}</span>
+                                  <span className="text-xs text-[var(--muted-foreground)]">~{alt.distanceMeters}m {tr('newm_away_suffix', 'away')}</span>
                                 </div>
-                                <span className="font-bold text-emerald-600 text-[10px] shrink-0">{tr('newm_switch', 'Switch')}</span>
+                                <span className="font-bold text-emerald-600 text-xs shrink-0">{tr('newm_switch', 'Switch')}</span>
                               </button>
                             ))}
                           </Entrance>
@@ -1143,7 +1143,7 @@ export default function NewMatchPage() {
                     <button
                       type="button"
                       onClick={handleDetectGps}
-                      className="text-[11px] font-bold text-amber-700 dark:text-amber-300 underline shrink-0"
+                      className="text-sm font-bold text-amber-700 dark:text-amber-300 underline shrink-0"
                     >
                       {tr('newm_retry', 'Retry')}
                     </button>
@@ -1152,7 +1152,7 @@ export default function NewMatchPage() {
 
                 {/* Low GPS Accuracy Warning */}
                 {gpsStatus === 'acquired' && gpsResult?.isLowAccuracy && !selectedGround && (
-                  <div className="p-2 rounded-xl border border-amber-500/40 bg-amber-500/10 flex items-center justify-between gap-2 text-[11px] text-amber-800 dark:text-amber-200">
+                  <div className="p-2 rounded-xl border border-amber-500/40 bg-amber-500/10 flex items-center justify-between gap-2 text-sm text-amber-800 dark:text-amber-200">
                     <div className="flex items-center gap-1.5 min-w-0">
                       <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-600" />
                       <span>{tr('newm_low_accuracy_prefix', 'Low GPS accuracy')} (±{gpsResult.accuracy}m). {tr('newm_low_accuracy_suffix', 'We recommend picking on map.')}</span>
@@ -1172,7 +1172,7 @@ export default function NewMatchPage() {
                   <div className="space-y-1.5 pt-1">
                     {nearbyCandidates.length > 0 ? (
                       <div className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-2.5 space-y-2">
-                        <div className="flex items-center justify-between text-[11px] text-[var(--muted-foreground)] font-semibold">
+                        <div className="flex items-center justify-between text-sm text-[var(--muted-foreground)] font-semibold">
                           <span className="flex items-center gap-1">
                             <Building2 className="w-3.5 h-3.5 text-emerald-600" />
                             {tr('newm_detected_nearby', 'Detected Nearby Grounds')} ({nearbyCandidates.length}):
@@ -1191,13 +1191,13 @@ export default function NewMatchPage() {
                                   {candidate.name}
                                 </span>
                                 {candidate.address && (
-                                  <span className="text-[10px] text-[var(--muted-foreground)] block truncate">
+                                  <span className="text-xs text-[var(--muted-foreground)] block truncate">
                                     {candidate.address}
                                   </span>
                                 )}
                               </div>
                               <div className="flex items-center gap-1.5 shrink-0">
-                                <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                                <span className="text-xs font-extrabold px-1.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
                                   ~{AutoGpsLocationService.formatDistance(candidate.distanceMeters)}
                                 </span>
                                 <span className="text-caption font-bold text-emerald-600">{tr('newm_select', 'Select')}</span>
@@ -1209,14 +1209,14 @@ export default function NewMatchPage() {
                     ) : (
                       !isDetectingGrounds && gpsResult && (
                         <div className="p-2.5 rounded-xl border border-[var(--border)] bg-muted/50 flex items-center justify-between gap-2 text-caption">
-                          <span className="text-[11px] text-[var(--muted-foreground)]">
+                          <span className="text-sm text-[var(--muted-foreground)]">
                             GPS: {gpsResult.latitude.toFixed(4)}°, {gpsResult.longitude.toFixed(4)}° (±{gpsResult.accuracy}m)
                           </span>
                           <button
                             type="button"
                             onClick={handleSaveCurrentGpsAsGround}
                             disabled={isSavingCurrentLocation}
-                            className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1"
+                            className="text-sm font-bold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1"
                           >
                             <PlusCircle className="w-3.5 h-3.5" />
                             <span>{isSavingCurrentLocation ? tr('newm_saving', 'Saving...') : tr('newm_save_as_ground', 'Save as Ground')}</span>
@@ -1227,7 +1227,7 @@ export default function NewMatchPage() {
                   </div>
                 )}
 
-                <span className="text-[11px] text-[var(--muted-foreground)] block">
+                <span className="text-sm text-[var(--muted-foreground)] block">
                   {tr('newm_ground_linked_note', 'Ground details and GPS coordinates will be linked to the match scorecard')}
                 </span>
               </div>
@@ -1243,7 +1243,7 @@ export default function NewMatchPage() {
               <span className="font-bold uppercase tracking-wider text-caption text-emerald-700 dark:text-emerald-400">
                 {tr('newm_toss_results', 'Toss Results')}
               </span>
-              <span className="text-[11px] text-[var(--muted-foreground)] font-semibold">
+              <span className="text-sm text-[var(--muted-foreground)] font-semibold">
                 {isChaseMode ? tr('newm_preset', 'Pre-set') : tr('newm_coin_toss', 'Coin Toss')}
               </span>
             </div>
@@ -1255,7 +1255,7 @@ export default function NewMatchPage() {
                 </div>
                 <div className="text-caption">
                   <p className="font-extrabold text-emerald-700 dark:text-emerald-400">{tr('newm_toss_bypassed', 'Toss Bypassed in Target Chess Mode')}</p>
-                  <p className="text-[var(--muted-foreground)] text-[11px] leading-snug mt-0.5">
+                  <p className="text-[var(--muted-foreground)] text-sm leading-snug mt-0.5">
                     <strong>{homeTeam || 'HOME TEAM'}</strong> bats in 2nd Innings chasing {targetRuns} against <strong>{awayTeam || 'AWAY TEAM'}</strong>.
                   </p>
                 </div>

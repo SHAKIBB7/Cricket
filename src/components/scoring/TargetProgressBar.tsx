@@ -46,26 +46,26 @@ export const TargetProgressBar = React.memo(function TargetProgressBar({
       {/* Top Stat Row */}
       <div className="flex items-center justify-between text-xs font-bold leading-tight">
         <div className="flex items-center gap-1.5 truncate">
-          <span className="text-white/80 uppercase tracking-wider text-[10px] sm:text-xs">
+          <span className="text-white/80 uppercase tracking-wider text-xs sm:text-xs">
             {isDlsApplied ? t('tp_dls_chase', 'DLS Chase') : t('tp_chase', 'Chase Progress')}
           </span>
           <span className="text-white/40">•</span>
-          <span className="num-font text-white text-[11px] sm:text-xs font-black">
+          <span className="num-font text-white text-sm sm:text-xs font-black">
             <MotionNumber value={Math.round(percentage)} />%
           </span>
         </div>
 
         <div className="flex items-center gap-2 num-font text-right shrink-0">
           {isMatchCompleted ? (
-            <span className="text-white/80 text-[10px] sm:text-xs font-semibold px-2 py-0.5 rounded-full bg-white/15">
+            <span className="text-white/80 text-xs sm:text-xs font-semibold px-2 py-0.5 rounded-full bg-white/15">
               {t('tp_concluded', 'Innings Concluded')}
             </span>
           ) : isTargetAchieved ? (
-            <span className="text-emerald-300 text-[10px] sm:text-xs font-black px-2 py-0.5 rounded-full bg-emerald-500/25 border border-emerald-400/30">
+            <span className="text-emerald-300 text-xs sm:text-xs font-black px-2 py-0.5 rounded-full bg-emerald-500/25 border border-emerald-400/30">
               {t('tp_achieved', 'Target Achieved')}
             </span>
           ) : (
-            <span className="text-white/90 text-[10px] sm:text-xs">
+            <span className="text-white/90 text-xs sm:text-xs">
               {t('tp_need', 'Need')} <span className="text-emerald-300 font-black"><MotionNumber value={neededRuns} /></span> {t('tp_from', 'from')}{' '}
               <span className="text-white font-black"><MotionNumber value={safeBalls} /></span>{t('tp_b_suffix', 'b')}
               <span className="text-white/50 px-1 font-light">|</span>

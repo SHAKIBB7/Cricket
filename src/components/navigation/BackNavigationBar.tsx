@@ -60,7 +60,7 @@ export const BackNavigationBar = React.memo(function BackNavigationBar({
                 {title}
               </h2>
               {subtitle && (
-                <p className="text-[11px] sm:text-xs text-[var(--muted-foreground)] truncate leading-tight w-full mt-0.5">
+                <p className="text-sm sm:text-xs text-[var(--muted-foreground)] truncate leading-tight w-full mt-0.5">
                   {subtitle}
                 </p>
               )}
@@ -98,7 +98,7 @@ export const BackNavigationBar = React.memo(function BackNavigationBar({
                 {title}
               </h1>
               {subtitle && (
-                <p className="text-[11px] sm:text-xs text-[var(--muted-foreground)] truncate leading-tight mt-0.5">
+                <p className="text-sm sm:text-xs text-[var(--muted-foreground)] truncate leading-tight mt-0.5">
                   {subtitle}
                 </p>
               )}

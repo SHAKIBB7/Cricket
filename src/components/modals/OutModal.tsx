@@ -223,7 +223,7 @@ export function OutModal({
                 </div>
                 <div>
                   <h3 className="font-extrabold text-base tracking-tight text-[var(--foreground)]">{t('record_wicket', 'Record Wicket')}</h3>
-                  <p className="text-[11px] text-[var(--muted-foreground)]">
+                  <p className="text-sm text-[var(--muted-foreground)]">
                     {currentRule.bowlerCredited
                       ? `${t('out_credited_pre', 'Credited to bowler:')} ${cleanPlayerName(bowlerName) || t('out_current_bowler', 'Current Bowler')}`
                       : t('out_field_nonbowler', 'Field / Non-bowler dismissal')}
@@ -313,7 +313,7 @@ export function OutModal({
                     {t('hbe_dismissal_type', 'Dismissal Type')}
                   </label>
                   <span
-                    className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
+                    className={`text-xs font-bold px-2 py-0.5 rounded-md border ${
                       currentRule.bowlerCredited
                         ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
                         : 'bg-slate-500/10 text-[var(--muted-foreground)] border-slate-500/20'
@@ -335,7 +335,7 @@ export function OutModal({
                   disableInternalScroll={true}
                   testId="dismissal-type-dropdown"
                 />
-                <p className="text-[11px] text-[var(--muted-foreground)] leading-tight pt-0.5">
+                <p className="text-sm text-[var(--muted-foreground)] leading-tight pt-0.5">
                   {currentRule.description}
                 </p>
               </div>
@@ -348,7 +348,7 @@ export function OutModal({
                     <label className="font-bold text-xs text-[var(--foreground)]">
                       {t('out_who', 'Who is Out?')} <span className="text-red-500">*</span>
                     </label>
-                    <span className="text-[11px] text-amber-500 font-semibold">{t('out_select_batter', 'Select batter')}</span>
+                    <span className="text-sm text-amber-500 font-semibold">{t('out_select_batter', 'Select batter')}</span>
                   </div>
 
                   <div className="grid grid-cols-2 gap-2">
@@ -361,7 +361,7 @@ export function OutModal({
                           : 'bg-muted/80 text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)] hover:border-red-500/40'
                       }`}
                     >
-                      <span className="text-[10px] uppercase tracking-wider opacity-80 font-bold">{t('striker', 'Striker')}</span>
+                      <span className="text-xs uppercase tracking-wider opacity-80 font-bold">{t('striker', 'Striker')}</span>
                       <span className="font-extrabold truncate max-w-full">
                         {cleanPlayerName(strikerName) || t('striker', 'Striker')}
                       </span>
@@ -376,7 +376,7 @@ export function OutModal({
                           : 'bg-muted/80 text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)] hover:border-red-500/40'
                       }`}
                     >
-                      <span className="text-[10px] uppercase tracking-wider opacity-80 font-bold">{t('non_striker', 'Non-Striker')}</span>
+                      <span className="text-xs uppercase tracking-wider opacity-80 font-bold">{t('non_striker', 'Non-Striker')}</span>
                       <span className="font-extrabold truncate max-w-full">
                         {cleanPlayerName(nonStrikerName) || t('non_striker', 'Non-Striker')}
                       </span>
@@ -384,7 +384,7 @@ export function OutModal({
                   </div>
 
                   {dismissalType === 'Run Out' && !isStrikerOut && (
-                    <p className="text-[11px] text-amber-600 dark:text-amber-400 font-medium flex items-center gap-1 pt-0.5">
+                    <p className="text-sm text-amber-600 dark:text-amber-400 font-medium flex items-center gap-1 pt-0.5">
                       <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
                       {t('out_mankad', "Non-Striker's end run out (covers backing-up / Mankad).")}
                     </p>
@@ -456,7 +456,7 @@ export function OutModal({
                   </label>
                   {availableSquadMembers && availableSquadMembers.length > 0 && (
                     <div className="space-y-1">
-                      <span className="text-[10px] text-[var(--muted-foreground)]">{t('out_select_squad', 'Select from squad:')}</span>
+                      <span className="text-xs text-[var(--muted-foreground)]">{t('out_select_squad', 'Select from squad:')}</span>
                       <div className="flex flex-wrap gap-1.5 p-1.5 bg-muted/40 rounded-xl border border-[var(--border)]">
                         {availableSquadMembers.map((member) => (
                           <button

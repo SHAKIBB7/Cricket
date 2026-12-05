@@ -40,7 +40,7 @@ function CardViewerCount({ matchId }: { matchId: string }) {
   const count = useLiveViewerCount(matchId, { register: false });
   if (count == null || count <= 0) return null;
   return (
-    <span className="flex shrink-0 items-center gap-1 text-[11px] font-bold tabular-nums text-[var(--muted-foreground)]">
+    <span className="flex shrink-0 items-center gap-1 text-sm font-bold tabular-nums text-[var(--muted-foreground)]">
       <Eye className="h-3.5 w-3.5" aria-hidden="true" />
       {count}
     </span>
@@ -142,7 +142,7 @@ export function LiveNowSectionLive() {
           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75" />
           <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-500" />
         </span>
-        <h2 className="text-[13px] font-extrabold uppercase tracking-[0.08em] text-red-600 dark:text-red-400">
+        <h2 className="text-md font-extrabold uppercase tracking-[0.08em] text-red-600 dark:text-red-400">
           {t('live_now', 'Live now')}
         </h2>
         <span className="ml-auto text-xs font-semibold text-[var(--muted-foreground)]">
@@ -161,15 +161,15 @@ export function LiveNowSectionLive() {
             className="block rounded-[20px] border border-[var(--border)] bg-[var(--card)] p-3.5 shadow-[0_6px_18px_rgba(15,23,42,0.05)] transition-transform active:scale-[0.99]"
           >
             <div className="mb-2 flex items-center gap-2">
-              <span className="flex items-center gap-1.5 rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-extrabold tracking-[0.08em] text-white">
-                <span className="h-1.5 w-1.5 rounded-full bg-white" />
+              <span className="flex items-center gap-1.5 rounded-full bg-gold px-2 py-0.5 text-xs font-extrabold tracking-[0.08em] text-gold-foreground">
+                <span className="h-1.5 w-1.5 rounded-full bg-gold-foreground" />
                 LIVE
               </span>
-              <span className="truncate text-[11.5px] font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
+              <span className="truncate text-sm font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
                 {[doc.tournamentName, doc.formatLabel].filter(Boolean).join(' · ')}
               </span>
               {isFollowedMatch(doc) && (
-                <span className="shrink-0 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-extrabold tracking-[0.08em] text-white">
+                <span className="shrink-0 rounded-full bg-emerald-600 px-2 py-0.5 text-xs font-extrabold tracking-[0.08em] text-white">
                   {t('live_following_badge', 'Following')}
                 </span>
               )}
@@ -186,28 +186,28 @@ export function LiveNowSectionLive() {
                 // carry the same team display name.
                 <div key={`${team}-${i}`} className="flex items-baseline gap-2 py-0.5">
                   <span
-                    className={`truncate text-[15px] font-bold ${line.batting ? 'text-[var(--foreground)]' : 'text-slate-600 dark:text-slate-300'}`}
+                    className={`truncate text-xl font-bold ${line.batting ? 'text-[var(--foreground)]' : 'text-slate-600 dark:text-slate-300'}`}
                   >
                     {team}
                   </span>
                   {line.batting && (
-                    <span className="shrink-0 text-[10px] font-extrabold tracking-wide text-emerald-600 dark:text-emerald-400">
+                    <span className="shrink-0 text-xs font-extrabold tracking-wide text-emerald-600 dark:text-emerald-400">
                       ● BAT
                     </span>
                   )}
-                  <span className="ml-auto shrink-0 text-[15px] font-extrabold tabular-nums text-[var(--foreground)]">
+                  <span className="ml-auto shrink-0 text-xl font-extrabold tabular-nums text-[var(--foreground)]">
                     {line.text}
                   </span>
                 </div>
               );
             })}
 
-            <div className="mt-2 rounded-[10px] bg-emerald-50 px-2.5 py-1.5 text-[12.5px] font-bold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+            <div className="mt-2 rounded-[10px] bg-emerald-50 px-2.5 py-1.5 text-md font-bold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
               {doc.statusLine}
             </div>
 
             {(striker || bowler) && (
-              <p className="mt-1.5 truncate px-0.5 text-[11.5px] font-semibold text-[var(--muted-foreground)]">
+              <p className="mt-1.5 truncate px-0.5 text-sm font-semibold text-[var(--muted-foreground)]">
                 {striker && (
                   <>
                     {t('live_batting', 'Batting')}:{' '}

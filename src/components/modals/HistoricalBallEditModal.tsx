@@ -218,7 +218,7 @@ export function HistoricalBallEditModal({
                     type="button"
                     data-testid={`edit-zone-${zone}`}
                     onClick={() => setShotZone(zone)}
-                    className={`py-1.5 px-2 rounded-lg font-bold text-[11px] transition-all active:scale-95 ${
+                    className={`py-1.5 px-2 rounded-lg font-bold text-sm transition-all active:scale-95 ${
                       shotZone === zone
                         ? 'bg-amber-500 text-slate-950 shadow-xs'
                         : 'bg-[var(--muted)] text-[var(--foreground)] hover:bg-[var(--border)]'
@@ -244,7 +244,7 @@ export function HistoricalBallEditModal({
                 <span>{t('hbe_wicket_delivery', 'Wicket on this delivery')}</span>
               </label>
               {isWicket && (
-                <span className="text-[11px] font-bold text-red-500 uppercase tracking-wider">
+                <span className="text-sm font-bold text-red-500 uppercase tracking-wider">
                   {t('hbe_out', 'OUT')}
                 </span>
               )}

@@ -3,6 +3,7 @@ import { Bowler } from '@/domain/cricket/types';
 import { economyRate, cleanPlayerName } from '@/domain/cricket/formatters';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useLanguage } from '@/context/LanguageContext';
+import { HOVER_TINTS } from '@/lib/theme/palette-constants';
 
 interface ActiveBowlerTableProps {
   bowler?: Bowler | null;
@@ -88,7 +89,7 @@ export const ActiveBowlerTable = React.memo(function ActiveBowlerTable({
                     onSelectBowler(bowler);
                   }
                 }}
-                whileHover={{ scale: 1.01, backgroundColor: 'rgba(59, 130, 246, 0.15)' }}
+                whileHover={{ scale: 1.01, backgroundColor: HOVER_TINTS.blue }}
                 whileTap={{ scale: 0.98 }}
                 className="cursor-pointer bg-blue-500/[0.04] dark:bg-blue-500/[0.08] transition-colors group"
                 title={t('awt_view_bowler_title', 'Click to view full bowler profile & spell stats')}
@@ -103,7 +104,7 @@ export const ActiveBowlerTable = React.memo(function ActiveBowlerTable({
                     </span>
                     {maxOversLimit !== undefined && maxOversLimit > 0 && (
                       <span
-                        className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full uppercase tracking-wider shrink-0 leading-none ${
+                        className={`text-xs font-bold px-1.5 py-0.5 rounded-full uppercase tracking-wider shrink-0 leading-none ${
                           isQuotaReached
                             ? 'bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/30'
                             : 'bg-blue-500/10 text-blue-600 dark:text-blue-400'

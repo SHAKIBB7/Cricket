@@ -30,7 +30,7 @@ describe('Liquid Glass Bottom Navigation Motion & Swipe Verification Suite', () 
 
       // Home active state
       expect(html).toContain('aria-current="page"');
-      expect(html).toContain('text-[#059669]');
+      expect(html).toContain('text-brand-600');
     });
 
     it('positions the floating navbar lower closer to viewport bottom with safe-area protection', () => {
@@ -66,7 +66,7 @@ describe('Liquid Glass Bottom Navigation Motion & Swipe Verification Suite', () 
       expect(html).toContain('will-change-transform');
 
       // The emerald bar is nested inside the sliding track
-      expect(html).toContain('h-[3px] w-5 sm:w-6 rounded-full bg-[#10b981] shadow-xs opacity-100 scale-100');
+      expect(html).toContain('h-[3px] w-5 sm:w-6 rounded-full bg-brand-500 shadow-xs opacity-100 scale-100');
 
       // Individual link items do not have jarring opaque background jumps
       expect(html).toContain('bg-transparent hover:bg-white/30');

@@ -41,19 +41,19 @@ export function ScorerIdRow({ uid }: { uid: string }) {
         <span className="text-xs font-extrabold text-[var(--foreground)]">
           {t('profile_scorer_id', 'My Scorer ID')}
         </span>
-        <span className="ml-auto min-w-0 truncate text-[11px] font-mono text-[var(--muted-foreground)]">
+        <span className="ml-auto min-w-0 truncate text-sm font-mono text-[var(--muted-foreground)]">
           {truncateUid(uid)}
         </span>
         <button
           type="button"
           onClick={handleCopy}
-          className="shrink-0 inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+          className="shrink-0 inline-flex items-center gap-1 text-sm font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
         >
           {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
           <span>{copied ? t('copied', 'Copied!') : t('share_copy_id', 'Copy ID')}</span>
         </button>
       </div>
-      <p className="mt-1 text-[11px] font-medium leading-snug text-[var(--muted-foreground)]">
+      <p className="mt-1 text-sm font-medium leading-snug text-[var(--muted-foreground)]">
         {t(
           'profile_scorer_id_help',
           'Share this ID with a match owner so they can add you as a scorer',

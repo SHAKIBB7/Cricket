@@ -22,10 +22,10 @@ import { UnifiedSheet } from '@/components/overlay/UnifiedSheet';
 function StepRow({ n, children }: { n: number; children: React.ReactNode }) {
   return (
     <li className="flex items-start gap-3">
-      <span className="w-6 h-6 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-[12px] font-bold flex items-center justify-center shrink-0">
+      <span className="w-6 h-6 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-base font-bold flex items-center justify-center shrink-0">
         {n}
       </span>
-      <span className="text-[13px] leading-relaxed text-[var(--foreground)]">{children}</span>
+      <span className="text-md leading-relaxed text-[var(--foreground)]">{children}</span>
     </li>
   );
 }

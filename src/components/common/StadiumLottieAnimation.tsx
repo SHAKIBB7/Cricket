@@ -3,8 +3,9 @@
 import React, { useEffect, useRef, useMemo } from 'react';
 import { useLanguage } from '@/context/LanguageContext';
 import type { AnimationItem } from 'lottie-web';
+import { BROADCAST_GREEN } from '@/lib/theme/palette-constants';
 export interface StadiumLottieAnimationProps {
-  /** Accent color to tint the stadium shapes (defaults to Stadium Green #34C759) */
+  /** Accent color to tint the stadium shapes (defaults to BROADCAST_GREEN) */
   accentColor?: string;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'hero' | 'tile';
   className?: string;
@@ -31,7 +32,7 @@ function parseHexToRgb(hexColor: string): [number, number, number] {
     hex = hex.split('').map((c) => c + c).join('');
   }
   const num = parseInt(hex, 16);
-  if (isNaN(num)) return [0.204, 0.78, 0.349]; // default #34C759
+  if (isNaN(num)) return [0.204, 0.78, 0.349]; // default BROADCAST_GREEN
   return [
     ((num >> 16) & 255) / 255,
     ((num >> 8) & 255) / 255,
@@ -107,7 +108,7 @@ const SIZE_MAP = {
  */
 export const StadiumLottieAnimation = React.memo(
   function StadiumLottieAnimation({
-    accentColor = '#34C759',
+    accentColor = BROADCAST_GREEN,
     size = 'md',
     className = '',
     loop = true,

@@ -188,12 +188,12 @@ describe('tournament details page — hold wiring (source pins)', () => {
     expect(src).toContain('grid gap-1.5 grid-cols-[1fr_1fr_64px] w-full');
     // Matchday Navy reskin (TAIMUR picked style (1), 2026-11-11):
     // solid navy hero, gold meta + tab underline, navy card strip.
-    expect(src).toContain('bg-[#181868]');
-    expect(src).toContain('text-[#e8b850]');
+    expect(src).toContain('bg-tourney-navy');
+    expect(src).toContain('text-tourney-gold');
     // Refined Hero + docked tab window (TAIMUR, 2026-11-11):
     // segmented pills in a card docked under the hero.
-    expect(src).toContain("? 'bg-[#181868] text-white ring-1 ring-[#e8b850]/70 shadow-elev1'");
-    expect(src).toContain('border-t-[#e8b850]');
+    expect(src).toContain("? 'bg-tourney-navy text-white ring-1 ring-tourney-gold/70 shadow-elev1'");
+    expect(src).toContain('border-t-tourney-gold');
     expect(src).not.toContain('from-amber-950');
     // Completed fixtures trade the Score Match CTA for a status.
     expect(src).toContain('tournaments_id_match_completed');
@@ -201,7 +201,7 @@ describe('tournament details page — hold wiring (source pins)', () => {
     // Schedule & Bracket joins the same navy/gold family.
     expect(src).toContain('Generate Knockout Bracket (Top 4)');
     expect(src).toContain('Knockout Bracket');
-    expect(src).toContain('bg-[#e8b850] px-4 py-1.5 flex items-center gap-1.5');
+    expect(src).toContain('bg-tourney-gold px-4 py-1.5 flex items-center gap-1.5');
     // Cap leaderboards: rich cap bands + rank badges (international style).
     expect(src).toContain('from-orange-600 to-amber-500');
     expect(src).toContain('from-purple-700 to-violet-500');
