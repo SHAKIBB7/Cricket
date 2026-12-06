@@ -9,7 +9,7 @@
  *    as U1's center/score pins).
  *  - #17 touch targets: OverBallButton's effective target stays
  *    ≥44px — since 2026-12-06 (TAIMUR) the mobile VISUAL disc is
- *    20px (h-[20px] + w-[20px] / min-w-[20px], 12px label) and the
+ *    24px (h-[24px] + w-[24px] / min-w-[24px], 12px label) and the
  *    44px target is delivered by the ::before hit-area expansion
  *    (before:min-w-[44px] / before:min-h-[44px]); both are pinned
  *    in static markup below. The score-header theme chip pin
@@ -172,22 +172,22 @@ describe('Wave U2 #19 — wide live viewer (source pins)', () => {
   });
 });
 
-describe('Wave U2 #17 — OverBallButton targets (20px disc, ≥44px hit area)', () => {
-  it('renders single-char balls as a 20px disc with a 12px label and a ≥44px hit area', () => {
+describe('Wave U2 #17 — OverBallButton targets (24px disc, ≥44px hit area)', () => {
+  it('renders single-char balls as a 24px disc with a 12px label and a ≥44px hit area', () => {
     const html = renderToStaticMarkup(<OverBallButton ball="1" idx={0} onEdit={() => {}} />);
-    expect(html).toContain('h-[20px]');
-    expect(html).toContain('w-[20px]');
+    expect(html).toContain('h-[24px]');
+    expect(html).toContain('w-[24px]');
     expect(html).toContain('text-[12px]');
     // The effective long-press target stays ≥44px even though the
-    // visual disc is 20px (TAIMUR, 2026-12-06).
+    // visual disc is 24px (TAIMUR, 2026-12-06).
     expect(html).toContain('before:min-w-[44px]');
     expect(html).toContain('before:min-h-[44px]');
   });
 
-  it('renders multi-char balls as a 20px-min disc with a 12px label and a ≥44px hit area', () => {
+  it('renders multi-char balls as a 24px-min disc with a 12px label and a ≥44px hit area', () => {
     const html = renderToStaticMarkup(<OverBallButton ball="1Wd" idx={0} onEdit={() => {}} />);
-    expect(html).toContain('h-[20px]');
-    expect(html).toContain('min-w-[20px]');
+    expect(html).toContain('h-[24px]');
+    expect(html).toContain('min-w-[24px]');
     expect(html).toContain('text-[12px]');
     expect(html).toContain('before:min-w-[44px]');
     expect(html).toContain('before:min-h-[44px]');

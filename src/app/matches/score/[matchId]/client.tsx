@@ -180,7 +180,7 @@ const OverBallButton = React.memo(React.forwardRef<HTMLButtonElement, OverBallBu
       : 'bg-emerald-600 text-white border-emerald-500 shadow-emerald-600/20';
 
     // TAIMUR spec (2026-12-06): on MOBILE the VISUAL disc is
-    // 20px (h-[20px] / w-[20px] / min-w-[20px]) with a 12px
+    // 24px (h-[24px] / w-[24px] / min-w-[24px]) with a 12px
     // label — the Wave U2 44px disc dwarfed its label. Mirrors
     // the shared components/scoring/OverBallButton sizing. The
     // effective touch / long-press target stays ≥44px via the
@@ -193,10 +193,10 @@ const OverBallButton = React.memo(React.forwardRef<HTMLButtonElement, OverBallBu
             ? 'min-w-11 px-2.5 text-xs'
             : 'w-11 aspect-square text-sm'
         }`
-      : `h-[20px] ${
+      : `h-[24px] ${
           isMultiChar
-            ? 'min-w-[20px] px-2 text-[12px]'
-            : 'w-[20px] aspect-square text-[12px]'
+            ? 'min-w-[24px] px-2 text-[12px]'
+            : 'w-[24px] aspect-square text-[12px]'
         }`;
 
     const titleText = isDesktop
@@ -2256,7 +2256,7 @@ export default function LiveScoringPage() {
                   <span className="font-black num-font text-emerald-300 text-xs sm:text-sm leading-none [font-variant-numeric:tabular-nums]">
                     {remainingBalls}
                   </span>
-                  <span className="text-[8px] font-bold tracking-widest text-emerald-200/90 uppercase leading-none mt-0.5">
+                  <span className="text-[12px] font-bold tracking-wider whitespace-nowrap text-emerald-200/90 uppercase leading-none mt-0.5">
                     {t('score_balls_left', 'Balls Left')}
                   </span>
                 </div>
@@ -2347,7 +2347,7 @@ export default function LiveScoringPage() {
             )}
           </div>
 
-          <div className="flex items-center shrink-0 gap-2">
+          <div className="flex items-center shrink-0 gap-1">
             <button
               type="button"
               onClick={handleUndo}

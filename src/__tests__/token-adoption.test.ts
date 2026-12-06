@@ -133,7 +133,7 @@ describe('token adoption in app pages (Phase 18 Batch 2)', () => {
  *   on the mobile scoring surface, 2026-12-06 (xs ≈10px is too
  *   small and sm ≈14px too big there, and TAIMUR asked for
  *   exactly 12px): the This Over header (title + Undo/Swap
- *   labels) and the ball chips — 12px font in a 20px disc
+ *   labels) and the ball chips — 12px font in a 24px disc
  *   (TAIMUR, 2026-12-06 — the 44px disc dwarfed the label; a
  *   same-day 8px text trial was reverted in favour of shrinking
  *   the disc instead). The sanctioned 12px uses and the
@@ -175,7 +175,7 @@ describe('adoption pass: arbitrary sizes and colour literals stay out', () => {
     'app/live/[matchId]/opengraph-image.tsx',
   ]);
   const EXEMPT_PREFIXES = ['features/scoring/pdf/', 'features/scoring/share/'];
-  const FONT_ALLOWLIST = new Set(['8px', '8.5px', '12px', '17px', '20px', '23px', '24px', '26px', '31px', '88px']);
+  const FONT_ALLOWLIST = new Set(['8.5px', '12px', '17px', '20px', '23px', '24px', '26px', '31px', '88px']);
   const RADIUS_ALLOWLIST = new Set(['10px', '14px', '18px', '20px', '22px', '26px', '28px', '30px', '32px']);
   const NEUTRAL_HEXES = new Set(['#fff', '#ffffff', '#000', '#000000']);
   const KEEP_CHANNELS = new Set(['255,255,255', '0,0,0', '15,23,42']);
@@ -244,7 +244,7 @@ describe('adoption pass: arbitrary sizes and colour literals stay out', () => {
   it('12px is used only by the This Over header + ball chips (TAIMUR spec, 2026-12-06)', () => {
     // The 12px allowlist entry exists solely for the This Over
     // section on the mobile scoring surface: the header (title +
-    // Undo/Swap labels) and the ball chips — 12px font in a 20px
+    // Undo/Swap labels) and the ball chips — 12px font in a 24px
     // disc (TAIMUR, 2026-12-06: the 44px disc dwarfed the label,
     // so the disc shrank, not the font; a same-day 8px text trial
     // was reverted). Any other file reaching for text-[12px]
@@ -252,35 +252,38 @@ describe('adoption pass: arbitrary sizes and colour literals stay out', () => {
     const offenders: string[] = [];
     let clientUses = 0;
     let chipUses = 0;
+    let heroUses = 0;
     for (const { rel, full } of files) {
       const src = fs.readFileSync(full, 'utf8');
       const count = (src.match(/text-\[12px\]/g) ?? []).length;
       if (rel === 'app/matches/score/[matchId]/client.tsx') clientUses = count;
       else if (rel === 'components/scoring/OverBallButton.tsx') chipUses = count;
+      else if (rel === 'components/scoring/IntegratedScoreboard.tsx') heroUses = count;
       else if (count > 0) offenders.push(`${rel}: ${count}x text-[12px]`);
     }
     expect(offenders).toEqual([]);
     // Score client: 3 header uses (title + Undo + Swap) + 2 chip
     // classes in its local OverBallButton mirror (the copy
-    // production renders) = exactly 5. Shared OverBallButton:
-    // its 2 mobile chip classes = exactly 2.
-    expect(clientUses).toBe(5);
+    // production renders) + 1 hero BALLS LEFT label (raised from
+    // 8px to the 12px standard at TAIMUR's order, 2026-12-06)
+    // = exactly 6. Shared OverBallButton: its 2 mobile chip
+    // classes = exactly 2. IntegratedScoreboard: its hero BALLS
+    // LEFT label = exactly 1.
+    expect(clientUses).toBe(6);
     expect(chipUses).toBe(2);
+    expect(heroUses).toBe(1);
   });
 
   it('8px stays confined to the scoreboard micro-labels (TAIMUR, 2026-12-06)', () => {
-    // The 8px allowlist entry covers exactly one documented use:
-    // the scoreboard micro-labels — one span each in the score
-    // client and in IntegratedScoreboard (pre-existing). The
-    // ball chips briefly carried 8px text as a TAIMUR experiment
-    // on 2026-12-06; that was reverted the same day — the chips
-    // are 12px in a 20px disc (see the pin above) and must NOT
-    // reappear here. Any other file reaching for text-[8px]
-    // must use the type scale instead.
-    const EXPECTED: Record<string, number> = {
-      'app/matches/score/[matchId]/client.tsx': 1,
-      'components/scoring/IntegratedScoreboard.tsx': 1,
-    };
+    // text-[8px] is now banned everywhere: its last sanctioned
+    // use — the two scoreboard BALLS LEFT micro-labels (score
+    // client + IntegratedScoreboard) — was raised to the 12px
+    // standard at TAIMUR's order on 2026-12-06 (8px sits below
+    // every platform's minimum readable size). The ball chips
+    // also briefly carried 8px text as a TAIMUR experiment that
+    // day; that was reverted the same day. Any file reaching for
+    // text-[8px] must use the type scale instead.
+    const EXPECTED: Record<string, number> = {};
     const seen: Record<string, number> = {};
     const offenders: string[] = [];
     for (const { rel, full } of files) {
