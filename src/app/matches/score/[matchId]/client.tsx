@@ -153,7 +153,7 @@ const OverBallButton = React.memo(React.forwardRef<HTMLButtonElement, OverBallBu
     ref
   ) {
     const { handlers, isPressing } = useLongPress(() => onEdit(idx), {
-      threshold: 1000,
+      threshold: 500,
       moveThreshold: 10,
       hapticFeedback: true,
       hapticPattern: 50,

@@ -4,7 +4,7 @@ import React, { useRef, useState, useCallback, useEffect } from 'react';
 import { triggerHapticFeedback } from '@/lib/haptics';
 
 export interface UseLongPressOptions {
-  /** Duration in milliseconds required to trigger long press (default: 1000) */
+  /** Duration in milliseconds required to trigger long press (default: 500) */
   threshold?: number;
   /** Maximum pointer movement in pixels allowed before cancelling (default: 10) */
   moveThreshold?: number;
@@ -42,7 +42,7 @@ export interface UseLongPressReturn {
 
 /**
  * Custom hook for cross-platform long press detection with haptic feedback.
- * Distinguishes single taps from sustained holds (default: 1000ms), cancels on pointer
+ * Distinguishes single taps from sustained holds (default: 500ms), cancels on pointer
  * movement or scroll, suppresses duplicate events and context menus, and safely triggers
  * device haptic feedback.
  */
@@ -51,7 +51,7 @@ export function useLongPress(
   options: UseLongPressOptions = {}
 ): UseLongPressReturn {
   const {
-    threshold = 1000,
+    threshold = 500,
     moveThreshold = 10,
     hapticFeedback = true,
     hapticPattern = 50,
@@ -163,7 +163,7 @@ export function useLongPress(
         return;
       }
 
-      // If timer is still running before threshold, user released early (< 1000ms)
+      // If timer is still running before threshold, user released early (< 500ms)
       if (timerRef.current !== null && !isTriggeredRef.current) {
         cancelPress();
       } else {

@@ -498,4 +498,48 @@ describe('Long Press to Edit with Haptic Feedback Suite', () => {
       expect(engine.currentInnings.thisOverLog).toEqual(['6', '4', '1']);
     });
   });
+
+  describe('Production threshold = the 500ms platform standard (TAIMUR, 2026-12-06)', () => {
+    // Android's ViewConfiguration long-press timeout and iOS's
+    // UILongPressGestureRecognizer default are both 500ms. The chips
+    // previously required a 1000ms hold — double the standard.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const fs = require('fs') as typeof import('fs');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const path = require('path') as typeof import('path');
+    const read = (rel: string) =>
+      fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
+
+    it('both OverBallButton copies use threshold: 500', () => {
+      for (const rel of [
+        'src/app/matches/score/[matchId]/client.tsx',
+        'src/components/scoring/OverBallButton.tsx',
+      ]) {
+        const src = read(rel);
+        expect(src).toContain('threshold: 500,');
+        expect(src).not.toContain('threshold: 1000,');
+      }
+    });
+
+    it('the useLongPress default threshold is 500', () => {
+      const src = read('src/hooks/useLongPress.ts');
+      expect(src).toContain('threshold = 500,');
+      expect(src).not.toContain('threshold = 1000');
+    });
+
+    it('a 500ms hold with default options triggers the edit action', () => {
+      const onEdit = vi.fn();
+      const { handlers } = renderHook(onEdit, { hapticFeedback: false });
+      handlers.onPointerDown({
+        button: 0,
+        pointerId: 1,
+        clientX: 100,
+        clientY: 100,
+      } as React.PointerEvent);
+      vi.advanceTimersByTime(499);
+      expect(onEdit).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(onEdit).toHaveBeenCalledTimes(1);
+    });
+  });
 });
