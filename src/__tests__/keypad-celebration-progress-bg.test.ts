@@ -56,6 +56,33 @@ describe('A — MatchProgressBar integrated background progress', () => {
   });
 });
 
+describe('C — TargetProgressBar integrated background progress (2nd innings chase)', () => {
+  const src = read('src/components/scoring/TargetProgressBar.tsx');
+
+  it('no longer renders the separate track bar', () => {
+    expect(src).not.toContain('motion-progress-track');
+    expect(src).not.toContain('Progress Track');
+  });
+
+  it('renders the same full-panel background fill layer as the 1st innings', () => {
+    expect(src).toContain('absolute inset-0 overflow-hidden rounded-2xl');
+    expect(src).toContain('animate={{\n            width: `${percentage}%`,');
+    expect(src).toContain('relative z-10 flex items-center justify-between');
+  });
+
+  it('carries the progressbar semantics on the (static) root', () => {
+    expect(src).toContain('role="progressbar"');
+    expect(src).toContain('aria-valuenow={Math.round(percentage)}');
+  });
+
+  it('keeps the chase colour tiers on the background fill', () => {
+    expect(src).toContain('from-blue-500/55');
+    expect(src).toContain('from-teal-500/55');
+    expect(src).toContain('from-emerald-500/55');
+    expect(src).toContain('from-emerald-400/60');
+  });
+});
+
 describe('B — keypad celebration tiers', () => {
   const order = [0, 1, 2, 3, 4, 6];
 
