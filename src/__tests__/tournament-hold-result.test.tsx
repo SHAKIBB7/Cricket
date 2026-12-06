@@ -185,7 +185,7 @@ describe('tournament details page — hold wiring (source pins)', () => {
   });
 
   it('the result grid is constrained to the card width (no Tie overflow)', () => {
-    expect(src).toContain('grid gap-1.5 grid-cols-[1fr_1fr_64px] w-full');
+    expect(src).toContain('grid gap-2 grid-cols-[1fr_1fr_64px] w-full');
     // Matchday Navy reskin (TAIMUR picked style (1), 2026-11-11):
     // solid navy hero, gold meta + tab underline, navy card strip.
     expect(src).toContain('bg-tourney-navy');
@@ -201,7 +201,7 @@ describe('tournament details page — hold wiring (source pins)', () => {
     // Schedule & Bracket joins the same navy/gold family.
     expect(src).toContain('Generate Knockout Bracket (Top 4)');
     expect(src).toContain('Knockout Bracket');
-    expect(src).toContain('bg-tourney-gold px-4 py-1.5 flex items-center gap-1.5');
+    expect(src).toContain('bg-tourney-gold px-4 py-1.5 flex items-center gap-2');
     // Cap leaderboards: rich cap bands + rank badges (international style).
     expect(src).toContain('from-orange-600 to-amber-500');
     expect(src).toContain('from-purple-700 to-violet-500');

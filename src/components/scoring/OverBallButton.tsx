@@ -44,23 +44,26 @@ export function OverBallButton({
     ? 'bg-[var(--muted)] text-[var(--foreground)] border-[var(--border)]'
     : 'bg-[var(--primary)] text-[var(--primary-foreground)] border-emerald-500 shadow-emerald-600/20';
 
-  // Wave U2 (audit #17): every delivery pill is now a full 44px
-  // touch target (h-11 / w-11 / min-w-11) on mobile AND desktop —
-  // the audit measured the old 32–36px circles, which are the
-  // controls a scorer long-presses mid-over, one-handed, outdoors.
-  // The strip scrolls horizontally, so the modest size-up costs
-  // no page overflow at 393px. The ::before hit-area expansion
-  // below stays as belt-and-braces.
+  // Wave U2 (audit #17) set every delivery pill to a full 44px
+  // disc; TAIMUR (2026-12-06) found the 44px disc dwarfed its
+  // label, so on MOBILE the VISUAL disc is now 30px
+  // (h-[30px] / w-[30px] / min-w-[30px]) with the label back at
+  // 12px — colours/borders/shadows (the 3D look) unchanged. The
+  // EFFECTIVE touch / long-press target stays ≥44px via the
+  // ::before hit-area expansion on the button below
+  // (before:-inset-1.5 + before:min-w-[44px] /
+  // before:min-h-[44px]: the pseudo-element is at least 44×44
+  // regardless of the 30px disc). Desktop keeps the 44px discs.
   const sizeClasses = isDesktop
     ? `h-11 ${
         isMultiChar
           ? 'min-w-11 px-2.5 text-xs'
           : 'w-11 aspect-square text-sm'
       }`
-    : `h-11 ${
+    : `h-[30px] ${
         isMultiChar
-          ? 'min-w-11 px-2 text-[8px]'
-          : 'w-11 aspect-square text-[8px]'
+          ? 'min-w-[30px] px-2 text-[12px]'
+          : 'w-[30px] aspect-square text-[12px]'
       }`;
 
   const titleText = isDesktop

@@ -420,9 +420,12 @@ describe('Long Press to Edit with Haptic Feedback Suite', () => {
       );
 
       expect(html).toContain('Wd');
-      // Wave U2 (#17): the multi-char min-width is now the uniform
-      // 44px touch-target minimum (min-w-11), up from 32px.
-      expect(html).toContain('min-w-11');
+      // TAIMUR (2026-12-06): the multi-char VISUAL disc is now
+      // min-w-[30px] (the 44px disc dwarfed its label); the
+      // effective long-press target stays ≥44px via the ::before
+      // hit-area expansion.
+      expect(html).toContain('min-w-[30px]');
+      expect(html).toContain('before:min-w-[44px]');
       expect(html).toContain('bg-amber-500');
     });
 

@@ -144,7 +144,7 @@ export default function JoinMatchPage() {
   const matchName = match ? `${match.teamA} vs ${match.teamB}` : '';
 
   const shell = (children: React.ReactNode) => (
-    <div className="mx-auto flex w-full max-w-md flex-col items-center gap-4 px-4 py-12 text-center">
+    <div className="mx-auto flex w-full max-w-md flex-col items-center gap-4 py-12 text-center">
       <h1 className="sr-only">{t('join_title', 'Scorer Invite')}</h1>
       {children}
     </div>

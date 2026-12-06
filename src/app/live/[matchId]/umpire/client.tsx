@@ -111,7 +111,7 @@ export default function UmpireMatchPage() {
 
   const shell = (children: React.ReactNode) => (
     <div className="min-h-screen bg-gradient-to-b from-brand-925 to-brand-900 text-white">
-      <div className="mx-auto flex min-h-screen w-full max-w-2xl flex-col px-5 py-4">{children}</div>
+      <div className="mx-auto flex min-h-screen w-full max-w-2xl flex-col py-4">{children}</div>
     </div>
   );
 

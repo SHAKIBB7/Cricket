@@ -130,7 +130,7 @@ export default function PlayerProfilePage() {
   const backLink = (
     <Link
       href="/players"
-      className="inline-flex items-center gap-1.5 text-body-sm font-semibold text-[var(--muted-foreground)] hover:text-[var(--foreground)] mb-4"
+      className="inline-flex items-center gap-2 text-body-sm font-semibold text-[var(--muted-foreground)] hover:text-[var(--foreground)] mb-4"
     >
       <ArrowLeft size={16} />
       {t('players_back', 'All players')}
@@ -139,7 +139,7 @@ export default function PlayerProfilePage() {
 
   if (showSkeleton) {
     return (
-      <div className="min-h-screen pb-24 pt-4 px-4 max-w-3xl mx-auto w-full">
+      <div className="min-h-screen pb-24 pt-4 max-w-3xl mx-auto w-full">
         {backLink}
         <PlayerProfileSkeleton />
       </div>
@@ -149,7 +149,7 @@ export default function PlayerProfilePage() {
   if (loading) {
     // Inside the grace window: plain shell, no skeleton flash.
     return (
-      <div className="min-h-screen pb-24 pt-4 px-4 max-w-3xl mx-auto w-full">
+      <div className="min-h-screen pb-24 pt-4 max-w-3xl mx-auto w-full">
         {backLink}
       </div>
     );
@@ -157,7 +157,7 @@ export default function PlayerProfilePage() {
 
   if (notFound || !player) {
     return (
-      <div className="min-h-screen pb-24 pt-4 px-4 max-w-3xl mx-auto w-full">
+      <div className="min-h-screen pb-24 pt-4 max-w-3xl mx-auto w-full">
         {backLink}
         <div className="border border-dashed border-[var(--border)] rounded-2xl text-center py-14 px-6">
           <UserX size={30} className="mx-auto text-[var(--muted-foreground)] mb-3" />
@@ -205,7 +205,7 @@ export default function PlayerProfilePage() {
   const otherNames = player.nameVariants.filter((v) => v !== player.name);
 
   return (
-    <div className="min-h-screen pb-24 pt-4 px-4 max-w-3xl mx-auto w-full">
+    <div className="min-h-screen pb-24 pt-4 max-w-3xl mx-auto w-full">
       {backLink}
 
       <RevealGroup reveal={reveal}>

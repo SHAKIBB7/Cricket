@@ -251,7 +251,7 @@ export default function LiveTournamentHubPage() {
   const hasAnything = liveDocs.length > 0 || tableDoc != null || results.length > 0;
 
   return (
-    <div className="mx-auto w-full max-w-xl px-4 pb-28">
+    <div className="mx-auto w-full max-w-xl pb-28">
       {/* ===== Green header zone (mirrors the broadcast page) ===== */}
       <div
         className="-mx-4 px-4 pb-6 pt-2"

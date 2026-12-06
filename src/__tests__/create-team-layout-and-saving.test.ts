@@ -46,7 +46,7 @@ describe('Bug Fix: Create Team Button Layout & Saving Functionality Suite', () =
     });
 
     it('preserves sticky footer with safe-area padding for Save Team Squad action', () => {
-      expect(teamsPageContent).toContain('border-t border-[var(--border)] bg-[var(--card)] px-4 sm:px-6 py-3.5 shrink-0 pb-safe');
+      expect(teamsPageContent).toContain('border-t border-[var(--border)] bg-[var(--card)] px-4 sm:px-6 py-4 shrink-0 pb-safe');
       expect(teamsPageContent).toContain('Save Team Squad');
     });
 

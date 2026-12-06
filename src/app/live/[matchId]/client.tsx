@@ -97,7 +97,7 @@ function BallTokens({ tokens, padToSix = false }: { tokens: string[]; padToSix?:
   const legal = tokens.filter((tok) => !tok.includes('wd') && !tok.includes('nb')).length;
   const empties = padToSix ? Math.max(0, 6 - legal) : 0;
   return (
-    <span className="flex flex-wrap items-center gap-1.5">
+    <span className="flex flex-wrap items-center gap-2">
       {tokens.map((token, i) => (
         <BallChip key={i} token={token} />
       ))}
@@ -349,7 +349,7 @@ function groupFeedByOver(feed: LiveFeedItem[], overs: LiveOverSummary[]): OverGr
 /** One ball-by-ball row: bold over.ball, circular chip, description. */
 function BallRow({ item }: { item: LiveFeedItem }) {
   return (
-    <div className="flex items-start gap-2.5 border-b border-slate-100 py-2 last:border-none dark:border-white/5">
+    <div className="flex items-start gap-3 border-b border-slate-100 py-2 last:border-none dark:border-white/5">
       <span className="w-[30px] flex-none pt-[3px] text-lg font-extrabold tabular-nums text-[var(--foreground)]">
         {item.overText}
       </span>
@@ -511,7 +511,7 @@ function ChartLegend({ doc }: { doc: LiveMatchDocument }) {
   return (
     <div className="mb-1.5 flex flex-wrap gap-x-4 gap-y-1">
       {series.map((s, si) => (
-        <span key={s.inningsNumber} className="flex items-center gap-1.5 text-sm font-bold text-[var(--foreground)]">
+        <span key={s.inningsNumber} className="flex items-center gap-2 text-sm font-bold text-[var(--foreground)]">
           <span
             className="h-2.5 w-2.5 roundedNone-sm"
             style={{ background: CHART_COLORS[si % CHART_COLORS.length] }}
@@ -611,11 +611,11 @@ function RatesSection({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
     <div className="pt-4">
       <SheetLabel>{t('live_crr_rrr', 'CRR vs RRR')}</SheetLabel>
       <div className="mb-1.5 flex flex-wrap gap-x-4 gap-y-1">
-        <span className="flex items-center gap-1.5 text-sm font-bold text-[var(--foreground)]">
+        <span className="flex items-center gap-2 text-sm font-bold text-[var(--foreground)]">
           <span className="h-2.5 w-2.5 roundedNone-sm bg-brand-600" />
           CRR
         </span>
-        <span className="flex items-center gap-1.5 text-sm font-bold text-[var(--foreground)]">
+        <span className="flex items-center gap-2 text-sm font-bold text-[var(--foreground)]">
           <span className="h-2.5 w-2.5 roundedNone-sm bg-live-amber" />
           RRR
         </span>
@@ -699,7 +699,7 @@ function BatsmanManhattan({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
           ))}
         </div>
       )}
-      <div className="flex flex-wrap gap-1.5 pb-2">
+      <div className="flex flex-wrap gap-2 pb-2">
         {batters.map((b) => (
           <button
             key={keyOf(b)}
@@ -807,7 +807,7 @@ function LiveWagonWheel({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
           ))}
         </div>
       )}
-      <div className="flex flex-wrap gap-1.5 pb-2">
+      <div className="flex flex-wrap gap-2 pb-2">
         {batters.map((b) => (
           <button
             key={keyOf(b)}
@@ -1127,7 +1127,7 @@ export default function LiveMatchPage() {
 
   if (!doc) {
     return (
-      <div className="mx-auto flex min-h-[50vh] w-full max-w-xl flex-col items-center justify-center gap-3 px-4 text-center">
+      <div className="mx-auto flex min-h-[50vh] w-full max-w-xl flex-col items-center justify-center gap-3 text-center">
         <p className="text-base font-extrabold text-[var(--foreground)]">
           {t('live_not_available', 'This live match is not available')}
         </p>
@@ -1461,7 +1461,7 @@ export default function LiveMatchPage() {
                 {curInn.keyMoments.map((moment, i) => (
                   <div
                     key={`${moment.overText}-${i}`}
-                    className="flex items-start gap-2.5 border-b border-slate-100 py-2 last:border-none dark:border-white/5"
+                    className="flex items-start gap-3 border-b border-slate-100 py-2 last:border-none dark:border-white/5"
                   >
                     <span className="w-[30px] flex-none pt-[3px] text-lg font-extrabold tabular-nums text-[var(--foreground)]">
                       {moment.overText}
@@ -1497,7 +1497,7 @@ export default function LiveMatchPage() {
             {doc.innings.length > 0 && (
               <>
                 {/* Innings pills */}
-                <div className="flex gap-2.5 pb-1 pt-2.5">
+                <div className="flex gap-3 pb-1 pt-2.5">
                   {doc.innings.map((inn, i) => (
                     <button
                       key={inn.inningsNumber}
@@ -1837,14 +1837,14 @@ export default function LiveMatchPage() {
         );
 
   return (
-    <div className="mx-auto w-full max-w-xl px-4 pb-28 lg:max-w-6xl">
+    <div className="mx-auto w-full max-w-xl pb-28 lg:max-w-6xl">
       {/* ===== Green header zone ===== */}
       <div
         className="-mx-4 px-4 pb-6 pt-2"
         style={{ background: 'linear-gradient(180deg, var(--brand-925) 0%, var(--brand-900) 100%)' }}
       >
         {/* App bar */}
-        <div className="flex items-center gap-2.5 py-1.5">
+        <div className="flex items-center gap-3 py-1.5">
           <Link
             href="/"
             aria-label={t('live_back_home', 'Back to home')}
@@ -1865,7 +1865,7 @@ export default function LiveMatchPage() {
             </span>
           )}
           {isLive ? (
-            <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-gold px-2.5 py-1 text-xs font-extrabold tracking-[0.08em] text-gold-foreground">
+            <span className="flex shrink-0 items-center gap-2 rounded-full bg-gold px-2.5 py-1 text-xs font-extrabold tracking-[0.08em] text-gold-foreground">
               <span className="relative flex h-1.5 w-1.5">
                 <span className="absolute h-full w-full animate-ping rounded-full bg-gold-foreground opacity-75" />
                 <span className="relative h-1.5 w-1.5 rounded-full bg-gold-foreground" />

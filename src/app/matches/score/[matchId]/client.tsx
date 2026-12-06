@@ -178,20 +178,24 @@ const OverBallButton = React.memo(React.forwardRef<HTMLButtonElement, OverBallBu
       ? 'bg-[var(--muted)] text-[var(--foreground)] border-[var(--border)]'
       : 'bg-emerald-600 text-white border-emerald-500 shadow-emerald-600/20';
 
-    // Wave U2 (audit #17): 44px touch targets (h-11 / w-11 /
-    // min-w-11) on both viewports — mirrors the shared
-    // components/scoring/OverBallButton sizing; the over strip
-    // scrolls horizontally, so 393px layout is unaffected.
+    // TAIMUR spec (2026-12-06): on MOBILE the VISUAL disc is
+    // 30px (h-[30px] / w-[30px] / min-w-[30px]) with a 12px
+    // label — the Wave U2 44px disc dwarfed its label. Mirrors
+    // the shared components/scoring/OverBallButton sizing. The
+    // effective touch / long-press target stays ≥44px via the
+    // ::before hit-area expansion in the className below
+    // (before:min-w-[44px] / before:min-h-[44px]). Desktop
+    // keeps the full 44px discs (h-11 / w-11 / min-w-11).
     const sizeClasses = isDesktop
       ? `h-11 ${
           isMultiChar
             ? 'min-w-11 px-2.5 text-xs'
             : 'w-11 aspect-square text-sm'
         }`
-      : `h-11 ${
+      : `h-[30px] ${
           isMultiChar
-            ? 'min-w-11 px-2 text-[8px]'
-            : 'w-11 aspect-square text-[8px]'
+            ? 'min-w-[30px] px-2 text-[12px]'
+            : 'w-[30px] aspect-square text-[12px]'
         }`;
 
     const titleText = isDesktop
@@ -2027,7 +2031,7 @@ export default function LiveScoringPage() {
       {liveOn && liveHealth?.state === 'failing' && (
         <div
           role="alert"
-          className="mx-4 mt-3 flex items-center gap-2.5 rounded-xl border border-red-500/40 bg-red-500/10 px-3.5 py-2.5"
+          className="mx-4 mt-3 flex items-center gap-3 rounded-xl border border-red-500/40 bg-red-500/10 px-3.5 py-2.5"
         >
           <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-red-500" aria-hidden="true" />
           <p className="min-w-0 flex-1 text-xs font-bold leading-snug text-red-600 dark:text-red-400">
@@ -2065,7 +2069,7 @@ export default function LiveScoringPage() {
       <div className="flex flex-col select-none overflow-y-auto min-h-[calc(100dvh-4.31rem)] gap-2 pb-2 pt-2 px-screen-x w-full max-w-full overflow-x-hidden">
         {/* 1. TOP COMPACT SCOREBOARD BANNER (EXACT REFERENCE DESIGN RECREATION) */}
         <div
-          className="shadow-[0_16px_36px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.12)] relative overflow-hidden shrink-0 transition-[opacity,transform] duration-300 rounded-[26px] sm:rounded-[28px] border border-emerald-500/25 p-2.5 sm:p-4 text-white"
+          className="shadow-[0_16px_36px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.12)] relative overflow-hidden shrink-0 transition-[opacity,transform] duration-300 rounded-[26px] sm:rounded-[28px] border border-emerald-500/25 p-3 sm:p-4 text-white"
           style={{
             background: `linear-gradient(135deg, ${selectedTheme.deep} 0%, ${selectedTheme.primary} 60%, ${selectedTheme.secondary} 100%)`,
           }}
@@ -2090,7 +2094,7 @@ export default function LiveScoringPage() {
             <div className="flex flex-col items-start min-w-0 pr-1 space-y-1 text-left">
               {/* Badges: Super Over or Free Hit if active */}
               {(engine.advancedSettings?.isSuperOver || inn.isFreeHit) && (
-                <div className="flex items-center gap-1.5 flex-wrap pb-0.5">
+                <div className="flex items-center gap-2 flex-wrap pb-0.5">
                   {engine.advancedSettings?.isSuperOver && (
                     <span className="bg-purple-600 text-white font-black text-xs px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0 animate-pulse shadow-xs">
                       {t('score_super_over_badge', '⚡ Super Over')}
@@ -2114,7 +2118,7 @@ export default function LiveScoringPage() {
                   />
                 </div>
                 <div className="flex flex-col justify-center min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 min-w-0">
+                  <div className="flex items-center gap-2 min-w-0">
                     <span className="text-team-name font-black tracking-tight text-white uppercase leading-tight truncate drop-shadow-xs text-base sm:text-xl">
                       {inn.team || engine.teamA || 'HUNGRY XL'}
                     </span>
@@ -2134,7 +2138,7 @@ export default function LiveScoringPage() {
               {engine.currentInningsNumber === 2 && engine.targetScore > 0 ? (
                 /* 2nd Innings (Chase): [ TARGET 120 | CRR 7.20 ] (RRR preserved) */
                 <div className="flex flex-col items-start gap-1 pt-0.5">
-                  <div className="inline-flex items-center flex-wrap rounded-full bg-black/35 border border-emerald-500/25 px-3 py-1 self-start select-none gap-x-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+                  <div className="inline-flex items-center flex-wrap rounded-full bg-black/35 border border-emerald-500/25 px-3 py-1 self-start select-none gap-x-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
                     <span className="text-xs sm:text-sm font-bold uppercase tracking-wider text-emerald-200/80">
                       {isDlsApplied ? 'DLS TARGET' : 'TARGET'}
                     </span>
@@ -2153,7 +2157,7 @@ export default function LiveScoringPage() {
                   {/* Dedicated TOTAL OVERS Display Directly Below TARGET */}
                   <div
                     data-testid="total-overs-display"
-                    className="inline-flex items-center rounded-full bg-black/25 border border-emerald-500/20 px-2.5 py-0.5 select-none gap-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]"
+                    className="inline-flex items-center rounded-full bg-black/25 border border-emerald-500/20 px-2.5 py-0.5 select-none gap-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]"
                     title={`Total Scheduled Match Overs: ${Math.max(1, Number(engine.totalOvers) || Number(engine.advancedSettings?.originalTotalOvers) || 20)}`}
                   >
                     <span className="text-xs sm:text-xs font-bold uppercase tracking-wider text-emerald-200/80">
@@ -2282,7 +2286,7 @@ export default function LiveScoringPage() {
         </div>
 
         {/* 2. CREASE BATTERS & BOWLER PANEL */}
-        <div className="bg-[var(--card)] border border-[var(--border)] shadow-elev1 shrink-0 p-1.5 sm:p-2.5 rounded-card space-y-1">
+        <div className="bg-[var(--card)] border border-[var(--border)] shadow-elev1 shrink-0 p-3 sm:p-3 rounded-card space-y-1">
           {/* Active Batsmen Table */}
           <ActiveBatsmenTable
             striker={striker}
@@ -2313,18 +2317,18 @@ export default function LiveScoringPage() {
             row rather than pushing legal balls off-screen. The
             auto-slide hook stays attached but no-ops: a wrapping
             strip never overflows horizontally. */}
-        <div className="bg-[var(--card)] border border-[var(--border)] flex flex-col shrink-0 rounded-xl gap-1.5 min-w-0 px-3 py-2 sm:px-3.5 sm:py-2.5 shadow-elev1">
+        <div className="bg-[var(--card)] border border-[var(--border)] flex flex-col shrink-0 rounded-xl gap-2 min-w-0 px-3 py-2 sm:px-3.5 sm:py-2.5 shadow-elev1">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center shrink-0 text-[var(--foreground)]">
               <span className="text-[12px] sm:text-base font-bold tracking-tight select-none">{t('score_over', 'Over')}</span>
             </div>
 
-            <div className="flex items-center shrink-0 gap-1.5">
+            <div className="flex items-center shrink-0 gap-2">
               <button
                 type="button"
                 onClick={handleUndo}
                 disabled={scoringLocked}
-                className="btn-secondary !py-1.5 sm:!py-2 !px-2.5 sm:!px-3 text-[12px] sm:text-sm font-semibold gap-1 sm:gap-1.5 hover:!border-amber-500/40 text-amber-500 active:scale-95 transition-all disabled:opacity-40"
+                className="btn-secondary !py-1.5 sm:!py-2 !px-2.5 sm:!px-3 text-[12px] sm:text-sm font-semibold gap-1 sm:gap-2 hover:!border-amber-500/40 text-amber-500 active:scale-95 transition-all disabled:opacity-40"
                 title={t('score_undo_title', 'Undo last delivery')}
               >
                 <RotateCcw className="w-3 h-3 sm:w-4 sm:h-4 text-amber-500" />
@@ -2334,7 +2338,7 @@ export default function LiveScoringPage() {
                 type="button"
                 onClick={handleSwapStrike}
                 disabled={scoringLocked}
-                className="btn-secondary !py-1.5 sm:!py-2 !px-2.5 sm:!px-3 text-[12px] sm:text-sm font-semibold gap-1 sm:gap-1.5 hover:!border-emerald-500/40 text-emerald-600 dark:text-emerald-400 active:scale-95 transition-all disabled:opacity-40"
+                className="btn-secondary !py-1.5 sm:!py-2 !px-2.5 sm:!px-3 text-[12px] sm:text-sm font-semibold gap-1 sm:gap-2 hover:!border-emerald-500/40 text-emerald-600 dark:text-emerald-400 active:scale-95 transition-all disabled:opacity-40"
                 title={t('score_swap_title', 'Swap Strike')}
               >
                 <ArrowRightLeft className="w-3 h-3 sm:w-4 sm:h-4 text-emerald-600 dark:text-emerald-400" />
@@ -2346,7 +2350,7 @@ export default function LiveScoringPage() {
           <div
             ref={mobileOverScrollRef}
             data-testid="mobile-over-scroll-container"
-            className="flex flex-wrap items-center gap-1.5 sm:gap-2 py-0.5 justify-start sm:justify-center"
+            className="flex flex-wrap items-center gap-2 sm:gap-2 py-0.5 justify-start sm:justify-center"
           >
             {inn.thisOverLog.length === 0 ? (
               <span className="italic truncate text-[var(--muted-foreground)] text-xs sm:text-md px-1 select-none">
@@ -2386,7 +2390,7 @@ export default function LiveScoringPage() {
         </ToastNotification>
 
         {/* 4. DELIVERY MODIFIERS STRIP (Directly above Run Buttons, NO EMPTY SPACE) */}
-        <div className="grid shrink-0 grid-cols-5 gap-1.5">
+        <div className="grid shrink-0 grid-cols-5 gap-2">
           {[
             { id: 'wide', label: language === 'bn' ? t('wide') : 'Wide' },
             { id: 'no_ball', label: language === 'bn' ? t('no_ball') : 'No Ball' },
@@ -2455,7 +2459,7 @@ export default function LiveScoringPage() {
             <button
               type="button"
               onClick={() => setShowRetireModal(true)}
-              className="btn-secondary !text-red-500 hover:!border-red-500/40 !py-2 !rounded-xl text-xs gap-1.5"
+              className="btn-secondary !text-red-500 hover:!border-red-500/40 !py-2 !rounded-xl text-xs gap-2"
               title={language === 'bn' ? t('retire') : 'Retire Player'}
             >
               <UserX className="w-3.5 h-3.5 text-red-500" />
@@ -2465,7 +2469,7 @@ export default function LiveScoringPage() {
             <button
               type="button"
               onClick={() => setShowPenaltyModal(true)}
-              className="btn-secondary !text-purple-500 hover:!border-purple-500/40 !py-2 !rounded-xl text-xs gap-1.5"
+              className="btn-secondary !text-purple-500 hover:!border-purple-500/40 !py-2 !rounded-xl text-xs gap-2"
               title={language === 'bn' ? t('penalty') : 'Award Penalty'}
             >
               <Flag className="w-3.5 h-3.5 text-purple-500" />
@@ -2478,7 +2482,7 @@ export default function LiveScoringPage() {
                 onClick={handleDownloadPdf}
                 disabled={isExportingPdf}
                 aria-busy={isExportingPdf}
-                className="btn-primary !py-2 !rounded-xl text-xs gap-1.5 disabled:opacity-60"
+                className="btn-primary !py-2 !rounded-xl text-xs gap-2 disabled:opacity-60"
                 title={t('summary_download_pdf', 'Download PDF Scorecard')}
               >
                 <FileText className="w-3.5 h-3.5" />
@@ -2488,7 +2492,7 @@ export default function LiveScoringPage() {
               <button
                 type="button"
                 onClick={() => setShowMatchInfoModal(true)}
-                className="btn-secondary !text-blue-500 hover:!border-blue-500/40 !py-2 !rounded-xl text-xs gap-1.5"
+                className="btn-secondary !text-blue-500 hover:!border-blue-500/40 !py-2 !rounded-xl text-xs gap-2"
                 title={t('center_match_info', 'Match Info')}
               >
                 <Info className="w-3.5 h-3.5 text-blue-500" />
@@ -2575,7 +2579,7 @@ export default function LiveScoringPage() {
             {/* Single Statistics Pill (Below Innings Label - Target & CRR Swapped) */}
             {engine.currentInningsNumber === 2 && engine.targetScore > 0 ? (
               /* 2nd Innings (Chase): [ TARGET 120 | CRR 7.20 ] (RRR preserved) */
-              <div className="flex flex-col items-start gap-1.5 pt-1">
+              <div className="flex flex-col items-start gap-2 pt-1">
                 <div className="inline-flex items-center flex-wrap rounded-full bg-black/35 border border-emerald-500/25 px-4 py-1.5 self-start select-none gap-x-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
                   <span className="text-xs font-bold uppercase tracking-wider text-emerald-200/80">
                     {isDlsApplied ? 'DLS TARGET' : 'TARGET'}
@@ -2595,7 +2599,7 @@ export default function LiveScoringPage() {
                 {/* Dedicated TOTAL OVERS Display Directly Below TARGET */}
                 <div
                   data-testid="total-overs-display"
-                  className="inline-flex items-center rounded-full bg-black/25 border border-emerald-500/20 px-3 py-0.5 select-none gap-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]"
+                  className="inline-flex items-center rounded-full bg-black/25 border border-emerald-500/20 px-3 py-0.5 select-none gap-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]"
                   title={`Total Scheduled Match Overs: ${Math.max(1, Number(engine.totalOvers) || Number(engine.advancedSettings?.originalTotalOvers) || 20)}`}
                 >
                   <span className="text-xs sm:text-xs font-bold uppercase tracking-wider text-emerald-200/80">
@@ -2649,7 +2653,7 @@ export default function LiveScoringPage() {
                 aria-expanded={showKbdLegend}
                 data-testid="keyboard-shortcuts-toggle"
                 title={t('score_keyboard_shortcuts', 'Keyboard shortcuts')}
-                className="mr-auto flex items-center justify-center gap-1.5 min-h-11 min-w-11 px-2.5 rounded-xl bg-black/40 border border-emerald-400/30 text-white hover:bg-black/60 transition-colors active:scale-95"
+                className="mr-auto flex items-center justify-center gap-2 min-h-11 min-w-11 px-2.5 rounded-xl bg-black/40 border border-emerald-400/30 text-white hover:bg-black/60 transition-colors active:scale-95"
               >
                 <Keyboard className="w-4 h-4 text-white/80" />
                 <span className="hidden xl:inline text-xs font-bold">
@@ -2693,7 +2697,7 @@ export default function LiveScoringPage() {
 
             {/* Overs & Balls Left Strip */}
             <div className="flex items-center justify-between w-full text-sm font-semibold select-none px-2">
-              <div className="flex items-baseline gap-1.5">
+              <div className="flex items-baseline gap-2">
                 <span className="text-xs font-bold tracking-widest text-emerald-200/90 uppercase">
                   OVER
                 </span>
@@ -2717,7 +2721,7 @@ export default function LiveScoringPage() {
         </div>
 
         {/* Dedicated Innings Progress Panel (Chase or 1st Innings) */}
-        <div className="w-full mt-4 rounded-2xl bg-black/35 border border-emerald-400/15 p-3.5 sm:p-4 relative z-10 shadow-[inset_0_1px_1px_rgba(255,255,255,0.05)]">
+        <div className="w-full mt-4 rounded-2xl bg-black/35 border border-emerald-400/15 p-4 relative z-10 shadow-[inset_0_1px_1px_rgba(255,255,255,0.05)]">
           {engine.currentInningsNumber === 2 && engine.targetScore > 0 ? (
             <TargetProgressBar
               currentRuns={inn.totalRuns}
@@ -2822,7 +2826,7 @@ export default function LiveScoringPage() {
         <button
           type="button"
           onClick={handleSwapStrike}
-          className="shrink-0 btn-secondary !py-1.5 sm:!py-2 !px-3 sm:!px-3.5 text-xs sm:text-sm font-bold gap-1.5 hover:!border-emerald-500/40 text-emerald-600 dark:text-emerald-400 active:scale-95 transition-all"
+          className="shrink-0 btn-secondary !py-1.5 sm:!py-2 !px-3 sm:!px-3.5 text-xs sm:text-sm font-bold gap-2 hover:!border-emerald-500/40 text-emerald-600 dark:text-emerald-400 active:scale-95 transition-all"
           title={t('score_swap_both_title', 'Swap Striker and Non-Striker')}
         >
           <ArrowRightLeft className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -2833,9 +2837,9 @@ export default function LiveScoringPage() {
       {/*  RESPONSIVE SCORER WORKSPACE (DESKTOP 3-PANEL / MOBILE STACK)  */}
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] gap-5 md:gap-6">
         {/* LEFT / TOP: ACTIVE BATTERS & CURRENT BOWLER CARD */}
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           {/* Batters */}
-          <div className="bg-[var(--card)] border border-[var(--border)] shadow-elev1 rounded-xl p-2.5 sm:p-3 space-y-2">
+          <div className="bg-[var(--card)] border border-[var(--border)] shadow-elev1 rounded-xl p-3 space-y-2">
             <ActiveBatsmenTable
               striker={striker}
               nonStriker={nonStriker}
@@ -2856,7 +2860,7 @@ export default function LiveScoringPage() {
           </div>
 
           {/* Bowler */}
-          <div className="bg-[var(--card)] border border-[var(--border)] shadow-elev1 rounded-xl p-2 sm:p-2.5">
+          <div className="bg-[var(--card)] border border-[var(--border)] shadow-elev1 rounded-xl p-2 sm:p-3">
             <ActiveBowlerTable
               bowler={currentBowler}
               onSelectBowler={setSelectedBowler}
@@ -3272,16 +3276,16 @@ export default function LiveScoringPage() {
               )}
 
               {/* Teams & Format */}
-              <div className="bg-muted/60 rounded-xl space-y-1.5 p-3">
+              <div className="bg-muted/60 rounded-xl space-y-2 p-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="shrink-0 text-[var(--muted-foreground)] flex items-center gap-1.5">
+                  <span className="shrink-0 text-[var(--muted-foreground)] flex items-center gap-2">
                     <TeamBadgeIcon type="home" size="xs" />
                     Host / Home Team:
                   </span>
                   <span className="font-extrabold truncate text-right">{engine.teamA}</span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="shrink-0 text-[var(--muted-foreground)] flex items-center gap-1.5">
+                  <span className="shrink-0 text-[var(--muted-foreground)] flex items-center gap-2">
                     <TeamBadgeIcon type="away" size="xs" />
                     Visitor / Away Team:
                   </span>
@@ -3300,7 +3304,7 @@ export default function LiveScoringPage() {
               </div>
 
               {/* Toss Details */}
-              <div className="bg-muted/60 rounded-xl space-y-1.5 p-3">
+              <div className="bg-muted/60 rounded-xl space-y-2 p-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="shrink-0 text-[var(--muted-foreground)]">{t('score_toss_winner', 'Toss Winner:')}</span>
                   <span className="font-extrabold dark:text-emerald-400 truncate text-right">{engine.tossWinner}</span>
@@ -3312,7 +3316,7 @@ export default function LiveScoringPage() {
               </div>
 
               {/* Advanced Rules */}
-              <div className="bg-muted/60 rounded-xl space-y-1.5 p-3">
+              <div className="bg-muted/60 rounded-xl space-y-2 p-3">
                 <span className="font-bold block text-[var(--foreground)] mb-1">{t('score_match_rules', 'Match Rules:')}</span>
                 <div className="flex items-center justify-between gap-2">
                   <span className="shrink-0 text-[var(--muted-foreground)]">{t('score_players_per_team', 'Players per team:')}</span>

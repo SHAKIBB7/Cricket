@@ -96,7 +96,7 @@ export default function PlayersPage() {
   );
 
   return (
-    <div className="min-h-screen pb-24 pt-4 px-4 max-w-3xl mx-auto w-full">
+    <div className="min-h-screen pb-24 pt-4 max-w-3xl mx-auto w-full">
       {/* Header */}
       <div className="flex items-center gap-3 mb-1">
         <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center">

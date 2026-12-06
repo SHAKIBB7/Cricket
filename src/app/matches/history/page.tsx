@@ -348,7 +348,7 @@ export default function MatchHistoryPage() {
      then closes; Escape closes keeping the query, and the icon shows
      an emerald dot while a query is active. */}
  {searchOpen ? (
- <div className="flex items-center gap-2.5">
+ <div className="flex items-center gap-3">
  <div className="relative flex-1 min-w-0">
  <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] w-4 h-4" />
  <input
@@ -376,7 +376,7 @@ export default function MatchHistoryPage() {
  </button>
  </div>
  ) : (
- <div className="flex items-center gap-2.5">
+ <div className="flex items-center gap-3">
  <div className="flex flex-1 min-w-0 bg-[var(--muted)] font-bold overflow-x-auto no-scrollbar rounded-xl p-1 text-caption">
  {(['ALL', 'COMPLETED', 'ONGOING'] as const).map((tab) => (
  <button
@@ -429,7 +429,7 @@ export default function MatchHistoryPage() {
  {selectedIds.size > 0 && (
  <button
  onClick={handleDeleteSelected}
- className="flex items-center hover:text-red-600 font-bold gap-1.5 text-red-500 min-h-[32px]"
+ className="flex items-center hover:text-red-600 font-bold gap-2 text-red-500 min-h-[32px]"
  >
  <Trash2 className="w-4 h-4" />
  <span>{t('history_delete_selected', 'Delete Selected')}</span>
@@ -579,12 +579,12 @@ export default function MatchHistoryPage() {
  else router.push(`/matches/center/${m.id}`);
  }
  }}
- className={`px-3 py-2.5 sm:p-3.5 rounded-2xl bg-[var(--card)] border transition-all cursor-pointer hover:border-emerald-500/50 shadow-elev1 cv-auto ${
+ className={`p-4 rounded-2xl bg-[var(--card)] border transition-all cursor-pointer hover:border-emerald-500/50 shadow-elev1 cv-auto ${
  isSelected ? 'border-emerald-500 bg-emerald-500/5' : m.status === 'ONGOING' ? 'border-emerald-500/40' : 'border-[var(--border)]'
  }`}
  >
  {/* Status row */}
- <div className="flex items-center gap-2.5">
+ <div className="flex items-center gap-3">
  {selectMode && (
  <button
  onClick={(e) => {
@@ -633,7 +633,7 @@ export default function MatchHistoryPage() {
  const isChasing = m.status === 'ONGOING' && !!m.secondInnings && inn === m.secondInnings;
  return (
  <div key={innIdx} className={`flex items-baseline justify-between gap-3 min-w-0 rounded-md px-1.5 -mx-1.5 ${isWinner ? 'bg-amber-400/10' : ''}`}>
- <span className={`flex items-center gap-1.5 min-w-0 truncate text-body-small ${isWinner || isChasing ? 'font-extrabold' : 'font-semibold'}`}>
+ <span className={`flex items-center gap-2 min-w-0 truncate text-body-small ${isWinner || isChasing ? 'font-extrabold' : 'font-semibold'}`}>
  <span className="truncate">{inn.team}</span>
  {isWinner && <Trophy className="w-3.5 h-3.5 shrink-0 text-amber-500" />}
  </span>
@@ -673,7 +673,7 @@ export default function MatchHistoryPage() {
 
  {/* Venue pill */}
  {m.venue && (
- <div className="mt-1.5 inline-flex max-w-full items-center gap-1.5 rounded-lg bg-[var(--muted)] px-2.5 py-1 text-caption font-medium text-[var(--muted-foreground)]">
+ <div className="mt-1.5 inline-flex max-w-full items-center gap-2 rounded-lg bg-[var(--muted)] px-2.5 py-1 text-caption font-medium text-[var(--muted-foreground)]">
  <MapPin className="w-3.5 h-3.5 shrink-0 text-amber-600" />
  <span className="truncate">{m.venue}</span>
  </div>
@@ -689,7 +689,7 @@ export default function MatchHistoryPage() {
  e.stopPropagation();
  router.push(`/matches/score/${m.id}`);
  }}
- className="flex-1 flex items-center justify-center bg-emerald-600 hover:bg-emerald-500 font-bold shadow-elev2 active:scale-[0.98] transition-all gap-1.5 px-3.5 rounded-xl text-caption min-h-[40px] py-2 text-white"
+ className="flex-1 flex items-center justify-center bg-emerald-600 hover:bg-emerald-500 font-bold shadow-elev2 active:scale-[0.98] transition-all gap-2 px-3.5 rounded-xl text-caption min-h-[40px] py-2 text-white"
  >
  <Play className="fill-current w-3.5 h-3.5" />
  <span>{t('history_resume', 'Resume')}</span>
@@ -710,7 +710,7 @@ export default function MatchHistoryPage() {
  e.stopPropagation();
  router.push(`/matches/center/${m.id}`);
  }}
- className="flex items-center justify-center bg-tourney-navy/10 hover:bg-tourney-navy/15 text-tourney-navy dark:bg-white/10 dark:hover:bg-white/15 dark:text-slate-100 font-bold active:scale-[0.98] transition-all gap-1.5 px-3.5 rounded-xl min-h-[40px] py-2 text-caption"
+ className="flex items-center justify-center bg-tourney-navy/10 hover:bg-tourney-navy/15 text-tourney-navy dark:bg-white/10 dark:hover:bg-white/15 dark:text-slate-100 font-bold active:scale-[0.98] transition-all gap-2 px-3.5 rounded-xl min-h-[40px] py-2 text-caption"
  >
  <ClipboardList className="w-4 h-4 text-tourney-navy dark:text-slate-100" />
  {t('history_scorecard', 'Scorecard')}

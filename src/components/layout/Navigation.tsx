@@ -408,7 +408,7 @@ export function Navigation({ children }: { children: React.ReactNode }) {
         <div
           onTouchStart={handlePageTouchStart}
           onTouchEnd={handlePageTouchEnd}
-          className={`relative flex-1 ${isScoringScreen ? 'p-1.5 sm:p-2.5 md:p-3 lg:p-4 xl:p-5' : 'p-2 sm:p-3 md:p-4 lg:p-6 short:py-3 pb-safe'} ${isScoringScreen ? 'max-w-[1700px]' : 'max-w-7xl'} mx-auto w-full min-w-0 flex flex-col`}
+          className={`relative flex-1 ${isScoringScreen ? 'p-1.5 sm:p-2.5 md:p-3 lg:p-4 xl:p-5' : 'px-4 py-2 sm:p-3 md:p-4 lg:p-6 short:py-3 pb-safe'} ${isScoringScreen ? 'max-w-[1700px]' : 'max-w-7xl'} mx-auto w-full min-w-0 flex flex-col`}
         >
           <PageTransition>{children}</PageTransition>
         </div>

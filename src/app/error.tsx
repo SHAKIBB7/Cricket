@@ -30,7 +30,7 @@ export default function AppError({
   }, [error]);
 
   return (
-    <div className="min-h-[60vh] flex items-center justify-center px-4 py-12">
+    <div className="min-h-[60vh] flex items-center justify-center py-12">
       <div className="max-w-md w-full text-center space-y-4 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-6 shadow-elev2">
         <h2 className="font-black text-h3 text-[var(--foreground)]">
           Something went wrong

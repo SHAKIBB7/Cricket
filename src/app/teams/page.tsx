@@ -372,7 +372,7 @@ export default function TeamsPage() {
         className="bg-[var(--card)] border border-[var(--border)] shadow-elev3 rounded-2xl flex flex-col max-h-[calc(100dvh-1.5rem)] sm:max-h-[90vh] w-full max-w-2xl overflow-hidden my-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-[var(--border)] px-4 sm:px-6 py-3.5 sm:py-4 shrink-0 bg-[var(--card)]">
+        <div className="flex items-center justify-between border-b border-[var(--border)] px-4 sm:px-6 py-4 shrink-0 bg-[var(--card)]">
           <h2 id="team-editor-title" className="font-black text-card-title">
             {editingTeam ? t('teams_edit_profile', 'Edit Team Profile') : t('teams_new_profile', 'New Team Profile')}
           </h2>
@@ -488,7 +488,7 @@ export default function TeamsPage() {
           </div>
 
           {/* Dedicated Sticky Footer: Save button permanently visible and accessible */}
-          <div className="border-t border-[var(--border)] bg-[var(--card)] px-4 sm:px-6 py-3.5 shrink-0 pb-safe">
+          <div className="border-t border-[var(--border)] bg-[var(--card)] px-4 sm:px-6 py-4 shrink-0 pb-safe">
             <button
               type="submit"
               disabled={isSaving}
@@ -564,7 +564,7 @@ export default function TeamsPage() {
           role="status"
           className="p-3.5 bg-emerald-500/10 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300 rounded-xl text-caption flex items-center justify-between gap-2 shadow-xs"
         >
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-3 min-w-0">
             <Check className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
             <span className="font-semibold truncate">{successToast}</span>
           </div>
@@ -783,7 +783,7 @@ export default function TeamsPage() {
             <button
               type="button"
               onClick={() => handleOpenEditor()}
-              className="bg-emerald-600 hover:bg-emerald-500 font-bold rounded-xl text-caption min-h-[38px] px-4 py-2 flex items-center gap-1.5 transition-colors shadow-elev2"
+              className="bg-emerald-600 hover:bg-emerald-500 font-bold rounded-xl text-caption min-h-[38px] px-4 py-2 flex items-center gap-2 transition-colors shadow-elev2"
             >
               <PlusCircle className="w-4 h-4" />
               <span>{t('teams_create', 'Create Team')}</span>

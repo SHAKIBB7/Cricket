@@ -21,7 +21,7 @@ describe('Enterprise Mobile Scrolling, Viewport Overflow & Action Accessibility 
 
       // Verify content container has safe area padding for non-scoring screens
       expect(navContent).toContain(
-        "isScoringScreen ? 'p-1.5 sm:p-2.5 md:p-3 lg:p-4 xl:p-5' : 'p-2 sm:p-3 md:p-4 lg:p-6 short:py-3 pb-safe'"
+        "isScoringScreen ? 'p-1.5 sm:p-2.5 md:p-3 lg:p-4 xl:p-5' : 'px-4 py-2 sm:p-3 md:p-4 lg:p-6 short:py-3 pb-safe'"
       );
     });
   });
@@ -48,7 +48,7 @@ describe('Enterprise Mobile Scrolling, Viewport Overflow & Action Accessibility 
       expect(teamsContent).toContain('overflow-y-auto overscroll-contain flex-1 min-h-0 p-4 sm:p-6 space-y-4');
 
       // Save button must reside in a dedicated sticky footer with safe-area padding
-      expect(teamsContent).toContain('border-t border-[var(--border)] bg-[var(--card)] px-4 sm:px-6 py-3.5 shrink-0 pb-safe');
+      expect(teamsContent).toContain('border-t border-[var(--border)] bg-[var(--card)] px-4 sm:px-6 py-4 shrink-0 pb-safe');
       expect(teamsContent).toContain('Save Team Squad');
 
       // Main container has bottom padding to prevent overlap with bottom navigation
@@ -66,7 +66,7 @@ describe('Enterprise Mobile Scrolling, Viewport Overflow & Action Accessibility 
       // Dynamic viewport sizing
       expect(tourneyContent).toContain('max-h-[calc(100dvh-1.5rem)] sm:max-h-[90vh]');
       // Dedicated sticky footer
-      expect(tourneyContent).toContain('border-t border-[var(--border)] bg-[var(--card)] px-4 sm:px-6 py-3.5 shrink-0 pb-safe');
+      expect(tourneyContent).toContain('border-t border-[var(--border)] bg-[var(--card)] px-4 sm:px-6 py-4 shrink-0 pb-safe');
       expect(tourneyContent).toContain("tr('tournaments_create_fixtures', 'Create Tournament & Fixtures')");
       // Main container safe area
       expect(tourneyContent).toContain('pb-safe pb-8');

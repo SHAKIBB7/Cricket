@@ -99,7 +99,7 @@ export default function HomePage() {
     {
       key: 'matches',
       node: (
-        <div className="floating-card shadow-elev1 p-3.5 sm:p-4 h-full">
+        <div className="floating-card shadow-elev1 p-4 h-full">
           <div className="flex items-center font-semibold gap-2 text-caption">
             <Award className="w-4 h-4 text-emerald-500" />
             <span>{t('home_total_matches', 'Total Matches')}</span>
@@ -113,7 +113,7 @@ export default function HomePage() {
     {
       key: 'teams',
       node: (
-        <div className="floating-card shadow-elev1 p-3.5 sm:p-4 h-full">
+        <div className="floating-card shadow-elev1 p-4 h-full">
           <div className="flex items-center font-semibold gap-2 text-caption">
             <Users className="w-4 h-4 text-blue-500" />
             <span>{t('home_saved_teams', 'Saved Teams')}</span>
@@ -127,7 +127,7 @@ export default function HomePage() {
     {
       key: 'tournaments',
       node: (
-        <div className="floating-card shadow-elev1 p-3.5 sm:p-4 h-full">
+        <div className="floating-card shadow-elev1 p-4 h-full">
           <div className="flex items-center font-semibold gap-2 text-caption">
             <Trophy className="w-4 h-4 text-amber-500" />
             <span>{t('tournaments', 'Tournaments')}</span>
@@ -141,7 +141,7 @@ export default function HomePage() {
     {
       key: 'engine',
       node: (
-        <div className="floating-card shadow-elev1 p-3.5 sm:p-4 h-full">
+        <div className="floating-card shadow-elev1 p-4 h-full">
           <div className="flex items-center font-semibold gap-2 text-caption">
             <TrendingUp className="w-4 h-4 text-purple-500" />
             <span>{t('home_engine_version', 'Engine Version')}</span>
@@ -158,7 +158,7 @@ export default function HomePage() {
         <div className="relative overflow-hidden bg-gradient-to-r from-emerald-950/90 via-slate-900 to-slate-950 border border-emerald-500/30 rounded-2xl p-4 sm:p-5 shadow-floating text-white">
           <div className="absolute top-0 right-0 -mt-6 -mr-6 bg-emerald-500/15 blur-3xl rounded-full w-48 h-48 pointer-events-none" />
           <div className="flex flex-col sm:flex-row items-center sm:items-stretch justify-between gap-4 relative z-10">
-            <div className="flex items-center gap-3.5 sm:gap-4 min-w-0 w-full sm:w-auto text-left">
+            <div className="flex items-center gap-4 sm:gap-4 min-w-0 w-full sm:w-auto text-left">
               <div className="bg-slate-900/80 border border-emerald-500/30 rounded-2xl p-1.5 shrink-0 flex items-center justify-center shadow-md shadow-emerald-500/10">
                 <MediaReveal ready={stadiumReady} poster="/assets/illustrations/stadium_poster.png" fadeOnly className="h-12 w-12 shrink-0">
                   <StadiumLottieAnimation size="tile" accentColor={BROADCAST_GREEN} onReady={() => setStadiumReady(true)} />
@@ -186,7 +186,7 @@ export default function HomePage() {
             <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto justify-end">
               <Link
                 href="/matches/new"
-                className="bg-emerald-700 hover:bg-emerald-800 text-white font-bold shadow-elev2 transition-all hover:scale-105 active:scale-95 py-2 px-4 rounded-xl text-body-small min-h-btn flex items-center gap-1.5"
+                className="bg-emerald-700 hover:bg-emerald-800 text-white font-bold shadow-elev2 transition-all hover:scale-105 active:scale-95 py-2 px-4 rounded-xl text-body-small min-h-btn flex items-center gap-2"
               >
                 <Play className="fill-current w-3.5 h-3.5" />
                 <span>{t('home_start_match', 'Start Match')}</span>
@@ -278,7 +278,7 @@ export default function HomePage() {
       ) : null}
 
       {/* ── HERO ACTION CARDS ── */}
-        <RevealGroup active={reveal} className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
+        <RevealGroup active={reveal} className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-4">
           {/* Tournaments Hub Card */}
           <RevealItem index={heroStartIndex} className="h-full">
           <Link
@@ -314,7 +314,7 @@ export default function HomePage() {
               </p>
             </div>
 
-            <div className="flex items-center font-bold text-amber-700 dark:text-amber-400 group-hover:translate-x-1 transition-transform relative z-10 gap-1.5 text-caption">
+            <div className="flex items-center font-bold text-amber-700 dark:text-amber-400 group-hover:translate-x-1 transition-transform relative z-10 gap-2 text-caption">
               <span>{t('home_view_tournament_hub', 'View Tournament Hub')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </div>
@@ -353,7 +353,7 @@ export default function HomePage() {
               </p>
             </div>
 
-            <div className="flex items-center font-bold text-blue-600 dark:text-blue-400 group-hover:translate-x-1 transition-transform relative z-10 gap-1.5 text-caption">
+            <div className="flex items-center font-bold text-blue-600 dark:text-blue-400 group-hover:translate-x-1 transition-transform relative z-10 gap-2 text-caption">
               <span>{t('home_manage_squads', 'Manage Squads')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </div>
@@ -368,12 +368,12 @@ export default function HomePage() {
           plain grid exactly as before. */}
       {showSkeleton ? (
         <div
-          className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5"
+          className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"
           data-testid="home-stats-skeleton"
           aria-hidden="true"
         >
           {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="floating-card shadow-elev1 p-3.5 sm:p-4">
+            <div key={i} className="floating-card shadow-elev1 p-4">
               {/* Fix 4 (2026-11-15): skeleton content boxes now match
                   the real tile's line boxes (label 14px + mt-1 +
                   number 25px at 393px = 71px tile), so the
@@ -385,7 +385,7 @@ export default function HomePage() {
           ))}
         </div>
       ) : (
-        <RevealGroup active={reveal} className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
+        <RevealGroup active={reveal} className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           {statTileNodes.map((tile, i) => (
             <RevealItem key={tile.key} index={statsStartIndex + i} className="h-full">
               {tile.node}

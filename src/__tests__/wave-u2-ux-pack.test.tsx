@@ -7,9 +7,13 @@
  *    at TAIMUR's order; its absence from Home is source-pinned
  *    instead (Home is never mounted by any suite — same approach
  *    as U1's center/score pins).
- *  - #17 touch targets: OverBallButton renders 44px-class targets
- *    (h-11 + w-11 / min-w-11) in static markup; the score-header
- *    theme chip pin lives in the score-client source assertions.
+ *  - #17 touch targets: OverBallButton's effective target stays
+ *    ≥44px — since 2026-12-06 (TAIMUR) the mobile VISUAL disc is
+ *    30px (h-[30px] + w-[30px] / min-w-[30px], 12px label) and the
+ *    44px target is delivered by the ::before hit-area expansion
+ *    (before:min-w-[44px] / before:min-h-[44px]); both are pinned
+ *    in static markup below. The score-header theme chip pin
+ *    lives in the score-client source assertions.
  *  - #19 keyboard scoring: the pure key→action mapper and the
  *    guard predicate are unit-tested directly; the score page's
  *    wiring (shared toggle handler, legend testids) is
@@ -168,17 +172,25 @@ describe('Wave U2 #19 — wide live viewer (source pins)', () => {
   });
 });
 
-describe('Wave U2 #17 — OverBallButton 44px targets', () => {
-  it('renders single-char balls at h-11 w-11', () => {
+describe('Wave U2 #17 — OverBallButton targets (30px disc, ≥44px hit area)', () => {
+  it('renders single-char balls as a 30px disc with a 12px label and a ≥44px hit area', () => {
     const html = renderToStaticMarkup(<OverBallButton ball="1" idx={0} onEdit={() => {}} />);
-    expect(html).toContain('h-11');
-    expect(html).toContain('w-11');
+    expect(html).toContain('h-[30px]');
+    expect(html).toContain('w-[30px]');
+    expect(html).toContain('text-[12px]');
+    // The effective long-press target stays ≥44px even though the
+    // visual disc is 30px (TAIMUR, 2026-12-06).
+    expect(html).toContain('before:min-w-[44px]');
+    expect(html).toContain('before:min-h-[44px]');
   });
 
-  it('renders multi-char balls at h-11 min-w-11', () => {
+  it('renders multi-char balls as a 30px-min disc with a 12px label and a ≥44px hit area', () => {
     const html = renderToStaticMarkup(<OverBallButton ball="1Wd" idx={0} onEdit={() => {}} />);
-    expect(html).toContain('h-11');
-    expect(html).toContain('min-w-11');
+    expect(html).toContain('h-[30px]');
+    expect(html).toContain('min-w-[30px]');
+    expect(html).toContain('text-[12px]');
+    expect(html).toContain('before:min-w-[44px]');
+    expect(html).toContain('before:min-h-[44px]');
   });
 });
 

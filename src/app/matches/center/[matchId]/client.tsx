@@ -364,7 +364,7 @@ export default function MatchCenterPage() {
 
   if (loading) {
     return (
-      <div className="max-w-5xl mx-auto p-2.5 sm:p-6 w-full select-none min-w-0">
+      <div className="max-w-5xl mx-auto py-2.5 sm:p-6 w-full select-none min-w-0">
         <ScoreboardSkeleton />
       </div>
     );
@@ -593,7 +593,7 @@ export default function MatchCenterPage() {
           </div>
 
           {unbattedPlayers.length > 0 && (
-            <div className="px-3.5 py-2.5 border-t border-[var(--border)] bg-[var(--card)] text-caption">
+            <div className="px-4 py-3 border-t border-[var(--border)] bg-[var(--card)] text-caption">
               <span className="font-bold text-[var(--muted-foreground)] uppercase mr-1.5">
                 {t('center_yet_to_bat_label', 'Yet to bat:')}
               </span>
@@ -727,11 +727,11 @@ export default function MatchCenterPage() {
 
         {/* Fall of Wickets */}
         {inn.fallOfWickets && inn.fallOfWickets.length > 0 && (
-          <div className="bg-[var(--card)] border border-[var(--border)] shadow-elev1 rounded-2xl p-3.5 sm:p-4 text-caption space-y-2 w-full min-w-0">
+          <div className="bg-[var(--card)] border border-[var(--border)] shadow-elev1 rounded-2xl p-4 text-caption space-y-2 w-full min-w-0">
             <span className="font-bold uppercase tracking-wider text-[var(--muted-foreground)] block">
               {t('center_fall_of_wickets', 'Fall of Wickets')}
             </span>
-            <div className="flex flex-wrap gap-1.5 sm:gap-2 pt-1 items-center">
+            <div className="flex flex-wrap gap-2 sm:gap-2 pt-1 items-center">
               {inn.fallOfWickets.map((f, i) => {
                 const victimPlayer = inn.players.find(
                   (pl) =>
@@ -801,7 +801,7 @@ export default function MatchCenterPage() {
           </h1>
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap ml-auto">
+        <div className="flex items-center gap-2 sm:gap-2 flex-wrap ml-auto">
           {match.status === 'ONGOING' && (
             <Link
               href={`/matches/score/${match.id}`}
@@ -815,7 +815,7 @@ export default function MatchCenterPage() {
             type="button"
             onClick={handleShare}
             aria-label={t('center_share_label', 'Share Live Match Score')}
-            className="inline-flex items-center bg-[var(--muted)] hover:bg-[var(--border)] font-bold gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl min-h-[44px] text-caption text-[var(--foreground)] leading-none border border-border/50 cursor-pointer"
+            className="inline-flex items-center bg-[var(--muted)] hover:bg-[var(--border)] font-bold gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl min-h-[44px] text-caption text-[var(--foreground)] leading-none border border-border/50 cursor-pointer"
           >
             <Share2 className="text-emerald-600 w-3.5 h-3.5 shrink-0" />
             <span className="leading-none">{t('center_share', 'Share')}</span>
@@ -823,7 +823,7 @@ export default function MatchCenterPage() {
 
           <RematchButton
             match={match}
-            className="inline-flex items-center bg-[var(--muted)] hover:bg-[var(--border)] font-bold gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl min-h-[44px] text-caption text-[var(--foreground)] leading-none border border-border/50 cursor-pointer [&>svg]:text-emerald-600 [&>svg]:w-3.5 [&>svg]:h-3.5"
+            className="inline-flex items-center bg-[var(--muted)] hover:bg-[var(--border)] font-bold gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl min-h-[44px] text-caption text-[var(--foreground)] leading-none border border-border/50 cursor-pointer [&>svg]:text-emerald-600 [&>svg]:w-3.5 [&>svg]:h-3.5"
           />
 
           <button
@@ -831,7 +831,7 @@ export default function MatchCenterPage() {
             onClick={handleDownloadPdf}
             disabled={isExportingPdf}
             aria-busy={isExportingPdf}
-            className="inline-flex items-center bg-[var(--muted)] hover:bg-[var(--border)] disabled:opacity-50 font-bold gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl min-h-[44px] text-caption text-[var(--foreground)] leading-none border border-border/50 cursor-pointer"
+            className="inline-flex items-center bg-[var(--muted)] hover:bg-[var(--border)] disabled:opacity-50 font-bold gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl min-h-[44px] text-caption text-[var(--foreground)] leading-none border border-border/50 cursor-pointer"
           >
             <FileText className="text-emerald-600 w-3.5 h-3.5 shrink-0" />
             <span className="leading-none">{isExportingPdf ? t('center_generating', 'Generating...') : <><span className="hidden xs:inline">{t('center_download', 'Download')} </span>PDF</>}</span>
@@ -844,7 +844,7 @@ export default function MatchCenterPage() {
         <div className="flex items-center justify-between font-bold uppercase tracking-wider text-caption gap-2 min-w-0">
           <span className="truncate min-w-0 flex-1 leading-none">{match.venue || t('center_venue_not_set', 'Venue not set')} • {match.totalOvers} {t('overs', 'Overs')}</span>
           {match.status === 'ONGOING' ? (
-            <span className="bg-red-500/20 text-red-300 border border-red-500/30 shrink-0 py-1 px-2.5 rounded-full text-sm font-black leading-none inline-flex items-center gap-1.5 whitespace-nowrap">
+            <span className="bg-red-500/20 text-red-300 border border-red-500/30 shrink-0 py-1 px-2.5 rounded-full text-sm font-black leading-none inline-flex items-center gap-2 whitespace-nowrap">
               <span className="w-2 h-2 rounded-full bg-red-400 animate-ping inline-block" />
               {t('center_live_sync', 'LIVE SYNC')}
             </span>
@@ -859,8 +859,8 @@ export default function MatchCenterPage() {
         <div className="grid grid-cols-2 gap-3 sm:gap-6 pt-1 sm:pt-2 items-stretch min-w-0">
           {/* Innings 1 */}
           {match.firstInnings && (
-            <div className="flex flex-col justify-between gap-1.5 h-full min-w-0 border-r border-white/10 pr-2 sm:pr-4">
-              <div className="flex items-center font-bold gap-1.5 text-caption min-h-[22px] min-w-0">
+            <div className="flex flex-col justify-between gap-2 h-full min-w-0 border-r border-white/10 pr-2 sm:pr-4">
+              <div className="flex items-center font-bold gap-2 text-caption min-h-[22px] min-w-0">
                 <TeamBadgeIcon type="home" size="xs" />
                 <span className="truncate leading-none text-white/90">{match.firstInnings.team}</span>
               </div>
@@ -877,8 +877,8 @@ export default function MatchCenterPage() {
 
           {/* Innings 2 */}
           {match.secondInnings ? (
-            <div className="flex flex-col justify-between gap-1.5 h-full min-w-0 pl-1 sm:pl-2">
-              <div className="flex items-center font-bold gap-1.5 text-caption min-h-[22px] min-w-0">
+            <div className="flex flex-col justify-between gap-2 h-full min-w-0 pl-1 sm:pl-2">
+              <div className="flex items-center font-bold gap-2 text-caption min-h-[22px] min-w-0">
                 <TeamBadgeIcon type="away" size="xs" />
                 <span className="truncate leading-none text-white/90">{match.secondInnings.team}</span>
               </div>
@@ -892,8 +892,8 @@ export default function MatchCenterPage() {
               </span>
             </div>
           ) : (
-            <div className="flex flex-col justify-between gap-1.5 h-full min-w-0 pl-1 sm:pl-2 opacity-60">
-              <div className="flex items-center font-bold gap-1.5 text-caption min-h-[22px] min-w-0">
+            <div className="flex flex-col justify-between gap-2 h-full min-w-0 pl-1 sm:pl-2 opacity-60">
+              <div className="flex items-center font-bold gap-2 text-caption min-h-[22px] min-w-0">
                 <TeamBadgeIcon type="away" size="xs" />
                 <span className="truncate leading-none text-white/90">
                   {match.firstInnings?.team === match.teamA ? match.teamB : match.teamA}
@@ -967,7 +967,7 @@ export default function MatchCenterPage() {
 
           {/* Breakdown and AI context */}
           {mom.breakdown && (
-            <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-5 gap-1.5 pt-2 border-t border-amber-500/20 text-sm">
+            <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-5 gap-2 pt-2 border-t border-amber-500/20 text-sm">
               <div className="bg-amber-500/10 rounded-lg p-1.5 text-center">
                 <span className="block text-[var(--muted-foreground)] font-medium text-xs">{t('batting', 'Batting')}</span>
                 <span className="font-black text-amber-600 dark:text-amber-400">{mom.breakdown.battingImpact}</span>

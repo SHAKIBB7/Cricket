@@ -26,8 +26,8 @@ describe('View Full Score & Match Summary Vertical Alignment Verification', () =
       // .floating-card bridge — class inserted after `floating-card`.)
       expect(summaryContent).toContain('floating-card shadow-elev1 grid p-4 sm:p-5 rounded-2xl grid-cols-2 gap-3 sm:gap-6 items-stretch min-w-0');
       // Sub-containers use h-full, min-w-0, and flex-col
-      expect(summaryContent).toContain('flex flex-col items-center justify-between gap-1.5 h-full min-w-0 border-r border-[var(--border)] pr-2 sm:pr-4');
-      expect(summaryContent).toContain('flex flex-col items-center justify-between gap-1.5 h-full min-w-0 pl-1 sm:pl-2');
+      expect(summaryContent).toContain('flex flex-col items-center justify-between gap-2 h-full min-w-0 border-r border-[var(--border)] pr-2 sm:pr-4');
+      expect(summaryContent).toContain('flex flex-col items-center justify-between gap-2 h-full min-w-0 pl-1 sm:pl-2');
       // Team name min-height & truncation
       expect(summaryContent).toContain('min-h-[24px]');
       expect(summaryContent).toContain('truncate leading-none');
@@ -42,7 +42,7 @@ describe('View Full Score & Match Summary Vertical Alignment Verification', () =
 
     it('aligns Key Match Performers with row-by-row baseline pairing and equalized card heights', () => {
       // Performer cards container uses items-stretch
-      expect(summaryContent).toContain('grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 text-left items-stretch');
+      expect(summaryContent).toContain('grid grid-cols-1 sm:grid-cols-2 gap-4 text-left items-stretch');
       // Individual cards use h-full and flex-col justify-between
       expect(summaryContent).toContain('flex flex-col justify-between gap-2 h-full');
       // Header rows have aligned captions and icons
@@ -54,7 +54,7 @@ describe('View Full Score & Match Summary Vertical Alignment Verification', () =
     });
 
     it('aligns Man of the Match card labels and stats symmetrically without mid-air floating', () => {
-      expect(summaryContent).toContain('flex items-center relative z-10 min-w-0 gap-3.5 flex-1');
+      expect(summaryContent).toContain('flex items-center relative z-10 min-w-0 gap-4 flex-1');
       expect(summaryContent).toContain('relative z-10 shrink-0 text-right flex flex-col justify-center space-y-0.5');
       expect(summaryContent).toContain('text-caption leading-none block');
       expect(summaryContent).toContain('text-card-title leading-snug');
@@ -72,7 +72,7 @@ describe('View Full Score & Match Summary Vertical Alignment Verification', () =
   describe('2. MatchCenterPage (View Full Scoreboard) Mobile Layout & Alignment Consistency', () => {
     it('enforces side-by-side grid-cols-2 layout for Team A vs Team B on both mobile and desktop', () => {
       expect(centerContent).toContain('grid grid-cols-2 gap-3 sm:gap-6 pt-1 sm:pt-2 items-stretch min-w-0');
-      expect(centerContent).toContain('flex flex-col justify-between gap-1.5 h-full min-w-0 border-r border-white/10 pr-2 sm:pr-4');
+      expect(centerContent).toContain('flex flex-col justify-between gap-2 h-full min-w-0 border-r border-white/10 pr-2 sm:pr-4');
       expect(centerContent).toContain('min-h-[22px] min-w-0');
       expect(centerContent).toContain('num-font inline-flex items-baseline leading-none');
       expect(centerContent).toContain('text-2xl xs:text-3xl sm:text-display font-black leading-none');

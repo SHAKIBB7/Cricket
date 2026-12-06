@@ -179,7 +179,7 @@ export default function TournamentDetailPage() {
 
  if (showSkeleton) {
    return (
-     <div className="max-w-5xl xl:max-w-6xl mx-auto w-full pb-safe pb-8 p-4 sm:p-6">
+     <div className="max-w-5xl xl:max-w-6xl mx-auto w-full pb-safe pb-8 py-4 sm:p-6">
        <DetailsHeroSkeleton />
      </div>
    );
@@ -383,7 +383,7 @@ export default function TournamentDetailPage() {
  <button
  type="button"
  onClick={handleExportCsv}
- className="inline-flex items-center gap-1.5 bg-transparent text-tourney-navy dark:text-white font-bold uppercase tracking-wider px-3 py-1 rounded-full text-caption border border-tourney-navy/30 dark:border-white/30 hover:bg-tourney-navy/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+ className="inline-flex items-center gap-2 bg-transparent text-tourney-navy dark:text-white font-bold uppercase tracking-wider px-3 py-1 rounded-full text-caption border border-tourney-navy/30 dark:border-white/30 hover:bg-tourney-navy/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
  >
  <Download className="w-3.5 h-3.5" />
  {t('export_csv', 'Export CSV')}
@@ -400,7 +400,7 @@ export default function TournamentDetailPage() {
  <div className="relative">
  <div className="relative overflow-hidden bg-tourney-navy shadow-elev3 rounded-3xl text-white space-y-3 px-6 pt-6 pb-11 sm:px-8 sm:pt-8 sm:pb-12">
  <div className="relative flex items-center justify-between gap-4">
- <div className="flex items-center gap-3.5 min-w-0">
+ <div className="flex items-center gap-4 min-w-0">
  <div className="w-11 h-11 rounded-full border-2 border-tourney-gold/70 flex items-center justify-center shrink-0">
  <Trophy className="w-5 h-5 text-tourney-gold" />
  </div>
@@ -535,19 +535,19 @@ export default function TournamentDetailPage() {
  <div className="min-w-0 flex-1 space-y-1">
 
  <div className="flex items-center flex-wrap gap-2">
- <div className="flex items-center font-extrabold tracking-tight gap-1.5 text-card-title">
+ <div className="flex items-center font-extrabold tracking-tight gap-2 text-card-title">
  <TeamBadgeIcon type="home" size="xs" />
  <span>{fixture.homeTeam}</span>
  </div>
  <span className="font-bold text-caption">{t('analytics_vs', 'vs')}</span>
- <div className="flex items-center font-extrabold tracking-tight gap-1.5 text-card-title">
+ <div className="flex items-center font-extrabold tracking-tight gap-2 text-card-title">
  <TeamBadgeIcon type="away" size="xs" />
  <span>{fixture.awayTeam || t('tournaments_id_bye', 'BYE')}</span>
  </div>
  </div>
 
  {fixture.winner && (
- <p className="flex items-center gap-1.5 font-bold text-caption text-tourney-navy dark:text-white pt-1">
+ <p className="flex items-center gap-2 font-bold text-caption text-tourney-navy dark:text-white pt-1">
  <Trophy className="w-3.5 h-3.5 text-amber-500 shrink-0" />
  <span>{t('tournaments_id_winner', 'Winner:')} {fixture.winner}</span>
  </p>
@@ -561,7 +561,7 @@ export default function TournamentDetailPage() {
      a completed status: a decided match is not launched again.
      Clearing the result below restores Score Match. */}
  {isComplete ? (
- <div className="flex items-center justify-center gap-1.5 min-h-[40px] py-2 px-3.5 rounded-xl bg-[var(--muted)] border border-[var(--border)] text-[var(--muted-foreground)] font-bold text-caption w-full">
+ <div className="flex items-center justify-center gap-2 min-h-[40px] py-2 px-3.5 rounded-xl bg-[var(--muted)] border border-[var(--border)] text-[var(--muted-foreground)] font-bold text-caption w-full">
  {isNoResult ? (
  <>
  <CloudRain className="w-4 h-4 shrink-0" />
@@ -577,7 +577,7 @@ export default function TournamentDetailPage() {
  ) : (
  <button
  onClick={() => handleLaunchMatch(fixture)}
- className="bg-tourney-navy hover:bg-tourney-navy-deep text-white font-bold flex items-center justify-center active:scale-[0.98] transition-all px-3.5 rounded-xl text-caption gap-1.5 min-h-[40px] py-2 shadow-[0_10px_24px_-10px_rgba(24,24,104,0.55)] w-full dark:ring-1 dark:ring-white/20"
+ className="bg-tourney-navy hover:bg-tourney-navy-deep text-white font-bold flex items-center justify-center active:scale-[0.98] transition-all px-3.5 rounded-xl text-caption gap-2 min-h-[40px] py-2 shadow-[0_10px_24px_-10px_rgba(24,24,104,0.55)] w-full dark:ring-1 dark:ring-white/20"
  >
  <Play className="fill-current shrink-0 w-3.5 h-3.5" />
  <span>{t('tournaments_id_score_match', 'Score Match')}</span>
@@ -590,7 +590,7 @@ export default function TournamentDetailPage() {
      way back. Now a tap does nothing: hold 3s to set, hold
      the set result 5s to clear it; a round timer ring on
      the button shows the hold filling. */}
- <div className="grid gap-1.5 grid-cols-[1fr_1fr_64px] w-full">
+ <div className="grid gap-2 grid-cols-[1fr_1fr_64px] w-full">
  <HoldResultButton
  duration={fixture.winner === fixture.homeTeam ? 5000 : 3000}
  onComplete={() =>
@@ -754,7 +754,7 @@ export default function TournamentDetailPage() {
  <p className="text-caption text-[var(--muted-foreground)]">{scoreLine}</p>
  )}
  {fixture.winner && (
- <p className="flex items-center gap-1.5 font-bold text-caption text-tourney-navy dark:text-white">
+ <p className="flex items-center gap-2 font-bold text-caption text-tourney-navy dark:text-white">
  <Trophy className="w-3.5 h-3.5 text-amber-500 shrink-0" />
  <span>{t('tournaments_id_winner', 'Winner:')} {fixture.winner}</span>
  </p>
@@ -817,7 +817,7 @@ export default function TournamentDetailPage() {
  <p className="text-caption text-[var(--muted-foreground)]">{scoreLine}</p>
  )}
  {fixture.winner && (
- <p className="flex items-center gap-1.5 font-bold text-caption text-tourney-navy dark:text-white">
+ <p className="flex items-center gap-2 font-bold text-caption text-tourney-navy dark:text-white">
  <Trophy className="w-3.5 h-3.5 text-amber-500 shrink-0" />
  <span>{t('tournaments_id_winner', 'Winner:')} {fixture.winner}</span>
  </p>
@@ -868,7 +868,7 @@ export default function TournamentDetailPage() {
  </p>
  {scoreLine && <p className="text-caption text-[var(--muted-foreground)]">{scoreLine}</p>}
  {fixture.winner && (
- <p className="flex items-center gap-1.5 font-bold text-caption text-tourney-navy dark:text-white">
+ <p className="flex items-center gap-2 font-bold text-caption text-tourney-navy dark:text-white">
  <Trophy className="w-3.5 h-3.5 text-amber-500 shrink-0" />
  <span>{t('tournaments_id_winner', 'Winner:')} {fixture.winner}</span>
  </p>
@@ -890,7 +890,7 @@ export default function TournamentDetailPage() {
  const undecided = isPlaceholderTeam(fixture.homeTeam) || isPlaceholderTeam(fixture.awayTeam);
  return (
  <div key={fixture.id} className="bg-[var(--card)] border border-tourney-gold/60 shadow-elev1 rounded-2xl overflow-hidden">
- <div className="bg-tourney-gold px-4 py-1.5 flex items-center gap-1.5">
+ <div className="bg-tourney-gold px-4 py-1.5 flex items-center gap-2">
  <Trophy className="w-3.5 h-3.5 text-tourney-navy" />
  <span className="text-sm font-extrabold uppercase tracking-wider text-tourney-navy">
  {t('schedule_final', 'Final')}
@@ -908,7 +908,7 @@ export default function TournamentDetailPage() {
  </p>
  {scoreLine && <p className="text-caption text-[var(--muted-foreground)]">{scoreLine}</p>}
  {fixture.winner && (
- <p className="font-black text-tourney-navy dark:text-white text-caption flex items-center gap-1.5">
+ <p className="font-black text-tourney-navy dark:text-white text-caption flex items-center gap-2">
  <Trophy className="w-3.5 h-3.5 text-amber-500" /> {t('tournaments_champion', 'Champion')}: {fixture.winner}
  </p>
  )}
@@ -1032,7 +1032,7 @@ export default function TournamentDetailPage() {
  <div className="space-y-6">
  {/* MVP — Player of the Tournament (Phase 3.3) */}
  <div className="floating-card shadow-elev1 overflow-hidden">
- <div className="bg-gradient-to-r from-amber-600 to-tourney-gold flex items-center gap-2.5 px-4 py-3.5">
+ <div className="bg-gradient-to-r from-amber-600 to-tourney-gold flex items-center gap-3 px-4 py-3.5">
  <span className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center shrink-0">
  <Trophy className="w-[18px] h-[18px] text-white" />
  </span>
@@ -1071,7 +1071,7 @@ export default function TournamentDetailPage() {
  {i + 1}
  </span>
  <div className="flex-1 min-w-0">
- <span className="font-bold text-body-small inline-flex items-center gap-1.5">
+ <span className="font-bold text-body-small inline-flex items-center gap-2">
  {entry.name}
  {i === 0 && <Trophy className="w-4 h-4 text-amber-500 shrink-0" />}
  </span>
@@ -1089,7 +1089,7 @@ export default function TournamentDetailPage() {
  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
  {/* Orange Cap (Batting) */}
  <div className="floating-card shadow-elev1 overflow-hidden">
- <div className="bg-gradient-to-r from-orange-600 to-amber-500 flex items-center gap-2.5 px-4 py-3.5">
+ <div className="bg-gradient-to-r from-orange-600 to-amber-500 flex items-center gap-3 px-4 py-3.5">
  <span className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center shrink-0">
  <Crown className="w-[18px] h-[18px] text-white" />
  </span>
@@ -1126,7 +1126,7 @@ export default function TournamentDetailPage() {
  {i + 1}
  </span>
  <div className="flex-1 min-w-0">
- <span className="font-bold text-body-small inline-flex items-center gap-1.5">
+ <span className="font-bold text-body-small inline-flex items-center gap-2">
  {b.name}
  {i === 0 && <Crown className="w-4 h-4 text-orange-500 shrink-0" />}
  </span>
@@ -1143,7 +1143,7 @@ export default function TournamentDetailPage() {
 
  {/* Purple Cap (Bowling) */}
  <div className="floating-card shadow-elev1 overflow-hidden">
- <div className="bg-gradient-to-r from-purple-700 to-violet-500 flex items-center gap-2.5 px-4 py-3.5">
+ <div className="bg-gradient-to-r from-purple-700 to-violet-500 flex items-center gap-3 px-4 py-3.5">
  <span className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center shrink-0">
  <Crown className="w-[18px] h-[18px] text-white" />
  </span>
@@ -1180,7 +1180,7 @@ export default function TournamentDetailPage() {
  {i + 1}
  </span>
  <div className="flex-1 min-w-0">
- <span className="font-bold text-body-small inline-flex items-center gap-1.5">
+ <span className="font-bold text-body-small inline-flex items-center gap-2">
  {b.name}
  {i === 0 && <Crown className="w-4 h-4 text-purple-500 shrink-0" />}
  </span>

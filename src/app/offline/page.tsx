@@ -18,7 +18,7 @@ export default function OfflineFallbackPage() {
   };
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-[70vh] px-4 text-center pb-safe pb-8">
+    <div className="flex flex-col items-center justify-center min-h-[70vh] text-center pb-safe pb-8">
       <div className="max-w-md w-full bg-[var(--card)] border border-[var(--border)] rounded-3xl p-6 sm:p-8 shadow-elev3 space-y-6 relative text-left">
         <div className="flex items-center justify-between pb-2 border-b border-border/50">
           <BackButton fallbackUrl="/" label={t('back', 'Back')} variant="neutral" size="sm" />

@@ -358,7 +358,7 @@ export default function TournamentsPage() {
  </button>
  </div>
  ) : showSkeleton ? (
- <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4" data-testid="tournaments-skeleton-grid">
+ <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-4" data-testid="tournaments-skeleton-grid">
  <TournamentCardSkeleton />
  <TournamentCardSkeleton />
  <TournamentCardSkeleton />
@@ -370,7 +370,7 @@ export default function TournamentsPage() {
  // checked BEFORE `loading` because useLoadReveal holds the
  // skeleton up after `loading` flips false (data in before the
  // 290ms reveal floor) so the swap is skeleton -> reveal.
- <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4" aria-hidden="true" />
+ <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-4" aria-hidden="true" />
  ) : tournaments.length === 0 ? (
  <div className="bg-[var(--card)] border border-[var(--border)] border-dashed text-center rounded-2xl p-10 space-y-3 shadow-elev1">
  <div className="bg-amber-500/10 flex items-center justify-center rounded-full text-amber-500 mx-auto w-12 h-12">
@@ -391,7 +391,7 @@ export default function TournamentsPage() {
 ) : (
  <div className="space-y-4">
  <RevealGroup active={reveal}>
- <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
+ <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-4">
  {tournaments.map((t, tIndex) => {
  const completedFixtures = t.fixtures.filter((f) => f.winner || f.isTie).length;
 
@@ -479,13 +479,13 @@ export default function TournamentsPage() {
  {/* Champion band or segmented progress — one segment per
      fixture, emerald as each match completes. */}
  {t.champion ? (
- <div className="bg-tourney-gold flex items-center gap-2.5 px-4 py-2.5 mt-auto">
+ <div className="bg-tourney-gold flex items-center gap-3 px-4 py-2.5 mt-auto">
  <span className="flex items-center justify-center w-8 h-8 rounded-full border-2 border-tourney-navy/50 shrink-0"><Trophy className="text-tourney-navy w-4 h-4" /></span>
  <span className="uppercase font-bold text-white text-sm">{tr('tournaments_champion', 'Champion')}</span>
  <span className="font-black text-[20px] text-tourney-navy truncate">{t.champion}</span>
  </div>
 ) : (
- <div className="px-4 py-2.5 space-y-1.5 mt-auto border-t border-[var(--border)]">
+ <div className="px-4 py-2.5 space-y-2 mt-auto border-t border-[var(--border)]">
  <div className="flex justify-between font-semibold text-[var(--muted-foreground)] text-xs">
  <span>{tr('tournaments_progress', 'Progress')}</span>
  <span>{completedFixtures} / {t.fixtures.length} {tr('tournaments_matches_suffix', 'matches')}</span>
@@ -525,7 +525,7 @@ export default function TournamentsPage() {
  <button
  type="button"
  onClick={() => setShowCreateModal(true)}
- className="bg-emerald-600 hover:bg-emerald-500 font-bold rounded-xl text-caption min-h-[38px] px-4 py-2 flex items-center gap-1.5 transition-colors text-white shadow-elev2"
+ className="bg-emerald-600 hover:bg-emerald-500 font-bold rounded-xl text-caption min-h-[38px] px-4 py-2 flex items-center gap-2 transition-colors text-white shadow-elev2"
  >
  <PlusCircle className="w-4 h-4" />
  <span>{tr('tournaments_create', 'Create Tournament')}</span>
@@ -571,7 +571,7 @@ export default function TournamentsPage() {
         className="bg-[var(--card)] border border-[var(--border)] shadow-elev3 rounded-2xl flex flex-col max-h-[calc(100dvh-1.5rem)] sm:max-h-[90vh] w-full max-w-lg overflow-hidden my-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-[var(--border)] px-4 sm:px-6 py-3.5 sm:py-4 shrink-0 bg-[var(--card)]">
+        <div className="flex items-center justify-between border-b border-[var(--border)] px-4 sm:px-6 py-4 shrink-0 bg-[var(--card)]">
           <h2 id="tournament-create-title" className="font-black text-card-title">{tr('tournaments_create', 'Create Tournament')}</h2>
           <button
             type="button"
@@ -591,7 +591,7 @@ export default function TournamentsPage() {
             {formError && (
               <Entrance
                 role="alert"
-                className="bg-red-500/10 border border-red-500/30 text-red-500 dark:text-red-400 p-3 rounded-xl flex items-start gap-2.5 text-xs font-semibold"
+                className="bg-red-500/10 border border-red-500/30 text-red-500 dark:text-red-400 p-3 rounded-xl flex items-start gap-3 text-xs font-semibold"
               >
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <div className="flex-1">{formError}</div>
@@ -691,14 +691,14 @@ export default function TournamentsPage() {
               </label>
 
               {/* Team chips */}
-              <div className="flex flex-wrap bg-muted/50 border border-[var(--border)] gap-1.5 min-h-12 rounded-xl p-2 shadow-inset">
+              <div className="flex flex-wrap bg-muted/50 border border-[var(--border)] gap-2 min-h-12 rounded-xl p-2 shadow-inset">
                 {selectedTeamNames.length === 0 ? (
                   <span className="italic text-caption p-1">{tr('tournaments_no_teams_selected', 'No teams selected yet')}</span>
                 ) : (
                   selectedTeamNames.map((t) => (
                     <span
                       key={t}
-                      className="bg-emerald-600 font-bold flex items-center px-4 rounded-lg text-caption gap-1.5 max-w-full py-1 text-white"
+                      className="bg-emerald-600 font-bold flex items-center px-4 rounded-lg text-caption gap-2 max-w-full py-1 text-white"
                     >
                       <span className="truncate max-w-[180px]">{t}</span>
                       <button
@@ -759,7 +759,7 @@ export default function TournamentsPage() {
               {savedTeams.length > 0 ? (
                 <div className="pt-2">
                   <span className="font-bold text-[var(--muted-foreground)]">{tr('tournaments_saved_teams', 'Saved Teams:')}</span>
-                  <div className="flex flex-wrap gap-1.5 mt-1">
+                  <div className="flex flex-wrap gap-2 mt-1">
                     {savedTeams.map((st) => {
                       const isSel = selectedTeamNames.includes(st.name);
                       return (
@@ -799,7 +799,7 @@ export default function TournamentsPage() {
             </div>
           </div>
 
-          <div className="border-t border-[var(--border)] bg-[var(--card)] px-4 sm:px-6 py-3.5 shrink-0 pb-safe">
+          <div className="border-t border-[var(--border)] bg-[var(--card)] px-4 sm:px-6 py-4 shrink-0 pb-safe">
             <button
               type="submit"
               disabled={isSaving}

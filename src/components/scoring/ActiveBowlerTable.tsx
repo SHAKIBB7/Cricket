@@ -54,23 +54,23 @@ export const ActiveBowlerTable = React.memo(function ActiveBowlerTable({
               {t('awt_bowler_header', 'BOWLER')}
             </th>
             {/* O: Overs */}
-            <th className="text-right font-semibold uppercase py-1 sm:py-2 px-1 sm:px-1.5 w-[11%] sm:w-[10%]">
+            <th className="text-right font-semibold uppercase py-1 sm:py-2 px-1 sm:px-2 w-[11%] sm:w-[10%]">
               O
             </th>
             {/* M: Maidens */}
-            <th className="text-right font-semibold uppercase py-1 sm:py-2 px-1 sm:px-1.5 w-[11%] sm:w-[10%]">
+            <th className="text-right font-semibold uppercase py-1 sm:py-2 px-1 sm:px-2 w-[11%] sm:w-[10%]">
               M
             </th>
             {/* R: Runs Conceded */}
-            <th className="text-right font-semibold uppercase py-1 sm:py-2 px-1 sm:px-1.5 w-[10%] sm:w-[9%]">
+            <th className="text-right font-semibold uppercase py-1 sm:py-2 px-1 sm:px-2 w-[10%] sm:w-[9%]">
               R
             </th>
             {/* W: Wickets */}
-            <th className="text-right font-semibold uppercase py-1 sm:py-2 px-1 sm:px-1.5 w-[10%] sm:w-[9%]">
+            <th className="text-right font-semibold uppercase py-1 sm:py-2 px-1 sm:px-2 w-[10%] sm:w-[9%]">
               W
             </th>
             {/* ECO: Economy Rate */}
-            <th className="text-right font-semibold uppercase py-1 sm:py-2 px-1.5 sm:px-2 w-[15%] sm:w-[14%]">
+            <th className="text-right font-semibold uppercase py-1 sm:py-2 px-2 w-[15%] sm:w-[14%]">
               ECO
             </th>
           </tr>
@@ -94,8 +94,8 @@ export const ActiveBowlerTable = React.memo(function ActiveBowlerTable({
                 className="cursor-pointer bg-blue-500/[0.04] dark:bg-blue-500/[0.08] transition-colors group"
                 title={t('awt_view_bowler_title', 'Click to view full bowler profile & spell stats')}
               >
-                <td className="py-1.5 sm:py-3 md:py-4 px-2 text-left min-w-0 align-middle">
-                  <div className="flex items-center gap-1.5 flex-wrap">
+                <td className="py-2 sm:py-3 md:py-4 px-2 text-left min-w-0 align-middle">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <span
                       className="font-bold text-base sm:text-lg md:text-xl text-[var(--foreground)] truncate tracking-tight group-hover:text-blue-500 transition-colors leading-tight"
                       title={cleanPlayerName(currentBowler.name) || t('psm_select_player', 'Select Player')}
@@ -119,23 +119,23 @@ export const ActiveBowlerTable = React.memo(function ActiveBowlerTable({
                     the digit-roll is reserved for the main innings total on
                     the score page; tbody already carries num-font. */}
                 {/* Overs */}
-                <td className="py-1.5 sm:py-3 md:py-4 px-1 sm:px-1.5 text-right font-semibold text-sm sm:text-base md:text-lg text-[var(--muted-foreground)] align-middle">
+                <td className="py-2 sm:py-3 md:py-4 px-1 sm:px-2 text-right font-semibold text-sm sm:text-base md:text-lg text-[var(--muted-foreground)] align-middle">
                   {overs}
                 </td>
                 {/* Maidens */}
-                <td className="py-1.5 sm:py-3 md:py-4 px-1 sm:px-1.5 text-right font-medium text-sm sm:text-base md:text-lg text-[var(--muted-foreground)] align-middle">
+                <td className="py-2 sm:py-3 md:py-4 px-1 sm:px-2 text-right font-medium text-sm sm:text-base md:text-lg text-[var(--muted-foreground)] align-middle">
                   {maidens}
                 </td>
                 {/* Runs Conceded */}
-                <td className="py-1.5 sm:py-3 md:py-4 px-1 sm:px-1.5 text-right font-bold text-sm sm:text-base md:text-lg text-[var(--foreground)] align-middle">
+                <td className="py-2 sm:py-3 md:py-4 px-1 sm:px-2 text-right font-bold text-sm sm:text-base md:text-lg text-[var(--foreground)] align-middle">
                   {runs}
                 </td>
                 {/* Wickets: slight visual emphasis */}
-                <td className="py-1.5 sm:py-3 md:py-4 px-1 sm:px-1.5 text-right font-black text-base sm:text-lg md:text-xl text-blue-600 dark:text-blue-400 align-middle">
+                <td className="py-2 sm:py-3 md:py-4 px-1 sm:px-2 text-right font-black text-base sm:text-lg md:text-xl text-blue-600 dark:text-blue-400 align-middle">
                   {wickets}
                 </td>
                 {/* Economy Rate: slight visual emphasis */}
-                <td className="py-1.5 sm:py-3 md:py-4 px-1.5 sm:px-2 text-right font-bold text-sm sm:text-base md:text-lg text-foreground/90 align-middle">
+                <td className="py-2 sm:py-3 md:py-4 px-2 text-right font-bold text-sm sm:text-base md:text-lg text-foreground/90 align-middle">
                   {econ}
                 </td>
               </motion.tr>

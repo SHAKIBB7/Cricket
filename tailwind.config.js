@@ -153,7 +153,7 @@ module.exports = {
         'nav': ['clamp(0.75rem, 0.7rem + 0.2vw, 0.825rem)', { lineHeight: '1.2', fontWeight: '600' }],
       },
       spacing: {
-        'screen-x': 'clamp(0.75rem, 0.5rem + 1.2vw, 1.5rem)',
+        'screen-x': 'clamp(0.5rem, 0.3rem + 1.3vw, 1.5rem)',
         'section': 'clamp(1rem, 0.75rem + 1.2vw, 1.5rem)',
         'card': 'clamp(0.875rem, 0.75rem + 0.8vw, 1.35rem)',
         'card-gap': 'clamp(0.625rem, 0.5rem + 0.6vw, 1rem)',
