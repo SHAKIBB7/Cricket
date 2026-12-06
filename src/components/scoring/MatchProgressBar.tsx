@@ -30,11 +30,41 @@ export const MatchProgressBar = React.memo(function MatchProgressBar({
   return (
     <div
       className={`w-full flex flex-col gap-1.5 select-none ${className}`}
-      role="region"
-      aria-label={t('mp_aria', 'Match Overs Progress')}
+      role="progressbar"
+      aria-valuenow={Math.round(percentage)}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-label={`${t('mp_progress_pre', 'Innings progress:')} ${Math.round(percentage)}%`}
     >
-      {/* Top Stat Row */}
-      <div className="flex items-center justify-between text-xs font-bold leading-tight select-none">
+      {/* Integrated background progress (TAIMUR, 2026-12-06): the
+          separate bar under the section is gone — the whole panel's
+          background fills green left → right with the innings
+          percentage. This layer is absolutely positioned against the
+          PANEL (the nearest positioned ancestor — this root stays
+          static on purpose) so the fill covers the panel's padding
+          too, edge to edge. */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl"
+      >
+        <motion.div
+          className="h-full bg-gradient-to-r from-emerald-600/55 via-emerald-500/45 to-emerald-400/55 shadow-[inset_-14px_0_18px_-10px_rgba(110,231,183,0.85)]"
+          initial={false}
+          animate={{ width: `${percentage}%` }}
+          transition={
+            shouldReduceMotion
+              ? { duration: 0 }
+              : {
+                  type: 'spring',
+                  stiffness: 160,
+                  damping: 24,
+                }
+          }
+        />
+      </div>
+
+      {/* Stat Row (content above the background fill) */}
+      <div className="relative z-10 flex items-center justify-between text-xs font-bold leading-tight select-none">
         {/* Left: INNINGS PROGRESS and immediately to its right: OVER 0.5 / 5 Ov */}
         <div className="flex items-center gap-2.5 sm:gap-4 truncate">
           <span className="text-white/85 uppercase tracking-wider text-sm sm:text-xs font-extrabold">
@@ -56,33 +86,6 @@ export const MatchProgressBar = React.memo(function MatchProgressBar({
             <MotionNumber value={Math.round(percentage)} />%
           </span>
         </div>
-      </div>
-
-      {/* Progress Track & Animated Neon-Green Fill */}
-      <div
-        className="motion-progress-track relative h-2.5 bg-black/50 border border-emerald-500/20 rounded-full overflow-hidden mt-1.5 shadow-[inset_0_1px_2px_rgba(0,0,0,0.6)]"
-        role="progressbar"
-        aria-valuenow={Math.round(percentage)}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-label={`${t('mp_progress_pre', 'Innings progress:')} ${Math.round(percentage)}%`}
-      >
-        <motion.div
-          className="h-full rounded-full bg-gradient-to-r from-emerald-500 via-emerald-400 to-broadcast-bright shadow-[0_0_10px_rgba(52,211,153,0.5)] transition-colors"
-          initial={false}
-          animate={{
-            width: `${percentage}%`,
-          }}
-          transition={
-            shouldReduceMotion
-              ? { duration: 0 }
-              : {
-                  type: 'spring',
-                  stiffness: 160,
-                  damping: 24,
-                }
-          }
-        />
       </div>
     </div>
   );

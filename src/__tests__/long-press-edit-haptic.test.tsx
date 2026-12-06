@@ -421,10 +421,10 @@ describe('Long Press to Edit with Haptic Feedback Suite', () => {
 
       expect(html).toContain('Wd');
       // TAIMUR (2026-12-06): the multi-char VISUAL disc is now
-      // min-w-[30px] (the 44px disc dwarfed its label); the
+      // min-w-[16px] (TAIMUR shrank the disc in steps: 44px dwarfed its label; 30px, then 16px at his order); the
       // effective long-press target stays ≥44px via the ::before
       // hit-area expansion.
-      expect(html).toContain('min-w-[30px]');
+      expect(html).toContain('min-w-[16px]');
       expect(html).toContain('before:min-w-[44px]');
       expect(html).toContain('bg-amber-500');
     });

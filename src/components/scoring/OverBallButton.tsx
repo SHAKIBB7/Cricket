@@ -46,24 +46,24 @@ export function OverBallButton({
 
   // Wave U2 (audit #17) set every delivery pill to a full 44px
   // disc; TAIMUR (2026-12-06) found the 44px disc dwarfed its
-  // label, so on MOBILE the VISUAL disc is now 30px
-  // (h-[30px] / w-[30px] / min-w-[30px]) with the label back at
+  // label, so on MOBILE the VISUAL disc is now 16px
+  // (h-[16px] / w-[16px] / min-w-[16px]) with the label back at
   // 12px — colours/borders/shadows (the 3D look) unchanged. The
   // EFFECTIVE touch / long-press target stays ≥44px via the
   // ::before hit-area expansion on the button below
   // (before:-inset-1.5 + before:min-w-[44px] /
   // before:min-h-[44px]: the pseudo-element is at least 44×44
-  // regardless of the 30px disc). Desktop keeps the 44px discs.
+  // regardless of the 16px disc). Desktop keeps the 44px discs.
   const sizeClasses = isDesktop
     ? `h-11 ${
         isMultiChar
           ? 'min-w-11 px-2.5 text-xs'
           : 'w-11 aspect-square text-sm'
       }`
-    : `h-[30px] ${
+    : `h-[16px] ${
         isMultiChar
-          ? 'min-w-[30px] px-2 text-[12px]'
-          : 'w-[30px] aspect-square text-[12px]'
+          ? 'min-w-[16px] px-2 text-[12px]'
+          : 'w-[16px] aspect-square text-[12px]'
       }`;
 
   const titleText = isDesktop

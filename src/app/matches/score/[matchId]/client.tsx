@@ -135,6 +135,7 @@ const PlayerSelectionModal = dynamic(
 
 import { TargetProgressBar } from '@/components/scoring/TargetProgressBar';
 import { MatchProgressBar } from '@/components/scoring/MatchProgressBar';
+import { triggerKeypadCelebration, clearKeypadCelebration } from '@/components/scoring/keypadCelebration';
 import { BROADCAST_GREEN, BRAND_HEX } from '@/lib/theme/palette-constants';
 
 interface OverBallButtonProps {
@@ -179,7 +180,7 @@ const OverBallButton = React.memo(React.forwardRef<HTMLButtonElement, OverBallBu
       : 'bg-emerald-600 text-white border-emerald-500 shadow-emerald-600/20';
 
     // TAIMUR spec (2026-12-06): on MOBILE the VISUAL disc is
-    // 30px (h-[30px] / w-[30px] / min-w-[30px]) with a 12px
+    // 16px (h-[16px] / w-[16px] / min-w-[16px]) with a 12px
     // label — the Wave U2 44px disc dwarfed its label. Mirrors
     // the shared components/scoring/OverBallButton sizing. The
     // effective touch / long-press target stays ≥44px via the
@@ -192,10 +193,10 @@ const OverBallButton = React.memo(React.forwardRef<HTMLButtonElement, OverBallBu
             ? 'min-w-11 px-2.5 text-xs'
             : 'w-11 aspect-square text-sm'
         }`
-      : `h-[30px] ${
+      : `h-[16px] ${
           isMultiChar
-            ? 'min-w-[30px] px-2 text-[12px]'
-            : 'w-[30px] aspect-square text-[12px]'
+            ? 'min-w-[16px] px-2 text-[12px]'
+            : 'w-[16px] aspect-square text-[12px]'
         }`;
 
     const titleText = isDesktop
@@ -2431,7 +2432,8 @@ export default function LiveScoringPage() {
               type="button"
               data-testid={`keypad-run-${item.run}`}
               disabled={inn.isOverComplete || engine.isInningsOver || scoringLocked}
-              onClick={() => handleScoreRun(item.run)}
+              onClick={(e) => { triggerKeypadCelebration(e.currentTarget, item.run); handleScoreRun(item.run); }}
+              onAnimationEnd={(e) => clearKeypadCelebration(e.currentTarget)}
               className={`py-3 sm:py-5 rounded-2xl text-lg font-black min-h-[56px] sm:min-h-[72px] transition-all duration-150 active:scale-[0.93] active:brightness-110 border disabled:opacity-40 disabled:scale-100 disabled:pointer-events-none flex items-center justify-center select-none shadow-xs ${item.color}`}
             >
               {item.label}
@@ -2972,7 +2974,8 @@ export default function LiveScoringPage() {
                     type="button"
                     data-testid={`desktop-keypad-run-${item.run}`}
                     disabled={inn.isOverComplete || engine.isInningsOver || scoringLocked}
-                    onClick={() => handleScoreRun(item.run)}
+                    onClick={(e) => { triggerKeypadCelebration(e.currentTarget, item.run); handleScoreRun(item.run); }}
+              onAnimationEnd={(e) => clearKeypadCelebration(e.currentTarget)}
                     className={`py-4 sm:py-5 md:py-8 rounded-xl sm:rounded-2xl text-lg sm:text-xl md:text-2xl font-black min-h-[64px] sm:min-h-[72px] transition-all duration-150 hover:scale-[1.02] active:scale-[0.94] active:brightness-110 border disabled:opacity-40 disabled:scale-100 disabled:pointer-events-none flex items-center justify-center select-none shadow-xs ${item.color}`}
                   >
                     {item.label}

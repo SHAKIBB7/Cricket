@@ -537,6 +537,31 @@ button, a, input, select {
   background-color: rgba(255, 255, 255, 0.12);
 }
 
+/* Keypad press celebration (TAIMUR, 2026-12-06): run-tiered press
+   feedback for the scoring keypad — duration, dip and glow grow with
+   the run value (see components/scoring/keypadCelebration.ts).
+   Transform / filter / box-shadow only: GPU-friendly, no layout, so
+   rapid consecutive scoring never janks. */
+@keyframes keypad-celebrate {
+  0% { transform: scale(1); filter: brightness(1); box-shadow: 0 0 0 0 rgba(0, 0, 0, 0); }
+  30% { transform: scale(var(--kp-dip, 0.94)); filter: brightness(1.14); box-shadow: 0 0 22px 3px var(--kp-glow, rgba(16, 185, 129, 0.45)); }
+  62% { transform: scale(var(--kp-rebound, 1.015)); filter: brightness(1.06); box-shadow: 0 0 12px 1px var(--kp-glow, rgba(16, 185, 129, 0.45)); }
+  100% { transform: scale(1); filter: brightness(1); box-shadow: 0 0 0 0 rgba(0, 0, 0, 0); }
+}
+@keyframes keypad-celebrate-six {
+  0% { transform: scale(1); filter: brightness(1); box-shadow: 0 0 0 0 rgba(0, 0, 0, 0); }
+  22% { transform: scale(var(--kp-dip, 0.88)); filter: brightness(1.22); box-shadow: 0 0 30px 6px var(--kp-glow, rgba(168, 85, 247, 0.75)); }
+  45% { transform: scale(var(--kp-rebound, 1.05)); filter: brightness(1.12); box-shadow: 0 0 18px 3px var(--kp-glow, rgba(168, 85, 247, 0.75)); }
+  68% { transform: scale(0.97); filter: brightness(1.18); box-shadow: 0 0 34px 7px var(--kp-glow, rgba(168, 85, 247, 0.75)); }
+  100% { transform: scale(1); filter: brightness(1); box-shadow: 0 0 0 0 rgba(0, 0, 0, 0); }
+}
+.keypad-celebrate { animation: keypad-celebrate var(--kp-duration, 240ms) cubic-bezier(0.22, 0.9, 0.3, 1.15) both; }
+.keypad-celebrate-six { animation: keypad-celebrate-six var(--kp-duration, 680ms) cubic-bezier(0.22, 0.9, 0.3, 1.15) both; }
+@media (prefers-reduced-motion: reduce) {
+  .keypad-celebrate, .keypad-celebrate-six { animation: none; }
+}
+
+
 .motion-progress-bar {
   height: 100%;
   border-radius: 9999px;

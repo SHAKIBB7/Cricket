@@ -152,3 +152,15 @@ export const UI_ICON_HEX = {
   violet600: '#7c3aed',
   amber600: '#d97706',
 } as const;
+
+/** Keypad press-celebration glow colours (TAIMUR, 2026-12-06) — one
+ *  per run tier; alpha grows with the run value. Consumed by
+ *  components/scoring/keypadCelebration.ts as the --kp-glow var. */
+export const KEYPAD_GLOW = {
+  dot: 'rgba(148,163,184,0.35)',
+  single: 'rgba(16,185,129,0.40)',
+  double: 'rgba(16,185,129,0.50)',
+  three: 'rgba(5,150,105,0.55)',
+  four: 'rgba(59,130,246,0.60)',
+  six: 'rgba(168,85,247,0.75)',
+} as const;
