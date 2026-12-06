@@ -503,9 +503,7 @@ describe('Long Press to Edit with Haptic Feedback Suite', () => {
     // Android's ViewConfiguration long-press timeout and iOS's
     // UILongPressGestureRecognizer default are both 500ms. The chips
     // previously required a 1000ms hold — double the standard.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const fs = require('fs') as typeof import('fs');
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const path = require('path') as typeof import('path');
     const read = (rel: string) =>
       fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
