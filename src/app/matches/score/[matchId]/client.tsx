@@ -180,7 +180,7 @@ const OverBallButton = React.memo(React.forwardRef<HTMLButtonElement, OverBallBu
       : 'bg-emerald-600 text-white border-emerald-500 shadow-emerald-600/20';
 
     // TAIMUR spec (2026-12-06): on MOBILE the VISUAL disc is
-    // 16px (h-[16px] / w-[16px] / min-w-[16px]) with a 12px
+    // 20px (h-[20px] / w-[20px] / min-w-[20px]) with a 12px
     // label — the Wave U2 44px disc dwarfed its label. Mirrors
     // the shared components/scoring/OverBallButton sizing. The
     // effective touch / long-press target stays ≥44px via the
@@ -193,10 +193,10 @@ const OverBallButton = React.memo(React.forwardRef<HTMLButtonElement, OverBallBu
             ? 'min-w-11 px-2.5 text-xs'
             : 'w-11 aspect-square text-sm'
         }`
-      : `h-[16px] ${
+      : `h-[20px] ${
           isMultiChar
-            ? 'min-w-[16px] px-2 text-[12px]'
-            : 'w-[16px] aspect-square text-[12px]'
+            ? 'min-w-[20px] px-2 text-[12px]'
+            : 'w-[20px] aspect-square text-[12px]'
         }`;
 
     const titleText = isDesktop

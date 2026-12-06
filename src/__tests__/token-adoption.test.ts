@@ -133,7 +133,7 @@ describe('token adoption in app pages (Phase 18 Batch 2)', () => {
  *   on the mobile scoring surface, 2026-12-06 (xs ≈10px is too
  *   small and sm ≈14px too big there, and TAIMUR asked for
  *   exactly 12px): the This Over header (title + Undo/Swap
- *   labels) and the ball chips — 12px font in a 16px disc
+ *   labels) and the ball chips — 12px font in a 20px disc
  *   (TAIMUR, 2026-12-06 — the 44px disc dwarfed the label; a
  *   same-day 8px text trial was reverted in favour of shrinking
  *   the disc instead). The sanctioned 12px uses and the
@@ -244,7 +244,7 @@ describe('adoption pass: arbitrary sizes and colour literals stay out', () => {
   it('12px is used only by the This Over header + ball chips (TAIMUR spec, 2026-12-06)', () => {
     // The 12px allowlist entry exists solely for the This Over
     // section on the mobile scoring surface: the header (title +
-    // Undo/Swap labels) and the ball chips — 12px font in a 16px
+    // Undo/Swap labels) and the ball chips — 12px font in a 20px
     // disc (TAIMUR, 2026-12-06: the 44px disc dwarfed the label,
     // so the disc shrank, not the font; a same-day 8px text trial
     // was reverted). Any other file reaching for text-[12px]
@@ -274,7 +274,7 @@ describe('adoption pass: arbitrary sizes and colour literals stay out', () => {
     // client and in IntegratedScoreboard (pre-existing). The
     // ball chips briefly carried 8px text as a TAIMUR experiment
     // on 2026-12-06; that was reverted the same day — the chips
-    // are 12px in a 16px disc (see the pin above) and must NOT
+    // are 12px in a 20px disc (see the pin above) and must NOT
     // reappear here. Any other file reaching for text-[8px]
     // must use the type scale instead.
     const EXPECTED: Record<string, number> = {
