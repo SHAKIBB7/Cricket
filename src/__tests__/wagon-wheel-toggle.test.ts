@@ -101,7 +101,7 @@ describe('zone prompt gating + tap-to-record wiring', () => {
   });
 });
 
-describe('over strips wrap — all 6 legal balls visible, no horizontal scroll', () => {
+describe('over strips are one line — chips never wrap (TAIMUR, 2026-12-06, supersedes the v2.3.3 wrap)', () => {
   const classAfter = (testid: string) => {
     const at = scoreSrc.indexOf(`data-testid="${testid}"`);
     expect(at).toBeGreaterThan(-1);
@@ -109,16 +109,18 @@ describe('over strips wrap — all 6 legal balls visible, no horizontal scroll',
     return m?.[1] ?? '';
   };
 
-  it('mobile strip wraps its chips', () => {
+  it('mobile strip is nowrap with horizontal scroll for long overs', () => {
     const cls = classAfter('mobile-over-scroll-container');
-    expect(cls).toContain('flex-wrap');
-    expect(cls).not.toContain('overflow-x-auto');
+    expect(cls).toContain('flex-nowrap');
+    expect(cls).toContain('overflow-x-auto');
+    expect(cls).not.toContain('flex-wrap');
   });
 
-  it('desktop strip wraps its chips', () => {
+  it('desktop strip is nowrap with horizontal scroll for long overs', () => {
     const cls = classAfter('desktop-over-scroll-container');
-    expect(cls).toContain('flex-wrap');
-    expect(cls).not.toContain('overflow-x-auto');
+    expect(cls).toContain('flex-nowrap');
+    expect(cls).toContain('overflow-x-auto');
+    expect(cls).not.toContain('flex-wrap');
   });
 });
 

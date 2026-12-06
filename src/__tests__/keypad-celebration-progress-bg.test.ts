@@ -83,6 +83,29 @@ describe('C — TargetProgressBar integrated background progress (2nd innings ch
   });
 });
 
+describe('D — This Over card is one compact line (TAIMUR, 2026-12-06)', () => {
+  const client = read('src/app/matches/score/[matchId]/client.tsx');
+  const start = client.indexOf('3. OVER DELIVERIES TIMELINE STRIP');
+  const block = client.slice(start, client.indexOf('Over Complete Alert', start));
+
+  it('the card is a single flex row, not a column stack', () => {
+    expect(block).toContain('flex items-center shrink-0 rounded-xl gap-1 min-w-0 px-3 py-2');
+    expect(block).not.toContain('flex flex-col shrink-0 rounded-xl');
+    expect(block).not.toContain('justify-between');
+  });
+
+  it('orders label → chips → Undo/Swap on the one line', () => {
+    const label = block.indexOf("t('score_over', 'Over')");
+    const chips = block.indexOf('mobile-over-scroll-container');
+    const undo = block.indexOf('handleUndo');
+    const swap = block.indexOf('handleSwapStrike');
+    expect(label).toBeGreaterThan(-1);
+    expect(chips).toBeGreaterThan(label);
+    expect(undo).toBeGreaterThan(chips);
+    expect(swap).toBeGreaterThan(undo);
+  });
+});
+
 describe('B — keypad celebration tiers', () => {
   const order = [0, 1, 2, 3, 4, 6];
 

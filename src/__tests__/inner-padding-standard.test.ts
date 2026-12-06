@@ -76,7 +76,10 @@ describe('inner padding = international 4pt-grid standard (TAIMUR, 2026-12-06)',
   });
 
   it('This Over card keeps its sanctioned 12px horizontal / 8px vertical base', () => {
-    expect(score).toContain('rounded-xl gap-2 min-w-0 px-3 py-2 sm:px-3.5 sm:py-2.5');
+    // gap-1 since the one-line layout (TAIMUR, 2026-12-06): the
+    // tighter internal gap is what lets a full over fit the single
+    // row without the strip scrolling.
+    expect(score).toContain('rounded-xl gap-1 min-w-0 px-3 py-2 sm:px-3.5 sm:py-2.5');
   });
 
   it('cockpit table body cells sit on the grid: 8px vertical (was 6px)', () => {

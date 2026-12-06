@@ -2310,48 +2310,24 @@ export default function LiveScoringPage() {
         </div>
 
         {/* 3. OVER DELIVERIES TIMELINE STRIP + QUICK ACTIONS */}
-        {/* Fit programme 2026-12-06 (TAIMUR): the chips get the
-            card's FULL width on their own row and WRAP instead of
-            scrolling horizontally — all 6 legal balls of the over
-            are always visible at once (6×44px + gaps ≈ 294px <
-            the ~331px row), and extras (Wd/Nb) wrap to a second
-            row rather than pushing legal balls off-screen. The
-            auto-slide hook stays attached but no-ops: a wrapping
-            strip never overflows horizontally. */}
-        <div className="bg-[var(--card)] border border-[var(--border)] flex flex-col shrink-0 rounded-xl gap-2 min-w-0 px-3 py-2 sm:px-3.5 sm:py-2.5 shadow-elev1">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center shrink-0 text-[var(--foreground)]">
-              <span className="text-[12px] sm:text-base font-bold tracking-tight select-none">{t('score_over', 'Over')}</span>
-            </div>
-
-            <div className="flex items-center shrink-0 gap-2">
-              <button
-                type="button"
-                onClick={handleUndo}
-                disabled={scoringLocked}
-                className="btn-secondary !py-1.5 sm:!py-2 !px-2.5 sm:!px-3 text-[12px] sm:text-sm font-semibold gap-1 sm:gap-2 hover:!border-amber-500/40 text-amber-500 active:scale-95 transition-all disabled:opacity-40"
-                title={t('score_undo_title', 'Undo last delivery')}
-              >
-                <RotateCcw className="w-3 h-3 sm:w-4 sm:h-4 text-amber-500" />
-                <span>{t('score_undo', 'Undo')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleSwapStrike}
-                disabled={scoringLocked}
-                className="btn-secondary !py-1.5 sm:!py-2 !px-2.5 sm:!px-3 text-[12px] sm:text-sm font-semibold gap-1 sm:gap-2 hover:!border-emerald-500/40 text-emerald-600 dark:text-emerald-400 active:scale-95 transition-all disabled:opacity-40"
-                title={t('score_swap_title', 'Swap Strike')}
-              >
-                <ArrowRightLeft className="w-3 h-3 sm:w-4 sm:h-4 text-emerald-600 dark:text-emerald-400" />
-                <span>{t('score_swap', 'Swap')}</span>
-              </button>
-            </div>
+        {/* One-line strip (TAIMUR, 2026-12-06): the label, the ball
+            chips and Undo/Swap all share ONE row — the card is a
+            single compact line now (the two-row header + chips stack
+            is gone). The chips sit in a nowrap, horizontally
+            scrollable middle section (scrollbar hidden): a normal
+            over fits whole (6×20px discs + gaps), and an over heavy
+            with extras scrolls sideways instead of wrapping, with
+            useRecentBallsAutoSlide keeping the newest ball in view.
+            Undo/Swap stay pinned and fully tappable at the right. */}
+        <div className="bg-[var(--card)] border border-[var(--border)] flex items-center shrink-0 rounded-xl gap-1 min-w-0 px-3 py-2 sm:px-3.5 sm:py-2.5 shadow-elev1">
+          <div className="flex items-center shrink-0 text-[var(--foreground)]">
+            <span className="text-[12px] sm:text-base font-bold tracking-tight select-none">{t('score_over', 'Over')}</span>
           </div>
 
           <div
             ref={mobileOverScrollRef}
             data-testid="mobile-over-scroll-container"
-            className="flex flex-wrap items-center gap-2 sm:gap-2 py-0.5 justify-start sm:justify-center"
+            className="flex flex-nowrap items-center gap-1 py-0.5 justify-start min-w-0 flex-1 overflow-x-auto no-scrollbar"
           >
             {inn.thisOverLog.length === 0 ? (
               <span className="italic truncate text-[var(--muted-foreground)] text-xs sm:text-md px-1 select-none">
@@ -2369,6 +2345,29 @@ export default function LiveScoringPage() {
                 ))}
               </AnimatePresence>
             )}
+          </div>
+
+          <div className="flex items-center shrink-0 gap-2">
+            <button
+              type="button"
+              onClick={handleUndo}
+              disabled={scoringLocked}
+              className="btn-secondary !py-1.5 sm:!py-2 !px-2 sm:!px-3 text-[12px] sm:text-sm font-semibold gap-1 sm:gap-2 hover:!border-amber-500/40 text-amber-500 active:scale-95 transition-all disabled:opacity-40"
+              title={t('score_undo_title', 'Undo last delivery')}
+            >
+              <RotateCcw className="w-3 h-3 sm:w-4 sm:h-4 text-amber-500" />
+              <span>{t('score_undo', 'Undo')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleSwapStrike}
+              disabled={scoringLocked}
+              className="btn-secondary !py-1.5 sm:!py-2 !px-2 sm:!px-3 text-[12px] sm:text-sm font-semibold gap-1 sm:gap-2 hover:!border-emerald-500/40 text-emerald-600 dark:text-emerald-400 active:scale-95 transition-all disabled:opacity-40"
+              title={t('score_swap_title', 'Swap Strike')}
+            >
+              <ArrowRightLeft className="w-3 h-3 sm:w-4 sm:h-4 text-emerald-600 dark:text-emerald-400" />
+              <span>{t('score_swap', 'Swap')}</span>
+            </button>
           </div>
         </div>
 
@@ -2803,7 +2802,7 @@ export default function LiveScoringPage() {
         <div
           ref={desktopOverScrollRef}
           data-testid="desktop-over-scroll-container"
-          className="flex flex-wrap items-center justify-start sm:justify-center gap-2 min-w-0 flex-1 py-0.5"
+          className="flex flex-nowrap items-center justify-start gap-2 min-w-0 flex-1 py-0.5 overflow-x-auto no-scrollbar"
         >
           {inn.thisOverLog.length === 0 ? (
             <span className="italic text-xs sm:text-sm text-[var(--muted-foreground)] select-none">
