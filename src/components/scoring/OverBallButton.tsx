@@ -59,8 +59,8 @@ export function OverBallButton({
       }`
     : `h-11 ${
         isMultiChar
-          ? 'min-w-11 px-2 text-[12px]'
-          : 'w-11 aspect-square text-[12px]'
+          ? 'min-w-11 px-2 text-[8px]'
+          : 'w-11 aspect-square text-[8px]'
       }`;
 
   const titleText = isDesktop
