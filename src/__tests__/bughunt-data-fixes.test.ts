@@ -76,21 +76,31 @@ vi.mock('firebase/firestore', async (importOriginal) => {
     }),
     getDocs: vi.fn(async (queryOrCol: any) => {
       let colName = '';
-      let filterField: string | null = null;
-      let filterVal: any = null;
+      const constraints: { field: string; op: string; val: any }[] = [];
       if (queryOrCol.type === 'query') {
         colName = queryOrCol.colRef.name;
         for (const f of queryOrCol.filters) {
-          if (f.field && f.val !== undefined) {
-            filterField = f.field;
-            filterVal = f.val;
-          }
+          if (f.field && f.val !== undefined) constraints.push(f);
         }
       } else if (queryOrCol.type === 'collection') {
         colName = queryOrCol.name;
       }
       const all = Object.values(firestoreStore[colName] || {});
-      const matched = filterField ? all.filter((i: any) => i[filterField!] === filterVal) : all;
+      // Phase B3 fake repair: apply EVERY equality constraint
+      // (the old fake kept only the LAST filter — the pull's
+      // cursor-window second where would have hijacked it).
+      // Range constraints are ignored (superset transport, like
+      // the wave-r2/y2 fakes; strict filtering is proven by the
+      // offline-phase-b3 suite).
+      const matched = all.filter((i: any) =>
+        constraints.every((f) => {
+          if (f.op === '==') return i[f.field] === f.val;
+          if (f.op === 'array-contains') {
+            return Array.isArray(i[f.field]) && i[f.field].includes(f.val);
+          }
+          return true;
+        }),
+      );
       return {
         docs: matched.map((d: any) => ({ id: d.id, data: () => d })),
         size: matched.length,
@@ -123,7 +133,13 @@ const T_NEW = '2026-11-01T10:00:00.000Z';
 const SESSION = { provider: 'firebase' as const, uid: 'u1', token: 'tok' };
 
 const evt = (eventId: string, matchId: string, version: number) =>
-  ({ eventId, matchId, version, type: 'BALL', timestamp: T_OLD }) as any;
+  // Phase B2 fixture realism: the pull path now validates
+  // events against the backup event guard — a real
+  // DomainEventType, a plain-object payload, and a NUMERIC
+  // timestamp (DomainEvent.timestamp is epoch ms), as every
+  // real DomainEvent carries. The fixture previously used the
+  // placeholder type 'BALL', no payload, and an ISO string.
+  ({ eventId, matchId, version, type: 'BALL_SCORED', payload: {}, timestamp: Date.parse(T_OLD) }) as any;
 
 async function pull() {
   await (SyncEngine as any).pullRemoteChanges(SESSION);

@@ -93,6 +93,13 @@ function applyFilters(
       if (f.op === 'array-contains') {
         return Array.isArray(data[f.field]) && (data[f.field] as unknown[]).includes(f.val);
       }
+      // Phase B3 fake repair: range constraints (>=, >, ...)
+      // are ignored — a superset-returning transport, like the
+      // wave-r2/y2 fakes (the old default applied === to them,
+      // which the pull's cursor-window where would have failed
+      // against). Strict range filtering is proven by the
+      // offline-phase-b3 suite.
+      if (f.op !== '==') return true;
       return data[f.field] === f.val;
     });
   });

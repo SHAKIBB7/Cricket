@@ -171,6 +171,8 @@ export const enDictionary: Record<string, string> = {
   sync_status_synced_desc: 'All local scoring data and match records are backed up in the cloud.',
   sync_status_error_label: 'Sync Retrying',
   sync_status_error_desc: 'Transient network error. Automatic retry scheduled with backoff.',
+  sync_status_failed_label: 'Sync Failed',
+  sync_status_failed_desc: 'Some changes failed to sync after repeated attempts. They remain saved on this device and can be retried from your profile.',
   sync_preparing_offline_label: 'Preparing Offline',
   sync_setup_default_desc: 'Caching application shell and storing starter squads for offline use.',
   sync_setup_incomplete_label: 'Offline Setup Incomplete',

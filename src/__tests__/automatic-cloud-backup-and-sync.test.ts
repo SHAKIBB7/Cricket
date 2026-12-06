@@ -125,25 +125,33 @@ vi.mock('firebase/firestore', async (importOriginal) => {
         };
       }
       let colName = '';
-      let filterField: string | null = null;
-      let filterVal: any = null;
+      const constraints: { field: string; op: string; val: any }[] = [];
 
       if (queryOrCol.type === 'query') {
         colName = queryOrCol.colRef.name;
         for (const f of queryOrCol.filters) {
-          if (f.field && f.val !== undefined) {
-            filterField = f.field;
-            filterVal = f.val;
-          }
+          if (f.field && f.val !== undefined) constraints.push(f);
         }
       } else if (queryOrCol.type === 'collection') {
         colName = queryOrCol.name;
       }
 
       const all = Object.values(firestoreStore[colName] || {});
-      const matched = filterField
-        ? all.filter((item: any) => item[filterField!] === filterVal)
-        : all;
+      // Phase B3 fake repair: apply EVERY equality constraint
+      // (the old fake kept only the LAST filter — the pull's
+      // cursor-window second where would have hijacked it).
+      // Range constraints are ignored (superset transport, like
+      // the wave-r2/y2 fakes; strict filtering is proven by the
+      // offline-phase-b3 suite).
+      const matched = all.filter((item: any) =>
+        constraints.every((f) => {
+          if (f.op === '==') return item[f.field] === f.val;
+          if (f.op === 'array-contains') {
+            return Array.isArray(item[f.field]) && item[f.field].includes(f.val);
+          }
+          return true;
+        }),
+      );
 
       return {
         docs: matched.map((d: any) => ({
@@ -312,8 +320,15 @@ describe('Automatic Cloud Backup & Cross-Device Data Sync Suite', () => {
           createdAt: '2026-10-20T10:00:00.000Z',
           updatedAt: '2026-10-20T14:00:00.000Z',
           events: [
-            { id: 'evt_ball_1', matchId: 'match_cloud_100', runsScored: 4, ballNumber: 1, overNumber: 0 },
-            { id: 'evt_ball_2', matchId: 'match_cloud_100', runsScored: 1, ballNumber: 2, overNumber: 0 },
+            // Phase B2 fixture realism: the pull path validates
+            // pulled events against the backup event guard.
+            // These previously modelled a pre-event-sourcing
+            // ball log ({id, runsScored, ballNumber}) that no
+            // syncing app version writes; they are now real
+            // DomainEvents (the legacy fields ride along as
+            // harmless extras, as real events carry extras too).
+            { eventId: 'evt_ball_1', id: 'evt_ball_1', matchId: 'match_cloud_100', type: 'BALL_SCORED', version: 1, timestamp: 1761000000000, payload: { runs: 4 }, runsScored: 4, ballNumber: 1, overNumber: 0 },
+            { eventId: 'evt_ball_2', id: 'evt_ball_2', matchId: 'match_cloud_100', type: 'BALL_SCORED', version: 2, timestamp: 1761000060000, payload: { runs: 1 }, runsScored: 1, ballNumber: 2, overNumber: 0 },
           ],
         },
         createdAt: '2026-10-20T10:00:00.000Z',
@@ -389,9 +404,12 @@ describe('Automatic Cloud Backup & Cross-Device Data Sync Suite', () => {
       };
       await MatchRepository.saveMatch(initialMatch as any);
 
-      // Add a 6-run boundary event
+      // Add a 6-run boundary event (Phase B2 fixture realism:
+      // a structurally real DomainEvent — type / version /
+      // numeric timestamp / payload — with the legacy
+      // top-level fields this criterion reads riding along).
       await MatchRepository.saveEvents([
-        { eventId: 'evt_six', matchId, runsScored: 6, isSix: true, ballNumber: 7, overNumber: 1 } as any,
+        { eventId: 'evt_six', matchId, type: 'BALL_SCORED', version: 1, timestamp: 1761000000000, payload: { runs: 6 }, runsScored: 6, isSix: true, ballNumber: 7, overNumber: 1 } as any,
       ]);
 
       // Push from Device A
@@ -484,24 +502,27 @@ describe('Automatic Cloud Backup & Cross-Device Data Sync Suite', () => {
   // =========================================================================
   describe('Criterion 5: Cloud Protection Against Empty Local State', () => {
     it('does not delete or overwrite newer cloud data with an empty local database on initial sync', async () => {
-      // Cloud contains 3 valuable matches
+      // Cloud contains 3 valuable matches (Phase B2 fixture
+      // realism: scorecard_data carries teamB, as every real
+      // MatchScorecard does — the pull validates pulled
+      // records against the backup guards).
       firestoreStore.matches['m_cloud_1'] = {
         id: 'm_cloud_1',
         userId: USER_A_UID,
         teamA: 'Semi Final 1',
-        scorecard_data: { id: 'm_cloud_1', teamA: 'Semi Final 1', createdAt: '2026-10-25T10:00:00.000Z' },
+        scorecard_data: { id: 'm_cloud_1', teamA: 'Semi Final 1', teamB: 'Semi Final 2', createdAt: '2026-10-25T10:00:00.000Z' },
       };
       firestoreStore.matches['m_cloud_2'] = {
         id: 'm_cloud_2',
         userId: USER_A_UID,
         teamA: 'Semi Final 2',
-        scorecard_data: { id: 'm_cloud_2', teamA: 'Semi Final 2', createdAt: '2026-10-25T10:00:00.000Z' },
+        scorecard_data: { id: 'm_cloud_2', teamA: 'Semi Final 2', teamB: 'Semi Final 1', createdAt: '2026-10-25T10:00:00.000Z' },
       };
       firestoreStore.matches['m_cloud_3'] = {
         id: 'm_cloud_3',
         userId: USER_A_UID,
         teamA: 'Grand Final',
-        scorecard_data: { id: 'm_cloud_3', teamA: 'Grand Final', createdAt: '2026-10-25T10:00:00.000Z' },
+        scorecard_data: { id: 'm_cloud_3', teamA: 'Grand Final', teamB: 'Semi Final 1', createdAt: '2026-10-25T10:00:00.000Z' },
       };
 
       // Local device is completely empty
@@ -541,6 +562,9 @@ describe('Automatic Cloud Backup & Cross-Device Data Sync Suite', () => {
         scorecard_data: {
           id: matchId,
           teamA: 'Authoritative Cloud Team',
+          // Phase B2 fixture realism: teamB, as every real
+          // MatchScorecard carries (the pull validates records).
+          teamB: 'Local Match Record',
           createdAt: '2026-10-25T10:00:00.000Z',
           updatedAt: '2026-10-25T12:00:00.000Z',
           totalScore: 120,

@@ -32,15 +32,49 @@ import { describe, expect, it } from 'vitest';
  * any Firestore orderBy, or a query built with more than one where,
  * can require a composite index. Whoever adds one must update
  * firestore.indexes.json and the inventory in the same change.
+ *
+ * Offline-First Phase B3 (2026-12-06) is that change — the first
+ * deliberate, documented growth of the surface, made under the
+ * rule above. The four owner pulls (matches / teams /
+ * tournaments / grounds) gained a cursor-window variant —
+ * `where userId == uid` + `where updatedAt >= windowBound` —
+ * which requires exactly one composite index per collection:
+ * (userId ASC, updatedAt ASC). Those four indexes are declared
+ * in firestore.indexes.json and inventoried in
+ * F10_INDEX_INVENTORY.md (Phase B3 addendum). The window query
+ * is attempted first and ANY failure (e.g. the indexes not yet
+ * deployed) falls back to the legacy single-where full pull, so
+ * the app is safe in either deploy order; the indexes are an
+ * optimisation gate, not a correctness gate. The shared-match
+ * discovery query is unchanged (single array-contains where).
+ * The guard now pins the NEW surface: exactly those four
+ * composite indexes, and the exact fsQuery/fsWhere site counts
+ * (13/17) so any further growth fails here until it is
+ * inventoried the same way.
  */
 const root = join(__dirname, '..', '..');
 const syncEngine = readFileSync(join(root, 'src/infrastructure/sync/SyncEngine.ts'), 'utf8');
 
 describe('F10 Firestore index guard', () => {
-  it('firestore.indexes.json is valid and declares no unneeded indexes', () => {
+  it('firestore.indexes.json declares exactly the four Phase B3 pull-cursor composites', () => {
     const parsed = JSON.parse(readFileSync(join(root, 'firestore.indexes.json'), 'utf8'));
     expect(Array.isArray(parsed.indexes)).toBe(true);
-    expect(parsed.indexes).toHaveLength(0);
+    // Phase B3 (see header): one (userId ASC, updatedAt ASC)
+    // composite per owner-pulled collection — the cursor-window
+    // queries' exact requirement, nothing more.
+    expect(parsed.indexes).toHaveLength(4);
+    const byCollection = new Map<string, any>(
+      parsed.indexes.map((ix: any) => [ix.collectionGroup, ix]),
+    );
+    for (const collection of ['matches', 'teams', 'tournaments', 'grounds']) {
+      const ix = byCollection.get(collection);
+      expect(ix, `missing composite index for ${collection}`).toBeDefined();
+      expect(ix.queryScope).toBe('COLLECTION');
+      expect(ix.fields).toEqual([
+        { fieldPath: 'userId', order: 'ASCENDING' },
+        { fieldPath: 'updatedAt', order: 'ASCENDING' },
+      ]);
+    }
   });
 
   it('no Firestore orderBy exists anywhere in src (it would need a composite index review)', () => {
@@ -59,10 +93,22 @@ describe('F10 Firestore index guard', () => {
     expect(hits).not.toContain('fsOrderBy');
   });
 
-  it('each Firestore collection query still uses exactly one equality where', () => {
+  it('the Firestore query surface matches the inventoried Phase B3 shape', () => {
     const querySites = syncEngine.match(/fsQuery\(/g) || [];
     const whereSites = syncEngine.match(/fsWhere\(/g) || [];
-    expect(querySites.length).toBe(5);
-    expect(whereSites.length).toBe(5);
+    // 13 queries: per owner-pulled collection (matches, teams,
+    // tournaments, grounds) a cursor-window query + its full-pull
+    // fallback + the no-cursor full pull (3 × 4 = 12), plus the
+    // unchanged shared-match collection-group discovery (1).
+    expect(querySites.length).toBe(13);
+    // 17 wheres: each window query carries (userId ==, updatedAt
+    // >=) = 2, each full pull carries (userId ==) = 1, discovery
+    // carries (scorerUids array-contains) = 1 → 4×(2+1+1) + 1.
+    expect(whereSites.length).toBe(17);
+    // Every range where in the engine is the B3 window bound on
+    // updatedAt — no other field may grow a range filter without
+    // an inventory update.
+    const rangeWheres = syncEngine.match(/fsWhere\('updatedAt', '>='/g) || [];
+    expect(rangeWheres.length).toBe(4);
   });
 });

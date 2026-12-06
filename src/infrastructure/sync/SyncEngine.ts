@@ -51,6 +51,12 @@ import {
   type PlannedEventChunk,
 } from './eventChunks';
 import { reportError } from '@/lib/errorReporter';
+import { randomIdToken } from '@/lib/uniqueId';
+import {
+  validatePulledRecord,
+  validatePulledEvents,
+  type PulledRecordKind,
+} from '../storage/backupRecords';
 
 export type SyncState = 'OFFLINE' | 'SYNCING' | 'SYNCED' | 'PENDING' | 'ERROR';
 
@@ -768,7 +774,7 @@ export class SyncEngine {
         }
 
         const op: SyncQueueRecord = {
-          clientOpId: `op_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`,
+          clientOpId: `op_${Date.now()}_${randomIdToken()}`,
           operationType,
           entityId: resolvedEntityId,
           payload,
@@ -2779,7 +2785,7 @@ export class SyncEngine {
       eventId:
         evt.eventId ||
         evt.id ||
-        `evt_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+        `evt_${Date.now()}_${randomIdToken()}`,
       matchId: evt.matchId || matchId,
     }));
     await db.match_events.bulkPut(normalizedEvents);
@@ -3033,6 +3039,182 @@ export class SyncEngine {
   }
 
   /**
+   * Phase B2 (offline-first programme): the pull-path intake
+   * gate. Every record a pull is about to install is run
+   * through the same structural validators as the backup-import
+   * path (plus oversize / foreign-uid checks — see
+   * backupRecords.validatePulledRecord). A rejected record is
+   * QUARANTINED: skipped for this pull, reported, and any local
+   * copy is left exactly as it was, so validation can never
+   * cause data loss. Returns true when the record may proceed.
+   */
+  private static acceptPulledRecord(
+    kind: PulledRecordKind,
+    record: unknown,
+    expectedUid: string | undefined,
+    tag: string,
+  ): boolean {
+    const verdict = validatePulledRecord(kind, record, expectedUid);
+    if (verdict.ok) return true;
+    reportError(
+      new Error(`Pulled ${kind} record quarantined (${verdict.reason})`),
+      `SyncEngine.pull.validation.${tag}`,
+    );
+    return false;
+  }
+
+  /**
+   * Phase B2: the event-batch companion gate — the resolved
+   * event list for one match is validated as a unit before the
+   * match (and its log) may be installed; a corrupt batch
+   * quarantines the whole match for this pull rather than
+   * installing a partial log or deleting local events against
+   * a corrupt remote list.
+   */
+  private static acceptPulledEvents(
+    events: unknown,
+    matchId: string,
+    tag: string,
+  ): boolean {
+    const verdict = validatePulledEvents(events, matchId);
+    if (verdict.ok) return true;
+    reportError(
+      new Error(`Pulled event batch quarantined for match ${matchId} (${verdict.reason})`),
+      `SyncEngine.pull.validation.${tag}`,
+    );
+    return false;
+  }
+
+  // ─── Phase B3: cursor-paginated pulls ─────────────────────
+  // Every pull section below used to read the caller's FULL
+  // remote collection on every sync cycle; the per-record
+  // stamp checks skipped processing but never the reads (the
+  // main long-term Spark read-cost exposure — Phase A gap 1).
+  // A section now persists a cursor in app_metadata: the
+  // highest record stamp a COMPLETED section pass has seen.
+  // The next pass queries only records stamped inside an
+  // overlap window behind the cursor (the window absorbs
+  // cross-device clock skew and records that share the
+  // cursor's exact stamp; re-read window records are
+  // idempotent no-ops under the existing LWW/conflict logic).
+  // The cursor advances ONLY at the end of a section pass
+  // whose processing loop completed without throwing — a
+  // mid-batch failure freezes it, so the next cycle re-reads
+  // the window and no update is lost. B2-quarantined records
+  // count as processed: quarantine is a terminal per-record
+  // verdict (the record can only become valid by being
+  // rewritten, which restamps it back into the window).
+  //
+  // The legacy FULL pull remains the fallback — and runs —
+  // when there is no usable cursor: first sync, a different
+  // uid (account switch), a cursor that predates the D-4
+  // Clear-Database tombstone (the post-wipe pull must see
+  // every cloud record so pre-clear records are tombstone-
+  // deleted, never silently skipped), the periodic
+  // reconciliation (weekly / every 200 cycles — catches
+  // stamp-less records and anything a window cannot see), or
+  // a failed cursor query (e.g. the composite index not yet
+  // deployed — see firestore.indexes.json; the fallback keeps
+  // pulls working at the old cost until it lands).
+  //
+  // Deletions: remote deletes are hard deletes with no
+  // tombstone documents, exactly as before this phase — a
+  // cursor pass cannot see them and neither could a full one;
+  // deletion semantics are unchanged (D-4/D-7 suppression
+  // still gates every restore, in cursor and full passes
+  // alike, and the reconciliation pass re-runs the same
+  // full-collection processing the engine has always done).
+  private static readonly PULL_CURSOR_KEY_PREFIX = 'pull_cursor_v1:';
+  /** Clock-skew overlap re-read behind the cursor. */
+  private static readonly PULL_CURSOR_OVERLAP_MS = 120_000;
+  /** Periodic full-reconciliation cadence (see above). */
+  private static readonly PULL_RECONCILE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+  private static readonly PULL_RECONCILE_MAX_CYCLES = 200;
+
+  /** First parseable stamp candidate as epoch-ms (0 when none). */
+  private static pullStampMs(...candidates: unknown[]): number {
+    for (const candidate of candidates) {
+      if (typeof candidate === 'string') {
+        const ms = Date.parse(candidate);
+        if (Number.isFinite(ms)) return ms;
+      } else if (typeof candidate === 'number' && Number.isFinite(candidate)) {
+        return candidate;
+      }
+    }
+    return 0;
+  }
+
+  private static async readPullCursor(
+    scope: string,
+    uid: string,
+    clearedAtMs: number | null,
+  ): Promise<{ stampMs: number; fullPullAtMs: number; cyclesSinceFull: number } | null> {
+    try {
+      const row = await db.app_metadata.get(`${this.PULL_CURSOR_KEY_PREFIX}${scope}`);
+      const v = row?.value as
+        | { uid?: unknown; stampMs?: unknown; atMs?: unknown; fullPullAtMs?: unknown; cyclesSinceFull?: unknown }
+        | undefined;
+      if (!v || v.uid !== uid || typeof v.stampMs !== 'number') return null;
+      // D-4: a cursor advanced before a Clear Database wipe
+      // must not survive it (the wipe clears the entity tables
+      // and sync_meta but deliberately keeps app_metadata).
+      if (clearedAtMs != null && typeof v.atMs === 'number' && v.atMs <= clearedAtMs) {
+        return null;
+      }
+      if (
+        typeof v.fullPullAtMs === 'number' &&
+        Date.now() - v.fullPullAtMs > this.PULL_RECONCILE_MAX_AGE_MS
+      ) {
+        return null;
+      }
+      if (
+        typeof v.cyclesSinceFull === 'number' &&
+        v.cyclesSinceFull >= this.PULL_RECONCILE_MAX_CYCLES
+      ) {
+        return null;
+      }
+      return {
+        stampMs: v.stampMs,
+        fullPullAtMs: typeof v.fullPullAtMs === 'number' ? v.fullPullAtMs : 0,
+        cyclesSinceFull: typeof v.cyclesSinceFull === 'number' ? v.cyclesSinceFull : 0,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  private static async writePullCursor(
+    scope: string,
+    uid: string,
+    prev: { stampMs: number; fullPullAtMs: number; cyclesSinceFull: number } | null,
+    maxStampMs: number,
+    wasFullPull: boolean,
+  ): Promise<void> {
+    try {
+      const now = Date.now();
+      await db.app_metadata.put({
+        key: `${this.PULL_CURSOR_KEY_PREFIX}${scope}`,
+        value: {
+          uid,
+          stampMs: Math.max(prev?.stampMs ?? 0, maxStampMs),
+          atMs: now,
+          fullPullAtMs: wasFullPull ? now : (prev?.fullPullAtMs ?? now),
+          cyclesSinceFull: wasFullPull ? 0 : (prev?.cyclesSinceFull ?? 0) + 1,
+        },
+        updatedAt: new Date(now).toISOString(),
+      });
+    } catch {
+      // Bookkeeping only: a lost cursor write costs one full
+      // pull next cycle, never correctness.
+    }
+  }
+
+  /** ISO lower bound of the cursor overlap window. */
+  private static pullWindowBoundIso(stampMs: number): string {
+    return new Date(Math.max(0, stampMs - this.PULL_CURSOR_OVERLAP_MS)).toISOString();
+  }
+
+  /**
    * Pulls remote changes and performs non-destructive conflict branching, strictly scoped to the authenticated user.
    */
   private static async pullRemoteChanges(session: AuthenticatedSession): Promise<void> {
@@ -3044,13 +3226,50 @@ export class SyncEngine {
         try {
           const { collection, query: fsQuery, where: fsWhere, getDocs } = await import('firebase/firestore');
           const { firestore } = await import('../auth/firebase');
-          const q = fsQuery(collection(firestore, 'matches'), fsWhere('userId', '==', session.uid));
-          const snap = await getDocs(q);
+          // Phase B3: cursor-window query when a usable cursor
+          // exists; the legacy full-collection query otherwise
+          // (and as the fallback if the window query fails).
+          const fsMatchCursor = await this.readPullCursor('fs-matches', session.uid, clearedAtMs);
+          let fsMatchFullPull = !fsMatchCursor;
+          let snap;
+          if (fsMatchCursor) {
+            try {
+              snap = await getDocs(
+                fsQuery(
+                  collection(firestore, 'matches'),
+                  fsWhere('userId', '==', session.uid),
+                  fsWhere('updatedAt', '>=', this.pullWindowBoundIso(fsMatchCursor.stampMs)),
+                ),
+              );
+            } catch {
+              snap = await getDocs(
+                fsQuery(collection(firestore, 'matches'), fsWhere('userId', '==', session.uid)),
+              );
+              fsMatchFullPull = true;
+            }
+          } else {
+            snap = await getDocs(
+              fsQuery(collection(firestore, 'matches'), fsWhere('userId', '==', session.uid)),
+            );
+          }
+          let fsMatchMaxStampMs = 0;
 
           for (const docSnap of snap.docs) {
             const data = docSnap.data();
             const remoteScorecard: MatchScorecard = data.scorecard_data || data;
+            const docStampMs = this.pullStampMs(
+              data?.updatedAt,
+              remoteScorecard?.updatedAt,
+              remoteScorecard?.createdAt,
+            );
+            if (docStampMs > fsMatchMaxStampMs) fsMatchMaxStampMs = docStampMs;
             if (!remoteScorecard?.id) continue;
+            // Phase B2: quarantine a malformed / foreign /
+            // oversized scorecard before anything is installed.
+            // Checked BEFORE the userId stamp below, so a
+            // scorecard claiming another owner's uid is caught
+            // as foreign rather than silently re-stamped.
+            if (!this.acceptPulledRecord('match', remoteScorecard, session.uid, 'firestore-match')) continue;
             remoteScorecard.userId = session.uid;
             // Wave R2: the sharing/state SUBDOCUMENT is the
             // sharing truth (applySharingState). When it does
@@ -3081,6 +3300,12 @@ export class SyncEngine {
               data,
               remoteScorecard,
             );
+
+            // Phase B2: the resolved event batch is validated
+            // as a unit — a corrupt batch quarantines the whole
+            // match for this pull (no scorecard install, no
+            // event install, no stale-event deletion).
+            if (!this.acceptPulledEvents(remoteEvents, remoteScorecard.id, 'firestore-match-events')) continue;
 
             const local = await db.matches.get(remoteScorecard.id);
 
@@ -3130,7 +3355,7 @@ export class SyncEngine {
             } else if (localUpdated > remoteUpdated && !hasPendingLocalOps) {
               // Local is newer and cleanly synced -> update cloud
               await this.executeRemoteOperation({
-                clientOpId: `op_pull_push_${Date.now()}`,
+                clientOpId: `op_pull_push_${Date.now()}_${randomIdToken()}`,
                 operationType: 'UPSERT_MATCH',
                 entityId: local.id,
                 payload: local,
@@ -3162,6 +3387,16 @@ export class SyncEngine {
               await this.convergeLocalSharing(local, {});
             }
           }
+          // Phase B3: the loop completed — advance the cursor.
+          // (A throw anywhere above skips this via the catch,
+          // freezing the cursor so nothing is lost.)
+          await this.writePullCursor(
+            'fs-matches',
+            session.uid,
+            fsMatchCursor,
+            fsMatchMaxStampMs,
+            fsMatchFullPull,
+          );
         } catch (fsMatchPullErr) {
           console.warn('[SyncEngine] Firestore match pull notice:', fsMatchPullErr);
         }
@@ -3227,6 +3462,10 @@ export class SyncEngine {
             if (!data?.userId || data.userId === session.uid) continue;
             const remoteScorecard: MatchScorecard = data.scorecard_data || data;
             if (!remoteScorecard?.id) continue;
+            // Phase B2: same intake gate as the owner pull; the
+            // expected owner here is the document's owner
+            // (data.userId), not the scorer session.
+            if (!this.acceptPulledRecord('match', remoteScorecard, data.userId, 'firestore-shared-match')) continue;
             remoteScorecard.userId = data.userId;
             applySharingState(remoteScorecard, stateData);
 
@@ -3238,6 +3477,11 @@ export class SyncEngine {
               data,
               remoteScorecard,
             );
+
+            // Phase B2: corrupt event batch quarantines the
+            // shared match for this pull, exactly as in the
+            // owner pull.
+            if (!this.acceptPulledEvents(remoteEvents, remoteScorecard.id, 'firestore-shared-match-events')) continue;
 
             const local = await db.matches.get(remoteScorecard.id);
 
@@ -3289,33 +3533,82 @@ export class SyncEngine {
           // cannot stall a sync run.
           const PULL_PAGE_SIZE = 200;
           const MAX_PULL_RECORDS = 1000;
-          const remoteRecords: any[] = [];
-          let pullError: any = null;
-          for (let offset = 0; offset < MAX_PULL_RECORDS; offset += PULL_PAGE_SIZE) {
-            let pageQuery = supaClient
-              .from('matches')
-              .select('*')
-              .order('updated_at', { ascending: false })
-              .range(offset, offset + PULL_PAGE_SIZE - 1);
+          // Phase B3: the paged fetch takes an optional cursor
+          // lower bound on updated_at. A failed window fetch
+          // (error result or a thrown builder call) retries
+          // ONCE as the legacy unbounded fetch; a partial
+          // window page set is never processed.
+          const sbMatchCursor = await this.readPullCursor('sb-matches', session.uid, clearedAtMs);
+          let sbMatchFullPull = !sbMatchCursor;
+          const fetchSbMatches = async (
+            sinceIso: string | null,
+          ): Promise<{ records: any[]; error: any }> => {
+            const records: any[] = [];
+            let error: any = null;
+            for (let offset = 0; offset < MAX_PULL_RECORDS; offset += PULL_PAGE_SIZE) {
+              let pageQuery = supaClient
+                .from('matches')
+                .select('*')
+                .order('updated_at', { ascending: false })
+                .range(offset, offset + PULL_PAGE_SIZE - 1);
 
-            if (session.uid) {
-              pageQuery = pageQuery.eq('user_id', session.uid);
-            }
+              if (session.uid) {
+                pageQuery = pageQuery.eq('user_id', session.uid);
+              }
+              if (sinceIso) {
+                pageQuery = pageQuery.gte('updated_at', sinceIso);
+              }
 
-            const { data: pageData, error: pageError } = await pageQuery;
-            if (pageError) {
-              pullError = pageError;
-              break;
+              const { data: pageData, error: pageError } = await pageQuery;
+              if (pageError) {
+                error = pageError;
+                break;
+              }
+              if (!pageData || pageData.length === 0) break;
+              records.push(...pageData);
+              if (pageData.length < PULL_PAGE_SIZE) break;
             }
-            if (!pageData || pageData.length === 0) break;
-            remoteRecords.push(...pageData);
-            if (pageData.length < PULL_PAGE_SIZE) break;
+            return { records, error };
+          };
+          let sbMatchFetch: { records: any[]; error: any };
+          try {
+            sbMatchFetch = await fetchSbMatches(
+              sbMatchCursor ? this.pullWindowBoundIso(sbMatchCursor.stampMs) : null,
+            );
+          } catch {
+            sbMatchFetch = { records: [], error: new Error('Supabase match pull fetch failed') };
           }
+          if (sbMatchFetch.error && sbMatchCursor) {
+            sbMatchFullPull = true;
+            try {
+              sbMatchFetch = await fetchSbMatches(null);
+            } catch {
+              sbMatchFetch = { records: [], error: new Error('Supabase match pull fetch failed') };
+            }
+          }
+          const remoteRecords: any[] = sbMatchFetch.records;
+          const pullError: any = sbMatchFetch.error;
 
           if (!pullError && remoteRecords) {
+            let sbMatchMaxStampMs = 0;
             for (const remote of remoteRecords) {
+              const rowStampMs = this.pullStampMs(
+                remote?.updated_at,
+                remote?.scorecard_data?.updatedAt,
+                remote?.scorecard_data?.createdAt,
+              );
+              if (rowStampMs > sbMatchMaxStampMs) sbMatchMaxStampMs = rowStampMs;
               const remoteScorecard: MatchScorecard = remote.scorecard_data || remote;
               if (!remoteScorecard?.id) continue;
+
+              // Phase B2: same intake gates as the Firestore
+              // pulls — scorecard first, then the event batch
+              // (the same scorecardEvents resolution the apply
+              // branches below use).
+              if (!this.acceptPulledRecord('match', remoteScorecard, session.uid, 'supabase-match')) continue;
+              const pulledEvents =
+                scorecardEvents(remote.scorecard_data) || scorecardEvents(remoteScorecard);
+              if (!this.acceptPulledEvents(pulledEvents, remoteScorecard.id, 'supabase-match-events')) continue;
 
               const local = await db.matches.get(remoteScorecard.id);
 
@@ -3361,7 +3654,7 @@ export class SyncEngine {
                 }
               } else if (localUpdated > remoteUpdated && !hasPendingLocalOps) {
                 await this.executeRemoteOperation({
-                  clientOpId: `op_pull_push_${Date.now()}`,
+                  clientOpId: `op_pull_push_${Date.now()}_${randomIdToken()}`,
                   operationType: 'UPSERT_MATCH',
                   entityId: local.id,
                   payload: local,
@@ -3371,6 +3664,15 @@ export class SyncEngine {
                 }, session);
               }
             }
+            // Phase B3: processing completed — advance the
+            // cursor (a throw above skips this via the catch).
+            await this.writePullCursor(
+              'sb-matches',
+              session.uid,
+              sbMatchCursor,
+              sbMatchMaxStampMs,
+              sbMatchFullPull,
+            );
           }
         } catch (supaMatchPullErr) {
           console.warn('[SyncEngine] Supabase match pull notice:', supaMatchPullErr);
@@ -3382,11 +3684,42 @@ export class SyncEngine {
         try {
           const { collection, query: fsQuery, where: fsWhere, getDocs } = await import('firebase/firestore');
           const { firestore } = await import('../auth/firebase');
-          const q = fsQuery(collection(firestore, 'teams'), fsWhere('userId', '==', session.uid));
-          const snap = await getDocs(q);
+          // Phase B3: cursor-window query with full-pull
+          // fallback (see the matches section for the pattern).
+          const fsTeamCursor = await this.readPullCursor('fs-teams', session.uid, clearedAtMs);
+          let fsTeamFullPull = !fsTeamCursor;
+          let snap;
+          if (fsTeamCursor) {
+            try {
+              snap = await getDocs(
+                fsQuery(
+                  collection(firestore, 'teams'),
+                  fsWhere('userId', '==', session.uid),
+                  fsWhere('updatedAt', '>=', this.pullWindowBoundIso(fsTeamCursor.stampMs)),
+                ),
+              );
+            } catch {
+              snap = await getDocs(
+                fsQuery(collection(firestore, 'teams'), fsWhere('userId', '==', session.uid)),
+              );
+              fsTeamFullPull = true;
+            }
+          } else {
+            snap = await getDocs(
+              fsQuery(collection(firestore, 'teams'), fsWhere('userId', '==', session.uid)),
+            );
+          }
+          let fsTeamMaxStampMs = 0;
           for (const docSnap of snap.docs) {
             const remoteTeam = docSnap.data() as SavedTeam;
+            const docStampMs = this.pullStampMs(remoteTeam?.updatedAt, remoteTeam?.createdAt);
+            if (docStampMs > fsTeamMaxStampMs) fsTeamMaxStampMs = docStampMs;
             if (!remoteTeam?.id) continue;
+            // Phase B2: quarantine a malformed / foreign /
+            // oversized team document before normalisation and
+            // install (the P3-M1 normaliser below assumes a
+            // structurally plausible record).
+            if (!this.acceptPulledRecord('team', remoteTeam, session.uid, 'firestore-team')) continue;
             const local = await db.teams.get(remoteTeam.id);
             // P3-M1: normalise players exactly like every other
             // intake (Supabase pull, Drive, file import, Dexie v4
@@ -3428,6 +3761,14 @@ export class SyncEngine {
               }
             }
           }
+          // Phase B3: loop completed — advance the cursor.
+          await this.writePullCursor(
+            'fs-teams',
+            session.uid,
+            fsTeamCursor,
+            fsTeamMaxStampMs,
+            fsTeamFullPull,
+          );
         } catch (fsPullErr) {
           console.warn('[SyncEngine] Firestore team pull notice:', fsPullErr);
         }
@@ -3437,11 +3778,38 @@ export class SyncEngine {
       if (!isPlaceholderOrEmpty(process.env.NEXT_PUBLIC_SUPABASE_URL)) {
         try {
           const supaClient = getSupabaseClient(session.token);
-          let teamQuery = supaClient.from('teams').select('*');
-          if (session.uid) teamQuery = teamQuery.eq('user_id', session.uid);
-          const { data: remoteTeams, error: teamErr } = await teamQuery;
+          // Phase B3: cursor lower bound on updated_at with a
+          // legacy unbounded retry on any window-fetch failure.
+          const sbTeamCursor = await this.readPullCursor('sb-teams', session.uid, clearedAtMs);
+          let sbTeamFullPull = !sbTeamCursor;
+          const fetchSbTeams = async (sinceIso: string | null) => {
+            let teamQuery = supaClient.from('teams').select('*');
+            if (session.uid) teamQuery = teamQuery.eq('user_id', session.uid);
+            if (sinceIso) teamQuery = teamQuery.gte('updated_at', sinceIso);
+            return teamQuery;
+          };
+          let teamResult: any;
+          try {
+            teamResult = await fetchSbTeams(
+              sbTeamCursor ? this.pullWindowBoundIso(sbTeamCursor.stampMs) : null,
+            );
+          } catch {
+            teamResult = { data: null, error: new Error('Supabase team pull fetch failed') };
+          }
+          if (teamResult.error && sbTeamCursor) {
+            sbTeamFullPull = true;
+            try {
+              teamResult = await fetchSbTeams(null);
+            } catch {
+              teamResult = { data: null, error: new Error('Supabase team pull fetch failed') };
+            }
+          }
+          const { data: remoteTeams, error: teamErr } = teamResult;
           if (!teamErr && remoteTeams) {
+            let sbTeamMaxStampMs = 0;
             for (const rt of remoteTeams) {
+              const rowStampMs = this.pullStampMs(rt?.updated_at, rt?.created_at);
+              if (rowStampMs > sbTeamMaxStampMs) sbTeamMaxStampMs = rowStampMs;
               if (!rt?.id) continue;
               const local = await db.teams.get(rt.id);
               const teamObj: SavedTeam = {
@@ -3458,6 +3826,11 @@ export class SyncEngine {
                 updatedAt: rt.updated_at || new Date().toISOString(),
                 syncStatus: 'SYNCED',
               };
+              // Phase B2: the constructed record passes the
+              // same intake gate before it can be installed —
+              // a malformed row (e.g. a non-string name) is
+              // quarantined, never written raw into Dexie.
+              if (!this.acceptPulledRecord('team', teamObj, session.uid, 'supabase-team')) continue;
               if (!local) {
                 // D-4/D-7: never resurrect a deliberately deleted record.
                 if (await this.shouldSuppressCloudRestore({
@@ -3486,6 +3859,14 @@ export class SyncEngine {
                 }
               }
             }
+            // Phase B3: loop completed — advance the cursor.
+            await this.writePullCursor(
+              'sb-teams',
+              session.uid,
+              sbTeamCursor,
+              sbTeamMaxStampMs,
+              sbTeamFullPull,
+            );
           }
         } catch (supaPullErr) {
           console.warn('[SyncEngine] Supabase team pull notice:', supaPullErr);
@@ -3497,11 +3878,39 @@ export class SyncEngine {
         try {
           const { collection, query: fsQuery, where: fsWhere, getDocs } = await import('firebase/firestore');
           const { firestore } = await import('../auth/firebase');
-          const q = fsQuery(collection(firestore, 'tournaments'), fsWhere('userId', '==', session.uid));
-          const snap = await getDocs(q);
+          // Phase B3: cursor-window query with full-pull fallback.
+          const fsTourneyCursor = await this.readPullCursor('fs-tournaments', session.uid, clearedAtMs);
+          let fsTourneyFullPull = !fsTourneyCursor;
+          let snap;
+          if (fsTourneyCursor) {
+            try {
+              snap = await getDocs(
+                fsQuery(
+                  collection(firestore, 'tournaments'),
+                  fsWhere('userId', '==', session.uid),
+                  fsWhere('updatedAt', '>=', this.pullWindowBoundIso(fsTourneyCursor.stampMs)),
+                ),
+              );
+            } catch {
+              snap = await getDocs(
+                fsQuery(collection(firestore, 'tournaments'), fsWhere('userId', '==', session.uid)),
+              );
+              fsTourneyFullPull = true;
+            }
+          } else {
+            snap = await getDocs(
+              fsQuery(collection(firestore, 'tournaments'), fsWhere('userId', '==', session.uid)),
+            );
+          }
+          let fsTourneyMaxStampMs = 0;
           for (const docSnap of snap.docs) {
             const remoteTourney = docSnap.data() as Tournament;
+            const docStampMs = this.pullStampMs(remoteTourney?.updatedAt, remoteTourney?.createdAt);
+            if (docStampMs > fsTourneyMaxStampMs) fsTourneyMaxStampMs = docStampMs;
             if (!remoteTourney?.id) continue;
+            // Phase B2: quarantine a malformed / foreign /
+            // oversized tournament document before install.
+            if (!this.acceptPulledRecord('tournament', remoteTourney, session.uid, 'firestore-tournament')) continue;
             const local = await db.tournaments.get(remoteTourney.id);
             if (!local) {
               // D-4/D-7: never resurrect a deliberately deleted record.
@@ -3535,6 +3944,14 @@ export class SyncEngine {
               }
             }
           }
+          // Phase B3: loop completed — advance the cursor.
+          await this.writePullCursor(
+            'fs-tournaments',
+            session.uid,
+            fsTourneyCursor,
+            fsTourneyMaxStampMs,
+            fsTourneyFullPull,
+          );
         } catch (fsPullErr) {
           console.warn('[SyncEngine] Firestore tournament pull notice:', fsPullErr);
         }
@@ -3544,12 +3961,44 @@ export class SyncEngine {
       if (!isPlaceholderOrEmpty(process.env.NEXT_PUBLIC_SUPABASE_URL)) {
         try {
           const supaClient = getSupabaseClient(session.token);
-          let tourneyQuery = supaClient.from('tournaments').select('*');
-          if (session.uid) tourneyQuery = tourneyQuery.eq('user_id', session.uid);
-          const { data: remoteTourneys, error: tourneyErr } = await tourneyQuery;
+          // Phase B3: cursor lower bound on updated_at with a
+          // legacy unbounded retry on any window-fetch failure.
+          const sbTourneyCursor = await this.readPullCursor('sb-tournaments', session.uid, clearedAtMs);
+          let sbTourneyFullPull = !sbTourneyCursor;
+          const fetchSbTourneys = async (sinceIso: string | null) => {
+            let tourneyQuery = supaClient.from('tournaments').select('*');
+            if (session.uid) tourneyQuery = tourneyQuery.eq('user_id', session.uid);
+            if (sinceIso) tourneyQuery = tourneyQuery.gte('updated_at', sinceIso);
+            return tourneyQuery;
+          };
+          let tourneyResult: any;
+          try {
+            tourneyResult = await fetchSbTourneys(
+              sbTourneyCursor ? this.pullWindowBoundIso(sbTourneyCursor.stampMs) : null,
+            );
+          } catch {
+            tourneyResult = { data: null, error: new Error('Supabase tournament pull fetch failed') };
+          }
+          if (tourneyResult.error && sbTourneyCursor) {
+            sbTourneyFullPull = true;
+            try {
+              tourneyResult = await fetchSbTourneys(null);
+            } catch {
+              tourneyResult = { data: null, error: new Error('Supabase tournament pull fetch failed') };
+            }
+          }
+          const { data: remoteTourneys, error: tourneyErr } = tourneyResult;
           if (!tourneyErr && remoteTourneys) {
+            let sbTourneyMaxStampMs = 0;
             for (const rt of remoteTourneys) {
               if (!rt?.id) continue;
+              const rowStampMs = this.pullStampMs(
+                rt?.updated_at,
+                rt?.tournament_data?.updatedAt,
+                rt?.tournament_data?.createdAt,
+                rt?.created_at,
+              );
+              if (rowStampMs > sbTourneyMaxStampMs) sbTourneyMaxStampMs = rowStampMs;
               const local = await db.tournaments.get(rt.id);
               const tourneyObj: Tournament = rt.tournament_data || {
                 id: rt.id,
@@ -3565,6 +4014,10 @@ export class SyncEngine {
                 syncStatus: 'SYNCED',
               };
               tourneyObj.syncStatus = 'SYNCED';
+              // Phase B2: the resolved tournament object
+              // (tournament_data or the field-built fallback)
+              // passes the same intake gate before install.
+              if (!this.acceptPulledRecord('tournament', tourneyObj, session.uid, 'supabase-tournament')) continue;
               if (!local) {
                 // D-4/D-7: never resurrect a deliberately deleted record.
                 if (await this.shouldSuppressCloudRestore({
@@ -3594,6 +4047,14 @@ export class SyncEngine {
                 }
               }
             }
+            // Phase B3: loop completed — advance the cursor.
+            await this.writePullCursor(
+              'sb-tournaments',
+              session.uid,
+              sbTourneyCursor,
+              sbTourneyMaxStampMs,
+              sbTourneyFullPull,
+            );
           }
         } catch (supaPullErr) {
           console.warn('[SyncEngine] Supabase tournament pull notice:', supaPullErr);
@@ -3605,11 +4066,39 @@ export class SyncEngine {
         try {
           const { collection, query: fsQuery, where: fsWhere, getDocs } = await import('firebase/firestore');
           const { firestore } = await import('../auth/firebase');
-          const q = fsQuery(collection(firestore, 'grounds'), fsWhere('userId', '==', session.uid));
-          const snap = await getDocs(q);
+          // Phase B3: cursor-window query with full-pull fallback.
+          const fsGroundCursor = await this.readPullCursor('fs-grounds', session.uid, clearedAtMs);
+          let fsGroundFullPull = !fsGroundCursor;
+          let snap;
+          if (fsGroundCursor) {
+            try {
+              snap = await getDocs(
+                fsQuery(
+                  collection(firestore, 'grounds'),
+                  fsWhere('userId', '==', session.uid),
+                  fsWhere('updatedAt', '>=', this.pullWindowBoundIso(fsGroundCursor.stampMs)),
+                ),
+              );
+            } catch {
+              snap = await getDocs(
+                fsQuery(collection(firestore, 'grounds'), fsWhere('userId', '==', session.uid)),
+              );
+              fsGroundFullPull = true;
+            }
+          } else {
+            snap = await getDocs(
+              fsQuery(collection(firestore, 'grounds'), fsWhere('userId', '==', session.uid)),
+            );
+          }
+          let fsGroundMaxStampMs = 0;
           for (const docSnap of snap.docs) {
             const remoteGround = docSnap.data() as CricketGround;
+            const docStampMs = this.pullStampMs(remoteGround?.updatedAt, remoteGround?.createdAt);
+            if (docStampMs > fsGroundMaxStampMs) fsGroundMaxStampMs = docStampMs;
             if (!remoteGround?.id) continue;
+            // Phase B2: quarantine a malformed / foreign /
+            // oversized ground document before install.
+            if (!this.acceptPulledRecord('ground', remoteGround, session.uid, 'firestore-ground')) continue;
             const local = await db.grounds.get(remoteGround.id);
             if (!local) {
               // D-4/D-7: never resurrect a deliberately deleted record.
@@ -3643,6 +4132,14 @@ export class SyncEngine {
               }
             }
           }
+          // Phase B3: loop completed — advance the cursor.
+          await this.writePullCursor(
+            'fs-grounds',
+            session.uid,
+            fsGroundCursor,
+            fsGroundMaxStampMs,
+            fsGroundFullPull,
+          );
         } catch (fsGroundPullErr) {
           console.warn('[SyncEngine] Firestore ground pull notice:', fsGroundPullErr);
         }

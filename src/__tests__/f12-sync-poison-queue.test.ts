@@ -85,21 +85,32 @@ vi.mock('firebase/firestore', async (importOriginal) => {
     }),
     getDocs: vi.fn(async (queryOrCol: any) => {
       let colName = '';
-      let filterField: string | null = null;
-      let filterVal: any = null;
+      const constraints: { field: string; op: string; val: any }[] = [];
       if (queryOrCol.type === 'query') {
         colName = queryOrCol.colRef.name;
         for (const f of queryOrCol.filters) {
-          if (f.field && f.val !== undefined) {
-            filterField = f.field;
-            filterVal = f.val;
-          }
+          if (f.field && f.val !== undefined) constraints.push(f);
         }
       } else if (queryOrCol.type === 'collection') {
         colName = queryOrCol.name;
       }
       const all = Object.values(firestoreStore[colName] || {});
-      const matched = filterField ? all.filter((d: any) => d[filterField!] === filterVal) : all;
+      // Phase B3 fake repair: apply EVERY equality constraint
+      // (the old fake kept only the LAST filter — the pull's
+      // cursor-window second where would have hijacked it and
+      // silently returned ~nothing). Range constraints
+      // (>=, >, ...) are deliberately ignored: a superset-
+      // returning transport, like the wave-r2/y2 fakes; the
+      // strict offline-phase-b3 suite proves real filtering.
+      const matched = all.filter((d: any) =>
+        constraints.every((f) => {
+          if (f.op === '==') return d[f.field] === f.val;
+          if (f.op === 'array-contains') {
+            return Array.isArray(d[f.field]) && d[f.field].includes(f.val);
+          }
+          return true;
+        }),
+      );
       return {
         docs: matched.map((d: any) => ({ id: d.id, data: () => d })),
         size: matched.length,

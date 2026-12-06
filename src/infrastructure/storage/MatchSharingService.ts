@@ -12,6 +12,7 @@ import { db } from '../database/dexie-db';
 import { queueMutationSafely } from '../sync/queueMutationSafely';
 import type { SharingOpDelta } from '../sync/SyncEngine';
 import { MatchRepository } from './MatchRepository';
+import { randomIdToken } from '@/lib/uniqueId';
 
 /**
  * Multi-scorer sharing operations (Phase 3.1a, 2026-12-04).
@@ -533,7 +534,7 @@ export class MatchSharingService {
           eventId:
             evt.eventId ||
             evt.id ||
-            `evt_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+            `evt_${Date.now()}_${randomIdToken()}`,
           matchId: evt.matchId || matchId,
         }));
         await db.match_events.bulkPut(normalized);

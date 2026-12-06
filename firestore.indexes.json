@@ -1,4 +1,1 @@
-{
-  "indexes": [],
-  "fieldOverrides": []
-}
+{"fieldOverrides":[],"indexes":[{"collectionGroup":"matches","fields":[{"fieldPath":"userId","order":"ASCENDING"},{"fieldPath":"updatedAt","order":"ASCENDING"}],"queryScope":"COLLECTION"},{"collectionGroup":"teams","fields":[{"fieldPath":"userId","order":"ASCENDING"},{"fieldPath":"updatedAt","order":"ASCENDING"}],"queryScope":"COLLECTION"},{"collectionGroup":"tournaments","fields":[{"fieldPath":"userId","order":"ASCENDING"},{"fieldPath":"updatedAt","order":"ASCENDING"}],"queryScope":"COLLECTION"},{"collectionGroup":"grounds","fields":[{"fieldPath":"userId","order":"ASCENDING"},{"fieldPath":"updatedAt","order":"ASCENDING"}],"queryScope":"COLLECTION"}]}

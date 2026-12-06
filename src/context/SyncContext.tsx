@@ -45,6 +45,11 @@ type OfflineSetupModule = typeof import('@/infrastructure/offline/OfflineSetupSe
 interface SyncContextType {
   syncState: SyncState;
   pendingCount: number;
+  /** Ops parked in the terminal FAILED state (attempts
+   * exhausted). Exposed so surfaces can distinguish a
+   * terminally failed sync from a transient one that is
+   * still auto-retrying (Phase B4 label taxonomy). */
+  failedCount: number;
   lastSyncedAt: Date | null;
   errorMessage: string | null;
   isOnline: boolean;
@@ -226,6 +231,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     () => ({
       syncState: syncSnapshot.state,
       pendingCount: syncSnapshot.pendingCount,
+      failedCount: syncSnapshot.failedCount,
       lastSyncedAt: syncSnapshot.lastSyncedAt,
       errorMessage: syncSnapshot.errorMessage,
       isOnline: syncSnapshot.isOnline,

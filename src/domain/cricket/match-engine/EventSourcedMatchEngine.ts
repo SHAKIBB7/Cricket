@@ -54,6 +54,23 @@ import { DlsEngine, DlsCalculationResult } from '../dls/DlsEngine';
 import { normalizeSquadPlayers } from '../../teams/playerIdentity';
 import { canCarryShotZone, normalizeShotZone } from '../wagonWheel';
 
+/**
+ * Entropy segment for newly minted match / event ids
+ * (Offline-First Phase B4 hardening): crypto.randomUUID()
+ * where the platform provides it — the same source
+ * newPlayerId already uses — with the historical
+ * Math.random + timestamp mix as the fallback for older
+ * browsers. Id formats (`match_…`, `ev_…` prefixes and
+ * timestamp segments) are unchanged; existing stored ids
+ * are never rewritten.
+ */
+function randomIdToken(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID().replace(/-/g, '').slice(0, 16);
+  }
+  return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+}
+
 export class EventSourcedMatchEngine {
   /**
    * Authoritative engine metadata reflecting the actual engine implementation.
@@ -170,7 +187,7 @@ export class EventSourcedMatchEngine {
  status?: MatchStatus;
  events?: DomainEvent[];
  }) {
- this.id = config.id || `match_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+ this.id = config.id || `match_${Date.now()}_${randomIdToken()}`;
  this.teamA = config.teamA.trim() || '';
  this.teamB = config.teamB.trim() || '';
  // Bug hunt C-9: teamA/teamB are trimmed above but tossWinner was
@@ -968,7 +985,7 @@ export class EventSourcedMatchEngine {
  // the id gains a random suffix (the sync op id pattern).
  const version = ++this.eventVersionCounter;
  const event: DomainEvent = {
- eventId: `ev_${Date.now()}_${version}_${Math.random().toString(36).substring(2, 8)}`,
+ eventId: `ev_${Date.now()}_${version}_${randomIdToken()}`,
  matchId: this.id,
  version,
  timestamp: Date.now(),

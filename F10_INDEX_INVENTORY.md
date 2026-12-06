@@ -48,6 +48,32 @@ create index if not exists matches_user_updated_idx
 That is a Supabase migration (TAIMUR's call, run in the Supabase
 dashboard), NOT part of `firestore.indexes.json`.
 
+## Phase B3 addendum (2026-12-06) — pull-cursor window queries
+
+Offline-First Phase B3 added cursor-paginated pulls (see
+`OFFLINE_PHASE_B3_REPORT.md` in the goal's hidden_files). The four
+owner pulls in SyncEngine now try, when a stored pull cursor
+exists, a **window query**:
+
+| Site | Query | Index need |
+|---|---|---|
+| SyncEngine (matches pull, cursor variant) | `collection('matches') where userId == uid AND updatedAt >= windowBound` | **composite (userId ASC, updatedAt ASC)** — declared below |
+| SyncEngine (teams pull, cursor variant) | same shape on `teams` | **composite (userId ASC, updatedAt ASC)** |
+| SyncEngine (tournaments pull, cursor variant) | same shape on `tournaments` | **composite (userId ASC, updatedAt ASC)** |
+| SyncEngine (grounds pull, cursor variant) | same shape on `grounds` | **composite (userId ASC, updatedAt ASC)** |
+
+`firestore.indexes.json` now declares exactly those four
+composites. Deploy with `firebase deploy --only firestore:indexes`
+(TAIMUR's approval step, as ever). **Deploy order is safe either
+way:** a window query that fails (FAILED_PRECONDITION while the
+index is missing/building) falls back to the legacy single-where
+full pull for that cycle, so shipping the code before the indexes
+costs the old read volume plus one failed query per section —
+never correctness. The shared-match discovery query is unchanged.
+The Supabase pulls gained only a `gte(updated_at)` filter on the
+existing queries (Postgres needs no new index at current scale;
+the optional covering index noted above remains available).
+
 ## Re-check procedure (when queries change)
 
 1. `grep -rn "fsWhere\|fsQuery\|firebase/firestore" src` and list

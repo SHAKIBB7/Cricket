@@ -171,6 +171,8 @@ export const bnDictionary: Record<string, string> = {
   sync_status_synced_desc: 'সমস্ত লোকাল স্কোরিং ডেটা ও ম্যাচ রেকর্ড ক্লাউডে ব্যাকআপ করা আছে।',
   sync_status_error_label: 'সিঙ্ক পুনরায় চেষ্টা হচ্ছে',
   sync_status_error_desc: 'সাময়িক নেটওয়ার্ক ত্রুটি। ব্যাকঅফসহ স্বয়ংক্রিয় পুনঃচেষ্টা নির্ধারিত হয়েছে।',
+  sync_status_failed_label: 'সিঙ্ক ব্যর্থ হয়েছে',
+  sync_status_failed_desc: 'কিছু পরিবর্তন বারবার চেষ্টার পরও সিঙ্ক হয়নি। সেগুলো এই ডিভাইসে সংরক্ষিত আছে এবং প্রোফাইল থেকে আবার চেষ্টা করা যাবে।',
   sync_preparing_offline_label: 'অফলাইন প্রস্তুত হচ্ছে',
   sync_setup_default_desc: 'অফলাইন ব্যবহারের জন্য অ্যাপ্লিকেশন শেল ও প্রাথমিক স্কোয়াড ক্যাশ করা হচ্ছে।',
   sync_setup_incomplete_label: 'অফলাইন সেটআপ অসম্পূর্ণ',

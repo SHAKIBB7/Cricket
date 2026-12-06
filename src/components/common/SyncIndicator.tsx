@@ -37,6 +37,7 @@ export function SyncIndicator({ variant = 'full' }: SyncIndicatorProps) {
   const {
     syncState,
     pendingCount,
+    failedCount,
     lastSyncedAt,
     errorMessage,
     isOnline,
@@ -189,12 +190,24 @@ export function SyncIndicator({ variant = 'full' }: SyncIndicatorProps) {
         : t('sync_status_synced_desc', 'All local scoring data and match records are backed up in the cloud.'),
     },
     ERROR: {
-      label: t('sync_status_error_label', 'Sync Retrying'),
+      // Phase B4 (label taxonomy): the engine's ERROR state
+      // covers two different realities. With parked FAILED ops
+      // (failedCount > 0) the failure is terminal — attempts
+      // are exhausted and the ops wait for a manual/profile
+      // retry — so the label names it: "Sync Failed". With no
+      // parked ops, ERROR is a transient failure whose
+      // automatic backoff retry is already scheduled, and the
+      // label keeps saying so: "Sync Retrying".
+      label: failedCount > 0
+        ? t('sync_status_failed_label', 'Sync Failed')
+        : t('sync_status_error_label', 'Sync Retrying'),
       dotColor: 'bg-rose-500',
       textColor: 'text-rose-500 dark:text-rose-400',
       bgColor: 'bg-rose-500/10 border-rose-500/20',
       icon: <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />,
-      description: errorMessage || t('sync_status_error_desc', 'Transient network error. Automatic retry scheduled with backoff.'),
+      description: errorMessage || (failedCount > 0
+        ? t('sync_status_failed_desc', 'Some changes failed to sync after repeated attempts. They remain saved on this device and can be retried from your profile.')
+        : t('sync_status_error_desc', 'Transient network error. Automatic retry scheduled with backoff.')),
     },
   };
 

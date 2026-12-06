@@ -288,3 +288,130 @@ export function stripEmbeddedSharingFields<T extends object>(record: T): T {
   delete mutable.activeScorerClaimedAt;
   return record;
 }
+
+/**
+ * Pull-path record validation (Offline-First Phase B2).
+ *
+ * The guards above were built for the backup/restore boundary,
+ * but the cloud PULL path (SyncEngine.pullRemoteChanges) is an
+ * intake of exactly the same kind: documents written by other
+ * devices, older app versions, or a hand-edited console land in
+ * Dexie and are trusted by every downstream reader. Before this
+ * phase the pull relied on owner-scoped queries + stamp guards
+ * alone, so a malformed cloud document was caught late — as a
+ * broken row, a parked sync op, or an engine replay crash.
+ *
+ * validatePulledRecord applies the SAME structural guards as
+ * the import path, plus two pull-specific checks:
+ *  - oversize: a record whose serialized form exceeds
+ *    MAX_PULLED_RECORD_BYTES cannot be one this app wrote
+ *    (Firestore's own document limit is ~1 MiB; the app's
+ *    largest observed full-match snapshot is ~10% of that), and
+ *  - foreign uid: when the caller names the expected owner, a
+ *    record that CLAIMS a different non-empty uid (either
+ *    spelling, via recordUidOf) is rejected. A record claiming
+ *    no uid at all passes — legacy documents predate the stamp.
+ *
+ * The verdict is data, never a throw: the pull SKIPS a rejected
+ * record (quarantine) and leaves any local copy untouched, so
+ * validation can never cause data loss — the worst case is a
+ * corrupt cloud document not restoring until it is fixed.
+ *
+ * One deliberate layering note for matches: the scorecard's
+ * EMBEDDED `events` field is not judged here. The pull resolves
+ * the authoritative event list separately (event-chunk dual
+ * read — the embedded list on the document may be a stale,
+ * superseded copy that resolution discards), and the batch that
+ * will actually be installed is validated in full by
+ * validatePulledEvents. Judging the record by a list that is
+ * about to be thrown away would quarantine good matches.
+ */
+export type PulledRecordKind = 'match' | 'team' | 'tournament' | 'ground';
+
+export const MAX_PULLED_RECORD_BYTES = 1024 * 1024;
+
+export type PulledRecordVerdict =
+  | { ok: true }
+  | { ok: false; reason: string };
+
+const PULLED_RECORD_GUARDS: Record<PulledRecordKind, (value: unknown) => boolean> = {
+  match: (value) => {
+    if (!isRecordLike(value)) return false;
+    const { events: _embeddedEvents, ...scorecardCore } = value;
+    return isValidBackupMatch(scorecardCore);
+  },
+  team: isValidBackupTeam,
+  tournament: isValidBackupTournament,
+  ground: isValidBackupGround,
+};
+
+export function validatePulledRecord(
+  kind: PulledRecordKind,
+  value: unknown,
+  expectedUid?: string,
+): PulledRecordVerdict {
+  try {
+    if (!isRecordLike(value)) return { ok: false, reason: 'not-an-object' };
+    let serialized: string | undefined;
+    try {
+      serialized = JSON.stringify(value);
+    } catch {
+      return { ok: false, reason: 'unserializable' };
+    }
+    if (serialized !== undefined && serialized.length > MAX_PULLED_RECORD_BYTES) {
+      return { ok: false, reason: 'oversized' };
+    }
+    if (!PULLED_RECORD_GUARDS[kind](value)) {
+      return { ok: false, reason: 'schema' };
+    }
+    if (expectedUid) {
+      const claimedUid = recordUidOf(value);
+      if (claimedUid !== undefined && claimedUid !== expectedUid) {
+        return { ok: false, reason: 'foreign-uid' };
+      }
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, reason: 'validator-error' };
+  }
+}
+
+/**
+ * The event-batch companion to validatePulledRecord: the list
+ * a pull resolved for one match (chunk-assembled or embedded)
+ * must consist entirely of plausible domain events before any
+ * of it is installed — the batch is quarantined as a unit,
+ * because installing a partial log (or deleting local events
+ * as "stale" against a corrupt remote list) would lose scoring
+ * history. Identity fields get the same leniency the install
+ * path itself applies (an event may carry `id` instead of
+ * `eventId`, and matchId is filled from the match being
+ * pulled); every other requirement is the backup guard's,
+ * verbatim (known DomainEventType, plain-object payload,
+ * finite version + timestamp). An undefined list means the
+ * pull resolved no events (e.g. an incomplete chunk set) and
+ * is valid by definition — nothing will be installed.
+ */
+export function validatePulledEvents(
+  events: unknown,
+  matchId: string,
+): PulledRecordVerdict {
+  try {
+    if (events === undefined) return { ok: true };
+    if (!Array.isArray(events)) return { ok: false, reason: 'events-not-an-array' };
+    for (const raw of events) {
+      if (!isRecordLike(raw)) return { ok: false, reason: 'event-not-an-object' };
+      const candidate = {
+        ...raw,
+        eventId: raw.eventId || raw.id,
+        matchId: raw.matchId || matchId,
+      };
+      if (!isValidBackupEvent(candidate)) {
+        return { ok: false, reason: 'event-schema' };
+      }
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, reason: 'validator-error' };
+  }
+}
