@@ -129,6 +129,11 @@ describe('token adoption in app pages (Phase 18 Batch 2)', () => {
  *   values (17/20px), and the bespoke umpire/live big-type numerals
  *   (23/24/26/31/88px; the semantic score tokens bundle weight/leading
  *   changes, so they are not pure size snaps for those surfaces).
+ *   Plus 12px: TAIMUR-specified uniform 12px for the This Over header,
+ *   2026-12-06 (title + Undo/Swap labels on the mobile scoring screen;
+ *   xs ≈10px is too small and sm ≈14px too big for that section header,
+ *   and TAIMUR asked for the whole header at exactly 12px). Its only
+ *   sanctioned uses are pinned by the dedicated test below.
  * - RADIUS_ALLOWLIST: radii between the sparse radius steps (the
  *   config scale jumps 16 -> 24 -> pill; hero/sheet/chip radii of
  *   10/14/18/20/22/26/28/30/32px have no step within 1px).
@@ -165,7 +170,7 @@ describe('adoption pass: arbitrary sizes and colour literals stay out', () => {
     'app/live/[matchId]/opengraph-image.tsx',
   ]);
   const EXEMPT_PREFIXES = ['features/scoring/pdf/', 'features/scoring/share/'];
-  const FONT_ALLOWLIST = new Set(['8px', '8.5px', '17px', '20px', '23px', '24px', '26px', '31px', '88px']);
+  const FONT_ALLOWLIST = new Set(['8px', '8.5px', '12px', '17px', '20px', '23px', '24px', '26px', '31px', '88px']);
   const RADIUS_ALLOWLIST = new Set(['10px', '14px', '18px', '20px', '22px', '26px', '28px', '30px', '32px']);
   const NEUTRAL_HEXES = new Set(['#fff', '#ffffff', '#000', '#000000']);
   const KEEP_CHANNELS = new Set(['255,255,255', '0,0,0', '15,23,42']);
@@ -229,5 +234,22 @@ describe('adoption pass: arbitrary sizes and colour literals stay out', () => {
       }
     }
     expect(violations).toEqual([]);
+  });
+
+  it('12px is used only by the This Over header (TAIMUR spec, 2026-12-06)', () => {
+    // The 12px allowlist entry exists solely for the mobile This Over
+    // header (title + Undo/Swap) in the score client. Any other file
+    // reaching for text-[12px] must use the type scale instead.
+    const offenders: string[] = [];
+    let headerUses = 0;
+    for (const { rel, full } of files) {
+      const src = fs.readFileSync(full, 'utf8');
+      const count = (src.match(/text-\[12px\]/g) ?? []).length;
+      if (rel === 'app/matches/score/[matchId]/client.tsx') headerUses = count;
+      else if (count > 0) offenders.push(`${rel}: ${count}x text-[12px]`);
+    }
+    expect(offenders).toEqual([]);
+    // Title + Undo + Swap labels = exactly 3 sanctioned uses.
+    expect(headerUses).toBe(3);
   });
 });

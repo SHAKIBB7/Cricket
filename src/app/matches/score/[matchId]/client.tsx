@@ -2316,7 +2316,7 @@ export default function LiveScoringPage() {
         <div className="bg-[var(--card)] border border-[var(--border)] flex flex-col shrink-0 rounded-xl gap-1.5 min-w-0 px-3 py-2 sm:px-3.5 sm:py-2.5 shadow-elev1">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center shrink-0 text-[var(--foreground)]">
-              <span className="text-lg sm:text-base font-extrabold tracking-tight select-none">{t('score_over', 'Over')}</span>
+              <span className="text-[12px] sm:text-base font-bold tracking-tight select-none">{t('score_over', 'Over')}</span>
             </div>
 
             <div className="flex items-center shrink-0 gap-1.5">
@@ -2324,20 +2324,20 @@ export default function LiveScoringPage() {
                 type="button"
                 onClick={handleUndo}
                 disabled={scoringLocked}
-                className="btn-secondary !py-1.5 sm:!py-2 !px-2.5 sm:!px-3 text-xs sm:text-sm font-bold gap-1 sm:gap-1.5 hover:!border-amber-500/40 text-amber-500 active:scale-95 transition-all disabled:opacity-40"
+                className="btn-secondary !py-1.5 sm:!py-2 !px-2.5 sm:!px-3 text-[12px] sm:text-sm font-semibold gap-1 sm:gap-1.5 hover:!border-amber-500/40 text-amber-500 active:scale-95 transition-all disabled:opacity-40"
                 title={t('score_undo_title', 'Undo last delivery')}
               >
-                <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-500" />
+                <RotateCcw className="w-3 h-3 sm:w-4 sm:h-4 text-amber-500" />
                 <span>{t('score_undo', 'Undo')}</span>
               </button>
               <button
                 type="button"
                 onClick={handleSwapStrike}
                 disabled={scoringLocked}
-                className="btn-secondary !py-1.5 sm:!py-2 !px-2.5 sm:!px-3 text-xs sm:text-sm font-bold gap-1 sm:gap-1.5 hover:!border-emerald-500/40 text-emerald-600 dark:text-emerald-400 active:scale-95 transition-all disabled:opacity-40"
+                className="btn-secondary !py-1.5 sm:!py-2 !px-2.5 sm:!px-3 text-[12px] sm:text-sm font-semibold gap-1 sm:gap-1.5 hover:!border-emerald-500/40 text-emerald-600 dark:text-emerald-400 active:scale-95 transition-all disabled:opacity-40"
                 title={t('score_swap_title', 'Swap Strike')}
               >
-                <ArrowRightLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-600 dark:text-emerald-400" />
+                <ArrowRightLeft className="w-3 h-3 sm:w-4 sm:h-4 text-emerald-600 dark:text-emerald-400" />
                 <span>{t('score_swap', 'Swap')}</span>
               </button>
             </div>
