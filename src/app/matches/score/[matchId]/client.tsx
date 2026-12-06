@@ -2256,7 +2256,7 @@ export default function LiveScoringPage() {
                   <span className="font-black num-font text-emerald-300 text-xs sm:text-sm leading-none [font-variant-numeric:tabular-nums]">
                     {remainingBalls}
                   </span>
-                  <span className="text-[12px] font-bold tracking-wider whitespace-nowrap text-emerald-200/90 uppercase leading-none mt-0.5">
+                  <span className="text-[8px] font-bold tracking-widest text-emerald-200/90 uppercase leading-none mt-0.5">
                     {t('score_balls_left', 'Balls Left')}
                   </span>
                 </div>
