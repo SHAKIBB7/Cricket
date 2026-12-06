@@ -37,7 +37,8 @@ export type CardOp =
   | { kind: 'text'; x: number; y: number; text: string; font: string; color: string; align: CanvasTextAlign; baseline?: CanvasTextBaseline; tracking?: number }
   | { kind: 'circle'; cx: number; cy: number; r: number; fill: string; border: string; text: string; textColor: string; font: string }
   | { kind: 'bar'; x: number; y: number; w: number; h: number; segments: { w: number; color: string }[] }
-  | { kind: 'line'; x1: number; y1: number; x2: number; y2: number; color: string };
+  | { kind: 'line'; x1: number; y1: number; x2: number; y2: number; color: string }
+  | { kind: 'image'; src: string; x: number; y: number; w: number; h: number; radius?: number; fit: 'cover' | 'contain'; opacity?: number; anchor?: 'center' | 'top' };
 
 export interface ProfileCardLayout {
   width: number;
@@ -115,6 +116,7 @@ function identity(
   opts: {
     name: string;
     tileGradient: [string, string];
+    image?: string;
     dotColor?: string;
     meta: { text: string; color: string; bold?: boolean }[];
     chip?: string;
@@ -128,7 +130,20 @@ function identity(
     .slice(0, 2)
     .map((p) => p[0]!.toUpperCase())
     .join('');
-  text(ctx, CONTENT_X + 59, top + 60, initials, `900 46px ${FONT}`, '#ffffff', 'center', undefined, 'middle');
+  // With an illustration the tile mirrors the modal exactly — the
+  // picture alone, no initials behind it (the line-art is
+  // transparent, so initials would show through around the figure).
+  if (!opts.image) {
+    text(ctx, CONTENT_X + 59, top + 60, initials, `900 46px ${FONT}`, '#ffffff', 'center', undefined, 'middle');
+  }
+  if (opts.image) {
+    // The modal's avatar tile carries an illustration (TAIMUR,
+    // 2026-12-06: it was missing from the PNG because the card
+    // renderer had no image op at all). Cover-fit, clipped to the
+    // tile's rounded corners, exactly over the initials layer;
+    // the crease dot below still draws on top.
+    ctx.ops.push({ kind: 'image', src: opts.image, x: CONTENT_X, y: top, w: 118, h: 118, radius: 28, fit: 'cover', anchor: 'top' });
+  }
   if (opts.dotColor) {
     ctx.ops.push({ kind: 'circle', cx: CONTENT_X + 108, cy: top + 108, r: 13, fill: opts.dotColor, border: C.background, text: '', textColor: '#fff', font: `900 1px ${FONT}` });
   }
@@ -223,6 +238,7 @@ export function ballTokenColors(token: string): { fill: string; border: string; 
 }
 
 export interface BatsmanCardInput {
+  avatarImage?: string;
   name: string;
   hand: string;
   status: string;
@@ -262,6 +278,7 @@ export function buildBatsmanCardLayout(input: BatsmanCardInput): ProfileCardLayo
   if (input.crease) meta.push({ text: input.crease.text, color: input.crease.color, bold: true });
   identity(ctx, {
     name: input.name,
+    image: input.avatarImage,
     tileGradient: ['#059669', '#0d9488'],
     // The modal's at-crease badge is emerald for BOTH crease
     // positions (it only pulses for the striker).
@@ -275,9 +292,13 @@ export function buildBatsmanCardLayout(input: BatsmanCardInput): ProfileCardLayo
   if (input.balls > 0) {
   const bTop = ctx.y + 26;
   panel(ctx, CONTENT_X, bTop, CONTENT_W, 138, input.intentGradient[0], 24, undefined, input.intentGradient);
+  // The modal banner carries the batting-intent illustration on
+  // its right (TAIMUR, 2026-12-06: missing from the PNG). The
+  // description budget below stays clear of its box.
+  ctx.ops.push({ kind: 'image', src: '/assets/illustrations/batting_intent.png', x: CONTENT_X + CONTENT_W - 130, y: bTop + 11, w: 116, h: 116, fit: 'contain' });
   text(ctx, CONTENT_X + 24, bTop + 44, 'BATTING INTENT', `800 22px ${FONT}`, C.white70, 'left', 2);
   text(ctx, CONTENT_X + 24, bTop + 92, input.intent.toUpperCase(), `900 42px ${FONT}`, '#ffffff');
-  text(ctx, CONTENT_X + 24, bTop + 124, truncateToWidth(input.intentDescription, 24, 500, CONTENT_W - 120), `500 24px ${FONT}`, C.white85);
+  text(ctx, CONTENT_X + 24, bTop + 124, truncateToWidth(input.intentDescription, 24, 500, CONTENT_W - 170), `500 24px ${FONT}`, C.white85);
   ctx.y = bTop + 138;
   }
 
@@ -591,7 +612,43 @@ export function buildBowlerCardLayout(input: BowlerCardInput): ProfileCardLayout
 }
 
 /** Thin canvas painter over a ProfileCardLayout. */
+type LoadedCardImage = ImageBitmap | HTMLImageElement;
+
+async function loadCardImage(src: string): Promise<LoadedCardImage | null> {
+  try {
+    const res = await fetch(src);
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    if (typeof createImageBitmap === 'function') {
+      return await createImageBitmap(blob);
+    }
+    return await new Promise<LoadedCardImage>((resolve, reject) => {
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        resolve(img);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error('image load failed'));
+      };
+      img.src = url;
+    });
+  } catch {
+    return null;
+  }
+}
+
 export async function generateProfileCardImage(layout: ProfileCardLayout): Promise<Blob> {
+  const imageSrcs = [...new Set(layout.ops.filter((o) => o.kind === 'image').map((o) => o.src))];
+  const loadedImages = new Map<string, LoadedCardImage>();
+  await Promise.all(
+    imageSrcs.map(async (src) => {
+      const img = await loadCardImage(src);
+      if (img) loadedImages.set(src, img);
+    })
+  );
   const canvas = document.createElement('canvas');
   canvas.width = layout.width;
   canvas.height = layout.height;
@@ -678,6 +735,26 @@ export async function generateProfileCardImage(layout: ProfileCardLayout): Promi
       ctx.strokeStyle = op.color;
       ctx.lineWidth = 1.5;
       ctx.stroke();
+    } else if (op.kind === 'image') {
+      const img = loadedImages.get(op.src);
+      if (img) {
+        const iw = 'naturalWidth' in img ? img.naturalWidth : img.width;
+        const ih = 'naturalHeight' in img ? img.naturalHeight : img.height;
+        if (iw > 0 && ih > 0) {
+          const scale = op.fit === 'cover' ? Math.max(op.w / iw, op.h / ih) : Math.min(op.w / iw, op.h / ih);
+          const dw = iw * scale;
+          const dh = ih * scale;
+          ctx.save();
+          if (op.opacity !== undefined) ctx.globalAlpha = op.opacity;
+          if (op.radius) {
+            rounded(op.x, op.y, op.w, op.h, op.radius);
+            ctx.clip();
+          }
+          const dy = op.anchor === 'top' ? op.y : op.y + (op.h - dh) / 2;
+          ctx.drawImage(img, op.x + (op.w - dw) / 2, dy, dw, dh);
+          ctx.restore();
+        }
+      }
     }
   }
 

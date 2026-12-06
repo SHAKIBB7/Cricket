@@ -172,3 +172,39 @@ describe('ballTokenColors + filename', () => {
     expect(profileCardFilename('bowler', 'Naeem')).toBe('naeem-bowler-profile.png');
   });
 });
+
+describe('profile card illustrations (TAIMUR, 2026-12-06)', () => {
+  const images = (ops: CardOp[]) =>
+    ops.filter((o): o is Extract<CardOp, { kind: 'image' }> => o.kind === 'image');
+
+  it('batsman card carries the avatar illustration and the intent illustration', () => {
+    const layout = buildBatsmanCardLayout({
+      ...batsmanInput,
+      avatarImage: '/assets/illustrations/strike_batsman.png',
+    });
+    const imgs = images(layout.ops);
+    expect(imgs).toHaveLength(2);
+    const avatar = imgs.find((i) => i.src.includes('strike_batsman'));
+    expect(avatar).toMatchObject({ x: 84, w: 118, h: 118, fit: 'cover', radius: 28 });
+    const intent = imgs.find((i) => i.src.includes('batting_intent'));
+    expect(intent).toMatchObject({ fit: 'contain' });
+    // The intent illustration sits in the banner's right-hand box,
+    // clear of the left-aligned text.
+    expect(intent!.x).toBeGreaterThan(84 + 500);
+  });
+
+  it('without avatarImage only the intent illustration is drawn', () => {
+    const imgs = images(buildBatsmanCardLayout(batsmanInput).ops);
+    expect(imgs).toHaveLength(1);
+    expect(imgs[0]!.src).toContain('batting_intent');
+  });
+
+  it('a yet-to-bat batsman gets no intent banner and no intent illustration', () => {
+    const imgs = images(buildBatsmanCardLayout({ ...batsmanInput, balls: 0 }).ops);
+    expect(imgs.filter((i) => i.src.includes('batting_intent'))).toHaveLength(0);
+  });
+
+  it('bowler card stays imageless in this scope (TAIMUR chose batsman-only)', () => {
+    expect(images(buildBowlerCardLayout(bowlerInput).ops)).toHaveLength(0);
+  });
+});

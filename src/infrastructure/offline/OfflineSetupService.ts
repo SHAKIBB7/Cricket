@@ -133,7 +133,7 @@ export class OfflineSetupService {
       // Record setup success in durable IndexedDB metadata
       await StorageManagerService.setMetadata('offline_setup_complete', {
         complete: true,
-        version: 'v2.3.15',
+        version: 'v2.3.16',
         timestamp: new Date().toISOString(),
       });
 

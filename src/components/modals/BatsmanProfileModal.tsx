@@ -263,6 +263,11 @@ function BatsmanProfileModalContent({
            ? 'Not Out*'
            : 'Yet to bat';
      const input: BatsmanCardInput = {
+       avatarImage: isStriker
+         ? '/assets/illustrations/strike_batsman.png'
+         : isNonStriker
+           ? '/assets/illustrations/non_strike_batsman.png'
+           : '/assets/illustrations/st_bat.png',
        name,
        hand: player.battingHand || 'Right-hand Batsman',
        status: statusText,
