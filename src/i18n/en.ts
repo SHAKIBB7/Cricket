@@ -1286,7 +1286,7 @@ export const enDictionary: Record<string, string> = {
   install_desktop_step1: 'Open your browser\'s menu (⋮ in Chrome, ⋯ in Edge).',
   install_ios_step1_post: 'button in Safari\'s toolbar.',
   out_mankad: 'Non-Striker\'s end run out (covers backing-up / Mankad).',
-  psm_empty_hint: 'Enter the player\'s name manually below.',
+  psm_empty_hint: 'Enter the player\'s name manually above.',
   awt_bowler_header: 'BOWLER',
   // Live improvement programme Phase 1 (2026-12-01): viewer
   // presence, share, and publish health.

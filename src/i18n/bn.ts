@@ -1286,7 +1286,7 @@ export const bnDictionary: Record<string, string> = {
   install_desktop_step1: 'আপনার ব্রাউজারের মেনু খুলুন (Chrome-এ ⋮, Edge-এ ⋯)।',
   install_ios_step1_post: 'বোতামে ট্যাপ করুন।',
   out_mankad: 'নন-স্ট্রাইকারের প্রান্তে রান আউট (ব্যাকিং-আপ / মানকাডসহ)।',
-  psm_empty_hint: 'নিচে খেলোয়াড়ের নাম ম্যানুয়ালি লিখুন।',
+  psm_empty_hint: 'উপরে খেলোয়াড়ের নাম ম্যানুয়ালি লিখুন।',
   awt_bowler_header: 'বোলার',
   // Live improvement programme Phase 1 (2026-12-01): viewer
   // presence, share, and publish health.

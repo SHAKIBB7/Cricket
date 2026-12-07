@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { X, Users, CheckCircle2, AlertTriangle, Shield, Search, PlusCircle, UserCheck, ChevronLeft, ChevronRight } from 'lucide-react';
+import { X, Users, CheckCircle2, AlertTriangle, Shield, PlusCircle, UserCheck, ChevronLeft, ChevronRight } from 'lucide-react';
 import { cleanPlayerName, playerNameKey } from '@/domain/cricket/formatters';
 import { UnifiedSheet } from '@/components/overlay/UnifiedSheet';
 import { useLanguage } from '@/context/LanguageContext';
@@ -109,7 +109,6 @@ export function PlayerSelectionModal({
   liveStrip,
 }: PlayerSelectionModalProps) {
   const { t } = useLanguage();
-  const [searchQuery, setSearchQuery] = useState('');
   const [manualName, setManualName] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -118,7 +117,6 @@ export function PlayerSelectionModal({
 
   useEffect(() => {
     if (isOpen) {
-      setSearchQuery('');
       setManualName('');
       setErrorMessage(null);
     }
@@ -134,12 +132,9 @@ export function PlayerSelectionModal({
 
   const cleanCurrent = playerNameKey(currentSelectedName);
 
-  // Filter squad by search query
-  const filteredSquad = useMemo(() => {
-    const q = playerNameKey(searchQuery);
-    if (!q) return squadMembers;
-    return squadMembers.filter((name) => playerNameKey(name).includes(q));
-  }, [squadMembers, searchQuery]);
+  // No search filter (TAIMUR 2026-12-07: the search box is removed —
+  // squads are at most 15 names, so the full list is always shown and
+  // the picker stays one glance deep).
 
   const handleSelect = (playerName: string) => {
     const clean = cleanPlayerName(playerName).trim();
@@ -189,21 +184,6 @@ export function PlayerSelectionModal({
   const modalTitle = title || (type === 'batter' ? t('psm_next_batter', 'Select Next Batter') : t('select_bowler', 'Select Bowler'));
   const accentColor = type === 'batter' ? 'emerald' : 'blue';
   void accentColor;
-
-  const searchBlock = squadMembers.length > 5 && (
-    <div className="px-4 sm:px-5 pt-3">
-      <div className="relative">
-        <Search className="w-4 h-4 text-[var(--muted-foreground)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-        <input
-          type="text"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder={t('psm_search_ph', 'Search squad players...')}
-          className="w-full bg-muted/60 border border-[var(--border)] rounded-xl pl-9 pr-3 py-1.5 text-xs font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/30 text-[var(--foreground)] shadow-inset"
-        />
-      </div>
-    </div>
-  );
 
   const errorBlock = errorMessage && (
     <div className="mx-4 sm:mx-5 mt-3 p-2.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400 text-xs font-semibold flex items-center gap-2">
@@ -334,7 +314,10 @@ export function PlayerSelectionModal({
             </div>
           )}
 
-          {searchBlock}
+          {/* Manual entry at the very TOP (TAIMUR 2026-12-07: it sat
+              in the sticky bottom bar under the whole squad — moving
+              it up makes adding an unlisted player one glance away). */}
+          <div className="px-4 sm:px-5 pt-3">{manualForm}</div>
 
           {/* Enterprise grid */}
           {squadMembers.length > 0 ? (
@@ -351,7 +334,7 @@ export function PlayerSelectionModal({
                 <span className="text-right">{t('psm_status', 'Status')}</span>
               </div>
               <div className="border-t border-[var(--border)]">
-                {filteredSquad.map((player) => {
+                {squadMembers.map((player) => {
                   const cleanName = cleanPlayerName(player);
                   const isCurrent = playerNameKey(cleanName) === cleanCurrent;
                   const ineligibilityReason = ineligibleMap.get(playerNameKey(cleanName));
@@ -470,10 +453,10 @@ export function PlayerSelectionModal({
             <div className="px-4 sm:px-5 pt-3">{emptySquadBlock}</div>
           )}
 
-          {/* Sticky bottom bar: manual entry + cancel */}
+          {/* Sticky bottom bar: cancel only (manual entry moved to
+              the top — TAIMUR 2026-12-07) */}
           <div className="mt-auto sticky bottom-0 border-t border-[var(--border)] bg-[var(--card)] px-4 sm:px-5 py-3">
-            {manualForm}
-            <div className="flex justify-end mt-2.5">
+            <div className="flex justify-end">
               <button
                 type="button"
                 onClick={onClose}
@@ -537,8 +520,10 @@ export function PlayerSelectionModal({
             {/* Error Banner */}
             {errorBlock}
 
-            {/* Search Input (if squad has multiple members) */}
-            {searchBlock}
+            {/* Manual entry at the very TOP (TAIMUR 2026-12-07: it
+                sat at the bottom of the scrollable list — moving it
+                up makes adding an unlisted player one glance away). */}
+            <div className="px-4 sm:px-5 pt-3">{manualForm}</div>
 
             {/* Scrollable Squad Members List */}
             <div className="overflow-y-auto overscroll-contain flex-1 min-h-0 px-4 sm:px-5 py-3 space-y-2">
@@ -550,7 +535,7 @@ export function PlayerSelectionModal({
                   </div>
 
                   <div className="space-y-1.5">
-                    {filteredSquad.map((player) => {
+                    {squadMembers.map((player) => {
                       const cleanName = cleanPlayerName(player);
                       const isCurrent = playerNameKey(cleanName) === cleanCurrent;
                       const ineligibilityReason = ineligibleMap.get(playerNameKey(cleanName));
@@ -618,11 +603,6 @@ export function PlayerSelectionModal({
                 /* Empty squad fallback */
                 emptySquadBlock
               )}
-
-              {/* Manual Player Entry Section */}
-              <div className="border-t border-[var(--border)] pt-3 mt-3">
-                {manualForm}
-              </div>
             </div>
 
             {/* Sticky Footer */}
