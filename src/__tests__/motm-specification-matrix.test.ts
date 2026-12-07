@@ -680,7 +680,17 @@ describe('Man of the Match Comprehensive Specification & Edge Cases', () => {
       // common 1.00 budget, so ALAMIN's all-rounder weight premium is
       // gone and MAMUN (61 off 25, pure batter) now outranks ALAMIN
       // (75 off 35 + 2 overs). TAIMUR remains MOTM (asserted above).
-      expect(mamunCand!.finalScore).toBeGreaterThan(alaminCand!.finalScore);
+      // MoM fix 2026-12-07 (TAIMUR'S RULE): ALAMIN's wicketless spell
+      // (0/20, economy 10.0 vs match par ~11.7) is now gated to modest
+      // credit, which drops his secondary-discipline score below the
+      // "balanced all-rounder" band — his weights re-concentrate on
+      // his dominant batting (75* off 35), lifting him back above
+      // MAMUN by 0.2 (85.2 vs 85.0). The #2/#3 ordering between the
+      // two losing-team players is therefore ALAMIN > MAMUN now;
+      // TAIMUR's MOTM (90.2, asserted above) is unchanged because his
+      // own wicketless spell (0/15, economy 7.5 — 36% below par) is
+      // genuinely tight and keeps full non-wicket credit.
+      expect(alaminCand!.finalScore).toBeGreaterThan(mamunCand!.finalScore);
 
       // 3. UI and PDF Consistency: Verify PDF and HTML generation reflect the exact authoritative MOTM
       const pdf = await ScorecardPdfGenerator.generatePdf(match);

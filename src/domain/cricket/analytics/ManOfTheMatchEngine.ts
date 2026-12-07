@@ -62,10 +62,15 @@ export const MOTM_CONFIG = {
     MAX_FIELDING_SCORE: 100,
   },
   WEIGHTS: {
-    SPECIALIST_PRIMARY: 0.75,
+    // MoM fix 2026-12-07 (audit D2): fielding was structurally
+    // worthless at 0.05 (3 catches ≈ +1.8 final points over a
+    // passenger). Raised to 0.12, taken from the primary weight, so
+    // an elite fielding game is worth ~9 final points — visible, but
+    // still unable to beat a real batting/bowling hero.
+    SPECIALIST_PRIMARY: 0.68,
     SPECIALIST_PRESSURE: 0.10,
     SPECIALIST_RESULT: 0.10,
-    SPECIALIST_FIELDING: 0.05,
+    SPECIALIST_FIELDING: 0.12,
     ALL_ROUNDER_PRIMARY_BASE: 0.70,
     ALL_ROUNDER_SECONDARY_MIN: 0.12,
     ALL_ROUNDER_SECONDARY_MAX: 0.25,
@@ -1085,6 +1090,13 @@ export class ManOfTheMatchEngine {
 
     const rawEvidence: string[] = [];
 
+    // D8: this team's super-over runs, for the teamShare denominator.
+    const superOverTeamRuns = [options.superOver?.innings1, options.superOver?.innings2].reduce(
+      (acc, inn) =>
+        acc + (inn && inn.team?.toLowerCase() === item.team.toLowerCase() ? inn.totalRuns || 0 : 0),
+      0
+    );
+
     // 1. Batting Impact (0 - 100)
     const battingResult = this.calculateBattingImpact({
       player: batter,
@@ -1095,6 +1107,7 @@ export class ManOfTheMatchEngine {
       winner,
       rawEvidence,
       options,
+      superOverTeamRuns,
     });
 
     // 2. Bowling Impact (0 - 100)
@@ -1132,6 +1145,7 @@ export class ManOfTheMatchEngine {
       superOver: this.candidateAppearedInSuperOver(item, options.superOver)
         ? options.superOver
         : undefined,
+      fieldingData,
       rawEvidence,
     });
 
@@ -1261,6 +1275,10 @@ export class ManOfTheMatchEngine {
     winner?: string;
     rawEvidence: string[];
     options?: MotmOptions;
+    /** MoM fix 2026-12-07 (audit D8): the batting candidate's runs
+     *  are merged across main + super-over innings, so the team's
+     *  super-over runs belong in the teamShare denominator. */
+    superOverTeamRuns?: number;
   }): {
     score: number;
     teamShare: number;
@@ -1269,7 +1287,7 @@ export class ManOfTheMatchEngine {
     deathOversImpact: boolean;
     powerplayImpact: boolean;
   } {
-    const { player, firstInnings, secondInnings, benchmarks, team, winner, rawEvidence, options } = params;
+    const { player, firstInnings, secondInnings, benchmarks, team, winner, rawEvidence, options, superOverTeamRuns } = params;
 
     if (!player || (player.balls <= 0 && player.runs <= 0)) {
       return {
@@ -1292,7 +1310,12 @@ export class ManOfTheMatchEngine {
     const innings = (firstInnings?.team.toLowerCase() === team.toLowerCase())
       ? firstInnings
       : secondInnings;
-    const teamTotalRuns = Math.max(runs, innings?.totalRuns || runs);
+    // D8: candidate runs are merged across main + super-over innings;
+    // the denominator must count the same universe of team runs.
+    const teamTotalRuns = Math.max(
+      runs,
+      (innings?.totalRuns || runs) + (innings ? superOverTeamRuns || 0 : 0)
+    );
     const teamShare = teamTotalRuns > 0 ? runs / teamTotalRuns : 0;
 
     // Detect chase difficulty in low-target matches
@@ -1319,8 +1342,12 @@ export class ManOfTheMatchEngine {
     );
 
     // 2. Efficiency / Strike Rate Score (up to 25 pts)
+    // MoM fix 2026-12-07 (audit D3): the par-efficiency base is earned
+    // only with a minimum sample — previously a first-ball duck kept
+    // the full 12 base points. Below MIN_BALLS_FOR_SR the efficiency
+    // term is 0, so a duck scores 0 batting points.
     const parSr = benchmarks.parStrikeRate;
-    let efficiencyPoints = MOTM_CONFIG.BATTING.PAR_EFFICIENCY_BASE;
+    let efficiencyPoints = 0;
     if (balls >= MOTM_CONFIG.BATTING.MIN_BALLS_FOR_SR) {
       // Apply sample size shrinkage: full credit requires substantial balls faced relative to match length
       const sampleThreshold = Math.max(8, Math.min(16, Math.round(benchmarks.actualOvers * 1.2)));
@@ -1328,7 +1355,7 @@ export class ManOfTheMatchEngine {
       const effectiveSr = parSr + (sr - parSr) * sampleWeight;
       const srDiff = effectiveSr - parSr;
       const srFactor = srDiff / (parSr * 0.4);
-      efficiencyPoints = Math.max(0, Math.min(MOTM_CONFIG.BATTING.MAX_EFFICIENCY_POINTS, 12 + srFactor * 10));
+      efficiencyPoints = Math.max(0, Math.min(MOTM_CONFIG.BATTING.MAX_EFFICIENCY_POINTS, MOTM_CONFIG.BATTING.PAR_EFFICIENCY_BASE + srFactor * 10));
     }
 
     // Boundary bonus
@@ -1373,10 +1400,43 @@ export class ManOfTheMatchEngine {
       }
     }
 
-    // Phase Impact
+    // Phase Impact — MoM fix 2026-12-07 (audit D1): derived from the
+    // balls this batter actually faced, not the innings' total
+    // length. Previously ANY batter in an innings lasting >= 80% of
+    // its allocation was credited with "death-overs impact" — an
+    // opener dismissed in over 2 collected the +15 pressure bonus.
+    // The batter's span is reconstructed from the fall of wickets:
+    // he enters when the previous wicket fell (openers at ball 0,
+    // position n >= 3 when wicket n-2 fell) and leaves at his own
+    // dismissal, or at the innings' end when not out. A phase counts
+    // only when the span overlaps it. Without FoW data the span
+    // degrades to the full innings (the old behaviour) — app-native
+    // scorecards always carry FoW.
     const inningsTotalBalls = innings?.totalBalls || benchmarks.actualOvers * 6;
-    if (inningsTotalBalls >= benchmarks.deathBalls * 0.8) {
+    const ballOfOver = (over?: string): number => {
+      const v = parseFloat(over || '0');
+      return Math.floor(v) * 6 + Math.round((v % 1) * 10);
+    };
+    const fowList = innings?.fallOfWickets || [];
+    let entryBall = 0;
+    if (battingPos >= 3) {
+      const entryFow = fowList[battingPos - 3];
+      if (entryFow) entryBall = ballOfOver(entryFow.over);
+    }
+    let exitBall = inningsTotalBalls;
+    if (player.isDismissed) {
+      const ownFow = fowList.find(
+        (f) => cleanPlayerName(f.player).toLowerCase() === cleanPlayerName(player.name).toLowerCase()
+      );
+      if (ownFow) exitBall = ballOfOver(ownFow.over);
+    }
+    const deathStartBall = inningsTotalBalls * 0.75;
+    const powerplayEndBall = inningsTotalBalls * 0.3;
+    if (Math.min(exitBall, inningsTotalBalls) > Math.max(entryBall, deathStartBall)) {
       deathOversImpact = true;
+    }
+    if (Math.min(exitBall, powerplayEndBall) > entryBall) {
+      powerplayImpact = true;
     }
 
     const rawBattingScore = volumePoints + efficiencyPoints + boundaryBonus + situationBonus;
@@ -1527,7 +1587,42 @@ export class ManOfTheMatchEngine {
       rawEvidence.push('Dominant bowling spell on a challenging low-scoring pitch');
     }
 
-    const rawScore = (wicketPoints + dotBonus + maidenBonus + qualityBonus + lowScoringBonus + runRestrictionBonus) + (economyPoints * workloadMultiplier);
+    // TAIMUR'S RULE (2026-12-07): a bowler who takes NO wickets must
+    // not collect meaningful bowling points merely for bowling. The
+    // non-wicket components (economy, run restriction, dot balls,
+    // maidens) are gated by an economy factor derived from the par
+    // economy: at or above par the factor is 0 (a wicketless spell
+    // earns nothing, however many maidens/dots it contains), and it
+    // rises linearly to full credit at 25% below par — a genuinely
+    // restrictive spell (e.g. 6 RPO in a par-8 match) is tight by
+    // any standard. The economy points themselves already scale with
+    // the size of the gap, so the gate's job is the separation
+    // (restrictive vs par-or-worse), not a second discount: a tight
+    // wicketless spell earns real but modest credit, still below a
+    // comparable wicket-taking spell because it has no wicket,
+    // quality or low-scoring points. Wicket-taking credit is
+    // untouched, and wicket-takers keep their non-wicket components
+    // ungated. Because the all-rounder secondary weight is driven by
+    // this score, a worthless spell also adds ~nothing to an
+    // all-rounder's total.
+    let nonWicketPoints =
+      dotBonus + maidenBonus + runRestrictionBonus + economyPoints * workloadMultiplier;
+    if (wickets === 0) {
+      const economyFactor =
+        parEr > 0 ? Math.max(0, Math.min(1, (parEr - er) / (parEr * 0.25))) : 0;
+      if (economyFactor <= 0 && nonWicketPoints > 0) {
+        rawEvidence.push(
+          `Wicketless spell at or above par economy (${er.toFixed(2)} RPO vs par ${parEr.toFixed(2)}) earned no bowling credit`
+        );
+      } else if (economyFactor > 0 && nonWicketPoints > 0) {
+        rawEvidence.push(
+          `Wicketless spell credited on economy alone (${er.toFixed(2)} RPO vs par ${parEr.toFixed(2)})`
+        );
+      }
+      nonWicketPoints *= economyFactor;
+    }
+
+    const rawScore = wicketPoints + qualityBonus + lowScoringBonus + nonWicketPoints;
     const score = Math.max(0, Math.min(100, rawScore));
 
     if (ballsBowled > 0 || wickets > 0) {
@@ -1640,11 +1735,30 @@ export class ManOfTheMatchEngine {
     team: string;
     winner?: string;
     superOver?: MotmOptions['superOver'];
+    fieldingData?: { catches: number; runOuts: number; stumpings: number };
     rawEvidence: string[];
   }): { score: number } {
-    const { bowler, battingResult, bowlingResult, benchmarks, team, winner, superOver, rawEvidence } = params;
+    const { batter, bowler, battingResult, bowlingResult, benchmarks, team, winner, superOver, fieldingData, rawEvidence } = params;
 
-    let clutchPoints = 50;
+    // MoM fix 2026-12-07 (audit D3): the 50-point pressure base is
+    // gated on participation. Previously EVERY candidate started at
+    // 50, so a winning-team passenger who faced one ball for 0 began
+    // with ~15-24 free final points (pressure floor + efficiency
+    // base + winner base), compressing the whole field. A candidate
+    // participates by facing a minimum batting sample (or scoring at
+    // all), bowling a minimum sample (or taking a wicket), or
+    // recording a fielding event. Bonuses below are unchanged, so
+    // genuine performers keep the same pressure scores as before.
+    const participated =
+      (batter != null &&
+        ((batter.balls || 0) >= MOTM_CONFIG.BATTING.MIN_BALLS_FOR_SR || (batter.runs || 0) > 0)) ||
+      (bowler != null &&
+        ((bowler.ballsBowled || 0) >= MOTM_CONFIG.BOWLING.MIN_BALLS_FOR_ECONOMY ||
+          (bowler.wickets || 0) > 0)) ||
+      (fieldingData != null &&
+        fieldingData.catches + fieldingData.runOuts + fieldingData.stumpings > 0);
+
+    let clutchPoints = participated ? 50 : 0;
 
     // Chase Pressure
     if (battingResult.isFinisherNotOut) {
@@ -1702,19 +1816,30 @@ export class ManOfTheMatchEngine {
   }): number {
     const { team, winner, battingResult, bowlingResult, rawEvidence, options } = params;
 
+    // MoM fix 2026-12-07 (audit D4): a match decided by a super over
+    // has a real winner. Previously the result text ("Match Tied
+    // (X won the Super Over)") tripped the tie check, so EVERY
+    // candidate — including the players who actually won the super
+    // over — received the flat TIE_NEUTRAL and the SO hero finished
+    // behind players from the team that lost it. When a super-over
+    // winner is known it is the match winner for result purposes.
+    const superOverWinner = options?.superOver?.winner;
+    const effectiveWinner = superOverWinner || winner;
+
     const isTie =
-      !winner ||
-      winner === 'Both Teams' ||
-      (options?.match && isMatchTie(options.match)) ||
-      options?.match?.resultType === 'TIE' ||
-      options?.result?.toLowerCase().includes('tie') ||
-      options?.match?.result?.toLowerCase().includes('tie');
+      !superOverWinner &&
+      (!effectiveWinner ||
+        effectiveWinner === 'Both Teams' ||
+        (options?.match && isMatchTie(options.match)) ||
+        options?.match?.resultType === 'TIE' ||
+        options?.result?.toLowerCase().includes('tie') ||
+        options?.match?.result?.toLowerCase().includes('tie'));
 
     if (isTie) {
       return MOTM_CONFIG.RESULT.TIE_NEUTRAL;
     }
 
-    const isWinner = team.toLowerCase() === winner.toLowerCase();
+    const isWinner = team.toLowerCase() === effectiveWinner!.toLowerCase();
 
     if (isWinner) {
       let winScore = MOTM_CONFIG.RESULT.WINNER_BASE;
@@ -2089,6 +2214,38 @@ export class ManOfTheMatchEngine {
     return overs;
   }
 
+  /**
+   * MoM fix 2026-12-07 (audit D5): conservative fielder extraction
+   * from free-text dismissals, used only when no structured source
+   * names the fielder. Recognises the standard scorecard spellings:
+   *   "run out (Duo One)" / "run out (Duo One / Duo Two)"
+   *   "c Smith b Jones"  (caught)
+   *   "st Smith b Jones" / "stumped Smith b Jones"
+   * "c & b" (caught-and-bowled) yields no name here — the bowler is
+   * the fielder, and that credit already arrives via structured
+   * sources in app-native scorecards.
+   */
+  private static parseFielderFromDismissalText(text: string): string | undefined {
+    const t = (text || '').trim();
+    if (!t) return undefined;
+    const runOut = t.match(/run\s*out\s*\(([^)]+)\)/i);
+    if (runOut) {
+      const name = runOut[1].trim();
+      return name || undefined;
+    }
+    const caught = t.match(/^c\s+(?!&)(.+?)\s+b\s+\S/i);
+    if (caught) {
+      const name = caught[1].trim();
+      return name || undefined;
+    }
+    const stumped = t.match(/^(?:st|stumped)\s+(.+?)\s+b\s+\S/i);
+    if (stumped) {
+      const name = stumped[1].trim();
+      return name || undefined;
+    }
+    return undefined;
+  }
+
   private static extractFieldingRecords(
     ...args: (InningsData | MotmOptions | undefined)[]
   ): {
@@ -2185,8 +2342,16 @@ export class ManOfTheMatchEngine {
             return false;
           });
 
-        const fielder = p.fielderName || matchingFow?.fielder;
-        const dType = p.dismissalType || matchingFow?.dismissalType || (p.dismissalText && /run out/i.test(p.dismissalText) ? 'Run Out' : p.dismissalText && /stumped/i.test(p.dismissalText) ? 'Stumped' : 'Caught');
+        // MoM fix 2026-12-07 (audit D5): third fallback — a fielder
+        // named ONLY in the dismissal text ("run out (Duo One)",
+        // "c Smith b Jones") was silently dropped when neither the
+        // player record nor the FoW row carried the name (imported /
+        // legacy scorecards). Structured sources above always win.
+        const fielder =
+          p.fielderName ||
+          matchingFow?.fielder ||
+          (p.dismissalText ? this.parseFielderFromDismissalText(p.dismissalText) : undefined);
+        const dType = p.dismissalType || matchingFow?.dismissalType || (p.dismissalText && /run out/i.test(p.dismissalText) ? 'Run Out' : p.dismissalText && (/stumped/i.test(p.dismissalText) || /^st\s/i.test(p.dismissalText.trim())) ? 'Stumped' : 'Caught');
 
         if (fielder) {
           addFieldingEvent(fielder, dType);

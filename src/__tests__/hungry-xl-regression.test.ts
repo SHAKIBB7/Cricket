@@ -336,11 +336,19 @@ describe('Regression: HUNGRY XL vs PALASH', () => {
     expect(res?.breakdown?.bowlingImpact).toBeGreaterThan(0);
     expect(res?.reason).toContain('TAIMUR');
 
-    // Runner-up is MAMUN (61* off 25 in the losing chase); the
-    // chase's top scorer ALAMIN (75*) ranks third — a bigger raw
-    // score on the losing side must not outrank either.
-    expect(res?.runnerUp?.playerName).toBe('MAMUN');
-    expect(res?.runnerUp?.finalScore).toBeCloseTo(85.6, 1);
+    // Runner-up ordering — MoM fix 2026-12-07 (TAIMUR'S RULE):
+    // ALAMIN (75* off 35 + a below-par wicketless spell, 0/20) now
+    // edges MAMUN (61* off 25, no bowling) 85.2 vs 85.0 for second.
+    // ALAMIN's spell is gated to modest credit, which drops his
+    // secondary discipline below the balanced all-rounder band, so
+    // his weights re-concentrate on his dominant batting. Before the
+    // fix this pinned MAMUN second at 85.6 (his score is now 85.0
+    // after the specialist fielding-weight rebalance). TAIMUR's
+    // award above is unchanged: his own wicketless spell (0/15,
+    // economy 7.5 vs par ~11.7) is genuinely tight and keeps full
+    // non-wicket credit under the same rule.
+    expect(res?.runnerUp?.playerName).toBe('ALAMIN');
+    expect(res?.runnerUp?.finalScore).toBeCloseTo(85.2, 1);
 
     const evalResult = ManOfTheMatchEngine.evaluateMatch(match);
     const candidates = evalResult?.allCandidates ?? [];
@@ -348,9 +356,10 @@ describe('Regression: HUNGRY XL vs PALASH', () => {
     expect(candidates[0]?.playerName).toBe('TAIMUR');
     expect(candidates[0]?.team).toBe('HUNGRY XL');
     expect(candidates[0]?.finalScore).toBeCloseTo(90.2, 1);
-    expect(candidates[1]?.playerName).toBe('MAMUN');
-    expect(candidates[2]?.playerName).toBe('ALAMIN');
-    expect(candidates[2]?.stats.runs).toBe(75);
+    expect(candidates[1]?.playerName).toBe('ALAMIN');
+    expect(candidates[1]?.stats.runs).toBe(75);
+    expect(candidates[2]?.playerName).toBe('MAMUN');
+    expect(candidates[2]?.stats.runs).toBe(61);
     // Strictly descending scores down the ranking.
     for (let i = 1; i < candidates.length; i++) {
       expect(candidates[i - 1].finalScore).toBeGreaterThanOrEqual(candidates[i].finalScore);
