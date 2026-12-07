@@ -53,10 +53,14 @@ if (!isFirebaseConfigured && typeof window !== 'undefined') {
  */
 export const app: FirebaseApp = getApps().length > 0 ? getApp() : initializeApp(getFirebaseConfig());
 
-// International programme Phase 0.1: App Check (monitor mode).
-// Env-gated and browser-only inside initAppCheck — a no-op when
-// NEXT_PUBLIC_APPCHECK_SITE_KEY is unset or on the server, and it
-// can never throw, so boot order for auth/firestore is unchanged.
+// International programme Phase 0.1: App Check. initAppCheck is
+// env-gated and browser-only, and — since the 2026-12-07 stall
+// (WRITE_STALL_AUDIT_2026-12-07.md) — it registers the provider
+// ONLY when enforcement is being switched on
+// (NEXT_PUBLIC_APPCHECK_ENFORCE='true'): in monitor mode the
+// registration alone hung every Firestore RPC behind a reCAPTCHA
+// token promise that never settles in some webviews. It can never
+// throw, so boot order for auth/firestore is unchanged.
 initAppCheck();
 
 /**
