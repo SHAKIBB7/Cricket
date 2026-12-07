@@ -24,10 +24,10 @@ describe('View Full Score & Match Summary Vertical Alignment Verification', () =
       // Side-by-side teams on mobile and desktop
       // (Elevation rollout: the card now carries shadow-elev1 via the
       // .floating-card bridge — class inserted after `floating-card`.)
-      expect(summaryContent).toContain('floating-card shadow-elev1 grid p-4 sm:p-5 rounded-2xl grid-cols-2 gap-3 sm:gap-6 items-stretch min-w-0');
+      expect(summaryContent).toContain('floating-card shadow-elev1 grid p-3 sm:p-4 rounded-2xl grid-cols-2 gap-3 sm:gap-4 items-stretch min-w-0');
       // Sub-containers use h-full, min-w-0, and flex-col
-      expect(summaryContent).toContain('flex flex-col items-center justify-between gap-2 h-full min-w-0 border-r border-[var(--border)] pr-2 sm:pr-4');
-      expect(summaryContent).toContain('flex flex-col items-center justify-between gap-2 h-full min-w-0 pl-1 sm:pl-2');
+      expect(summaryContent).toContain('flex flex-col items-center justify-center gap-1 h-full min-w-0 border-r border-[var(--border)] pr-2 sm:pr-4');
+      expect(summaryContent).toContain('flex flex-col items-center justify-center gap-1 h-full min-w-0 pl-1 sm:pl-2');
       // Team name min-height & truncation
       expect(summaryContent).toContain('min-h-[24px]');
       expect(summaryContent).toContain('truncate leading-none');
@@ -42,9 +42,14 @@ describe('View Full Score & Match Summary Vertical Alignment Verification', () =
 
     it('aligns Key Match Performers with row-by-row baseline pairing and equalized card heights', () => {
       // Performer cards container uses items-stretch
-      expect(summaryContent).toContain('grid grid-cols-1 sm:grid-cols-2 gap-4 text-left items-stretch');
-      // Individual cards use h-full and flex-col justify-between
-      expect(summaryContent).toContain('flex flex-col justify-between gap-2 h-full');
+      expect(summaryContent).toContain('grid grid-cols-1 sm:grid-cols-2 gap-3 text-left items-stretch');
+      // Individual cards use h-full (equal heights via the stretch
+      // grid). They used flex-col justify-between until the
+      // 2026-12-07 summary redesign (TAIMUR: too much spacing) —
+      // justify-between stretched a void into the stacked mobile
+      // cards; rows now group at the top with gap-1 while h-full
+      // keeps the pair equal-height.
+      expect(summaryContent).toContain('flex flex-col gap-1 h-full');
       // Header rows have aligned captions and icons
       expect(summaryContent).toContain('text-caption leading-none');
       // Line 1: Name and Runs aligned via items-baseline

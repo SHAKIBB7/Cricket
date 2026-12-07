@@ -80,7 +80,7 @@ describe('OfflineSetupService & First-Load Readiness Test Suite', () => {
     );
     expect(setupMeta).toBeDefined();
     expect(setupMeta?.complete).toBe(true);
-    expect(setupMeta?.version).toBe('v2.3.16');
+    expect(setupMeta?.version).toBe('v2.3.17');
   });
 
   it('D. Emits progressive setup states to subscribers', async () => {

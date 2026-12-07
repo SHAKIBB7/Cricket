@@ -438,7 +438,7 @@ export default function MatchSummaryPage() {
   const isCompleted = match.status === 'COMPLETED';
 
   return (
-    <div className="max-w-4xl mx-auto text-center flex flex-col gap-4 sm:gap-5 py-4 sm:py-6 w-full min-w-0 pb-safe pb-8">
+    <div className="max-w-4xl mx-auto text-center flex flex-col gap-3 sm:gap-4 py-3 sm:py-4 w-full min-w-0 pb-safe pb-8">
       {/* ── COMPACT INLINE iOS HEADER ── */}
       <div className="flex items-center justify-between gap-2 min-w-0 text-left py-0.5">
         <div className="flex items-center gap-2 min-w-0">
@@ -545,10 +545,13 @@ export default function MatchSummaryPage() {
 
       {isCompleted ? (
         <>
-          {/* Trophy Circle */}
+          {/* Celebration hero — trophy + result in ONE compact card
+              (redesign, TAIMUR 2026-12-07: the bare stack floated in
+              loose space; same content, tightened into a hero card). */}
+          <div className="bg-gradient-to-b from-amber-500/15 via-amber-500/5 to-transparent border border-amber-500/30 rounded-2xl px-4 py-4 flex flex-col items-center gap-2 shadow-elev1 w-full">
           <div className="relative inline-flex items-center justify-center">
-            <div className="bg-gradient-to-tr from-amber-500 via-amber-400 to-yellow-300 shadow-2xl shadow-amber-500/30 flex items-center justify-center animate-bounce rounded-full w-22 h-22 p-1">
-              <Trophy className="text-slate-950 w-11 h-11" />
+            <div className="bg-gradient-to-tr from-amber-500 via-amber-400 to-yellow-300 shadow-lg shadow-amber-500/30 flex items-center justify-center rounded-full w-16 h-16 p-1">
+              <Trophy className="text-slate-950 w-8 h-8" />
             </div>
           </div>
 
@@ -570,6 +573,7 @@ export default function MatchSummaryPage() {
                 {t('summary_defeated', 'Defeated')} {match.loser}
               </p>
             )}
+          </div>
           </div>
         </>
       ) : (
@@ -617,9 +621,9 @@ export default function MatchSummaryPage() {
       )}
 
       {/* Innings Score Comparison Card (Side-by-Side Teams on Mobile & Desktop) */}
-      <div className="floating-card shadow-elev1 grid p-4 sm:p-5 rounded-2xl grid-cols-2 gap-3 sm:gap-6 items-stretch min-w-0">
+      <div className="floating-card shadow-elev1 grid p-3 sm:p-4 rounded-2xl grid-cols-2 gap-3 sm:gap-4 items-stretch min-w-0">
         {match.firstInnings && (
-          <div className="flex flex-col items-center justify-between gap-2 h-full min-w-0 border-r border-[var(--border)] pr-2 sm:pr-4">
+          <div className="flex flex-col items-center justify-center gap-1 h-full min-w-0 border-r border-[var(--border)] pr-2 sm:pr-4">
             <div className="flex items-center justify-center font-semibold gap-2 text-caption min-h-[24px] min-w-0 max-w-full">
               <TeamBadgeIcon type={match.firstInnings.team === match.teamA ? 'home' : 'away'} size="xs" />
               <span className="truncate leading-none">{match.firstInnings.team}</span>
@@ -643,7 +647,7 @@ export default function MatchSummaryPage() {
         )}
 
         {match.secondInnings && (
-          <div className="flex flex-col items-center justify-between gap-2 h-full min-w-0 pl-1 sm:pl-2">
+          <div className="flex flex-col items-center justify-center gap-1 h-full min-w-0 pl-1 sm:pl-2">
             <div className="flex items-center justify-center font-semibold gap-2 text-caption min-h-[24px] min-w-0 max-w-full">
               <TeamBadgeIcon type={match.secondInnings.team === match.teamA ? 'home' : 'away'} size="xs" />
               <span className="truncate leading-none">{match.secondInnings.team}</span>
@@ -668,11 +672,11 @@ export default function MatchSummaryPage() {
       </div>
 
       {/* ── KEY MATCH PERFORMERS ── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-left items-stretch">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left items-stretch">
         {topScorer && (
           <div
             onClick={() => setSelectedBatsman(topScorer.player)}
-            className="floating-card shadow-elev1 cursor-pointer hover:border-emerald-500/50 active:scale-[0.99] transition-all group p-4 rounded-xl flex flex-col justify-between gap-2 h-full"
+            className="floating-card shadow-elev1 cursor-pointer hover:border-emerald-500/50 active:scale-[0.99] transition-all group p-3 rounded-xl flex flex-col gap-1 h-full"
             title={t('summary_view_batsman', 'Click to view batsman profile')}
           >
             <div className="flex items-center justify-between">
@@ -715,7 +719,7 @@ export default function MatchSummaryPage() {
         {topBowler && (
           <div
             onClick={() => setSelectedBowler(topBowler.bowler)}
-            className="floating-card shadow-elev1 cursor-pointer hover:border-blue-500/50 active:scale-[0.99] transition-all group p-4 rounded-xl flex flex-col justify-between gap-2 h-full"
+            className="floating-card shadow-elev1 cursor-pointer hover:border-blue-500/50 active:scale-[0.99] transition-all group p-3 rounded-xl flex flex-col gap-1 h-full"
             title={t('summary_view_bowler', 'Click to view bowler profile')}
           >
             <div className="flex items-center justify-between">
@@ -758,10 +762,10 @@ export default function MatchSummaryPage() {
 
       {/* Man of the Match Hero Card */}
       {mom && (
-        <div className="bg-gradient-to-r from-amber-500/15 via-amber-500/5 to-transparent border border-amber-500/30 flex flex-col relative overflow-hidden p-4 sm:p-5 rounded-2xl text-left gap-4 shadow-floating">
+        <div className="bg-gradient-to-r from-amber-500/15 via-amber-500/5 to-transparent border border-amber-500/30 flex flex-col relative overflow-hidden p-3 sm:p-4 rounded-2xl text-left gap-3 shadow-floating">
           <div className="flex items-center justify-between gap-4 w-full">
             <div className="flex items-center relative z-10 min-w-0 gap-4 flex-1">
-              <div className="bg-amber-500/20 border border-amber-500/40 flex items-center justify-center shadow-lg shadow-amber-500/10 shrink-0 rounded-2xl w-14 h-14 p-1">
+              <div className="bg-amber-500/20 border border-amber-500/40 flex items-center justify-center shadow-lg shadow-amber-500/10 shrink-0 rounded-2xl w-12 h-12 p-1">
                 <RevealImg index={0}
                   src="/assets/illustrations/man_of_match.png"
                   alt=""
@@ -803,7 +807,7 @@ export default function MatchSummaryPage() {
 
           {/* Impact Breakdown */}
           {mom.breakdown && (
-            <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-5 gap-2 pt-2 border-t border-amber-500/20 text-sm">
+            <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-5 gap-2 pt-1 border-t border-amber-500/20 text-sm">
               <div className="bg-amber-500/10 rounded-lg p-1.5 text-center">
                 <span className="block text-[var(--muted-foreground)] font-medium text-xs">{t('batting', 'Batting')}</span>
                 <span className="font-black text-amber-600 dark:text-amber-400">{mom.breakdown.battingImpact}</span>
@@ -849,8 +853,8 @@ export default function MatchSummaryPage() {
 
       {/* ── AI & EDITORIAL MATCH REPORT CARD ── */}
       {narrative && (
-        <div className="floating-card p-4 sm:p-5 rounded-2xl text-left flex flex-col gap-4 border border-[var(--border)] shadow-elev1">
-          <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] pb-3">
+        <div className="floating-card p-3 sm:p-4 rounded-2xl text-left flex flex-col gap-3 border border-[var(--border)] shadow-elev1">
+          <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] pb-2">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-8 h-8 rounded-xl bg-emerald-500/15 flex items-center justify-center shrink-0 text-emerald-600 dark:text-emerald-400">
                 <Sparkles className="w-4 h-4" />
@@ -889,7 +893,7 @@ export default function MatchSummaryPage() {
           </div>
 
           {/* Key Match Highlights Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-xs">
             <div className="bg-muted/50 border border-[var(--border)] rounded-xl p-3 flex flex-col gap-1">
               <span className="font-extrabold text-emerald-600 dark:text-emerald-400 text-sm uppercase tracking-wider flex items-center gap-2">
                 🏏 {narrativeLang === 'bn' ? 'ব্যাটিং চিত্র' : 'Batting Highlights'}
@@ -926,7 +930,7 @@ export default function MatchSummaryPage() {
 
 
       {/* Navigation & Action Buttons */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 pt-2 items-center">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 pt-1 items-center">
         <Link
           href={`/matches/center/${match.id}`}
           className="w-full bg-emerald-600 hover:bg-emerald-500 font-bold shadow-elev2 inline-flex items-center justify-center active:scale-[0.99] transition-all py-3 rounded-xl text-body-small min-h-btn gap-2 text-white"
