@@ -88,6 +88,25 @@ export const PITCH_COLORS = {
   white: '#FFFFFF',
 } as const;
 
+/** Wagon Wheel zone picker — the fixed LIGHT "Enterprise Light"
+ *  palette TAIMUR picked from the enterprise mockups (2026-12-07).
+ *  Theme-independent by design (like the Summary page's Broadcast
+ *  Dark hero): the popup is a white enterprise card over the
+ *  dimmed scoreboard in both app themes. */
+export const WAGON_PICKER_LIGHT = {
+  card: '#FFFFFF',
+  ink: '#0F241A',
+  sub: '#64748B',
+  border: '#E2E8F0',
+  tile: '#F1F5F9',
+  tileLabel: '#475569',
+  skipBg: '#F8FAFC',
+  skipBorder: '#CBD5E1',
+  field: '#57B06E',
+  scrim: 'rgba(6,24,16,0.44)',
+  shadow: '0 18px 44px rgba(2,32,20,0.35)',
+} as const;
+
 /** Hold-to-confirm ring tones (HoldResultButton progress ring). */
 export const HOLD_RING_COLORS = {
   red: '#f87171',

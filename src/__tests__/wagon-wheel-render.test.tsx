@@ -123,6 +123,7 @@ describe('shot zone capture picker', () => {
       root.render(
         <ShotZonePicker
           runs={4}
+          ballIndex={4}
           strikerName="RIYAD"
           leftHanded={false}
           t={t}
@@ -138,6 +139,11 @@ describe('shot zone capture picker', () => {
     const h = renderPicker();
     expect(container.querySelectorAll('[data-testid^="zone-wedge-"]')).toHaveLength(8);
     expect(container.textContent).toContain('4 RUNS');
+    // Enterprise Light design (TAIMUR's mock pick, 2026-12-07):
+    // eyebrow carries the ball label, stat tiles sit under the wheel.
+    expect(container.textContent).toContain('Ball 0.5');
+    expect(container.textContent).toContain('RHB');
+    expect(container.textContent).toContain('Zones');
     expect(container.textContent).toContain('Third Man');
     expect(container.textContent).toContain('Fine Leg');
     // TAIMUR 2026-12-06: no Confirm step and no manual hand toggle.

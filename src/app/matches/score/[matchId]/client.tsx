@@ -2527,6 +2527,7 @@ export default function LiveScoringPage() {
           <ShotZonePicker
             key={`zone-${zonePrompt.inningsNumber}-${zonePrompt.ballIndex}`}
             runs={zonePrompt.runs}
+            ballIndex={zonePrompt.ballIndex}
             strikerName={zonePrompt.strikerName}
             leftHanded={zonePrompt.leftHanded}
             onPick={handleZonePickStable}
@@ -3070,6 +3071,7 @@ export default function LiveScoringPage() {
               <ShotZonePicker
                 key={`zone-d-${zonePrompt.inningsNumber}-${zonePrompt.ballIndex}`}
                 runs={zonePrompt.runs}
+                ballIndex={zonePrompt.ballIndex}
                 strikerName={zonePrompt.strikerName}
                 leftHanded={zonePrompt.leftHanded}
                 onPick={handleZonePickStable}
