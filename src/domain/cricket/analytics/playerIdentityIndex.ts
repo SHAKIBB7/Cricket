@@ -1,4 +1,4 @@
-import { cleanPlayerName } from '../formatters';
+import { cleanPlayerName, playerNameKey } from '../formatters';
 import type { MatchScorecard } from '../types';
 
 /**
@@ -15,8 +15,10 @@ import type { MatchScorecard } from '../types';
  *   select the NEW name → old-name records with the same id match;
  *   select the OLD name → new-name records with the same id match.
  *
- * Records without a playerId keep matching by exact cleaned name,
- * exactly as before β4. Two distinct people who share a name and
+ * Records without a playerId keep matching by name — since the
+ * 2026-12-07 name-key fix, by the canonical playerNameKey rather
+ * than the exact cleaned spelling, so case/spacing variants of a
+ * name match each other. Two distinct people who share a name and
  * carry different ids are NOT unified with each other (their
  * variants stay disjoint).
  */
@@ -51,22 +53,67 @@ export function buildPlayerIdentityIndex(
 }
 
 /**
+ * Does the identity index know `playerId` under a name that is the
+ * same person as `name`? Comparison is by the canonical
+ * playerNameKey (2026-12-07 name-key fix): a variant differing only
+ * by case, spacing or Unicode form counts as the same name. The
+ * stored variant sets keep their display spellings — only the
+ * COMPARISON is keyed, so two DIFFERENT ids that happen to share a
+ * folded name are never merged into each other (this helper is
+ * always scoped to one id).
+ */
+export function indexHasNameVariant(
+  index: PlayerIdentityIndex,
+  playerId: string,
+  name: string
+): boolean {
+  const key = playerNameKey(name || '');
+  if (!key) return false;
+  const variants = index.namesByStableId.get(playerId);
+  if (!variants) return false;
+  for (const variant of variants) {
+    if (playerNameKey(variant) === key) return true;
+  }
+  return false;
+}
+
+/**
+ * The stable id (if any) the index has seen under a name key-equal
+ * to `name`. When several ids share the folded name, the first in
+ * index order wins — callers use this only to ATTRIBUTE a name-only
+ * record, and id-carrying records never consult it.
+ */
+export function findStableIdByNameVariant(
+  index: PlayerIdentityIndex,
+  name: string
+): string | undefined {
+  const key = playerNameKey(name || '');
+  if (!key) return undefined;
+  for (const [playerId, variants] of index.namesByStableId) {
+    for (const variant of variants) {
+      if (playerNameKey(variant) === key) return playerId;
+    }
+  }
+  return undefined;
+}
+
+/**
  * Does this innings record belong to the person the user selected by
- * name? True on an exact cleaned-name match (legacy behaviour), or
- * when the record's stable id has ALSO been seen under the selected
- * name in some match (a rename variant).
+ * name? True on a canonical-key name match (legacy behaviour, now
+ * case/spacing-insensitive via playerNameKey), or when the record's
+ * stable id has ALSO been seen under the selected name in some
+ * match (a rename variant).
  */
 export function playerRecordMatchesSelection(
   index: PlayerIdentityIndex,
   record: { name?: string; playerId?: string },
   selectedName: string
 ): boolean {
-  const selected = cleanPlayerName(selectedName || '');
-  if (!selected) return false;
-  if (cleanPlayerName(record?.name || '') === selected) return true;
+  const selectedKey = playerNameKey(selectedName || '');
+  if (!selectedKey) return false;
+  if (playerNameKey(record?.name || '') === selectedKey) return true;
   if (record?.playerId) {
-    const variants = index.namesByStableId.get(record.playerId);
-    if (variants?.has(selected)) return true;
+    return indexHasNameVariant(index, record.playerId, selectedName);
   }
   return false;
 }

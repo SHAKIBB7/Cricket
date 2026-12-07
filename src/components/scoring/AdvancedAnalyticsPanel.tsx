@@ -8,7 +8,7 @@ import {
 import { EventSourcedMatchEngine } from '@/domain/cricket/match-engine/EventSourcedMatchEngine';
 import { DotBallAnalytics } from '@/domain/cricket/analytics/DotBallAnalytics';
 import { bowlerNamesById, matchupBreakdown } from '@/domain/cricket/analytics/bowlerMatchup';
-import { strikeRate, economyRate, cleanPlayerName } from '@/domain/cricket/formatters';
+import { strikeRate, economyRate, cleanPlayerName, playerNameKey } from '@/domain/cricket/formatters';
 import { motion } from 'framer-motion';
 import { REVEAL_PARENT_VARIANTS, REVEAL_CHILD_VARIANTS } from '@/lib/animations';
 import { Player } from '@/domain/cricket/types';
@@ -37,7 +37,7 @@ export function AdvancedAnalyticsPanel({ engine, onClose }: AdvancedAnalyticsPan
  striker?.name || allBatters[0]?.name || ''
 );
 
- const selectedBatter = allBatters.find((b) => b.name === selectedBatterName) || striker;
+ const selectedBatter = allBatters.find((b) => playerNameKey(b.name) === playerNameKey(selectedBatterName)) || striker;
 
  // Selected Batter Metrics
  const batterRuns = selectedBatter?.runs || 0;

@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
+import { playerNameKey } from '@/domain/cricket/formatters';
 import {
   Users,
   PlusCircle,
@@ -276,8 +277,10 @@ export default function TeamsPage() {
       }
     }
 
-    // Check for duplicate player names in squad
-    const lowerPlayers = filteredPlayers.map((p) => p.toLowerCase());
+    // Check for duplicate player names in squad — by the canonical
+    // playerNameKey (name-key fix 2026-12-07), so "TAIMUR" and
+    // "taimur" (or a double-spaced spelling) count as duplicates.
+    const lowerPlayers = filteredPlayers.map((p) => playerNameKey(p));
     const uniquePlayers = new Set(lowerPlayers);
     if (uniquePlayers.size !== lowerPlayers.length) {
       setFormError(t('teams_err_dup_players', 'Squad contains duplicate player names. Please ensure each player name is unique.'));

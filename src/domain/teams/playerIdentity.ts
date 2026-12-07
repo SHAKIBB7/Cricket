@@ -26,6 +26,8 @@
  * pinned by tests now so β2 is a wiring exercise.
  */
 
+import { playerNameKey } from '../cricket/formatters';
+
 export interface TeamPlayer {
   /** Immutable identity, 'pl_' + random suffix. Never reused. */
   id: string;
@@ -78,11 +80,13 @@ export function normalizeTeamPlayers(
 ): TeamPlayer[] {
   if (!Array.isArray(input)) return [];
 
-  // Pool of reusable ids keyed by lower-cased cleaned name.
+  // Pool of reusable ids keyed by the canonical playerNameKey
+  // (name-key fix 2026-12-07: case/whitespace/Unicode-folded, the
+  // same key every other identity seam uses).
   const reusable = new Map<string, string[]>();
   for (const p of existing || []) {
     if (!p || typeof p.name !== 'string' || typeof p.id !== 'string') continue;
-    const key = p.name.trim().toLowerCase();
+    const key = playerNameKey(p.name);
     if (!key) continue;
     const list = reusable.get(key) || [];
     list.push(p.id);
@@ -97,7 +101,7 @@ export function normalizeTeamPlayers(
 
     let id = entryId(entry);
     if (!id) {
-      const pool = reusable.get(name.toLowerCase());
+      const pool = reusable.get(playerNameKey(name));
       if (pool && pool.length > 0) id = pool.shift()!;
     }
     if (!id) id = newPlayerId();
@@ -152,11 +156,11 @@ export function reconcileSlotPlayerIds(
   const prev = previous || [];
   const byName = new Map<string, string>();
   for (const p of prev) {
-    const key = p.name.trim().toLowerCase();
+    const key = playerNameKey(p.name);
     if (key && !byName.has(key)) byName.set(key, p.id);
   }
   const newNameKeys = new Set(
-    newSlots.map((n) => n.trim().toLowerCase()).filter(Boolean)
+    newSlots.map((n) => playerNameKey(n)).filter(Boolean)
   );
   const used = new Set<string>();
 
@@ -164,7 +168,7 @@ export function reconcileSlotPlayerIds(
   newSlots.forEach((raw, slotIdx) => {
     const name = raw.trim();
     if (!name) return;
-    const key = name.toLowerCase();
+    const key = playerNameKey(name);
 
     let id = byName.get(key);
     if (id && used.has(id)) id = undefined;
@@ -174,7 +178,7 @@ export function reconcileSlotPlayerIds(
       if (
         slotPrev &&
         !used.has(slotPrev.id) &&
-        !newNameKeys.has(slotPrev.name.trim().toLowerCase())
+        !newNameKeys.has(playerNameKey(slotPrev.name))
       ) {
         id = slotPrev.id; // rename in place
       }

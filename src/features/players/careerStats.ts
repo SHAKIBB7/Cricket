@@ -20,7 +20,12 @@
  * ── playerKey scheme (used by /players/[playerKey]) ──────────────
  *   - Stable identity: the playerId itself (minted as `pl_<random>`
  *     by playerIdentity.newPlayerId, so it is URL-safe as-is).
- *   - Name-only identity: `n_` + encodeURIComponent(cleaned name).
+ *   - Name-only identity: `n_` + encodeURIComponent(playerNameKey).
+ *     Since the 2026-12-07 name-key fix the name part is the
+ *     canonical playerNameKey (case/whitespace/Unicode-folded), so
+ *     "TAIMUR", "taimur" and "Taimur " mint ONE key and one career
+ *     instead of three. Keys minted before the fix (raw cleaned
+ *     spelling) still resolve: findCareerPlayer folds both sides.
  * `playerKeyForRecord` / `playerKeyForName` mint keys,
  * `parsePlayerKey` reads them back, and `findCareerPlayer` resolves
  * a key against aggregated careers (a name key also matches an
@@ -28,9 +33,14 @@
  */
 
 import type { MatchScorecard } from '@/domain/cricket/types';
-import { cleanPlayerName, splitFielderCredit } from '@/domain/cricket/formatters';
+import {
+  cleanPlayerName,
+  playerNameKey,
+  splitFielderCredit,
+} from '@/domain/cricket/formatters';
 import {
   buildPlayerIdentityIndex,
+  findStableIdByNameVariant,
   type PlayerIdentityIndex,
 } from '@/domain/cricket/analytics/playerIdentityIndex';
 import { playerHasBatted, isRetiredHurt } from '@/domain/cricket/battingCard';
@@ -74,9 +84,11 @@ export function playerKeyForRecord(record: {
   return playerKeyForName(record?.name || '');
 }
 
-/** Mint a profile key for a bare display name. */
+/** Mint a profile key for a bare display name. The name part is the
+ * canonical playerNameKey — case/spacing variants of one name mint
+ * the SAME key (and therefore one career). */
 export function playerKeyForName(name: string): string {
-  return NAME_KEY_PREFIX + encodeURIComponent(cleanPlayerName(name || ''));
+  return NAME_KEY_PREFIX + encodeURIComponent(playerNameKey(name || ''));
 }
 
 export function parsePlayerKey(key: string): ParsedPlayerKey {
@@ -113,13 +125,11 @@ export function resolvePlayerKey(
   scorecards: readonly MatchScorecard[],
   name: string
 ): string {
-  const cleaned = cleanPlayerName(name || '');
-  if (!cleaned) return playerKeyForName('');
+  if (!playerNameKey(name || '')) return playerKeyForName('');
   const index = buildPlayerIdentityIndex(scorecards);
-  for (const [playerId, variants] of index.namesByStableId) {
-    if (variants.has(cleaned)) return playerId;
-  }
-  return playerKeyForName(cleaned);
+  const stableId = findStableIdByNameVariant(index, name);
+  if (stableId) return stableId;
+  return playerKeyForName(name);
 }
 
 // ── Career record shapes ─────────────────────────────────────────
@@ -307,13 +317,16 @@ export function aggregateCareers(
   );
   const index: PlayerIdentityIndex = buildPlayerIdentityIndex(matches);
 
-  // Cleaned-name → stable id, for attributing name-only records
-  // (including fielder credits, which never carry an id).
+  // Canonical name key → stable id, for attributing name-only
+  // records (including fielder credits, which never carry an id).
+  // Keyed by playerNameKey (name-key fix 2026-12-07): a name-only
+  // record spelled in a different case/spacing than every recorded
+  // variant still attributes to the same stable id.
   const idByVariantName = new Map<string, string>();
   for (const [playerId, variants] of index.namesByStableId) {
     for (const variant of variants) {
-      const lower = variant.toLowerCase();
-      if (!idByVariantName.has(lower)) idByVariantName.set(lower, playerId);
+      const key = playerNameKey(variant);
+      if (key && !idByVariantName.has(key)) idByVariantName.set(key, playerId);
     }
   }
 
@@ -325,10 +338,10 @@ export function aggregateCareers(
     const cleaned = cleanPlayerName(record?.name || '');
     let playerId: string | null = record?.playerId || null;
     if (!playerId && cleaned) {
-      playerId = idByVariantName.get(cleaned.toLowerCase()) || null;
+      playerId = idByVariantName.get(playerNameKey(cleaned)) || null;
     }
     if (!playerId && !cleaned) return null;
-    const gKey = playerId ? `id:${playerId}` : `name:${cleaned.toLowerCase()}`;
+    const gKey = playerId ? `id:${playerId}` : `name:${playerNameKey(cleaned)}`;
     let g = groups.get(gKey);
     if (!g) {
       g = newGroup(playerId, cleaned);
@@ -624,10 +637,10 @@ export function findCareerPlayer(
   if (parsed.kind === 'id') {
     return players.find((p) => p.playerId === parsed.playerId);
   }
-  const lower = parsed.name.toLowerCase();
-  if (!lower) return undefined;
+  const key = playerNameKey(parsed.name);
+  if (!key) return undefined;
   return players.find((p) =>
-    p.nameVariants.some((v) => v.toLowerCase() === lower)
+    p.nameVariants.some((v) => playerNameKey(v) === key)
   );
 }
 

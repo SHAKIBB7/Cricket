@@ -100,6 +100,40 @@ export function cleanPlayerName(name: string | null | undefined): string {
 }
 
 /**
+ * THE canonical player-identity key (2026-12-07 name-key fix).
+ *
+ * Every player-identity comparison or grouping in the app — career
+ * aggregation, the identity index, MoM candidate keying, pickers,
+ * rename matching, squad dedupe — must compare names through this
+ * function, never through raw `===` or ad-hoc `.toLowerCase()` folds.
+ * It folds exactly the differences that are accidents of typing,
+ * not identity:
+ *
+ *   cleanPlayerName (dismissal notes / '*' stripped)
+ *   → Unicode NFKC normalisation (full-width / compatibility forms)
+ *   → internal whitespace runs collapsed to a single space
+ *   → trim
+ *   → locale-independent Unicode case fold (toLowerCase)
+ *
+ * So "TAIMUR", "taimur", "Taimur " and "Md  Taimur" / "Md Taimur"
+ * all key the same person, while scripts without case (e.g.
+ * Bengali) pass through unchanged apart from whitespace and
+ * normalisation. The key is for MATCHING ONLY: display names are
+ * never mutated by it, and a stable playerId — when a record
+ * carries one — always outranks any name key. The function is
+ * total (null/undefined → '') and idempotent:
+ * playerNameKey(playerNameKey(x)) === playerNameKey(x).
+ */
+export function playerNameKey(name: string | null | undefined): string {
+ if (!name) return '';
+ return cleanPlayerName(name)
+ .normalize('NFKC')
+ .replace(/\s+/g, ' ')
+ .trim()
+ .toLowerCase();
+}
+
+/**
  * Splits a fall-of-wicket fielder credit into the individual
  * fielders it names. A run out is often credited jointly —
  * "SMITH / JONES", "SMITH & JONES", "SMITH, JONES" — and every

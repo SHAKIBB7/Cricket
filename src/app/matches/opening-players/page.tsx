@@ -6,6 +6,7 @@ import { Play, Clock, MapPin } from 'lucide-react';
 import { EventSourcedMatchEngine } from '@/domain/cricket/match-engine/EventSourcedMatchEngine';
 import { MatchRepository } from '@/infrastructure/storage/MatchRepository';
 import { normalizeSquadPlayers, teamPlayerNames, type TeamPlayer } from '@/domain/teams/playerIdentity';
+import { playerNameKey } from '@/domain/cricket/formatters';
 import { FeatureHubRepository } from '@/infrastructure/storage/FeatureHubRepository';
 import { TeamBadgeIcon } from '@/components/common/TeamBadgeIcon';
 import { BackButton } from '@/components/navigation';
@@ -27,11 +28,11 @@ import { useLanguage } from '@/context/LanguageContext';
  * carry the exact entry's id.)
  */
 function uniqueSquadPlayerId(players: TeamPlayer[], name: string): string {
-  const key = name.trim().toLowerCase();
+  const key = playerNameKey(name);
   if (!key) return '';
   const ids = new Set<string>();
   for (const p of players) {
-    if (p.id && p.name.trim().toLowerCase() === key) ids.add(p.id);
+    if (p.id && playerNameKey(p.name) === key) ids.add(p.id);
   }
   return ids.size === 1 ? Array.from(ids)[0] : '';
 }
@@ -73,8 +74,8 @@ export default function OpeningPlayersPage() {
       battingTeamSquad.map((name) => ({
         value: name,
         label: name,
-        badge: name === nonStriker ? 'Non-Striker' : undefined,
-        disabled: name === nonStriker,
+        badge: playerNameKey(name) === playerNameKey(nonStriker) ? 'Non-Striker' : undefined,
+        disabled: playerNameKey(name) === playerNameKey(nonStriker),
       })),
     [battingTeamSquad, nonStriker]
   );
@@ -84,8 +85,8 @@ export default function OpeningPlayersPage() {
       battingTeamSquad.map((name) => ({
         value: name,
         label: name,
-        badge: name === striker ? 'Striker' : undefined,
-        disabled: name === striker,
+        badge: playerNameKey(name) === playerNameKey(striker) ? 'Striker' : undefined,
+        disabled: playerNameKey(name) === playerNameKey(striker),
       })),
     [battingTeamSquad, striker]
   );
@@ -235,10 +236,10 @@ export default function OpeningPlayersPage() {
           (t) => t.name.trim().toLowerCase() === (teamName || '').trim().toLowerCase()
         );
         const savedIdByName = new Map(
-          (saved?.players || []).map((p) => [p.name.trim().toLowerCase(), p.id] as const)
+          (saved?.players || []).map((p) => [playerNameKey(p.name), p.id] as const)
         );
         return normalizeSquadPlayers(raw).map((p) =>
-          p.id ? p : { ...p, id: savedIdByName.get(p.name.trim().toLowerCase()) || '' }
+          p.id ? p : { ...p, id: savedIdByName.get(playerNameKey(p.name)) || '' }
         );
       };
       const mergedAdvancedSettings = {
@@ -434,7 +435,7 @@ export default function OpeningPlayersPage() {
                         setStrikerId(player.id || '');
                       }}
                       className={`font-semibold transition-colors px-2.5 rounded-lg text-caption py-0.5 border ${
-                        striker === player.name
+                        playerNameKey(striker) === playerNameKey(player.name)
                           ? 'bg-emerald-600 text-white border-emerald-600'
                           : 'bg-[var(--muted)] hover:bg-emerald-500/10 text-[var(--foreground)] border-[var(--border)]'
                       }`}
@@ -507,7 +508,7 @@ export default function OpeningPlayersPage() {
                         setNonStrikerId(player.id || '');
                       }}
                       className={`font-semibold transition-colors px-2.5 rounded-lg text-caption py-0.5 border ${
-                        nonStriker === player.name
+                        playerNameKey(nonStriker) === playerNameKey(player.name)
                           ? 'bg-emerald-600 text-white border-emerald-600'
                           : 'bg-[var(--muted)] hover:bg-emerald-500/10 text-[var(--foreground)] border-[var(--border)]'
                       }`}
@@ -583,7 +584,7 @@ export default function OpeningPlayersPage() {
                           setBowlerId(player.id || '');
                         }}
                         className={`font-semibold transition-colors px-2.5 rounded-lg text-caption py-0.5 border ${
-                          bowler === player.name
+                          playerNameKey(bowler) === playerNameKey(player.name)
                             ? 'bg-blue-600 text-white border-blue-600'
                             : 'bg-[var(--muted)] hover:bg-blue-500/10 text-[var(--foreground)] border-[var(--border)]'
                         }`}

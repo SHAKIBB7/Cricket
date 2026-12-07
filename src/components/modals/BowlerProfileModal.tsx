@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Bowler, FallOfWicket, AdvancedSettings } from '@/domain/cricket/types';
-import { cleanPlayerName, economyRate, oversString } from '@/domain/cricket/formatters';
+import { cleanPlayerName, economyRate, oversString, playerNameKey } from '@/domain/cricket/formatters';
 import { DotBallAnalytics } from '@/domain/cricket/analytics/DotBallAnalytics';
 import { X, Award, Pencil, Check, Share2, Loader2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -140,7 +140,7 @@ function BowlerProfileModalContent({
      setValidationError('Bowler name must contain valid letters or numbers.');
      return;
    }
-   if (trimmed.toLowerCase() === currentName.toLowerCase()) {
+   if (playerNameKey(trimmed) === playerNameKey(currentName)) {
      setIsEditing(false);
      setValidationError(null);
      return;

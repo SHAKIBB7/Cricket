@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Player, Partnership, FallOfWicket } from '@/domain/cricket/types';
-import { cleanPlayerName, strikeRate } from '@/domain/cricket/formatters';
+import { cleanPlayerName, playerNameKey, strikeRate } from '@/domain/cricket/formatters';
 import { DotBallAnalytics } from '@/domain/cricket/analytics/DotBallAnalytics';
 import { matchupBreakdown } from '@/domain/cricket/analytics/bowlerMatchup';
 import { X, Target, Zap, Shield, Flame, Activity, TrendingUp, Info, Pencil, Check, Share2, Loader2 } from 'lucide-react';
@@ -148,7 +148,7 @@ function BatsmanProfileModalContent({
      setValidationError('Player name must contain valid letters or numbers.');
      return;
    }
-   if (trimmed.toLowerCase() === currentName.toLowerCase()) {
+   if (playerNameKey(trimmed) === playerNameKey(currentName)) {
      setIsEditing(false);
      setValidationError(null);
      return;
@@ -218,7 +218,7 @@ function BatsmanProfileModalContent({
     Boolean(
       f && (
         (f.playerId && player.id && f.playerId === player.id) ||
-        (name && cleanPlayerName(f.player).toLowerCase() === name.toLowerCase())
+        (name && playerNameKey(f.player) === playerNameKey(name))
       )
     )
  );

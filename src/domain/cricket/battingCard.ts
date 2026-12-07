@@ -1,5 +1,5 @@
 import { InningsData, Player } from './types';
-import { cleanPlayerName } from './formatters';
+import { cleanPlayerName, playerNameKey } from './formatters';
 import type { TeamPlayer } from '../teams/playerIdentity';
 
 /**
@@ -84,7 +84,7 @@ export function getDidNotBatPlayers(
 ): Player[] {
   const result: Player[] = [];
   const seen = new Set<string>();
-  const nameKeyOf = (name: string) => cleanPlayerName(name).toLowerCase();
+  const nameKeyOf = (name: string) => playerNameKey(name);
   const idKeyOf = (playerId?: string) => (playerId ? `id:${playerId}` : null);
   // The key a record/entry is judged by: its stable id when it
   // carries one, else its cleaned name (the pre-Phase-1 behaviour).

@@ -74,6 +74,7 @@ import { deleteDoc, doc, getDoc, setDoc } from 'firebase/firestore';
 import { auth, checkFirebaseConfigured, firestore } from '../auth/firebase';
 import { reportError } from '@/lib/errorReporter';
 import type { LiveMatchSnapshot } from '@/domain/live/types';
+import { playerNameKey } from '@/domain/cricket/formatters';
 
 // ---------------------------------------------------------------------------
 // Failure reporting (Wave S #11)
@@ -326,7 +327,7 @@ function latestDismissalText(snapshot: LiveMatchSnapshot): string | null {
     const fow = inn.fallOfWickets ?? [];
     if (fow.length === 0) continue;
     const last = fow[fow.length - 1];
-    const batter = (inn.batting ?? []).find((b) => b.name === last.player);
+    const batter = (inn.batting ?? []).find((b) => playerNameKey(b.name) === playerNameKey(last.player));
     return batter?.dismissalText ? `${last.player} — ${batter.dismissalText}` : last.player;
   }
   return null;

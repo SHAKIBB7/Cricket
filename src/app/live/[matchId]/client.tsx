@@ -34,6 +34,7 @@ import { useFollowedTeams, useMatchNotify } from '@/infrastructure/live/livePush
 import { crrRrrSeries, dlsParSeries, manhattanSeries, wormSeries } from '@/domain/live/chartSeries';
 import { dlsParScore } from '@/domain/live/dlsPar';
 import { strongestZone } from '@/domain/cricket/wagonWheel';
+import { playerNameKey } from '@/domain/cricket/formatters';
 import { WagonWheelFigure, WagonZoneBars } from '@/components/wagon/WagonWheel';
 import type {
   LiveBatterLine,
@@ -161,7 +162,7 @@ function CreaseTable({
       const byId = lines.findIndex((b) => b.playerId === creasePlayerId);
       if (byId >= 0) return byId;
     }
-    return creaseName ? lines.findIndex((b) => b.name === creaseName) : -1;
+    return creaseName ? lines.findIndex((b) => playerNameKey(b.name) === playerNameKey(creaseName)) : -1;
   })();
   return (
     <div>
@@ -220,7 +221,7 @@ function BattingTable({
       const byId = lines.findIndex((b) => b.playerId === creasePlayerId);
       if (byId >= 0) return byId;
     }
-    return creaseName ? lines.findIndex((b) => b.name === creaseName) : -1;
+    return creaseName ? lines.findIndex((b) => playerNameKey(b.name) === playerNameKey(creaseName)) : -1;
   })();
   return (
     <div>
@@ -1225,7 +1226,7 @@ export default function LiveMatchPage() {
   // fallback keeps legacy documents behaving as before.
   const lastWktBat = lastWkt
     ? (curInn?.batting.find((b) => lastWkt.playerId != null && b.playerId === lastWkt.playerId) ??
-      curInn?.batting.find((b) => b.name === lastWkt.player))
+      curInn?.batting.find((b) => playerNameKey(b.name) === playerNameKey(lastWkt.player)))
     : undefined;
 
   // Toss winner for the strip ("Toss: TEAM") — the published

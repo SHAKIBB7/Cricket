@@ -39,6 +39,7 @@ import {
   currentRunRate,
   requiredRunRate,
   cleanPlayerName,
+  playerNameKey,
 } from '@/domain/cricket/formatters';
 import { isRetiredHurt } from '@/domain/cricket/battingCard';
 import { DotBallAnalytics } from '@/domain/cricket/analytics/DotBallAnalytics';
@@ -253,14 +254,14 @@ function resolvePickedPlayerId(
   records: Array<{ name: string; playerId?: string }>,
   squadPlayers: TeamPlayer[]
 ): string | undefined {
-  const key = cleanPlayerName(pickedName).trim().toLowerCase();
+  const key = playerNameKey(pickedName);
   if (!key) return undefined;
   const ids = new Set<string>();
   for (const r of records) {
-    if (r.playerId && cleanPlayerName(r.name).trim().toLowerCase() === key) ids.add(r.playerId);
+    if (r.playerId && playerNameKey(r.name) === key) ids.add(r.playerId);
   }
   for (const p of squadPlayers) {
-    if (p.id && p.name.trim().toLowerCase() === key) ids.add(p.id);
+    if (p.id && playerNameKey(p.name) === key) ids.add(p.id);
   }
   return ids.size === 1 ? Array.from(ids)[0] : undefined;
 }
@@ -1073,7 +1074,7 @@ export default function LiveScoringPage() {
 
     currentInn.players.forEach((p) => {
       if (p.isDismissed || p.isOut) {
-        const clean = cleanPlayerName(p.name).toLowerCase();
+        const clean = playerNameKey(p.name);
         if (clean && clean !== 'select player') {
           unavailableNames.add(clean);
         }
@@ -1081,11 +1082,11 @@ export default function LiveScoringPage() {
     });
 
     if (currentInn.players[currentInn.strikerIdx]) {
-      const clean = cleanPlayerName(currentInn.players[currentInn.strikerIdx].name).toLowerCase();
+      const clean = playerNameKey(currentInn.players[currentInn.strikerIdx].name);
       if (clean && clean !== 'select player') unavailableNames.add(clean);
     }
     if (currentInn.players[currentInn.nonStrikerIdx]) {
-      const clean = cleanPlayerName(currentInn.players[currentInn.nonStrikerIdx].name).toLowerCase();
+      const clean = playerNameKey(currentInn.players[currentInn.nonStrikerIdx].name);
       if (clean && clean !== 'select player') unavailableNames.add(clean);
     }
 
@@ -1096,7 +1097,7 @@ export default function LiveScoringPage() {
       ])
     ).filter((n) => n && n !== 'Select Player' && !n.startsWith('Batter '));
 
-    return candidatePool.filter((n) => !unavailableNames.has(n.toLowerCase()));
+    return candidatePool.filter((n) => !unavailableNames.has(playerNameKey(n)));
   }, [engine, battingSquad]);
 
   const ineligibleBatters = useMemo(() => {
@@ -1162,7 +1163,7 @@ export default function LiveScoringPage() {
       );
       if (!validation.allowed) {
         const existing = currentInn.bowlers.find(
-          (b) => cleanPlayerName(b.name).toLowerCase() === cleanPlayerName(name).toLowerCase()
+          (b) => playerNameKey(b.name) === playerNameKey(name)
         );
         const completedOvers = existing ? Math.floor(existing.ballsBowled / 6) : 0;
         const maxAllowed = engine.getMaxBowlerLimit();
@@ -1181,7 +1182,7 @@ export default function LiveScoringPage() {
     if (!engine) return {};
     const map: Record<string, BowlerFigureInfo> = {};
     engine.currentInnings.bowlers.forEach((b) => {
-      const clean = cleanPlayerName(b.name).toLowerCase();
+      const clean = playerNameKey(b.name);
       map[clean] = {
         overs: `${Math.floor(b.ballsBowled / 6)}.${b.ballsBowled % 6}`,
         maidens: b.maidens,
@@ -1283,7 +1284,7 @@ export default function LiveScoringPage() {
     }
     const innData = last.inningsNumber === 2 ? cloned.secondInnings : cloned.firstInnings;
     const strikerName = typeof p.striker === 'string' ? p.striker : '';
-    const facer = innData?.players?.find((pl) => pl.name === strikerName);
+    const facer = innData?.players?.find((pl) => playerNameKey(pl.name) === playerNameKey(strikerName));
     setZonePrompt({
       inningsNumber: last.inningsNumber,
       ballIndex: last.index,
@@ -1838,7 +1839,7 @@ export default function LiveScoringPage() {
     setToastMessage(`Player name updated to ${res.newName || newName}`);
     setTimeout(() => setToastMessage(null), 3000);
 
-    if (selectedBatsman && (selectedBatsman.player.id === playerId || cleanPlayerName(selectedBatsman.player.name).toLowerCase() === cleanPlayerName(res.oldName || '').toLowerCase())) {
+    if (selectedBatsman && (selectedBatsman.player.id === playerId || playerNameKey(selectedBatsman.player.name) === playerNameKey(res.oldName || ''))) {
       setSelectedBatsman({
         ...selectedBatsman,
         player: { ...selectedBatsman.player, name: res.newName || newName },
@@ -1848,7 +1849,7 @@ export default function LiveScoringPage() {
       const currentB = 'bowler' in selectedBowler ? selectedBowler.bowler : selectedBowler;
       if (
         currentB.id === playerId ||
-        cleanPlayerName(currentB.name).toLowerCase() === cleanPlayerName(res.oldName || '').toLowerCase()
+        playerNameKey(currentB.name) === playerNameKey(res.oldName || '')
       ) {
         if ('bowler' in selectedBowler) {
           setSelectedBowler({
@@ -1898,7 +1899,7 @@ export default function LiveScoringPage() {
       ? Boolean(selectedBowler.isCurrentlyBowling)
       : (currentBowler?.id && activeBowler?.id
           ? currentBowler.id === activeBowler.id
-          : currentBowler?.name === activeBowler?.name) && !inn.isOverComplete
+          : playerNameKey(currentBowler?.name) === playerNameKey(activeBowler?.name)) && !inn.isOverComplete
     : false;
 
   const bowlerOngoingOverLog: string[] =

@@ -377,13 +377,19 @@ describe('aggregateCareers', () => {
 describe('playerKey scheme', () => {
   it('mints id keys and encoded name keys', () => {
     expect(playerKeyForRecord({ playerId: 'pl_abc', name: 'Who Ever' })).toBe('pl_abc');
-    expect(playerKeyForRecord({ name: 'A B' })).toBe('n_A%20B');
-    expect(playerKeyForName('A B')).toBe('n_A%20B');
+    // Name-key fix 2026-12-07: name keys are built from the
+    // canonical playerNameKey (folded), so 'A B' encodes as 'a b' —
+    // case/spacing variants mint ONE key. Old keys like 'n_A%20B'
+    // still resolve (findCareerPlayer compares by key).
+    expect(playerKeyForRecord({ name: 'A B' })).toBe('n_a%20b');
+    expect(playerKeyForName('A B')).toBe('n_a%20b');
   });
 
   it('parses keys back', () => {
     expect(parsePlayerKey('pl_rahim')).toEqual({ kind: 'id', playerId: 'pl_rahim' });
-    expect(parsePlayerKey(playerKeyForName('A B'))).toEqual({ kind: 'name', name: 'A B' });
+    // The parsed name is the canonical folded key, not the raw
+    // spelling (name-key fix 2026-12-07).
+    expect(parsePlayerKey(playerKeyForName('A B'))).toEqual({ kind: 'name', name: 'a b' });
   });
 
   it('resolves names to stable ids when the name is a known variant', () => {

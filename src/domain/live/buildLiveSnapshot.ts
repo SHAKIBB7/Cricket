@@ -29,7 +29,7 @@ import {
   type CommentaryKind,
 } from './commentary';
 import { isBowlerCredited } from '../cricket/dismissals';
-import { cleanPlayerName } from '../cricket/formatters';
+import { cleanPlayerName, playerNameKey } from '../cricket/formatters';
 import { aggregateWagonByBatter } from '../cricket/wagonWheel';
 import { getBattedPlayers, getDidNotBatNames } from '../cricket/battingCard';
 import { teamPlayerNames } from '../teams/playerIdentity';
@@ -953,8 +953,8 @@ function inningsSummary(
           : undefined) ??
         safeInn.players.find(
           (pl) =>
-            cleanPlayerName(pl.name).toLowerCase() ===
-            cleanPlayerName(f.player ?? '').toLowerCase(),
+            playerNameKey(pl.name) ===
+            playerNameKey(f.player ?? ''),
         );
       if (record?.playerId) line.playerId = record.playerId;
       return line;

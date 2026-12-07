@@ -36,6 +36,7 @@ import {
  oversString,
  getBattingPosition,
  cleanPlayerName,
+ playerNameKey,
 } from '../formatters';
 import { ManOfTheMatchEngine } from '../analytics/ManOfTheMatchEngine';
 import { bowlerMatchupKey } from '../analytics/bowlerMatchup';
@@ -530,8 +531,8 @@ export class EventSourcedMatchEngine {
       ? this.advancedSettings?.teamBSquad
       : undefined;
   if (!squad || !personName?.trim()) return undefined;
-  const key = cleanPlayerName(personName).toLowerCase();
-  const hit = squad.find((p) => p && cleanPlayerName(p.name).toLowerCase() === key);
+  const key = playerNameKey(personName);
+  const hit = squad.find((p) => p && playerNameKey(p.name) === key);
   return hit?.id ? hit.id : undefined;
  }
 
@@ -1022,12 +1023,12 @@ export class EventSourcedMatchEngine {
    const byId = inn.bowlers.findIndex((b) => !!b.playerId && b.playerId === bowlerPlayerId);
    if (byId !== -1) return byId;
    const byName = inn.bowlers.findIndex(
-    (b) => b.name.trim().toLowerCase() === formatted.toLowerCase()
+    (b) => playerNameKey(b.name) === playerNameKey(formatted)
    );
    if (byName !== -1 && !inn.bowlers[byName].playerId) return byName;
    return -1;
   }
-  return inn.bowlers.findIndex((b) => b.name.trim().toLowerCase() === formatted.toLowerCase());
+  return inn.bowlers.findIndex((b) => playerNameKey(b.name) === playerNameKey(formatted));
  }
 
  public validateBowlerSelection(
@@ -1046,7 +1047,7 @@ export class EventSourcedMatchEngine {
   const isBackToBack = !!lastBowler && (
    bowlerPlayerId && lastBowler.playerId
     ? lastBowler.playerId === bowlerPlayerId
-    : lastBowler.name.trim().toLowerCase() === formatted.toLowerCase()
+    : playerNameKey(lastBowler.name) === playerNameKey(formatted)
   );
   const existingIdx = this.resolveBowlerIndex(inn, formatted, bowlerPlayerId);
   const existing = existingIdx !== -1 ? inn.bowlers[existingIdx] : undefined;
@@ -1156,12 +1157,12 @@ export class EventSourcedMatchEngine {
     inn.players.some(
      (p) =>
       p.id === searchKey ||
-      cleanPlayerName(p.name).toLowerCase() === cleanPlayerName(searchKey).toLowerCase()
+      playerNameKey(p.name) === playerNameKey(searchKey)
     ) ||
     inn.bowlers.some(
      (b) =>
       b.id === searchKey ||
-      cleanPlayerName(b.name).toLowerCase() === cleanPlayerName(searchKey).toLowerCase()
+      playerNameKey(b.name) === playerNameKey(searchKey)
     )
   );
   if (!exists) {
@@ -1174,7 +1175,7 @@ export class EventSourcedMatchEngine {
    const batter = inn.players.find(
     (p) =>
      p.id === searchKey ||
-     cleanPlayerName(p.name).toLowerCase() === cleanPlayerName(searchKey).toLowerCase()
+     playerNameKey(p.name) === playerNameKey(searchKey)
    );
 
    if (batter) {
@@ -1185,26 +1186,26 @@ export class EventSourcedMatchEngine {
      : trimmed;
 
     // Update current partnership
-    if (cleanPlayerName(inn.currentPartnership.batter1).toLowerCase() === cleanPlayerName(oldName).toLowerCase()) {
+    if (playerNameKey(inn.currentPartnership.batter1) === playerNameKey(oldName)) {
      inn.currentPartnership.batter1 = trimmed;
     }
-    if (cleanPlayerName(inn.currentPartnership.batter2).toLowerCase() === cleanPlayerName(oldName).toLowerCase()) {
+    if (playerNameKey(inn.currentPartnership.batter2) === playerNameKey(oldName)) {
      inn.currentPartnership.batter2 = trimmed;
     }
 
     // Update past partnerships
     for (const p of inn.pastPartnerships) {
-     if (cleanPlayerName(p.batter1).toLowerCase() === cleanPlayerName(oldName).toLowerCase()) {
+     if (playerNameKey(p.batter1) === playerNameKey(oldName)) {
       p.batter1 = trimmed;
      }
-     if (cleanPlayerName(p.batter2).toLowerCase() === cleanPlayerName(oldName).toLowerCase()) {
+     if (playerNameKey(p.batter2) === playerNameKey(oldName)) {
       p.batter2 = trimmed;
      }
     }
 
     // Update fall of wickets
     for (const f of inn.fallOfWickets) {
-     if (cleanPlayerName(f.player).toLowerCase() === cleanPlayerName(oldName).toLowerCase()) {
+     if (playerNameKey(f.player) === playerNameKey(oldName)) {
       f.player = trimmed;
      }
     }
@@ -1214,7 +1215,7 @@ export class EventSourcedMatchEngine {
    const bowler = inn.bowlers.find(
     (b) =>
      b.id === searchKey ||
-     cleanPlayerName(b.name).toLowerCase() === cleanPlayerName(searchKey).toLowerCase()
+     playerNameKey(b.name) === playerNameKey(searchKey)
    );
 
    if (bowler) {
@@ -1224,7 +1225,7 @@ export class EventSourcedMatchEngine {
 
     // Update fall of wickets where this bowler took the wicket
     for (const f of inn.fallOfWickets) {
-     if (f.bowler && cleanPlayerName(f.bowler).toLowerCase() === cleanPlayerName(oldName).toLowerCase()) {
+     if (f.bowler && playerNameKey(f.bowler) === playerNameKey(oldName)) {
       f.bowler = trimmed;
      }
      if (f.dismissal && f.dismissal.includes(oldName)) {
@@ -1236,7 +1237,7 @@ export class EventSourcedMatchEngine {
     // L3 id-keyed entries (pl_…) follow the person across this rename
     // by design and must not be re-keyed.
     for (const p of inn.players) {
-     if (p.bowler && cleanPlayerName(p.bowler).toLowerCase() === cleanPlayerName(oldName).toLowerCase()) {
+     if (p.bowler && playerNameKey(p.bowler) === playerNameKey(oldName)) {
       p.bowler = trimmed;
      }
      if (p.bowlersFaced && p.bowlersFaced[oldName] !== undefined) {
@@ -1257,32 +1258,32 @@ export class EventSourcedMatchEngine {
 
   // Update historic events payloads to maintain consistency
   for (const ev of this.events) {
-   if (ev.payload?.bowler && cleanPlayerName(ev.payload.bowler).toLowerCase() === cleanPlayerName(oldName).toLowerCase()) {
+   if (ev.payload?.bowler && playerNameKey(ev.payload.bowler) === playerNameKey(oldName)) {
     ev.payload.bowler = trimmed;
    }
-   if (ev.payload?.batsman && cleanPlayerName(ev.payload.batsman).toLowerCase() === cleanPlayerName(oldName).toLowerCase()) {
+   if (ev.payload?.batsman && playerNameKey(ev.payload.batsman) === playerNameKey(oldName)) {
     ev.payload.batsman = trimmed;
    }
-   if (ev.payload?.striker && cleanPlayerName(ev.payload.striker).toLowerCase() === cleanPlayerName(oldName).toLowerCase()) {
+   if (ev.payload?.striker && playerNameKey(ev.payload.striker) === playerNameKey(oldName)) {
     ev.payload.striker = trimmed;
    }
-   if (ev.payload?.nonStriker && cleanPlayerName(ev.payload.nonStriker).toLowerCase() === cleanPlayerName(oldName).toLowerCase()) {
+   if (ev.payload?.nonStriker && playerNameKey(ev.payload.nonStriker) === playerNameKey(oldName)) {
     ev.payload.nonStriker = trimmed;
    }
-   if (ev.payload?.strikerName && cleanPlayerName(ev.payload.strikerName).toLowerCase() === cleanPlayerName(oldName).toLowerCase()) {
+   if (ev.payload?.strikerName && playerNameKey(ev.payload.strikerName) === playerNameKey(oldName)) {
     ev.payload.strikerName = trimmed;
    }
-   if (ev.payload?.nonStrikerName && cleanPlayerName(ev.payload.nonStrikerName).toLowerCase() === cleanPlayerName(oldName).toLowerCase()) {
+   if (ev.payload?.nonStrikerName && playerNameKey(ev.payload.nonStrikerName) === playerNameKey(oldName)) {
     ev.payload.nonStrikerName = trimmed;
    }
-   if (ev.payload?.bowlerName && cleanPlayerName(ev.payload.bowlerName).toLowerCase() === cleanPlayerName(oldName).toLowerCase()) {
+   if (ev.payload?.bowlerName && playerNameKey(ev.payload.bowlerName) === playerNameKey(oldName)) {
     ev.payload.bowlerName = trimmed;
    }
    if (ev.payload?.ballInput) {
-    if (ev.payload.ballInput.fielderName && cleanPlayerName(ev.payload.ballInput.fielderName).toLowerCase() === cleanPlayerName(oldName).toLowerCase()) {
+    if (ev.payload.ballInput.fielderName && playerNameKey(ev.payload.ballInput.fielderName) === playerNameKey(oldName)) {
      ev.payload.ballInput.fielderName = trimmed;
     }
-    if (ev.payload.ballInput.newBatsmanName && cleanPlayerName(ev.payload.ballInput.newBatsmanName).toLowerCase() === cleanPlayerName(oldName).toLowerCase()) {
+    if (ev.payload.ballInput.newBatsmanName && playerNameKey(ev.payload.ballInput.newBatsmanName) === playerNameKey(oldName)) {
      ev.payload.ballInput.newBatsmanName = trimmed;
     }
    }
@@ -1460,13 +1461,13 @@ export class EventSourcedMatchEngine {
   * suffix). Players at the crease are never candidates.
   */
  private findRetiredHurtIndex(inn: InningsData, nameOrId: string): number {
- const clean = cleanPlayerName(nameOrId).toLowerCase();
+ const clean = playerNameKey(nameOrId);
  return inn.players.findIndex(
   (p, i) =>
   i !== inn.strikerIdx &&
   i !== inn.nonStrikerIdx &&
   isRetiredHurt(p) &&
-  (p.id === nameOrId || cleanPlayerName(p.name).toLowerCase() === clean)
+  (p.id === nameOrId || playerNameKey(p.name) === clean)
  );
  }
 

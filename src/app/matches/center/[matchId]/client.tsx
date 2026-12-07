@@ -14,6 +14,7 @@ import { MatchRepository } from '@/infrastructure/storage/MatchRepository';
 import { MatchScorecard, InningsData, Player, Bowler, FallOfWicket, Partnership } from '@/domain/cricket/types';
 import {
   cleanPlayerName,
+  playerNameKey,
   strikeRate,
   economyRate,
 } from '@/domain/cricket/formatters';
@@ -322,13 +323,13 @@ export default function MatchCenterPage() {
     setToastMessage(`Player name updated to ${res.newName || newName}`);
     setTimeout(() => setToastMessage(null), 3000);
 
-    if (selectedBatsman && (selectedBatsman.player.id === playerId || cleanPlayerName(selectedBatsman.player.name).toLowerCase() === cleanPlayerName(res.oldName || '').toLowerCase())) {
+    if (selectedBatsman && (selectedBatsman.player.id === playerId || playerNameKey(selectedBatsman.player.name) === playerNameKey(res.oldName || ''))) {
       setSelectedBatsman({
         ...selectedBatsman,
         player: { ...selectedBatsman.player, name: res.newName || newName },
       });
     }
-    if (selectedBowler && (selectedBowler.bowler.id === playerId || cleanPlayerName(selectedBowler.bowler.name).toLowerCase() === cleanPlayerName(res.oldName || '').toLowerCase())) {
+    if (selectedBowler && (selectedBowler.bowler.id === playerId || playerNameKey(selectedBowler.bowler.name) === playerNameKey(res.oldName || ''))) {
       setSelectedBowler({
         ...selectedBowler,
         bowler: { ...selectedBowler.bowler, name: res.newName || newName },
@@ -736,7 +737,7 @@ export default function MatchCenterPage() {
                 const victimPlayer = inn.players.find(
                   (pl) =>
                     (pl.id && f.playerId && pl.id === f.playerId) ||
-                    cleanPlayerName(pl.name).toLowerCase() === cleanPlayerName(f.player).toLowerCase()
+                    playerNameKey(pl.name) === playerNameKey(f.player)
                 );
                 return (
                   <button
@@ -1070,7 +1071,7 @@ export default function MatchCenterPage() {
                             type="button"
                             onClick={() => {
                               const b1 = inn!.players.find(
-                                (pl) => cleanPlayerName(pl.name).toLowerCase() === cleanPlayerName(p.batter1).toLowerCase()
+                                (pl) => playerNameKey(pl.name) === playerNameKey(p.batter1)
                               );
                               if (b1) {
                                 setSelectedBatsman({
@@ -1091,7 +1092,7 @@ export default function MatchCenterPage() {
                             type="button"
                             onClick={() => {
                               const b2 = inn!.players.find(
-                                (pl) => cleanPlayerName(pl.name).toLowerCase() === cleanPlayerName(p.batter2).toLowerCase()
+                                (pl) => playerNameKey(pl.name) === playerNameKey(p.batter2)
                               );
                               if (b2) {
                                 setSelectedBatsman({

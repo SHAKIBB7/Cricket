@@ -23,7 +23,7 @@
 import { MatchScorecard } from '../cricket/types';
 import { NetRunRateEngine } from './NetRunRateEngine';
 import { MvpEntry } from './types';
-import { cleanPlayerName } from '../cricket/formatters';
+import { cleanPlayerName, playerNameKey } from '../cricket/formatters';
 
 interface MvpAccumulator {
  playerId: string | null;
@@ -68,7 +68,7 @@ export class MvpEngine {
 
  const playerId = stats?.playerId ? stats.playerId : null;
  // Same keying as the cap leaderboards (bug hunt C-7).
- const key = playerId ? `pid:${playerId}` : `name:${name.toLowerCase()}`;
+ const key = playerId ? `pid:${playerId}` : `name:${playerNameKey(name)}`;
  const at = match.createdAt || match.updatedAt || '';
 
  let entry = table.get(key);
@@ -99,7 +99,7 @@ export class MvpEngine {
  entry.nameAt = at;
  }
 
- const team = MvpEngine.resolveAwardTeam(match, playerId, name.toLowerCase());
+ const team = MvpEngine.resolveAwardTeam(match, playerId, playerNameKey(name));
  if (team) {
  const seen = entry.teams.get(team);
  if (seen) {
@@ -156,7 +156,7 @@ export class MvpEngine {
  }
  }
  for (const squad of squads) {
- if (squad.players?.some((p) => cleanPlayerName(p.name).toLowerCase() === nameKey)) {
+ if (squad.players?.some((p) => playerNameKey(p.name) === nameKey)) {
  return squad.team;
  }
  }
@@ -166,13 +166,13 @@ export class MvpEngine {
  const batted = (inn.players || []).some(
  (p) =>
  (playerId !== null && p.playerId === playerId) ||
- cleanPlayerName(p.name).toLowerCase() === nameKey
+ playerNameKey(p.name) === nameKey
  );
  if (batted) return inn.team;
  const bowled = (inn.bowlers || []).some(
  (b) =>
  (playerId !== null && b.playerId === playerId) ||
- cleanPlayerName(b.name).toLowerCase() === nameKey
+ playerNameKey(b.name) === nameKey
  );
  if (bowled) return inn.bowlingTeam;
  }

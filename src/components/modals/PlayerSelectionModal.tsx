@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { X, Users, CheckCircle2, AlertTriangle, Shield, Search, PlusCircle, UserCheck, ChevronLeft, ChevronRight } from 'lucide-react';
-import { cleanPlayerName } from '@/domain/cricket/formatters';
+import { cleanPlayerName, playerNameKey } from '@/domain/cricket/formatters';
 import { UnifiedSheet } from '@/components/overlay/UnifiedSheet';
 import { useLanguage } from '@/context/LanguageContext';
 
@@ -127,20 +127,18 @@ export function PlayerSelectionModal({
   const ineligibleMap = useMemo(() => {
     const map = new Map<string, string>();
     for (const item of ineligiblePlayers) {
-      map.set(cleanPlayerName(item.name).toLowerCase(), item.reason);
+      map.set(playerNameKey(item.name), item.reason);
     }
     return map;
   }, [ineligiblePlayers]);
 
-  const cleanCurrent = cleanPlayerName(currentSelectedName).toLowerCase();
+  const cleanCurrent = playerNameKey(currentSelectedName);
 
   // Filter squad by search query
   const filteredSquad = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = playerNameKey(searchQuery);
     if (!q) return squadMembers;
-    return squadMembers.filter((name) =>
-      cleanPlayerName(name).toLowerCase().includes(q)
-    );
+    return squadMembers.filter((name) => playerNameKey(name).includes(q));
   }, [squadMembers, searchQuery]);
 
   const handleSelect = (playerName: string) => {
@@ -148,7 +146,7 @@ export function PlayerSelectionModal({
     if (!clean) return;
 
     // Check if player is ineligible
-    const ineligibilityReason = ineligibleMap.get(clean.toLowerCase());
+    const ineligibilityReason = ineligibleMap.get(playerNameKey(clean));
     if (ineligibilityReason) {
       setErrorMessage(`${clean} ${t('psm_cannot_mid', 'cannot be selected:')} ${ineligibilityReason}`);
       return;
@@ -167,7 +165,7 @@ export function PlayerSelectionModal({
       return;
     }
 
-    const ineligibilityReason = ineligibleMap.get(clean.toLowerCase());
+    const ineligibilityReason = ineligibleMap.get(playerNameKey(clean));
     if (ineligibilityReason) {
       setErrorMessage(`${clean} ${t('psm_cannot_mid', 'cannot be selected:')} ${ineligibilityReason}`);
       return;
@@ -355,10 +353,10 @@ export function PlayerSelectionModal({
               <div className="border-t border-[var(--border)]">
                 {filteredSquad.map((player) => {
                   const cleanName = cleanPlayerName(player);
-                  const isCurrent = cleanName.toLowerCase() === cleanCurrent;
-                  const ineligibilityReason = ineligibleMap.get(cleanName.toLowerCase());
+                  const isCurrent = playerNameKey(cleanName) === cleanCurrent;
+                  const ineligibilityReason = ineligibleMap.get(playerNameKey(cleanName));
                   const isExcluded = Boolean(ineligibilityReason);
-                  const figures = bowlerFiguresMap[cleanName.toLowerCase()];
+                  const figures = bowlerFiguresMap[playerNameKey(cleanName)];
                   const econ = figures ? bowlerEconomy(figures) : null;
                   const remaining =
                     figures && maxOversLimit !== undefined && maxOversLimit > 0
@@ -554,10 +552,10 @@ export function PlayerSelectionModal({
                   <div className="space-y-1.5">
                     {filteredSquad.map((player) => {
                       const cleanName = cleanPlayerName(player);
-                      const isCurrent = cleanName.toLowerCase() === cleanCurrent;
-                      const ineligibilityReason = ineligibleMap.get(cleanName.toLowerCase());
+                      const isCurrent = playerNameKey(cleanName) === cleanCurrent;
+                      const ineligibilityReason = ineligibleMap.get(playerNameKey(cleanName));
                       const isExcluded = Boolean(ineligibilityReason);
-                      const figures = bowlerFiguresMap[cleanName.toLowerCase()];
+                      const figures = bowlerFiguresMap[playerNameKey(cleanName)];
 
                       return (
                         <button

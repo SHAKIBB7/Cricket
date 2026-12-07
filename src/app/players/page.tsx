@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Search, Trophy, Users } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
+import { playerNameKey } from '@/domain/cricket/formatters';
 import { CompactDropdown } from '@/components/common/CompactDropdown';
 import {
   loadCareerPlayers,
@@ -57,11 +58,14 @@ export default function PlayersPage() {
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const qKey = playerNameKey(query);
     const filtered = q
       ? players.filter(
           (p) =>
-            p.name.toLowerCase().includes(q) ||
-            p.nameVariants.some((v) => v.toLowerCase().includes(q)) ||
+            (qKey
+              ? playerNameKey(p.name).includes(qKey) ||
+                p.nameVariants.some((v) => playerNameKey(v).includes(qKey))
+              : false) ||
             p.teams.some((tm) => tm.toLowerCase().includes(q))
         )
       : [...players];

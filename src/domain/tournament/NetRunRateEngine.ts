@@ -9,7 +9,7 @@ import { MatchScorecard } from '../cricket/types';
 import { DotBallAnalytics } from '../cricket/analytics/DotBallAnalytics';
 import { isRetiredHurtFallOfWicket } from '../cricket/dismissals';
 import { BattingLeader, BowlingLeader } from './types';
-import { cleanPlayerName, strikeRate, economyRate } from '../cricket/formatters';
+import { cleanPlayerName, playerNameKey, strikeRate, economyRate } from '../cricket/formatters';
 
 export class NetRunRateEngine {
  /**
@@ -117,7 +117,7 @@ export class NetRunRateEngine {
  for (const f of inn.fallOfWickets || []) {
  if (isRetiredHurtFallOfWicket(f)) continue;
  if (f.playerId) dismissedIds.add(f.playerId);
- else dismissedNames.add(cleanPlayerName(f.player).toLowerCase());
+ else dismissedNames.add(playerNameKey(f.player));
  }
 
  // Batters
@@ -125,7 +125,7 @@ export class NetRunRateEngine {
  const player = inn.players[playerIdx];
  const cleanName = cleanPlayerName(player.name);
  if (!cleanName) continue;
- const nameKey = cleanName.toLowerCase();
+ const nameKey = playerNameKey(cleanName);
  // Bug hunt C-7: aggregate by the stable F9 playerId when the
  // innings record carries one — name-only keying merged two
  // different same-named players (common with short local
@@ -201,7 +201,7 @@ export class NetRunRateEngine {
  const cleanName = cleanPlayerName(bowler.name);
  if (!cleanName) continue;
  // Bug hunt C-7: same playerId-first keying as the batters above.
- const key = bowler.playerId ? `pid:${bowler.playerId}` : `name:${cleanName.toLowerCase()}`;
+ const key = bowler.playerId ? `pid:${bowler.playerId}` : `name:${playerNameKey(cleanName)}`;
 
  let entry = bowlingMap.get(key);
  if (!entry) {

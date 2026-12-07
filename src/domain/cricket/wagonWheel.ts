@@ -22,7 +22,7 @@
  */
 
 import type { DomainEvent } from './types';
-import { cleanPlayerName } from './formatters';
+import { cleanPlayerName, playerNameKey } from './formatters';
 
 export const SHOT_ZONE_NAMES = [
   'Third Man',
@@ -179,7 +179,7 @@ export function aggregateWagonFromEvents(
   batterIds?: ReadonlySet<string>,
 ): WagonAggregate | null {
   const wanted = batterNames
-    ? new Set([...batterNames].map((n) => cleanPlayerName(n).toLowerCase()))
+    ? new Set([...batterNames].map((n) => playerNameKey(n)))
     : null;
   const wantedIds = batterIds && batterIds.size > 0 ? batterIds : null;
   const agg = emptyWagonAggregate();
@@ -190,7 +190,7 @@ export function aggregateWagonFromEvents(
       // Stamped ball: identity decides, the name set does not.
       if (!wantedIds.has(p.strikerPlayerId)) continue;
     } else if (wanted) {
-      const striker = cleanPlayerName(p.striker ?? '').toLowerCase();
+      const striker = playerNameKey(p.striker ?? '');
       if (!striker || !wanted.has(striker)) continue;
     }
     addBallToWagon(agg, p);

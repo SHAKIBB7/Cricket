@@ -18,6 +18,7 @@ import {
   currentRunRate,
   requiredRunRate,
   cleanPlayerName,
+  playerNameKey,
 } from '@/domain/cricket/formatters';
 import { getBattedPlayers, getDidNotBatPlayers, isRetiredHurt } from '@/domain/cricket/battingCard';
 import { teamPlayerNames } from '@/domain/teams/playerIdentity';
@@ -521,12 +522,12 @@ export const IntegratedScoreboard = React.memo(function IntegratedScoreboard({
                     isLiveInnings &&
                     targetInn.strikerIdx !== undefined &&
                     ((p.id && targetInn.players[targetInn.strikerIdx]?.id === p.id) ||
-                      targetInn.players[targetInn.strikerIdx]?.name === p.name);
+                      playerNameKey(targetInn.players[targetInn.strikerIdx]?.name) === playerNameKey(p.name));
                   const isNonStriker =
                     isLiveInnings &&
                     targetInn.nonStrikerIdx !== undefined &&
                     ((p.id && targetInn.players[targetInn.nonStrikerIdx]?.id === p.id) ||
-                      targetInn.players[targetInn.nonStrikerIdx]?.name === p.name);
+                      playerNameKey(targetInn.players[targetInn.nonStrikerIdx]?.name) === playerNameKey(p.name));
                   const isCurrentBatter = isStriker || isNonStriker;
 
                   return (
@@ -720,7 +721,7 @@ export const IntegratedScoreboard = React.memo(function IntegratedScoreboard({
                     isLiveInnings &&
                     targetInn.currentBowlerIdx !== undefined &&
                     ((b.id && targetInn.bowlers[targetInn.currentBowlerIdx]?.id === b.id) ||
-                      targetInn.bowlers[targetInn.currentBowlerIdx]?.name === b.name);
+                      playerNameKey(targetInn.bowlers[targetInn.currentBowlerIdx]?.name) === playerNameKey(b.name));
 
                   return (
                     <tr
@@ -812,7 +813,7 @@ export const IntegratedScoreboard = React.memo(function IntegratedScoreboard({
               const matchedBatter = targetInn.players.find(
                 (p) =>
                   (f.playerId && p.id && f.playerId === p.id) ||
-                  cleanPlayerName(p.name).toLowerCase() === cleanPlayerName(f.player).toLowerCase()
+                  playerNameKey(p.name) === playerNameKey(f.player)
               );
 
               return (

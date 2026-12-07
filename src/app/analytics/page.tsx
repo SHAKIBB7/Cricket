@@ -21,6 +21,7 @@ import { MatchScorecard, Player, Bowler } from '@/domain/cricket/types';
 import {
   strikeRate,
   cleanPlayerName,
+  playerNameKey,
 } from '@/domain/cricket/formatters';
 import {
  buildPlayerIdentityIndex,
@@ -86,16 +87,31 @@ export default function AnalyticsPage() {
  };
  }, [loadAttempt]);
 
- // Aggregate all unique batters and bowlers
+ // Aggregate all unique batters and bowlers. Dedupe is by the
+ // canonical playerNameKey (name-key fix 2026-12-07): case/spacing
+ // spellings of one person list ONCE in the pickers (first spelling
+ // seen stays the display label); selection matching downstream is
+ // key-based too, so the surviving spelling still matches every
+ // variant's records.
  const { allBatters, allBowlers } = useMemo(() => {
  const batters = new Set<string>();
  const bowlers = new Set<string>();
+ const batterKeys = new Set<string>();
+ const bowlerKeys = new Set<string>();
+ const addName = (set: Set<string>, keys: Set<string>, raw: string) => {
+ const n = cleanPlayerName(raw);
+ if (!n) return;
+ const k = playerNameKey(n);
+ if (keys.has(k)) return;
+ keys.add(k);
+ set.add(n);
+ };
 
  for (const m of matches) {
- m.firstInnings?.players?.forEach((p) => { const n = cleanPlayerName(p.name); if (n) batters.add(n); });
- m.secondInnings?.players?.forEach((p) => { const n = cleanPlayerName(p.name); if (n) batters.add(n); });
- m.firstInnings?.bowlers?.forEach((b) => { const n = cleanPlayerName(b.name); if (n) bowlers.add(n); });
- m.secondInnings?.bowlers?.forEach((b) => { const n = cleanPlayerName(b.name); if (n) bowlers.add(n); });
+ m.firstInnings?.players?.forEach((p) => addName(batters, batterKeys, p.name));
+ m.secondInnings?.players?.forEach((p) => addName(batters, batterKeys, p.name));
+ m.firstInnings?.bowlers?.forEach((b) => addName(bowlers, bowlerKeys, b.name));
+ m.secondInnings?.bowlers?.forEach((b) => addName(bowlers, bowlerKeys, b.name));
  }
 
  return { allBatters: batters, allBowlers: bowlers };

@@ -7,7 +7,7 @@
  */
 
 import { Player, Bowler, InningsData, MatchScorecard, DismissalType, DomainEvent, FallOfWicket } from '../types';
-import { strikeRate, economyRate, cleanPlayerName, splitFielderCredit, isMatchNoResult, isMatchTie } from '../formatters';
+import { strikeRate, economyRate, cleanPlayerName, playerNameKey, splitFielderCredit, isMatchNoResult, isMatchTie } from '../formatters';
 import { isRetiredHurt } from '../battingCard';
 import { DotBallAnalytics } from './DotBallAnalytics';
 
@@ -610,7 +610,7 @@ export class ManOfTheMatchEngine {
       name?: string
     ): CandidateEntry | undefined => {
       const teamLower = (team || '').toLowerCase();
-      const nameLower = cleanPlayerName(name || '').toLowerCase();
+      const nameLower = playerNameKey(name || '');
       if (stableId) {
         const byStable = candidateList.find(
           (c) => c.team.toLowerCase() === teamLower && c.stableId === stableId
@@ -623,7 +623,7 @@ export class ManOfTheMatchEngine {
       }
       if (nameLower) {
         const byName = candidateList.find((c) => {
-          if (c.team.toLowerCase() !== teamLower || c.name.toLowerCase() !== nameLower) return false;
+          if (c.team.toLowerCase() !== teamLower || playerNameKey(c.name) !== nameLower) return false;
           // F9-β4: a name match must never merge two DIFFERENT stable
           // identities — same-named teammates are distinct people.
           if (stableId && c.stableId && c.stableId !== stableId) return false;
@@ -658,7 +658,7 @@ export class ManOfTheMatchEngine {
           existing.inningsBatted.add(innNum);
         } else {
           candidateList.push({
-            id: p.id || `p_${pTeam.toLowerCase()}_${cName.toLowerCase()}`,
+            id: p.id || `p_${pTeam.toLowerCase()}_${playerNameKey(cName)}`,
             stableId: p.playerId,
             name: cName,
             team: pTeam,
@@ -682,7 +682,7 @@ export class ManOfTheMatchEngine {
           if (!existing.stableId && b.playerId) existing.stableId = b.playerId;
         } else {
           candidateList.push({
-            id: b.id || `b_${bTeam.toLowerCase()}_${cName.toLowerCase()}`,
+            id: b.id || `b_${bTeam.toLowerCase()}_${playerNameKey(cName)}`,
             stableId: b.playerId,
             name: cName,
             team: bTeam,
@@ -699,7 +699,7 @@ export class ManOfTheMatchEngine {
       const existing = findCandidate(fData.team, undefined, undefined, fData.name);
       if (!existing) {
         candidateList.push({
-          id: `f_${fData.team.toLowerCase()}_${cleanPlayerName(fData.name).toLowerCase()}`,
+          id: `f_${fData.team.toLowerCase()}_${playerNameKey(fData.name)}`,
           name: fData.name,
           team: fData.team,
           inningsNumber: 1,
@@ -719,7 +719,7 @@ export class ManOfTheMatchEngine {
     const evaluatedCandidates: UniversalMotmCandidate[] = [];
 
     for (const item of candidateList) {
-      const fieldingLookupKey = `${item.team.toLowerCase()}:${item.name.toLowerCase()}`;
+      const fieldingLookupKey = `${item.team.toLowerCase()}:${playerNameKey(item.name)}`;
       const candidate = this.evaluateCandidate({
         item,
         firstInnings,
@@ -1049,12 +1049,12 @@ export class ManOfTheMatchEngine {
     let currentBallsBowled = 0;
     let found = false;
 
-    const msName = cleanPlayerName(ms.name).toLowerCase();
+    const msName = playerNameKey(ms.name);
     const msTeam = ms.team ? ms.team.toLowerCase() : undefined;
 
     for (const inn of allInnings) {
       for (const p of inn.players || []) {
-        const pName = cleanPlayerName(p.name).toLowerCase();
+        const pName = playerNameKey(p.name);
         // Phase 1: the stored playerId is the candidate's stable id
         // when one exists (evaluateCandidate emits stableId || id),
         // so match the record's stable playerId as well as the
@@ -1070,7 +1070,7 @@ export class ManOfTheMatchEngine {
         }
       }
       for (const b of inn.bowlers || []) {
-        const bName = cleanPlayerName(b.name).toLowerCase();
+        const bName = playerNameKey(b.name);
         const matchesId =
           (ms.playerId && b.id && ms.playerId === b.id) ||
           (ms.playerId && b.playerId && ms.playerId === b.playerId);
@@ -1125,7 +1125,7 @@ export class ManOfTheMatchEngine {
         current &&
         (candidate.stableId && current.playerId
           ? current.playerId === candidate.stableId
-          : cleanPlayerName(current.name).toLowerCase() === cleanPlayerName(candidate.name).toLowerCase());
+          : playerNameKey(current.name) === playerNameKey(candidate.name));
       if (matches) {
         partial = DotBallAnalytics.partialOverLogForBowler(inn, idx);
         if (partial) break;
@@ -1580,7 +1580,7 @@ export class ManOfTheMatchEngine {
     let exitBall = inningsTotalBalls;
     if (player.isDismissed) {
       const ownFow = fowList.find(
-        (f) => cleanPlayerName(f.player).toLowerCase() === cleanPlayerName(player.name).toLowerCase()
+        (f) => playerNameKey(f.player) === playerNameKey(player.name)
       );
       if (ownFow) exitBall = ballOfOver(ownFow.over);
     }
@@ -1730,14 +1730,14 @@ export class ManOfTheMatchEngine {
       const isBowlerInThisInnings = oppInn.bowlers?.some((b) => {
         if (b.id && bowler.id && b.id === bowler.id) return true;
         const sameTeam = oppInn.bowlingTeam && params.team && oppInn.bowlingTeam.toLowerCase() === params.team.toLowerCase();
-        const sameName = cleanPlayerName(b.name).toLowerCase() === cleanPlayerName(bowler.name).toLowerCase();
+        const sameName = playerNameKey(b.name) === playerNameKey(bowler.name);
         return Boolean(sameTeam && sameName);
       });
       if (!isBowlerInThisInnings) continue;
 
       if (oppInn.fallOfWickets) {
         for (const fow of oppInn.fallOfWickets) {
-          if (fow.bowler && cleanPlayerName(fow.bowler).toLowerCase() !== cleanPlayerName(bowler.name).toLowerCase()) {
+          if (fow.bowler && playerNameKey(fow.bowler) !== playerNameKey(bowler.name)) {
             continue;
           }
           const overVal = parseFloat(fow.over || '0');
@@ -1753,7 +1753,7 @@ export class ManOfTheMatchEngine {
           }
 
           const dismissedBatter = oppInn.players?.find(
-            (p) => cleanPlayerName(p.name).toLowerCase() === cleanPlayerName(fow.player).toLowerCase()
+            (p) => playerNameKey(p.name) === playerNameKey(fow.player)
           );
           if (dismissedBatter) {
             const posDigits = String(dismissedBatter.battingPosition || '').match(/\d+/);
@@ -1874,7 +1874,7 @@ export class ManOfTheMatchEngine {
     superOver?: { innings1?: InningsData; innings2?: InningsData; winner?: string }
   ): boolean {
     if (!superOver || !candidate?.name) return false;
-    const nameKey = cleanPlayerName(candidate.name).toLowerCase();
+    const nameKey = playerNameKey(candidate.name);
     const teamKey = (candidate.team || '').toLowerCase();
     if (!nameKey) return false;
 
@@ -1895,7 +1895,7 @@ export class ManOfTheMatchEngine {
       return records.some((r) => {
         if (!active(r)) return false;
         if (candidate.stableId && r.playerId && r.playerId === candidate.stableId) return true;
-        return cleanPlayerName(r.name || '').toLowerCase() === nameKey;
+        return playerNameKey(r.name || '') === nameKey;
       });
     };
 
@@ -2610,14 +2610,14 @@ export class ManOfTheMatchEngine {
       // dismissed batters still resolve to their own records.
       const recordsByName = new Map<string, Player[]>();
       for (const p of inn.players || []) {
-        const key = cleanPlayerName(p.name).toLowerCase();
+        const key = playerNameKey(p.name);
         const list = recordsByName.get(key) || [];
         list.push(p);
         recordsByName.set(key, list);
       }
       const fowOccurrences = new Map<string, number>();
       const stableIdForFow = (f: { playerId?: string; player?: string }): string | undefined => {
-        const nameKey = cleanPlayerName(f.player ?? '').toLowerCase();
+        const nameKey = playerNameKey(f.player ?? '');
         if (!nameKey) return undefined;
         const occurrence = fowOccurrences.get(nameKey) || 0;
         fowOccurrences.set(nameKey, occurrence + 1);
@@ -2632,7 +2632,7 @@ export class ManOfTheMatchEngine {
         // (splitFielderCredit in formatters — shared with careerStats, BH6-28).
         const fielders = splitFielderCredit(rawFielder);
         for (const fName of fielders) {
-          const key = `${fieldingTeam.toLowerCase()}:${fName.toLowerCase()}`;
+          const key = `${fieldingTeam.toLowerCase()}:${playerNameKey(fName)}`;
           if (!map.has(key)) {
             map.set(key, { name: fName, team: fieldingTeam, catches: 0, runOuts: 0, stumpings: 0 });
           }
@@ -2668,7 +2668,7 @@ export class ManOfTheMatchEngine {
       // belong to anyone else.
       const fowRowsByName = new Map<string, FallOfWicket[]>();
       for (const f of inn.fallOfWickets || []) {
-        const key = cleanPlayerName(f.player).toLowerCase();
+        const key = playerNameKey(f.player);
         const list = fowRowsByName.get(key) || [];
         list.push(f);
         fowRowsByName.set(key, list);
@@ -2676,7 +2676,7 @@ export class ManOfTheMatchEngine {
       const dismissedNameKeys = new Set(
         (inn.players || [])
           .filter((p) => p.isDismissed)
-          .map((p) => cleanPlayerName(p.name).toLowerCase())
+          .map((p) => playerNameKey(p.name))
       );
       const recordOccurrences = new Map<string, number>();
 
@@ -2687,10 +2687,10 @@ export class ManOfTheMatchEngine {
         const batterKey = p.playerId
           ? dedupeKeyFor(p.playerId, '')
           : bName
-            ? bName.toLowerCase()
+            ? playerNameKey(bName)
             : p.id;
 
-        const nameKey = bName.toLowerCase();
+        const nameKey = playerNameKey(bName);
         const occurrence = recordOccurrences.get(nameKey) || 0;
         recordOccurrences.set(nameKey, occurrence + 1);
         const nameRows = fowRowsByName.get(nameKey) || [];
@@ -2702,7 +2702,7 @@ export class ManOfTheMatchEngine {
           );
           if (
             byId &&
-            !dismissedNameKeys.has(cleanPlayerName(byId.player).toLowerCase())
+            !dismissedNameKeys.has(playerNameKey(byId.player))
           ) {
             matchingFow = byId;
           }
@@ -2733,7 +2733,7 @@ export class ManOfTheMatchEngine {
         const fowKey = fowStableId
           ? dedupeKeyFor(fowStableId, '')
           : bName
-            ? bName.toLowerCase()
+            ? playerNameKey(bName)
             : `wicket_${fow.wicket}`;
 
         // MoM fix round 2 (audit 2, F10): in the id-less universe
@@ -2742,7 +2742,7 @@ export class ManOfTheMatchEngine {
         // name key before crediting again.
         if (
           processedDismissedBatters.has(fowKey) ||
-          (!fowStableId && bName && processedDismissedBatters.has(bName.toLowerCase()))
+          (!fowStableId && bName && processedDismissedBatters.has(playerNameKey(bName)))
         ) {
           // Already recorded from player dismissal record
           continue;
@@ -2787,12 +2787,12 @@ export class ManOfTheMatchEngine {
               } else {
                 const record = dName
                   ? (inn.players || []).find(
-                      (p) => cleanPlayerName(p.name).toLowerCase() === dName.toLowerCase()
+                      (p) => playerNameKey(p.name) === playerNameKey(dName)
                     )
                   : undefined;
                 dKey = record?.playerId
                   ? dedupeKeyFor(record.playerId, '')
-                  : dName.toLowerCase();
+                  : playerNameKey(dName);
               }
               if (dKey && !processedDismissedBatters.has(dKey)) {
                 addFieldingEvent(ev.payload.fielderName, ev.payload.dismissalType);

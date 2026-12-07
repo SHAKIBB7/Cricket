@@ -1,4 +1,4 @@
-import { cleanPlayerName } from '../formatters';
+import { cleanPlayerName, playerNameKey } from '../formatters';
 import type { FallOfWicket } from '../types';
 
 /**
@@ -23,11 +23,15 @@ export function wicketsTakenByBowler(
 ): FallOfWicket[] {
   const name = cleanPlayerName(bowler.name || '');
   if (!name) return [];
+  const key = playerNameKey(name);
+  // The dismissal-text channel below searches free text, so it
+  // keeps the plain lowercase spelling; the identity channels use
+  // the canonical key.
   const lower = name.toLowerCase();
   return (fallOfWickets || []).filter((w) => {
     if (!w) return false;
     if (w.bowlerId && bowler.id && w.bowlerId === bowler.id) return true;
-    if (w.bowler && cleanPlayerName(w.bowler) === name) return true;
+    if (w.bowler && playerNameKey(w.bowler) === key) return true;
     if (w.dismissal) {
       const d = w.dismissal.toLowerCase();
       if (d.includes(` b ${lower}`) || d.startsWith(`b ${lower}`)) return true;

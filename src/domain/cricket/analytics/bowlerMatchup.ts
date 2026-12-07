@@ -1,6 +1,9 @@
-import { cleanPlayerName } from '../formatters';
+import { playerNameKey } from '../formatters';
 import type { Bowler, InningsData, Player } from '../types';
-import type { PlayerIdentityIndex } from './playerIdentityIndex';
+import {
+  indexHasNameVariant,
+  type PlayerIdentityIndex,
+} from './playerIdentityIndex';
 
 /**
  * L3: per-batter "vs bowler" matchup maps (Player.bowlersFaced /
@@ -60,10 +63,15 @@ export function matchupBreakdown(
   const rows = new Map<string, MatchupRow>();
   const add = (key: string, balls: number, runs: number) => {
     const label = isStableIdKey(key) ? namesById[key] || 'Bowler' : key;
-    const row = rows.get(label) || { label, balls: 0, runs: 0 };
+    // Name-key fix 2026-12-07: rows group by the canonical name key
+    // so a bowler stored under two case/spacing spellings (an id-keyed
+    // entry resolving to "Taimur" plus a name-keyed "TAIMUR") shows as
+    // ONE row — the first spelling seen stays the display label.
+    const rowKey = playerNameKey(label);
+    const row = rows.get(rowKey) || { label, balls: 0, runs: 0 };
     row.balls += balls;
     row.runs += runs;
-    rows.set(label, row);
+    rows.set(rowKey, row);
   };
   for (const key of Object.keys(faced)) {
     if (faced[key] > 0 || (runsMap[key] || 0) > 0) add(key, faced[key] || 0, runsMap[key] || 0);
@@ -76,7 +84,9 @@ export function matchupBreakdown(
 
 /**
  * Does a matchup-map key belong to the bowler selected by NAME?
- * Name keys compare by cleaned name (legacy behaviour). Id keys match
+ * Name keys compare by the canonical playerNameKey (name-key fix
+ * 2026-12-07), so a stored key in any case/spacing spelling belongs
+ * to the same bowler. Id keys match
  * when the identity index has seen that id under the selected name
  * (any match, any era), which is what lets head-to-head totals follow
  * a bowler across renames.
@@ -86,12 +96,12 @@ export function matchupKeyBelongsToBowler(
   selectedBowlerName: string,
   index: PlayerIdentityIndex
 ): boolean {
-  const selected = cleanPlayerName(selectedBowlerName || '');
-  if (!selected) return false;
+  const selectedKey = playerNameKey(selectedBowlerName || '');
+  if (!selectedKey) return false;
   if (isStableIdKey(key)) {
-    return index.namesByStableId.get(key)?.has(selected) ?? false;
+    return indexHasNameVariant(index, key, selectedBowlerName);
   }
-  return cleanPlayerName(key) === selected;
+  return playerNameKey(key) === selectedKey;
 }
 
 /** The current bowler record shape the engine writes against. */
