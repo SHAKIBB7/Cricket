@@ -21,6 +21,7 @@ import {
   Shield,
   CloudRain,
   Keyboard,
+  ChevronDown,
 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { EventSourcedMatchEngine } from '@/domain/cricket/match-engine/EventSourcedMatchEngine';
@@ -266,6 +267,38 @@ function resolvePickedPlayerId(
   return ids.size === 1 ? Array.from(ids)[0] : undefined;
 }
 
+/**
+ * Squad NAMES for one team, from the same sources the mid-innings
+ * pickers use: a saved team's player list wins; otherwise the
+ * match's own recorded squad (advancedSettings.teamASquad /
+ * teamBSquad). Extracted from the battingSquad / bowlingSquad memos
+ * so the innings-transition picker can derive the SECOND innings'
+ * squads (batting = the first innings' bowling team, fielding =
+ * its batting team) with identical behaviour.
+ */
+function squadNamesForTeam(
+  engine: EventSourcedMatchEngine | null,
+  savedTeams: SavedTeam[],
+  teamName: string | undefined
+): string[] {
+  if (!engine || !teamName) return [];
+  const found = savedTeams.find(
+    (t) => t.name.trim().toLowerCase() === teamName.trim().toLowerCase()
+  );
+  if (found && Array.isArray(found.players) && found.players.length > 0) {
+    // F9-β2: saved squads are TeamPlayer[] — project to names until
+    // β3 threads ids into matches.
+    return teamPlayerNames(found.players);
+  }
+  if (teamName === engine.teamA && engine.advancedSettings?.teamASquad) {
+    return teamPlayerNames(engine.advancedSettings.teamASquad);
+  }
+  if (teamName === engine.teamB && engine.advancedSettings?.teamBSquad) {
+    return teamPlayerNames(engine.advancedSettings.teamBSquad);
+  }
+  return [];
+}
+
 export default function LiveScoringPage() {
   preloadImages('/assets/illustrations/chase_batsman.png');
   const router = useRouter();
@@ -451,6 +484,11 @@ export default function LiveScoringPage() {
   // collected them, so every chase opener was recorded Right-hand.
   const [inn2StrikerHand, setInn2StrikerHand] = useState<'Right-hand Batsman' | 'Left-hand Batsman'>('Right-hand Batsman');
   const [inn2NonStrikerHand, setInn2NonStrikerHand] = useState<'Right-hand Batsman' | 'Left-hand Batsman'>('Right-hand Batsman');
+  // Which transition field the unified squad picker is currently
+  // serving (null = the picker is in its mid-innings role). The
+  // three chase-setup fields pick from the team squads through the
+  // same PlayerSelectionModal as the mid-innings slots.
+  const [inn2PickTarget, setInn2PickTarget] = useState<'striker' | 'nonStriker' | 'bowler' | null>(null);
 
   // Historical Ball Edit State
   const [editingBallInfo, setEditingBallInfo] = useState<{
@@ -990,41 +1028,38 @@ export default function LiveScoringPage() {
 
   const battingSquad = useMemo(() => {
     if (!engine) return [];
-    const currentInn = engine.currentInnings;
-    const found = savedTeams.find(
-      (t) => t.name.trim().toLowerCase() === currentInn.team.trim().toLowerCase()
-    );
-    if (found && Array.isArray(found.players) && found.players.length > 0) {
-      // F9-β2: saved squads are TeamPlayer[] — project to names until
-      // β3 threads ids into matches.
-      return teamPlayerNames(found.players);
-    }
-    if (currentInn.team === engine.teamA && engine.advancedSettings?.teamASquad) {
-      return teamPlayerNames(engine.advancedSettings.teamASquad);
-    }
-    if (currentInn.team === engine.teamB && engine.advancedSettings?.teamBSquad) {
-      return teamPlayerNames(engine.advancedSettings.teamBSquad);
-    }
-    return [];
+    return squadNamesForTeam(engine, savedTeams, engine.currentInnings.team);
   }, [engine, savedTeams]);
 
   const bowlingSquad = useMemo(() => {
     if (!engine) return [];
-    const currentInn = engine.currentInnings;
-    const found = savedTeams.find(
-      (t) => t.name.trim().toLowerCase() === currentInn.bowlingTeam.trim().toLowerCase()
-    );
-    if (found && Array.isArray(found.players) && found.players.length > 0) {
-      return teamPlayerNames(found.players);
-    }
-    if (currentInn.bowlingTeam === engine.teamA && engine.advancedSettings?.teamASquad) {
-      return teamPlayerNames(engine.advancedSettings.teamASquad);
-    }
-    if (currentInn.bowlingTeam === engine.teamB && engine.advancedSettings?.teamBSquad) {
-      return teamPlayerNames(engine.advancedSettings.teamBSquad);
-    }
-    return [];
+    return squadNamesForTeam(engine, savedTeams, engine.currentInnings.bowlingTeam);
   }, [engine, savedTeams]);
+
+  // Innings-transition picker: the SECOND innings' squads — the
+  // chase's batting side is the first innings' bowling team, its
+  // fielding side is the first innings' batting team. Same sources
+  // as the mid-innings squads above (squadNamesForTeam).
+  const inn2BattingSquad = useMemo(() => {
+    if (!engine) return [];
+    return squadNamesForTeam(engine, savedTeams, engine.firstInnings.bowlingTeam);
+  }, [engine, savedTeams]);
+
+  const inn2FieldingSquad = useMemo(() => {
+    if (!engine) return [];
+    return squadNamesForTeam(engine, savedTeams, engine.firstInnings.team);
+  }, [engine, savedTeams]);
+
+  // The two chase openers must be two different people: whichever
+  // partner is already named is ineligible in the other slot's
+  // picker (the modal's manual entry honours the same map).
+  const inn2Ineligible = useMemo<IneligiblePlayerInfo[]>(() => {
+    if (!inn2PickTarget || inn2PickTarget === 'bowler') return [];
+    const other = inn2PickTarget === 'striker' ? inn2NonStriker : inn2Striker;
+    const clean = cleanPlayerName(other || '');
+    if (!clean) return [];
+    return [{ name: clean, reason: 'Opening Partner' }];
+  }, [inn2PickTarget, inn2Striker, inn2NonStriker]);
 
   // Phase 1 (Player ID): the squad ENTRIES behind battingSquad /
   // bowlingSquad — same source selection as those name projections,
@@ -1434,6 +1469,7 @@ export default function LiveScoringPage() {
       fielderName: payload.fielderName,
       newBatsmanName: payload.newBatsmanName,
       newBatsmanId,
+      newBatsmanHand: payload.newBatsmanHand,
       isStrikerOut: payload.isStrikerOut,
       isWide: payload.isWide,
       isNoBall: payload.isNoBall,
@@ -1750,6 +1786,48 @@ export default function LiveScoringPage() {
 
       router.push(`/matches/summary/${eng.id}`);
     } else if (eng.currentInningsNumber === 1 && eng.isInningsOver) {
+      setShowInningsTransitionModal(true);
+    }
+  };
+
+  // Innings-transition picker routing: the three chase-setup
+  // fields open the unified PlayerSelectionModal with the SECOND
+  // innings' squads (see inn2BattingSquad / inn2FieldingSquad) and
+  // the pick lands back in the matching form state. The picker is
+  // a sheet (z 60) and this form is a modal (z 70), so the two swap:
+  // the transition modal closes while the picker is up and reopens
+  // when it closes — the form state lives here in the client, so
+  // nothing is lost (the same pattern as the wicket modal closing
+  // before the squad selector opens for an unnamed incoming batter).
+  const openInn2Picker = (target: 'striker' | 'nonStriker' | 'bowler') => {
+    setInn2PickTarget(target);
+    if (target === 'bowler') {
+      setPlayerSelectType('bowler');
+      setPlayerSelectTitle(t('score_select_opening_bowler', 'Select Opening Bowler'));
+    } else {
+      setPlayerSelectType('batter');
+      setPlayerSelectTitle(
+        target === 'striker'
+          ? t('score_select_striker', 'Select Striker')
+          : t('score_select_non_striker', 'Select Non-Striker')
+      );
+    }
+    setShowInningsTransitionModal(false);
+    setShowPlayerSelectModal(true);
+  };
+
+  const handleInn2Pick = (playerName: string) => {
+    const formatted = cleanPlayerName(playerName).trim();
+    if (!formatted) return;
+    if (inn2PickTarget === 'striker') setInn2Striker(formatted);
+    else if (inn2PickTarget === 'nonStriker') setInn2NonStriker(formatted);
+    else if (inn2PickTarget === 'bowler') setInn2Bowler(formatted);
+  };
+
+  const handlePlayerSelectClose = () => {
+    setShowPlayerSelectModal(false);
+    if (inn2PickTarget) {
+      setInn2PickTarget(null);
       setShowInningsTransitionModal(true);
     }
   };
@@ -3417,40 +3495,64 @@ export default function LiveScoringPage() {
       {/* ── UNIFIED SQUAD PLAYER SELECTION MODAL (BATTER & BOWLER) ── */}
       <PlayerSelectionModal
         isOpen={showPlayerSelectModal}
-        onClose={() => setShowPlayerSelectModal(false)}
+        onClose={handlePlayerSelectClose}
         type={playerSelectType}
         title={playerSelectTitle}
-        teamName={playerSelectType === 'batter' ? inn.team : inn.bowlingTeam}
+        teamName={
+          inn2PickTarget
+            ? playerSelectType === 'batter'
+              ? engine.firstInnings.bowlingTeam
+              : engine.firstInnings.team
+            : playerSelectType === 'batter'
+              ? inn.team
+              : inn.bowlingTeam
+        }
         squadMembers={
-          playerSelectType === 'batter'
-            ? Array.from(
-                new Set([
-                  ...battingSquad,
-                  ...inn.players
-                    .map((p) => cleanPlayerName(p.name))
-                    .filter((n) => n && n !== 'Select Player' && !n.startsWith('Batter ')),
-                ])
-              )
-            : Array.from(
-                new Set([
-                  ...bowlingSquad,
-                  ...inn.bowlers.map((b) => cleanPlayerName(b.name)).filter(Boolean),
-                ])
-              )
+          inn2PickTarget
+            ? playerSelectType === 'batter'
+              ? inn2BattingSquad
+              : inn2FieldingSquad
+            : playerSelectType === 'batter'
+              ? Array.from(
+                  new Set([
+                    ...battingSquad,
+                    ...inn.players
+                      .map((p) => cleanPlayerName(p.name))
+                      .filter((n) => n && n !== 'Select Player' && !n.startsWith('Batter ')),
+                  ])
+                )
+              : Array.from(
+                  new Set([
+                    ...bowlingSquad,
+                    ...inn.bowlers.map((b) => cleanPlayerName(b.name)).filter(Boolean),
+                  ])
+                )
         }
         currentSelectedName={
-          playerSelectType === 'batter'
-            ? batterSlotTarget === 'striker'
-              ? striker?.name
-              : nonStriker?.name
-            : currentBowler?.name
+          inn2PickTarget
+            ? inn2PickTarget === 'striker'
+              ? inn2Striker
+              : inn2PickTarget === 'nonStriker'
+                ? inn2NonStriker
+                : inn2Bowler
+            : playerSelectType === 'batter'
+              ? batterSlotTarget === 'striker'
+                ? striker?.name
+                : nonStriker?.name
+              : currentBowler?.name
         }
-        ineligiblePlayers={playerSelectType === 'batter' ? ineligibleBatters : ineligibleBowlers}
-        bowlerFiguresMap={bowlerFiguresMap}
-        onSelectPlayer={handleSelectSquadPlayer}
+        ineligiblePlayers={
+          inn2PickTarget
+            ? inn2Ineligible
+            : playerSelectType === 'batter'
+              ? ineligibleBatters
+              : ineligibleBowlers
+        }
+        bowlerFiguresMap={inn2PickTarget ? {} : bowlerFiguresMap}
+        onSelectPlayer={inn2PickTarget ? handleInn2Pick : handleSelectSquadPlayer}
         maxOversLimit={engine.getMaxBowlerLimit()}
         liveStrip={
-          playerSelectType === 'bowler'
+          !inn2PickTarget && playerSelectType === 'bowler'
             ? {
                 // No percentage suffix: the strip's progress bar already
                 // carries it, and the long text truncated on phones
@@ -3625,13 +3727,17 @@ export default function LiveScoringPage() {
 
             <div className="text-left space-y-3">
               <span className="font-bold uppercase text-xs">{t('score_second_innings_opening', '2nd Innings Opening Players')}</span>
-              <input
-                type="text"
-                placeholder={t('score_second_striker', '2nd Innings Striker')}
-                value={inn2Striker}
-                onChange={(e) => setInn2Striker(e.target.value)}
-                className="input-field w-full font-bold shadow-inset focus:shadow-elev1"
-              />
+              <button
+                type="button"
+                onClick={() => openInn2Picker('striker')}
+                className="input-field w-full font-bold shadow-inset focus:shadow-elev1 text-left flex items-center justify-between gap-2"
+                aria-label={t('score_second_striker', '2nd Innings Striker')}
+              >
+                <span className={inn2Striker ? undefined : 'text-[var(--muted-foreground)]'}>
+                  {inn2Striker || t('score_second_striker', '2nd Innings Striker')}
+                </span>
+                <ChevronDown className="w-4 h-4 shrink-0 text-[var(--muted-foreground)]" />
+              </button>
               <div className="flex gap-2" role="group" aria-label={t('score_striker_hand', 'Striker batting hand')}>
                 {(['Right-hand Batsman', 'Left-hand Batsman'] as const).map((hand) => (
                   <button
@@ -3645,13 +3751,17 @@ export default function LiveScoringPage() {
                   </button>
                 ))}
               </div>
-              <input
-                type="text"
-                placeholder={t('score_second_non_striker', '2nd Innings Non-Striker')}
-                value={inn2NonStriker}
-                onChange={(e) => setInn2NonStriker(e.target.value)}
-                className="input-field w-full font-bold shadow-inset focus:shadow-elev1"
-              />
+              <button
+                type="button"
+                onClick={() => openInn2Picker('nonStriker')}
+                className="input-field w-full font-bold shadow-inset focus:shadow-elev1 text-left flex items-center justify-between gap-2"
+                aria-label={t('score_second_non_striker', '2nd Innings Non-Striker')}
+              >
+                <span className={inn2NonStriker ? undefined : 'text-[var(--muted-foreground)]'}>
+                  {inn2NonStriker || t('score_second_non_striker', '2nd Innings Non-Striker')}
+                </span>
+                <ChevronDown className="w-4 h-4 shrink-0 text-[var(--muted-foreground)]" />
+              </button>
               <div className="flex gap-2" role="group" aria-label={t('score_nonstriker_hand', 'Non-striker batting hand')}>
                 {(['Right-hand Batsman', 'Left-hand Batsman'] as const).map((hand) => (
                   <button
@@ -3665,13 +3775,17 @@ export default function LiveScoringPage() {
                   </button>
                 ))}
               </div>
-              <input
-                type="text"
-                placeholder={t('score_opening_bowler', 'Opening Bowler')}
-                value={inn2Bowler}
-                onChange={(e) => setInn2Bowler(e.target.value)}
-                className="input-field w-full font-bold shadow-inset focus:shadow-elev1"
-              />
+              <button
+                type="button"
+                onClick={() => openInn2Picker('bowler')}
+                className="input-field w-full font-bold shadow-inset focus:shadow-elev1 text-left flex items-center justify-between gap-2"
+                aria-label={t('score_opening_bowler', 'Opening Bowler')}
+              >
+                <span className={inn2Bowler ? undefined : 'text-[var(--muted-foreground)]'}>
+                  {inn2Bowler || t('score_opening_bowler', 'Opening Bowler')}
+                </span>
+                <ChevronDown className="w-4 h-4 shrink-0 text-[var(--muted-foreground)]" />
+              </button>
             </div>
 
             <button

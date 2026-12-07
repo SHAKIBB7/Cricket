@@ -1508,6 +1508,8 @@ export const enDictionary: Record<string, string> = {
   opening_back_setup: 'Back to Match Setup',
   score_striker_hand: 'Striker batting hand',
   score_nonstriker_hand: 'Non-striker batting hand',
+  score_incoming_hand: 'Incoming batter batting hand',
+  score_select_opening_bowler: 'Select Opening Bowler',
   shotzone_batting_hand: 'Batting hand',
   score_wagon_wheel: 'Wagon Wheel',
   score_wagon_wheel_on_desc: 'Shot direction is asked after every ball — tap the zone to record it',

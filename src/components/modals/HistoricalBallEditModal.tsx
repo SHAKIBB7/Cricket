@@ -39,6 +39,11 @@ export function HistoricalBallEditModal({
   const [isStrikerOut, setIsStrikerOut] = useState(true);
   const [fielderName, setFielderName] = useState('');
   const [newBatsmanName, setNewBatsmanName] = useState('');
+  // The incoming batter's hand, pre-filled from the stored
+  // ballInput (balls recorded before the wicket flow collected a
+  // hand carry none — the Right-hand default below then matches
+  // the placeholder default those records already play with).
+  const [newBatsmanHand, setNewBatsmanHand] = useState<'Right-hand Batsman' | 'Left-hand Batsman'>('Right-hand Batsman');
   // Wagon Wheel Phase 4: the ball's recorded shot zone, pre-filled
   // from the stored payload. The engine keeps the stored zone when
   // an edit sends none, so this only ever overrides on a new pick.
@@ -65,6 +70,9 @@ export function HistoricalBallEditModal({
     setIsStrikerOut(p.isStrikerOut !== false);
     setFielderName(p.fielderName || '');
     setNewBatsmanName(p.newBatsmanName || '');
+    setNewBatsmanHand(
+      p.ballInput?.newBatsmanHand === 'Left-hand Batsman' ? 'Left-hand Batsman' : 'Right-hand Batsman'
+    );
     const storedZone = p.shotZone ?? p.ballInput?.shotZone;
     setShotZone(isValidShotZone(storedZone) ? storedZone : null);
   }, [ballEvent]);
@@ -93,6 +101,7 @@ export function HistoricalBallEditModal({
           : undefined,
       fielderName: isWicket && fielderName.trim() ? fielderName.trim() : undefined,
       newBatsmanName: isWicket && newBatsmanName.trim() ? newBatsmanName.trim() : undefined,
+      newBatsmanHand: isWicket && newBatsmanName.trim() ? newBatsmanHand : undefined,
       isStrikerOut,
       ...(keepsRetirement ? { isRetiredHurt: true } : {}),
       // Zones exist only for balls off the bat; when the edit turns
@@ -325,6 +334,23 @@ export function HistoricalBallEditModal({
                     placeholder={t('hbe_new_batter_ph', 'Enter incoming batter name...')}
                     className="w-full bg-[var(--card)] border border-[var(--border)] rounded-lg p-2 font-medium text-xs"
                   />
+                </div>
+
+                {/* Incoming Batter Hand — same RHB/LHB toggle as the
+                    live wicket flow, so an edited ball can correct
+                    the hand its replay stamps on the incoming record. */}
+                <div className="flex gap-2" role="group" aria-label={t('score_incoming_hand', 'Incoming batter batting hand')}>
+                  {(['Right-hand Batsman', 'Left-hand Batsman'] as const).map((hand) => (
+                    <button
+                      key={hand}
+                      type="button"
+                      onClick={() => setNewBatsmanHand(hand)}
+                      aria-pressed={newBatsmanHand === hand}
+                      className={`flex-1 py-2 rounded-lg text-xs font-extrabold border transition-colors ${newBatsmanHand === hand ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-emerald-600' : 'bg-[var(--muted)] text-[var(--muted-foreground)] border-[var(--border)]'}`}
+                    >
+                      {hand === 'Right-hand Batsman' ? 'RHB · Right-hand' : 'LHB · Left-hand'}
+                    </button>
+                  ))}
                 </div>
               </div>
             )}

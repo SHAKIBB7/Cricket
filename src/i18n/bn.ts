@@ -1508,6 +1508,8 @@ export const bnDictionary: Record<string, string> = {
   opening_back_setup: 'ম্যাচ সেটআপে ফিরুন',
   score_striker_hand: 'স্ট্রাইকারের ব্যাটিং হাত',
   score_nonstriker_hand: 'নন-স্ট্রাইকারের ব্যাটিং হাত',
+  score_incoming_hand: 'নতুন ব্যাটারের ব্যাটিং হাত',
+  score_select_opening_bowler: 'ওপেনিং বোলার নির্বাচন করুন',
   shotzone_batting_hand: 'ব্যাটিং হাত',
   score_wagon_wheel: 'ওয়াগন হুইল',
   score_wagon_wheel_on_desc: 'প্রতিটি বলের পর শটের দিক জিজ্ঞাসা করা হচ্ছে — রেকর্ড করতে জোনে চাপ দিন',

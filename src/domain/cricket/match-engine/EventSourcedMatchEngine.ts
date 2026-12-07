@@ -1630,6 +1630,7 @@ export class EventSourcedMatchEngine {
  fielderName,
  newBatsmanName,
  newBatsmanId,
+ newBatsmanHand,
  isStrikerOut = true,
  } = input;
 
@@ -1926,6 +1927,12 @@ export class EventSourcedMatchEngine {
    // incoming batter is a squad member; free-typed names keep
    // no playerId.
    playerId: newBatsmanId || this.squadPlayerId(inn.team, incomingName),
+   // The wicket flow's RHB/LHB toggle: an explicit hand wins over
+   // the placeholder record's Right-hand default; absent keeps the
+   // default (legacy balls replay exactly as before). The
+   // retired-hurt resume branch above deliberately does NOT take
+   // this — a resumed batter keeps the hand he first came in with.
+   battingHand: newBatsmanHand ?? inn.players[inn.nextPlayerIdx].battingHand,
   };
 
  if (isStrikerOut) {
@@ -2050,6 +2057,7 @@ export class EventSourcedMatchEngine {
   fielderName,
   newBatsmanName,
   newBatsmanId,
+  newBatsmanHand,
   isStrikerOut,
   ...(retireHurtTargetIdx >= 0 ? { isRetiredHurt: true } : {}),
   ...(shotZone !== undefined ? { shotZone } : {}),
@@ -2997,6 +3005,7 @@ export class EventSourcedMatchEngine {
     fielderName: ev.payload.fielderName,
     newBatsmanName: ev.payload.newBatsmanName,
     newBatsmanId: ev.payload.newBatsmanId,
+    newBatsmanHand: ev.payload.newBatsmanHand,
     isStrikerOut: ev.payload.isStrikerOut,
    };
 
@@ -3277,6 +3286,16 @@ export class EventSourcedMatchEngine {
     ? storedBallInput.newBatsmanId
     : undefined);
 
+  // Same preservation for the incoming batter's hand: an edit that
+  // keeps the same incoming batter keeps his recorded hand (the
+  // edit UI may not supply one); an explicit hand in the edit wins.
+  const preservedBatsmanHand =
+   updatedInput.newBatsmanHand ??
+   ((updatedInput.newBatsmanName ?? storedBallInput.newBatsmanName) ===
+   storedBallInput.newBatsmanName
+    ? storedBallInput.newBatsmanHand
+    : undefined);
+
   const normalizedInput: BallInput = {
    runsScored: updatedInput.runsScored,
    isWide: updatedInput.isWide ?? false,
@@ -3290,6 +3309,7 @@ export class EventSourcedMatchEngine {
    fielderName: updatedInput.fielderName,
    newBatsmanName: updatedInput.newBatsmanName,
    newBatsmanId: preservedBatsmanId,
+   newBatsmanHand: preservedBatsmanHand,
    isStrikerOut: updatedInput.isStrikerOut ?? true,
    ...(preserveRetiredHurt ? { isRetiredHurt: true } : {}),
    ...(preservedZone !== undefined ? { shotZone: preservedZone } : {}),
@@ -3305,6 +3325,7 @@ export class EventSourcedMatchEngine {
   targetEvent.payload.dismissalType = normalizedInput.dismissalType;
   targetEvent.payload.fielderName = normalizedInput.fielderName;
   targetEvent.payload.newBatsmanName = normalizedInput.newBatsmanName;
+  targetEvent.payload.newBatsmanHand = normalizedInput.newBatsmanHand;
   targetEvent.payload.isStrikerOut = normalizedInput.isStrikerOut;
   if (preservedZone === undefined) delete targetEvent.payload.shotZone;
   else targetEvent.payload.shotZone = preservedZone;

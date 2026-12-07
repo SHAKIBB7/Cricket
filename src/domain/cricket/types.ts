@@ -48,6 +48,12 @@ export interface BallInput {
    * batter when the scorer selected one explicitly. Absent = the
    * engine falls back to the squad name lookup (legacy behaviour). */
   newBatsmanId?: string;
+  /** Incoming batter's batting hand, collected by the wicket
+   * flow's RHB/LHB toggle. Absent = the created record keeps the
+   * placeholder default (legacy behaviour: every incoming batter
+   * was recorded Right-hand, which mis-set the wagon-wheel
+   * orientation for left-handers). */
+  newBatsmanHand?: BattingHand;
   isStrikerOut?: boolean;
   /** Bug hunt 2026-11-26 C-M6: set on the stored ballInput when the
    * delivery carried a Retired Hurt conversion, so replaying the log

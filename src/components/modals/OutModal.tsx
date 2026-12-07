@@ -22,6 +22,10 @@ export interface OutConfirmPayload {
   isStrikerOut: boolean;
   fielderName?: string;
   newBatsmanName?: string;
+  /** Incoming batter's batting hand from the RHB/LHB toggle —
+   * the same union the innings-transition flow collects for the
+   * chase openers. Absent on the last wicket (no incoming batter). */
+  newBatsmanHand?: 'Right-hand Batsman' | 'Left-hand Batsman';
   runsScored: number;
   isWide?: boolean;
   isNoBall?: boolean;
@@ -102,6 +106,7 @@ export function OutModal({
   const [isStrikerOut, setIsStrikerOut] = useState<boolean>(true);
   const [fielderName, setFielderName] = useState<string>('');
   const [newBatsmanName, setNewBatsmanName] = useState<string>('');
+  const [newBatsmanHand, setNewBatsmanHand] = useState<'Right-hand Batsman' | 'Left-hand Batsman'>('Right-hand Batsman');
   const [runsScored, setRunsScored] = useState<number>(initialRuns);
 
   // Standardized modal lifecycle, body scroll locking, and Escape-key listener
@@ -153,6 +158,7 @@ export function OutModal({
 
       setFielderName('');
       setNewBatsmanName('');
+      setNewBatsmanHand('Right-hand Batsman');
       setRunsScored(initialRuns || 0);
     }
   }, [isOpen, initialDismissalType, initialRuns, isNoBall, isFreeHit, isWide]);
@@ -200,6 +206,7 @@ export function OutModal({
       isStrikerOut,
       fielderName: currentRule.hasFielder ? fielderName.trim() || undefined : undefined,
       newBatsmanName: !isLastWicket ? newBatsmanName.trim() || undefined : undefined,
+      newBatsmanHand: !isLastWicket ? newBatsmanHand : undefined,
       runsScored,
       isWide: deliveryType === 'wide' || isWide,
       isNoBall: deliveryType === 'no_ball' || isNoBall,
@@ -492,6 +499,24 @@ export function OutModal({
                     emptyMessage={t('out_empty_msg', 'Type batter name or pick from squad.')}
                     testId="incoming-batter-dropdown"
                   />
+                  {/* Incoming batter's hand — the same RHB/LHB toggle
+                      the opening flows carry. Without it a
+                      left-hander coming in mid-innings was recorded
+                      Right-hand, which mis-set the wagon-wheel
+                      orientation for his whole innings. */}
+                  <div className="flex gap-2" role="group" aria-label={t('score_incoming_hand', 'Incoming batter batting hand')}>
+                    {(['Right-hand Batsman', 'Left-hand Batsman'] as const).map((hand) => (
+                      <button
+                        key={hand}
+                        type="button"
+                        onClick={() => setNewBatsmanHand(hand)}
+                        aria-pressed={newBatsmanHand === hand}
+                        className={`flex-1 py-2 rounded-lg text-xs font-extrabold border transition-colors ${newBatsmanHand === hand ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-emerald-600' : 'bg-[var(--muted)] text-[var(--muted-foreground)] border-[var(--border)]'}`}
+                      >
+                        {hand === 'Right-hand Batsman' ? 'RHB · Right-hand' : 'LHB · Left-hand'}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               ) : (
                 <div className="px-3.5 py-2.5 bg-amber-500/10 border border-amber-500/20 rounded-xl text-xs text-amber-600 dark:text-amber-400 font-semibold flex items-center gap-1.5">
