@@ -14,6 +14,7 @@ import {
   SHOT_ZONE_COUNT,
   SHOT_ZONE_NAMES,
   shotZoneCenterAngle,
+  shotZoneArc,
 } from '@/domain/cricket/wagonWheel';
 import { PITCH_COLORS, BRAND_HEX } from '@/lib/theme/palette-constants';
 
@@ -29,13 +30,15 @@ export function polarPoint(
   return { x: cx + r * Math.sin(rad), y: cy - r * Math.cos(rad) };
 }
 
-/** SVG path for one 45° wedge of a circle. */
-export function wedgePath(cx: number, cy: number, r: number, centerAngle: number): string {
-  const a0 = centerAngle - 22.5;
-  const a1 = centerAngle + 22.5;
-  const p0 = polarPoint(cx, cy, r, a0);
-  const p1 = polarPoint(cx, cy, r, a1);
-  return `M ${cx} ${cy} L ${p0.x.toFixed(2)} ${p0.y.toFixed(2)} A ${r} ${r} 0 0 1 ${p1.x.toFixed(2)} ${p1.y.toFixed(2)} Z`;
+/** SVG path for one zone wedge of a circle, spanning
+ * [startAngle, endAngle] (degrees, clockwise from the top). Zone
+ * arcs come from shotZoneArc — they follow the international
+ * field positions, so they are NOT all 45° (2026-12-08). */
+export function wedgePath(cx: number, cy: number, r: number, startAngle: number, endAngle: number): string {
+  const p0 = polarPoint(cx, cy, r, startAngle);
+  const p1 = polarPoint(cx, cy, r, endAngle);
+  const largeArc = endAngle - startAngle > 180 ? 1 : 0;
+  return `M ${cx} ${cy} L ${p0.x.toFixed(2)} ${p0.y.toFixed(2)} A ${r} ${r} 0 ${largeArc} 1 ${p1.x.toFixed(2)} ${p1.y.toFixed(2)} Z`;
 }
 
 export function WagonWheelFigure({
@@ -72,12 +75,12 @@ export function WagonWheelFigure({
       <circle cx={C} cy={C} r={R * 0.68} fill="none" stroke={PITCH_COLORS.white} strokeOpacity={0.55} strokeWidth={1.2} />
       {Array.from({ length: SHOT_ZONE_COUNT }, (_, zone) => {
         const runs = runsByZone[zone] ?? 0;
-        const angle = shotZoneCenterAngle(zone, leftHanded);
+        const arc = shotZoneArc(zone, leftHanded);
         const share = maxRuns > 0 ? runs / maxRuns : 0;
         return (
           <path
             key={zone}
-            d={wedgePath(C, C, R, angle)}
+            d={wedgePath(C, C, R, arc.start, arc.end)}
             fill={BRAND_HEX[600]}
             fillOpacity={runs > 0 ? 0.12 + 0.5 * share : 0.03}
             stroke={PITCH_COLORS.white}

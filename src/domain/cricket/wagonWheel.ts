@@ -57,23 +57,74 @@ export function normalizeShotZone(value: unknown): number | undefined {
 }
 
 /**
- * Wedge centre angle for a zone, in degrees, for an SVG drawn with
- * 0° pointing UP (the bowler's end) and angles increasing CLOCKWISE
- * — the striker's viewpoint for a RIGHT-hander (off side to the
- * right, as in the approved mockup). Each zone spans 45°.
+ * Zone centre angles, in degrees, for an SVG drawn with 0°
+ * pointing UP (the bowler's end) and angles increasing CLOCKWISE
+ * — the striker's viewpoint for a RIGHT-hander.
  *
- *   Long Off 22.5° · Cover 67.5° · Point 112.5° · Third Man 157.5°
- *   Fine Leg 202.5° · Square Leg 247.5° · Midwicket 292.5° · Long On 337.5°
+ * INTERNATIONAL FIELD GEOMETRY (TAIMUR correction, 2026-12-08):
+ * each centre sits on the zone's actual fielding position, not on
+ * an equal-45° grid (the old grid put Point at 112.5°, well behind
+ * square — TAIMUR flagged that Point belongs SQUARE of the wicket,
+ * level with the striker):
+ *
+ *   Long Off 20° (just wide of straight) · Cover 60° (in front of
+ *   square, off side) · Point 90° (square — level with the striker)
+ *   · Third Man 135° (behind square, off side) · Fine Leg 225°
+ *   (behind square, leg side) · Square Leg 270° (square — level
+ *   with the striker) · Midwicket 312° (in front of square, leg
+ *   side) · Long On 342° (just wide of straight, leg side).
  *
  * For a left-handed striker the field mirrors horizontally, so the
  * drawn angle is 360 − centre; the semantic zone is unchanged.
  */
+const ZONE_CENTER_ANGLES: Readonly<Record<number, number>> = {
+  3: 20, // Long Off
+  2: 60, // Cover
+  1: 90, // Point
+  0: 135, // Third Man
+  7: 225, // Fine Leg
+  6: 270, // Square Leg
+  5: 312, // Midwicket
+  4: 342, // Long On
+};
+
+/** Clockwise-from-top order of the zones by centre angle (RHB). */
+const CLOCKWISE_ZONES = [3, 2, 1, 0, 7, 6, 5, 4] as const;
+
 export function shotZoneCenterAngle(zone: number, leftHanded: boolean): number {
-  // Clockwise-from-top order starting at Long Off (zone 3).
-  const clockwiseOrder = [3, 2, 1, 0, 7, 6, 5, 4];
-  const idx = clockwiseOrder.indexOf(zone);
-  const center = idx >= 0 ? idx * 45 + 22.5 : 0;
+  const center = ZONE_CENTER_ANGLES[zone] ?? 0;
   return leftHanded ? (360 - center) % 360 : center;
+}
+
+/**
+ * The wedge arc a zone covers: the boundaries are the midpoints
+ * between neighbouring zone centres, so the eight arcs tile the
+ * full circle with no gaps (the behind-square arcs — Third Man
+ * and Fine Leg — are honestly wider, as they are on a real field
+ * map). `end` may exceed 360 for the wrap-around zone (Long On);
+ * SVG polar math is periodic, and callers comparing arcs should
+ * read them modulo 360.
+ */
+export function shotZoneArc(
+  zone: number,
+  leftHanded: boolean,
+): { start: number; end: number } {
+  const idx = CLOCKWISE_ZONES.indexOf(zone as (typeof CLOCKWISE_ZONES)[number]);
+  if (idx < 0) return { start: 0, end: 45 };
+  const centers = CLOCKWISE_ZONES.map((z) => ZONE_CENTER_ANGLES[z]);
+  const center = centers[idx];
+  const prev = idx === 0 ? centers[7] - 360 : centers[idx - 1];
+  const next = idx === 7 ? centers[0] + 360 : centers[idx + 1];
+  let start = (prev + center) / 2;
+  let end = (center + next) / 2;
+  if (leftHanded) {
+    const mirroredStart = (((360 - end) % 360) + 360) % 360;
+    let mirroredEnd = (((360 - start) % 360) + 360) % 360;
+    if (mirroredEnd <= mirroredStart) mirroredEnd += 360;
+    start = mirroredStart;
+    end = mirroredEnd;
+  }
+  return { start, end };
 }
 
 /** Minimal ball-payload shape the aggregation reads (the engine's

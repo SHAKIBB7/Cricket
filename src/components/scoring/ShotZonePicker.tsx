@@ -35,6 +35,7 @@ import {
   SHOT_ZONE_COUNT,
   SHOT_ZONE_NAMES,
   shotZoneCenterAngle,
+  shotZoneArc,
 } from '@/domain/cricket/wagonWheel';
 import { polarPoint, wedgePath } from '@/components/wagon/WagonWheel';
 import { PITCH_COLORS, BRAND_HEX, WAGON_PICKER_LIGHT } from '@/lib/theme/palette-constants';
@@ -98,16 +99,21 @@ function ShotZonePicker({
         {lh ? 'LHB' : 'RHB'} · {t('wagon_tap_field', 'Tap a field zone to record it — Skip is fine')}
       </p>
 
-      <svg viewBox="0 0 360 296" className="w-full block mt-1" role="group" aria-label={t('wagon_field', 'Field zones')}>
+      {/* viewBox x is shifted -8: with Point/Square Leg now exactly
+          square (90°/270°) under the international geometry, the
+          end-anchored "Square Leg" label starts a few units left of
+          x=0 and would clip — the shift keeps it whole without
+          shrinking the wheel. */}
+      <svg viewBox="-8 0 360 296" className="w-full block mt-1" role="group" aria-label={t('wagon_field', 'Field zones')}>
         <circle cx={C} cy={CY} r={R} fill={P.field} stroke={BRAND_HEX[700]} strokeWidth={2.5} />
         <circle cx={C} cy={CY} r={R * 0.66} fill="none" stroke={PITCH_COLORS.white} strokeOpacity={0.55} strokeWidth={1.2} />
         {Array.from({ length: SHOT_ZONE_COUNT }, (_, zone) => {
-          const angle = shotZoneCenterAngle(zone, lh);
+          const arc = shotZoneArc(zone, lh);
           return (
             <path
               key={zone}
               data-testid={`zone-wedge-${zone}`}
-              d={wedgePath(C, CY, R, angle)}
+              d={wedgePath(C, CY, R, arc.start, arc.end)}
               fill={PITCH_COLORS.grass}
               fillOpacity={0.35}
               stroke={PITCH_COLORS.white}

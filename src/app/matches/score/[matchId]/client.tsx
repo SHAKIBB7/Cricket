@@ -1317,6 +1317,13 @@ export default function LiveScoringPage() {
       setZonePrompt(null);
       return;
     }
+    // TAIMUR (2026-12-08): a DOT ball never prompts — when no run
+    // came off the bat there is no shot direction to record (this
+    // also covers wicket balls with no completed runs).
+    if (typeof p.runsScored !== 'number' || p.runsScored <= 0) {
+      setZonePrompt(null);
+      return;
+    }
     const innData = last.inningsNumber === 2 ? cloned.secondInnings : cloned.firstInnings;
     const strikerName = typeof p.striker === 'string' ? p.striker : '';
     const facer = innData?.players?.find((pl) => playerNameKey(pl.name) === playerNameKey(strikerName));
