@@ -767,12 +767,16 @@ export default function MatchSummaryPage() {
               {/* Stat pills (TAIMUR 2026-12-07): the balls and the
                   4s/6s boundary count ride as broadcast-style chips
                   under the score instead of one cramped caption line.
-                  Colour rule, clarified by TAIMUR the same day: the
-                  FIXED label (×4 / ×6) stays in the default muted
-                  colour — it is the COUNT value that is colourful,
-                  emerald for fours and violet for sixes, so how many
-                  of each he hit reads instantly and the two can never
-                  be confused. */}
+                  Order + colour rule, settled by TAIMUR the same day
+                  against the international scorecard standard
+                  (ESPNcricinfo / ICC tables carry fixed "4s" / "6s"
+                  columns with the count as the value): the FIXED
+                  label comes FIRST in the default muted colour, and
+                  the dynamic COUNT follows it, colourful — emerald
+                  for fours, violet for sixes — so how many of each he
+                  hit reads instantly and the two can never be
+                  confused. (The first cut had it count-first, "1×4" —
+                  the report-prose style, not the scorecard style.) */}
               <div className="shrink-0 text-right flex flex-col items-end gap-1">
                 <div className="font-black num-font text-score leading-none text-emerald-600 dark:text-emerald-400">
                   {topScorer.player.runs}
@@ -781,11 +785,11 @@ export default function MatchSummaryPage() {
                   <span className="inline-flex items-center rounded-full border border-[var(--border)] bg-slate-500/10 px-1.5 py-0.5 text-caption font-bold leading-none text-[var(--muted-foreground)]">
                     {topScorer.player.balls}b
                   </span>
-                  <span className="inline-flex items-center rounded-full border border-[var(--border)] bg-slate-500/10 px-1.5 py-0.5 text-caption font-bold leading-none text-[var(--muted-foreground)]">
-                    <span className="font-black text-emerald-600 dark:text-emerald-400">{topScorer.player.fours}</span>×4
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-slate-500/10 px-1.5 py-0.5 text-caption font-bold leading-none text-[var(--muted-foreground)]">
+                    4s<span className="font-black text-emerald-600 dark:text-emerald-400">{topScorer.player.fours}</span>
                   </span>
-                  <span className="inline-flex items-center rounded-full border border-[var(--border)] bg-slate-500/10 px-1.5 py-0.5 text-caption font-bold leading-none text-[var(--muted-foreground)]">
-                    <span className="font-black text-violet-600 dark:text-violet-400">{topScorer.player.sixes}</span>×6
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-slate-500/10 px-1.5 py-0.5 text-caption font-bold leading-none text-[var(--muted-foreground)]">
+                    6s<span className="font-black text-violet-600 dark:text-violet-400">{topScorer.player.sixes}</span>
                   </span>
                 </div>
               </div>
@@ -821,13 +825,16 @@ export default function MatchSummaryPage() {
                   economy rate — the two numbers a broadcast graphic
                   pairs with bowling figures. */}
               <div className="shrink-0 text-right flex flex-col items-end gap-1">
-                {/* Wickets in the app's W red, runs in blue (TAIMUR
-                    2026-12-07): the two halves of the bowling figures
-                    must be distinguishable by colour at a glance. */}
+                {/* Bowling figures stay wickets-first — the universal
+                    compact standard ("3-24" = 3 wickets, 24 runs; the
+                    app's scorecard and MoM lines read the same way).
+                    TAIMUR's colour rule applied (2026-12-07): only the
+                    wicket count carries a colour (the app's W red);
+                    the runs and the dash sit in the default colours. */}
                 <div className="font-black num-font text-score leading-none">
                   <span className="text-red-600 dark:text-red-400">{topBowler.bowler.wickets}</span>
                   <span className="text-[var(--muted-foreground)]">-</span>
-                  <span className="text-blue-600 dark:text-blue-400">{topBowler.bowler.runs}</span>
+                  <span>{topBowler.bowler.runs}</span>
                 </div>
                 <div className="flex items-center gap-1">
                   <span className="inline-flex items-center rounded-full border border-[var(--border)] bg-slate-500/10 px-1.5 py-0.5 text-caption font-bold leading-none text-[var(--muted-foreground)]">
