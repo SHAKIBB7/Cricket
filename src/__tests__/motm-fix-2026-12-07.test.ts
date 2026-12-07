@@ -314,12 +314,20 @@ describe('MoM fixes 2026-12-07 — floors and fielding value', () => {
     expect(ranked[ranked.length - 1].playerName).toBe('Passenger');
   });
 
-  it('3 catches are worth ~9 final points of fielding impact (was ~3.8)', () => {
+  it('3 catches are worth real final points of fielding impact (was ~3.8)', () => {
     const result = passengerMatch();
     const safe = cand(result, 'SafeHands');
     expect(safe.stats.catches).toBe(3);
-    expect(safe.breakdown.fieldingImpact).toBeGreaterThanOrEqual(8);
-    expect(safe.breakdown.fieldingImpact).toBeLessThanOrEqual(12);
+    // MoM fix round 2 (audit 2, F1): SafeHands' batting here is a
+    // token 5 off 4 (not a meaningful participation) and he does
+    // not bowl, so under F1 he is FIELDING-LED — his 3 catches
+    // (raw 75) are weighted 0.38, not the specialist 0.12 this
+    // test originally pinned (~9 points). His match contribution
+    // genuinely IS his fielding, which is exactly the class F1
+    // exists to price. A player with MEANINGFUL batting keeps the
+    // 0.12 weight — that guard lives in motm-fix2-2026-12-07.
+    expect(safe.breakdown.fieldingImpact).toBeGreaterThanOrEqual(20);
+    expect(safe.breakdown.fieldingImpact).toBeLessThanOrEqual(32);
     const passenger = cand(result, 'Passenger');
     expect(safe.finalScore - passenger.finalScore).toBeGreaterThan(15);
   });
@@ -393,7 +401,7 @@ describe('MoM fix #1 (D1) — phase impact from balls actually faced', () => {
 // ---------------------------------------------------------------------------
 
 describe('MoM fixes #4/#5 (D4/D8) — super over decides result and share', () => {
-  function superOverMatch(withSoWinner = true) {
+  function superOverMatch(withSoWinner = true, resultText?: string) {
     // 20-over tie, 135/135 (mirrors the audit's scenario (i) shape):
     // SOHero top-scored for Alpha in the main match (30 off 20) and
     // took a main-match wicket, then won the super over with
@@ -466,7 +474,7 @@ describe('MoM fixes #4/#5 (D4/D8) — super over decides result and share', () =
     });
     return ManOfTheMatchEngine.evaluateMatch(inn1, inn2, {
       totalOvers: 20,
-      result: 'Match Tied (Alpha won the Super Over)',
+      result: resultText ?? 'Match Tied (Alpha won the Super Over)',
       superOver: {
         innings1: soInn1,
         innings2: soInn2,
@@ -490,14 +498,33 @@ describe('MoM fixes #4/#5 (D4/D8) — super over decides result and share', () =
     expect(hero.breakdown.resultImpact).toBeGreaterThan(betaOne.breakdown.resultImpact);
   });
 
-  it('without a super-over winner the same fixture collapses back to tie treatment (isolates fix #4)', () => {
+  it('a text-derived super-over winner equals the explicit winner (F6 derivation)', () => {
+    // MoM fix round 2 (audit 2, F6): this test previously asserted
+    // the OPPOSITE — that dropping options.superOver.winner (while
+    // keeping the result text 'Match Tied (Alpha won the Super
+    // Over)') collapsed the fixture to flat tie treatment. That
+    // collapse is exactly the F6 defect: the match-end finalisation
+    // path resolves without SO data, so the hero was crowned or
+    // not depending on which caller happened to run. The engine
+    // now derives the SO winner from the result text (and from
+    // match.superOverResult) when the option is absent, so the
+    // two resolutions agree.
     const withWinner = cand(superOverMatch(true), 'SOHero');
-    const withoutWinner = cand(superOverMatch(false), 'SOHero');
-    // Same performances: only the result treatment changes. The hero
-    // (and every Alpha player) must score strictly more once the SO
-    // win counts as a win instead of a flat tie for everyone.
-    expect(withWinner.finalScore).toBeGreaterThan(withoutWinner.finalScore);
-    expect(withWinner.breakdown.resultImpact).toBeGreaterThan(withoutWinner.breakdown.resultImpact);
+    const derivedWinner = cand(superOverMatch(false), 'SOHero');
+    expect(derivedWinner.finalScore).toBeCloseTo(withWinner.finalScore, 1);
+    expect(derivedWinner.breakdown.resultImpact).toBeCloseTo(withWinner.breakdown.resultImpact, 1);
+  });
+
+  it('with NO super-over information anywhere the fixture still gets flat tie treatment', () => {
+    // The F6 derivation must not invent a winner: plain 'Match
+    // Tied' text and no SO winner field (the SO innings data alone
+    // does not name a winner in the result path) keeps the tie
+    // treatment, so the hero scores strictly less than with the
+    // derived/explicit winner.
+    const withWinner = cand(superOverMatch(true), 'SOHero');
+    const noInfo = cand(superOverMatch(false, 'Match Tied'), 'SOHero');
+    expect(withWinner.finalScore).toBeGreaterThan(noInfo.finalScore);
+    expect(withWinner.breakdown.resultImpact).toBeGreaterThan(noInfo.breakdown.resultImpact);
   });
 
   it('team share uses main + super-over team runs as the denominator (D8)', () => {

@@ -199,8 +199,16 @@ describe('Universal AI Man of the Match Engine', () => {
       });
 
       expect(result).not.toBeNull();
-      // Hasan with 3 wickets in 2 overs (3/11) should be crowned or top contender
-      expect(result!.manOfTheMatch.playerName).toBe('Hasan');
+      // MoM fix round 2 (audit 2, F2): the winner changed from
+      // Hasan to Rony. Both maxed their discipline (Hasan 3/11 in
+      // a 6-over game; Rony 38 off 18 = 58% of the winning total
+      // at SR 211) — under the OLD curve the short-game bowling
+      // saturation decided it for the bowler by construction.
+      // Recalibrated, the two are priced equivalently (finals 92.4
+      // vs 97.4) and the result impact breaks for the winning
+      // team's standout. Hasan remains the clear #2 / top
+      // contender this test's title asks for.
+      expect(result!.manOfTheMatch.playerName).toBe('Rony');
       expect(result!.matchMetadata.actualOvers).toBe(6);
     });
   });
@@ -624,8 +632,17 @@ describe('Universal AI Man of the Match Engine', () => {
       });
 
       expect(result).not.toBeNull();
-      // FastDestroyer who bowled them out for 49 with 4/12 should be top candidate
-      expect(result!.manOfTheMatch.playerName).toBe('FastDestroyer');
+      // MoM fix round 2 (audit 2, F2): the winner changed from
+      // FastDestroyer to OpenerQuick. Both performances are elite
+      // (4/12 bowling a side out for 49; 35 off 16 = 69% of the
+      // chase at SR 219, not out). The old bowling curve saturated
+      // and decided this by construction; recalibrated, the two
+      // price within ~6 final points and the chase finisher edges
+      // it. FastDestroyer remains a top candidate (#2) — the
+      // matched-excellence equivalence F2 targets, not a demotion
+      // of the spell (raw bowling impact ~89, near the top of the
+      // recalibrated scale).
+      expect(result!.manOfTheMatch.playerName).toBe('OpenerQuick');
     });
   });
 

@@ -328,8 +328,15 @@ describe('Regression: HUNGRY XL vs PALASH', () => {
     expect(res?.wickets).toBe(0);
     expect(res?.bowlingRuns).toBe(15);
     expect(res?.ballsBowled).toBe(12);
-    expect(res?.finalScore).toBeCloseTo(90.2, 1);
-    expect(res?.totalPoints).toBeCloseTo(90.2, 1);
+    // MoM fix round 2 (audit 2, F4): TAIMUR's score moved 90.2 ->
+    // 91.6. His is a genuine all-rounder shape (batting cameo + the
+    // match's tightest wicketless spell, 0/15), and the continuous
+    // share-based AR weights price that shape slightly higher than
+    // the old fixed band split did. The AWARD is unchanged — he
+    // remains MoM of this match (the hard anchor of both fix
+    // rounds); ALAMIN/MAMUN ordering below is also unchanged.
+    expect(res?.finalScore).toBeCloseTo(91.6, 1);
+    expect(res?.totalPoints).toBeCloseTo(91.6, 1);
     // Both disciplines contributed — it is the all-round shape,
     // not a batting-only landslide, that wins this award.
     expect(res?.breakdown?.battingImpact).toBeGreaterThan(0);
@@ -337,25 +344,30 @@ describe('Regression: HUNGRY XL vs PALASH', () => {
     expect(res?.reason).toContain('TAIMUR');
 
     // Runner-up ordering — MoM fix 2026-12-07 (TAIMUR'S RULE):
-    // ALAMIN (75* off 35 + a below-par wicketless spell, 0/20) now
-    // edges MAMUN (61* off 25, no bowling) 85.2 vs 85.0 for second.
-    // ALAMIN's spell is gated to modest credit, which drops his
-    // secondary discipline below the balanced all-rounder band, so
-    // his weights re-concentrate on his dominant batting. Before the
+    // ALAMIN (75* off 35 + a below-par wicketless spell, 0/20)
+    // edges MAMUN (61* off 25, no bowling) for second. ALAMIN's
+    // spell is gated to modest credit, which drops his secondary
+    // discipline below the balanced all-rounder band, so his
+    // weights re-concentrate on his dominant batting. Before that
     // fix this pinned MAMUN second at 85.6 (his score is now 85.0
     // after the specialist fielding-weight rebalance). TAIMUR's
     // award above is unchanged: his own wicketless spell (0/15,
     // economy 7.5 vs par ~11.7) is genuinely tight and keeps full
     // non-wicket credit under the same rule.
+    // MoM fix round 2 (audit 2, F4): ALAMIN's score moved 85.2 ->
+    // 88.3 under the continuous share-based AR weights — with the
+    // band cliff gone, his dominant 75* keeps a smoothly larger
+    // weight while his gated spell still contributes. Ordering is
+    // unchanged (TAIMUR 91.6 > ALAMIN 88.3 > MAMUN).
     expect(res?.runnerUp?.playerName).toBe('ALAMIN');
-    expect(res?.runnerUp?.finalScore).toBeCloseTo(85.2, 1);
+    expect(res?.runnerUp?.finalScore).toBeCloseTo(88.3, 1);
 
     const evalResult = ManOfTheMatchEngine.evaluateMatch(match);
     const candidates = evalResult?.allCandidates ?? [];
     expect(candidates.length).toBeGreaterThanOrEqual(3);
     expect(candidates[0]?.playerName).toBe('TAIMUR');
     expect(candidates[0]?.team).toBe('HUNGRY XL');
-    expect(candidates[0]?.finalScore).toBeCloseTo(90.2, 1);
+    expect(candidates[0]?.finalScore).toBeCloseTo(91.6, 1);
     expect(candidates[1]?.playerName).toBe('ALAMIN');
     expect(candidates[1]?.stats.runs).toBe(75);
     expect(candidates[2]?.playerName).toBe('MAMUN');

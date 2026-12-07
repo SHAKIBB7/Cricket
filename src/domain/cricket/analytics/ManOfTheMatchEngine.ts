@@ -6,8 +6,9 @@
  * Never hard-codes 20-over assumptions.
  */
 
-import { Player, Bowler, InningsData, MatchScorecard, DismissalType, DomainEvent } from '../types';
+import { Player, Bowler, InningsData, MatchScorecard, DismissalType, DomainEvent, FallOfWicket } from '../types';
 import { strikeRate, economyRate, cleanPlayerName, splitFielderCredit, isMatchNoResult, isMatchTie } from '../formatters';
+import { isRetiredHurt } from '../battingCard';
 import { DotBallAnalytics } from './DotBallAnalytics';
 
 /**
@@ -34,7 +35,14 @@ export const MOTM_CONFIG = {
     TEAM_SHARE_FACTOR: 45,
     MAX_TEAM_SHARE_POINTS: 25,
     PAR_EFFICIENCY_BASE: 12,
-    MAX_EFFICIENCY_POINTS: 25,
+    // MoM fix round 2 (audit 2, F7): the efficiency cap rises 25 -> 35
+    // because the continuous sample ramp (balls/8) now does the
+    // bounding for short innings — with the old cap, a 20-off-2 cameo
+    // and a 20-off-6 innings both slammed into 25 and the ramp then
+    // REVERSED their order (more balls = more points for the same
+    // runs). Sustained innings are unaffected (they sit far below
+    // either cap); only extreme-SR cameos reach the new headroom.
+    MAX_EFFICIENCY_POINTS: 35,
     MIN_BALLS_FOR_SR: 3,
     MAX_BOUNDARY_BONUS: 10,
     NOT_OUT_ANCHOR_BONUS: 6,
@@ -42,18 +50,36 @@ export const MOTM_CONFIG = {
     CRISIS_RECOVERY_BONUS: 12,
   },
   BOWLING: {
-    WICKET_VOLUME_MAX: 55,
-    WICKET_RATIO_MULTIPLIER: 48,
-    WICKET_SURPLUS_BONUS: 9,
-    ECONOMY_PAR_BASE: 14,
-    ECONOMY_MAX_POINTS: 35,
-    ECONOMY_DIFF_FACTOR: 4.5,
+    // MoM fix round 2 (audit 2, F2): the bowling scale saturated far
+    // earlier than the batting scale — "3 wickets + tidy" already
+    // capped the impact at 100 (wicket points 55 + uncapped surplus
+    // 9/wicket, economy up to 35, quality bonus uncapped), so a
+    // regulation member of a successful attack out-scored standout
+    // innings and equivalent batting excellence could not compete.
+    // Recalibrated: the wicket component grows more slowly and is
+    // capped as a whole, the economy curve pays less for ordinary
+    // par-beating spells but keeps a convex tail for genuinely elite
+    // economy (a spell 35%+ below par — the spells TAIMUR'S RULE
+    // exists to credit), the quality bonus is capped, and the
+    // low-scoring bonus is trimmed. Targets: 3 wkts + tidy in a
+    // 10-over game ~= 80-85 impact; 4-5 wkts + tidy ~= 95-100;
+    // 2 wkts at par economy in a short game <= ~65.
+    WICKET_VOLUME_MAX: 58,
+    WICKET_RATIO_MULTIPLIER: 40,
+    WICKET_SURPLUS_BONUS: 5,
+    WICKET_POINTS_MAX: 68,
+    ECONOMY_PAR_BASE: 10,
+    ECONOMY_MAX_POINTS: 30,
+    ECONOMY_DIFF_FACTOR: 2.2,
+    ECONOMY_DIFF_TAIL_START: 3,
+    ECONOMY_DIFF_TAIL_FACTOR: 2.0,
     MIN_BALLS_FOR_ECONOMY: 6,
     RUN_RESTRICTION_MAX_BONUS: 18,
     RUN_RESTRICTION_DIFF_FACTOR: 3.5,
     MAX_DOT_BONUS: 8,
     MAIDEN_BONUS: 12,
-    LOW_SCORING_BONUS: 12,
+    QUALITY_BONUS_MAX: 8,
+    LOW_SCORING_BONUS: 8,
   },
   FIELDING: {
     CATCH_POINTS: 25,
@@ -74,6 +100,37 @@ export const MOTM_CONFIG = {
     ALL_ROUNDER_PRIMARY_BASE: 0.70,
     ALL_ROUNDER_SECONDARY_MIN: 0.12,
     ALL_ROUNDER_SECONDARY_MAX: 0.25,
+    // MoM fix round 2 (audit 2, F1): a candidate with NO meaningful
+    // batting or bowling but real fielding previously fell through
+    // to the all-rounder branch, which parked 0.70 of phantom weight
+    // on a zero batting score and shrank fielding to 0.109 — a
+    // perfect fielding game (raw 100) was worth 22.7 final points,
+    // less than a regulation spell. Fielding-led candidates now get
+    // a dedicated split: raw 100 on the winning side lands at ~51
+    // (fielding 38 + pressure 5 + result 8), 3 catches + a run out
+    // clear 40, and a strong fielding game in a weak match podiums.
+    // Players who bat or bowl meaningfully keep the 0.12 specialist
+    // fielding weight above — this branch is only for fielding-led
+    // candidates.
+    FIELDING_LED_FIELDING: 0.38,
+    FIELDING_LED_DISCIPLINE: 0.21,
+    // Wicketkeeper split (the previously dead 0.15 branch, audit 2
+    // F1b): reachable now that weight dispatch follows the role
+    // label / meaningful-participation flags instead of raw
+    // has-batted/has-bowled flags.
+    KEEPER_PRIMARY: 0.65,
+    KEEPER_FIELDING: 0.15,
+    // MoM fix round 2 (audit 2, F4): the all-rounder weights are no
+    // longer decided by a "balanced" band with a cliff (crossing
+    // secondary >= 25 collapsed the primary weight and a first
+    // wicket could LOWER the final score). The split is a continuous
+    // function of the secondary discipline's share of the two
+    // impacts: dominant = BASE - SLOPE * share, secondary =
+    // FLOOR + SLOPE * share, so improving either discipline can
+    // never re-base the other one's weight discontinuously.
+    AR_DOMINANT_SHARE_SLOPE: 0.25,
+    AR_SECONDARY_FLOOR: 0.08,
+    AR_SECONDARY_SHARE_SLOPE: 0.55,
   },
   RESULT: {
     WINNER_BASE: 80,
@@ -409,6 +466,24 @@ export class ManOfTheMatchEngine {
     }
 
     if (!firstInnings && !secondInnings) return null;
+
+    // MoM fix round 2 (audit 2, F6): normalise the super-over
+    // winner into options for every caller. Yesterday's D4 fix only
+    // fired for callers that pass superOver.winner explicitly; the
+    // match-end finalisation path resolves from the scorecard alone,
+    // where the winner lives in match.superOverResult or only in
+    // the result text ("Match Tied (Alpha won the Super Over)") —
+    // and the same match then crowned a different player at match
+    // end than the Summary/Center surfaces showed later. Deriving
+    // it here (structured field first, result text second) makes
+    // every resolution path agree.
+    const derivedSuperOverWinner = this.deriveSuperOverWinner(options);
+    if (derivedSuperOverWinner && !options.superOver?.winner) {
+      options = {
+        ...options,
+        superOver: { ...options.superOver, winner: derivedSuperOverWinner },
+      };
+    }
 
     // Reject abandoned, no-result, or incomplete matches immediately
     if (options.match) {
@@ -915,16 +990,30 @@ export class ManOfTheMatchEngine {
     // another), so a stale cached MoM survived exactly the corrections this
     // hash exists to catch.
     const parts: string[] = [];
+    // MoM fix round 2 (audit 2, F5): the fingerprint now also covers
+    // the match outcome and every fielding-credit source. Previously
+    // a correction confined to fielding credit (crediting a catch to
+    // a different fielder — exactly the kind of edit the D5
+    // dismissal-text fallback invites) or to the result changed no
+    // hashed number, so the cached award silently survived it.
+    parts.push(
+      `match:${match.winner || ''}|${match.loser || ''}|${match.result || ''}|${match.resultType || ''}|${match.superOverResult?.winner || ''}`
+    );
     for (const inn of allInnings) {
       parts.push(`inn${inn.inningsNumber}:${inn.totalRuns}/${inn.totalWickets}/${inn.totalBalls}`);
       for (const p of inn.players || []) {
         parts.push(
-          `p:${p.name}|${p.runs || 0}|${p.balls || 0}|${p.fours || 0}|${p.sixes || 0}|${p.isDismissed ? 1 : 0}`
+          `p:${p.name}|${p.runs || 0}|${p.balls || 0}|${p.fours || 0}|${p.sixes || 0}|${p.isDismissed ? 1 : 0}|${p.dismissalType || ''}|${p.fielderName || ''}|${p.dismissalText || ''}`
         );
       }
       for (const b of inn.bowlers || []) {
         parts.push(
           `b:${b.name}|${b.ballsBowled || 0}|${b.runs || 0}|${b.wickets || 0}|${b.maidens || 0}`
+        );
+      }
+      for (const f of inn.fallOfWickets || []) {
+        parts.push(
+          `fow:${f.player || ''}|${f.fielder || ''}|${f.bowler || ''}|${f.dismissalType || ''}|${f.wicket || 0}`
         );
       }
     }
@@ -1129,11 +1218,30 @@ export class ManOfTheMatchEngine {
       rawEvidence,
     });
 
+    // MoM fix round 2 (audit 2, F3): meaningful-participation
+    // predicates, computed once here because THREE consumers need
+    // them — the role label, the weight branch, and the pressure
+    // inputs below. A discipline is meaningful when it is a real
+    // sample of work, mirroring the thresholds the role label has
+    // always used.
+    const hasMeaningfulBattingEarly = runs >= benchmarks.benchmarkRuns * 0.25 || balls >= 6;
+    const hasMeaningfulBowlingEarly = ballsBowled >= 6 || wickets > 0;
+
     // 4. Pressure / Clutch Score (0 - 100)
+    // F3 (continued): a TOKEN batting cameo must not leak into the
+    // pressure score through its phase flags either — a 5-off-4
+    // #9 whose dismissal happened to fall in the death segment was
+    // collecting the +15 death-overs batting bonus his DNB twin
+    // never got, leaving a +1.9 residual after the weight fix.
+    // When the batting is not meaningful, pressure sees a neutral
+    // batting result (no finisher / crisis / death-span credit);
+    // genuine participants are untouched.
     const pressureResult = this.calculatePressureImpact({
       batter,
       bowler,
-      battingResult,
+      battingResult: hasMeaningfulBattingEarly
+        ? battingResult
+        : { score: 0, isFinisherNotOut: false, crisisRecovery: false, deathOversImpact: false },
       bowlingResult,
       firstInnings,
       secondInnings,
@@ -1163,11 +1271,24 @@ export class ManOfTheMatchEngine {
     // Determine Player Role
     const hasBatting = balls > 0 || runs > 0;
     const hasBowling = ballsBowled > 0;
+    // MoM fix round 2 (audit 2, F3): the role LABEL and the weight
+    // BRANCH were decided by different tests — the label needed a
+    // meaningful second discipline, but the weights flipped to the
+    // all-rounder branch on the FIRST ball of one, so a token
+    // 5-ball spell (impact literally 0 after TAIMUR'S RULE gating)
+    // cost a 60-off-40 batter 4.3 points of pure dilution, and a
+    // 5-off-4 cameo cost a 4/25 bowler 8.7. The predicates computed
+    // above (before the pressure call) now drive both: a discipline
+    // counts toward the weights only when it is a meaningful
+    // participation, exactly as the label has always required.
+    // Below the threshold the token discipline is ignored by the
+    // weight branch (its impact excluded too).
+    const hasMeaningfulBatting = hasMeaningfulBattingEarly;
+    const hasMeaningfulBowling = hasMeaningfulBowlingEarly;
+    const hasFieldingEvents = catches + runOuts + stumpings > 0;
     let role: PlayerRole = 'Batsman';
 
     if (hasBatting && hasBowling) {
-      const hasMeaningfulBatting = runs >= benchmarks.benchmarkRuns * 0.25 || balls >= 6;
-      const hasMeaningfulBowling = ballsBowled >= 6 || wickets > 0;
       role = hasMeaningfulBatting && hasMeaningfulBowling ? 'All-rounder' : (hasMeaningfulBowling ? 'Bowler' : 'Batsman');
     } else if (hasBowling) {
       role = 'Bowler';
@@ -1181,6 +1302,9 @@ export class ManOfTheMatchEngine {
     const weights = this.redistributeWeights({
       hasBatting,
       hasBowling,
+      hasMeaningfulBatting,
+      hasMeaningfulBowling,
+      hasFieldingEvents,
       hasFieldingDataAcrossMatch,
       role,
       battingImpact: battingResult.score,
@@ -1289,7 +1413,11 @@ export class ManOfTheMatchEngine {
   } {
     const { player, firstInnings, secondInnings, benchmarks, team, winner, rawEvidence, options, superOverTeamRuns } = params;
 
-    if (!player || (player.balls <= 0 && player.runs <= 0)) {
+    // MoM fix round 2 (audit 2, F12a): a record with runs but ZERO
+    // balls faced is corrupt (import/merge artefact) — no real
+    // innings exists, so the discipline scores 0 instead of earning
+    // volume/share points for runs that were never faced.
+    if (!player || (player.balls || 0) <= 0) {
       return {
         score: 0,
         teamShare: 0,
@@ -1341,21 +1469,31 @@ export class ManOfTheMatchEngine {
       (teamShare * MOTM_CONFIG.BATTING.TEAM_SHARE_FACTOR) * targetDifficulty
     );
 
-    // 2. Efficiency / Strike Rate Score (up to 25 pts)
+    // 2. Efficiency / Strike Rate Score
     // MoM fix 2026-12-07 (audit D3): the par-efficiency base is earned
     // only with a minimum sample — previously a first-ball duck kept
-    // the full 12 base points. Below MIN_BALLS_FOR_SR the efficiency
-    // term is 0, so a duck scores 0 batting points.
+    // the full 12 base points.
+    // MoM fix round 2 (audit 2, F7 + F9): the D3 on/off gate at
+    // MIN_BALLS_FOR_SR created a +19.8-point cliff (20 off 2 scored
+    // 50.8, 20 off 3 scored 70.6 — one ball was worth twenty points)
+    // and still paid a 3-ball duck ~5.75 efficiency points (the SR
+    // penalty was shrunk away by the sample weight). The term is now
+    // continuous: the raw par-relative value is scaled by a sample
+    // ramp min(1, balls/8) that grows from ball 1, with no gate and
+    // no second shrinkage inside, so for the same runs fewer balls
+    // always scores at least as much as more balls. And a batter
+    // with 0 runs earns 0 efficiency points at ANY ball count —
+    // a duck is a duck (F9).
     const parSr = benchmarks.parStrikeRate;
     let efficiencyPoints = 0;
-    if (balls >= MOTM_CONFIG.BATTING.MIN_BALLS_FOR_SR) {
-      // Apply sample size shrinkage: full credit requires substantial balls faced relative to match length
-      const sampleThreshold = Math.max(8, Math.min(16, Math.round(benchmarks.actualOvers * 1.2)));
-      const sampleWeight = Math.min(1.0, balls / sampleThreshold);
-      const effectiveSr = parSr + (sr - parSr) * sampleWeight;
-      const srDiff = effectiveSr - parSr;
-      const srFactor = srDiff / (parSr * 0.4);
-      efficiencyPoints = Math.max(0, Math.min(MOTM_CONFIG.BATTING.MAX_EFFICIENCY_POINTS, MOTM_CONFIG.BATTING.PAR_EFFICIENCY_BASE + srFactor * 10));
+    if (runs > 0 && balls > 0) {
+      const sampleFactor = Math.min(1, balls / 8);
+      const srFactor = parSr > 0 ? (sr - parSr) / (parSr * 0.4) : 0;
+      const rawEfficiency = MOTM_CONFIG.BATTING.PAR_EFFICIENCY_BASE + srFactor * 10;
+      efficiencyPoints = Math.max(
+        0,
+        Math.min(MOTM_CONFIG.BATTING.MAX_EFFICIENCY_POINTS, rawEfficiency * sampleFactor)
+      );
     }
 
     // Boundary bonus
@@ -1377,12 +1515,28 @@ export class ManOfTheMatchEngine {
     const isSecondInnings = (secondInnings?.team.toLowerCase() === team.toLowerCase());
     const isTeamWinner = Boolean(winner && team.toLowerCase() === winner.toLowerCase());
 
+    // MoM fix round 2 (audit 2, F11): a batter who retired hurt and
+    // did NOT return left the field — he neither finished the chase
+    // nor anchored the innings to its end, so the finisher/anchor
+    // bonuses and their "Unbeaten …" narration must not fire. The
+    // record is identifiable precisely because resumption CLEARS
+    // the retirement marker (EventSourcedMatchEngine.applyResumption
+    // resets dismissalType/dismissalText): a retired-hurt batter who
+    // returned and finished not out carries no marker and keeps the
+    // bonuses legitimately. The dismissalText check covers imported
+    // records that carry the retirement only as text.
+    const retiredHurtNotReturned =
+      isRetiredHurt(player) ||
+      (!player.isDismissed &&
+        !player.dismissalType &&
+        /retire(?:d)?\s+hurt/i.test(player.dismissalText || ''));
+
     // Finisher Not Out Bonus in Chase
-    if (isSecondInnings && isTeamWinner && !player.isDismissed && runs >= benchmarks.benchmarkRuns * 0.35) {
+    if (isSecondInnings && isTeamWinner && !player.isDismissed && !retiredHurtNotReturned && runs >= benchmarks.benchmarkRuns * 0.35) {
       situationBonus += MOTM_CONFIG.BATTING.FINISHER_CHASE_BONUS;
       isFinisherNotOut = true;
       rawEvidence.push(`Unbeaten match-finishing innings in a successful chase (${runs}* off ${balls}b)`);
-    } else if (!isSecondInnings && !player.isDismissed && runs >= benchmarks.benchmarkRuns * 0.35) {
+    } else if (!isSecondInnings && !player.isDismissed && !retiredHurtNotReturned && runs >= benchmarks.benchmarkRuns * 0.35) {
       // 1st innings anchor/finisher not out bonus
       situationBonus += MOTM_CONFIG.BATTING.NOT_OUT_ANCHOR_BONUS;
       rawEvidence.push(`Unbeaten anchor innings setting match target (${runs}* off ${balls}b)`);
@@ -1475,7 +1629,11 @@ export class ManOfTheMatchEngine {
   } {
     const { bowler, firstInnings, secondInnings, benchmarks, rawEvidence } = params;
 
-    if (!bowler || (bowler.ballsBowled <= 0 && bowler.wickets <= 0)) {
+    // MoM fix round 2 (audit 2, F12a): a record with wickets but ZERO
+    // balls bowled is corrupt (import/merge artefact) — economyRate
+    // would read 0.00 and the phantom spell scored 54.8+. No balls,
+    // no bowling impact, however many wickets the record claims.
+    if (!bowler || (bowler.ballsBowled || 0) <= 0) {
       return { score: 0, deathOversImpact: false, powerplayImpact: false };
     }
 
@@ -1490,19 +1648,47 @@ export class ManOfTheMatchEngine {
       [firstInnings, secondInnings]
     );
 
-    // 1. Normalized Wicket Volume (up to 55 pts)
+    // 1. Normalized Wicket Volume — MoM fix round 2 (audit 2, F2):
+    // recalibrated so the component no longer saturates at ~3
+    // wickets (see the BOWLING config note). The surplus now counts
+    // only wickets BEYOND the benchmark (not benchmark+1), and the
+    // whole component is capped.
     const wicketRatio = wickets / benchmarks.benchmarkWickets;
     let wicketPoints = Math.min(MOTM_CONFIG.BOWLING.WICKET_VOLUME_MAX, wicketRatio * MOTM_CONFIG.BOWLING.WICKET_RATIO_MULTIPLIER);
-    if (wickets >= benchmarks.benchmarkWickets) {
-      wicketPoints += (wickets - benchmarks.benchmarkWickets + 1) * MOTM_CONFIG.BOWLING.WICKET_SURPLUS_BONUS;
+    if (wickets > benchmarks.benchmarkWickets) {
+      wicketPoints += (wickets - benchmarks.benchmarkWickets) * MOTM_CONFIG.BOWLING.WICKET_SURPLUS_BONUS;
     }
+    wicketPoints = Math.min(MOTM_CONFIG.BOWLING.WICKET_POINTS_MAX, wicketPoints);
 
-    // 2. Economy & Run Prevention (up to 35 pts)
+    // 2. Economy & Run Prevention — MoM fix round 2 (audit 2, F2+F8):
+    // the computed curve pays ECONOMY_PAR_BASE at par, grows slowly
+    // (DIFF_FACTOR) with a convex tail beyond TAIL_START so elite
+    // economy keeps real value, and is BLENDED in below
+    // MIN_BALLS_FOR_ECONOMY (base -> computed by balls/6) instead of
+    // paying the flat base for 5 balls and the computed value at 6 —
+    // that step cost a bowler 6.2 final points for bowling one more
+    // (equally expensive) ball.
     const parEr = benchmarks.parRunRate;
     const erDiff = parEr - er; // Positive if bowler was more economical than par
-    let economyPoints = MOTM_CONFIG.BOWLING.ECONOMY_PAR_BASE;
+    const tailBonus =
+      erDiff > MOTM_CONFIG.BOWLING.ECONOMY_DIFF_TAIL_START
+        ? (erDiff - MOTM_CONFIG.BOWLING.ECONOMY_DIFF_TAIL_START) * MOTM_CONFIG.BOWLING.ECONOMY_DIFF_TAIL_FACTOR
+        : 0;
+    const computedEconomyPoints = Math.max(
+      0,
+      Math.min(
+        MOTM_CONFIG.BOWLING.ECONOMY_MAX_POINTS,
+        MOTM_CONFIG.BOWLING.ECONOMY_PAR_BASE + erDiff * MOTM_CONFIG.BOWLING.ECONOMY_DIFF_FACTOR + tailBonus
+      )
+    );
+    let economyPoints: number;
     if (ballsBowled >= MOTM_CONFIG.BOWLING.MIN_BALLS_FOR_ECONOMY) {
-      economyPoints = Math.max(0, Math.min(MOTM_CONFIG.BOWLING.ECONOMY_MAX_POINTS, MOTM_CONFIG.BOWLING.ECONOMY_PAR_BASE + erDiff * MOTM_CONFIG.BOWLING.ECONOMY_DIFF_FACTOR));
+      economyPoints = computedEconomyPoints;
+    } else {
+      economyPoints =
+        MOTM_CONFIG.BOWLING.ECONOMY_PAR_BASE +
+        (computedEconomyPoints - MOTM_CONFIG.BOWLING.ECONOMY_PAR_BASE) *
+          (ballsBowled / MOTM_CONFIG.BOWLING.MIN_BALLS_FOR_ECONOMY);
     }
 
     // Workload Quota Scaling: ensure a bowler who bowled only 1-2 balls isn't unfairly overrated
@@ -1580,10 +1766,16 @@ export class ManOfTheMatchEngine {
       }
     }
 
+    // MoM fix round 2 (audit 2, F2): the quality bonus stacked per
+    // wicket without limit (phase + top-order per dismissal) and was
+    // a quiet second saturation path — a 3-wicket spell could
+    // collect 14-24 here alone. Capped as a component.
+    qualityBonus = Math.min(MOTM_CONFIG.BOWLING.QUALITY_BONUS_MAX, qualityBonus);
+
     // Low-scoring pitch multiplier: taking wickets on a low total is premium
     let lowScoringBonus = 0;
     if (benchmarks.isLowScoringMatch && wickets >= 2) {
-      lowScoringBonus = 12;
+      lowScoringBonus = MOTM_CONFIG.BOWLING.LOW_SCORING_BONUS;
       rawEvidence.push('Dominant bowling spell on a challenging low-scoring pitch');
     }
 
@@ -1751,7 +1943,16 @@ export class ManOfTheMatchEngine {
     // genuine performers keep the same pressure scores as before.
     const participated =
       (batter != null &&
-        ((batter.balls || 0) >= MOTM_CONFIG.BATTING.MIN_BALLS_FOR_SR || (batter.runs || 0) > 0)) ||
+        // MoM fix round 2 (audit 2, F9): a SCORELESS batting
+        // appearance counts as participation only once it is a
+        // real sample (6+ balls — a genuine blocker / watchful
+        // start). The D3 gate fired at 3 balls, so a 3-ball duck
+        // still collected the 50-point pressure base (~+5 final)
+        // on top of the efficiency residual F9 removes in the
+        // batting impact itself — the audit's "0 off 3 ≈ 0 off 2,
+        // result base only" acceptance needs both leaks closed.
+        // Any scoring batter still participates from ball 1.
+        ((batter.balls || 0) >= 6 || (batter.runs || 0) > 0)) ||
       (bowler != null &&
         ((bowler.ballsBowled || 0) >= MOTM_CONFIG.BOWLING.MIN_BALLS_FOR_ECONOMY ||
           (bowler.wickets || 0) > 0)) ||
@@ -1801,6 +2002,30 @@ export class ManOfTheMatchEngine {
     return { score: Number(score.toFixed(1)) };
   }
 
+  /**
+   * MoM fix round 2 (audit 2, F6): the super-over winner, from
+   * whichever channel carries it — an explicit superOver.winner,
+   * the scorecard's structured superOverResult, or the result text
+   * itself ("Match Tied (Alpha won the Super Over)", "Alpha won
+   * the Super Over", "Alpha won via Super Over"). Returns undefined
+   * when no channel names one (a plain tie stays a tie).
+   */
+  private static deriveSuperOverWinner(options?: MotmOptions): string | undefined {
+    if (!options) return undefined;
+    if (options.superOver?.winner) return options.superOver.winner;
+    const fromCard = options.match?.superOverResult?.winner;
+    if (fromCard) return fromCard;
+    const texts = [options.result, options.match?.result, options.match?.superOverResult?.resultText];
+    for (const text of texts) {
+      if (!text) continue;
+      const parenthesised = text.match(/\(([^()]+?)\s+won\s+(?:the|via)\s+super\s+over\)/i);
+      if (parenthesised) return parenthesised[1].trim();
+      const plain = text.match(/^(.+?)\s+won\s+(?:the|via)\s+super\s+over/i);
+      if (plain) return plain[1].trim();
+    }
+    return undefined;
+  }
+
   // ==========================================
   // 5. RESULT IMPACT (0 - 100)
   // ==========================================
@@ -1823,7 +2048,7 @@ export class ManOfTheMatchEngine {
     // over — received the flat TIE_NEUTRAL and the SO hero finished
     // behind players from the team that lost it. When a super-over
     // winner is known it is the match winner for result purposes.
-    const superOverWinner = options?.superOver?.winner;
+    const superOverWinner = this.deriveSuperOverWinner(options);
     const effectiveWinner = superOverWinner || winner;
 
     const isTie =
@@ -1883,6 +2108,9 @@ export class ManOfTheMatchEngine {
   private static redistributeWeights(params: {
     hasBatting: boolean;
     hasBowling: boolean;
+    hasMeaningfulBatting: boolean;
+    hasMeaningfulBowling: boolean;
+    hasFieldingEvents: boolean;
     hasFieldingDataAcrossMatch: boolean;
     role: PlayerRole;
     battingImpact: number;
@@ -1904,18 +2132,73 @@ export class ManOfTheMatchEngine {
   private static redistributeWeightsRaw(params: {
     hasBatting: boolean;
     hasBowling: boolean;
+    hasMeaningfulBatting: boolean;
+    hasMeaningfulBowling: boolean;
+    hasFieldingEvents: boolean;
     hasFieldingDataAcrossMatch: boolean;
     role: PlayerRole;
     battingImpact: number;
     bowlingImpact: number;
   }): MotmWeights {
-    const { hasBatting, hasBowling, hasFieldingDataAcrossMatch, role, battingImpact, bowlingImpact } = params;
+    const {
+      hasBatting,
+      hasBowling,
+      hasMeaningfulBatting,
+      hasMeaningfulBowling,
+      hasFieldingEvents,
+      hasFieldingDataAcrossMatch,
+      role,
+      battingImpact,
+      bowlingImpact,
+    } = params;
 
     const wFld = hasFieldingDataAcrossMatch ? MOTM_CONFIG.WEIGHTS.SPECIALIST_FIELDING : 0.00;
     const wPrs = MOTM_CONFIG.WEIGHTS.SPECIALIST_PRESSURE;
     const wRes = MOTM_CONFIG.WEIGHTS.SPECIALIST_RESULT;
 
-    if (!hasBowling && hasBatting) {
+    // MoM fix round 2 (audit 2, F1a): fielding-led candidates — no
+    // meaningful batting or bowling, but real fielding events. The
+    // old fall-through gave them the all-rounder branch (0.70 of
+    // weight parked on a zero batting score, fielding normalised to
+    // 0.109), capping a perfect fielding game at 22.7 final points.
+    // Dedicated split (see the WEIGHTS config note): fielding leads,
+    // the token disciplines share a small allowance (their impacts
+    // are token-level by construction here), pressure/result keep
+    // their standard shares.
+    if (!hasMeaningfulBatting && !hasMeaningfulBowling && hasFieldingEvents) {
+      return {
+        batting: MOTM_CONFIG.WEIGHTS.FIELDING_LED_DISCIPLINE,
+        bowling: MOTM_CONFIG.WEIGHTS.FIELDING_LED_DISCIPLINE,
+        fielding: MOTM_CONFIG.WEIGHTS.FIELDING_LED_FIELDING,
+        pressure: wPrs,
+        result: wRes,
+      };
+    }
+
+    // MoM fix round 2 (audit 2, F1b): the Wicketkeeper branch was
+    // dead code — dispatch used the raw has-batted flag, so a keeper
+    // who batted was captured by the specialist-batsman branch
+    // before this one could run, and a keeper who did not bat fell
+    // into the all-rounder branch. Dispatching on the role label
+    // (which requires stumpings > 0 and no bowling) makes the 0.15
+    // fielding weight reachable: adding a stumping now actually
+    // changes the keeper's weights.
+    if (role === 'Wicketkeeper') {
+      return {
+        batting: MOTM_CONFIG.WEIGHTS.KEEPER_PRIMARY,
+        bowling: 0.00,
+        fielding: MOTM_CONFIG.WEIGHTS.KEEPER_FIELDING,
+        pressure: wPrs,
+        result: wRes,
+      };
+    }
+
+    // MoM fix round 2 (audit 2, F3): specialist branches key on
+    // MEANINGFUL participation, not on any participation. A batter
+    // with a token 5-ball spell is a specialist batsman for weight
+    // purposes (the spell's impact is excluded, not diluted into);
+    // a bowler with a 5-off-4 cameo is a specialist bowler.
+    if (hasMeaningfulBatting && !hasMeaningfulBowling) {
       // Specialist Batsman
       return {
         batting: MOTM_CONFIG.WEIGHTS.SPECIALIST_PRIMARY,
@@ -1926,7 +2209,7 @@ export class ManOfTheMatchEngine {
       };
     }
 
-    if (!hasBatting && hasBowling) {
+    if (hasMeaningfulBowling && !hasMeaningfulBatting) {
       // Specialist Bowler
       return {
         batting: 0.00,
@@ -1937,58 +2220,74 @@ export class ManOfTheMatchEngine {
       };
     }
 
-    if (role === 'Wicketkeeper') {
+    if (hasMeaningfulBatting && hasMeaningfulBowling) {
+      // Genuine all-rounder — MoM fix round 2 (audit 2, F4): the
+      // split is a CONTINUOUS function of the secondary discipline's
+      // EFFECTIVE share of the two impacts. The old "balanced
+      // all-rounder" band (dominant >= 30 && secondary >= 25) was a
+      // cliff: crossing it collapsed the primary weight (0.61 ->
+      // 0.46 normalised), so taking a first wicket could lower the
+      // final score. Here both weights move smoothly, and at share
+      // 0 the split reduces to the old primary-heavy 0.70 / 0.08,
+      // so a worthless-but-real second discipline behaves exactly
+      // as before. The share is scaled by the secondary's absolute
+      // substance (× min(1, secondary / 70)): a weak-but-nonzero
+      // secondary (impact 25 — one wicket in two overs) is a 32%
+      // raw share of a 54-point primary, yet it must barely move
+      // the weights, or the first wicket's own points are eaten by
+      // re-weighting the primary away (the residual non-monotonic
+      // dip a pure-share split left behind). A genuinely balanced
+      // performance (both impacts >= 70) uses the full share and
+      // approaches the old balanced band (0.55 / 0.43 at 0.5).
+      const isBattingDominant = battingImpact >= bowlingImpact;
+      const dominantScore = isBattingDominant ? battingImpact : bowlingImpact;
+      const secondaryScore = isBattingDominant ? bowlingImpact : battingImpact;
+      const rawShare = secondaryScore / (dominantScore + secondaryScore || 1);
+      const secondaryShare = rawShare * Math.min(1, secondaryScore / 70);
+
+      const dominantWeight =
+        MOTM_CONFIG.WEIGHTS.ALL_ROUNDER_PRIMARY_BASE -
+        MOTM_CONFIG.WEIGHTS.AR_DOMINANT_SHARE_SLOPE * secondaryShare;
+      // The secondary FLOOR is substance-ramped too: at secondary
+      // impact 0 the branch must reduce to the specialist split
+      // (secondary weight 0), or merely BOWLING a scoreless
+      // 6-ball spell — which flips the branch — would dilute the
+      // primary through normalisation alone (final 58.4 -> 53.5
+      // for adding a zero-impact spell in the audit sweep).
+      const secondaryWeight =
+        (MOTM_CONFIG.WEIGHTS.AR_SECONDARY_FLOOR +
+          MOTM_CONFIG.WEIGHTS.AR_SECONDARY_SHARE_SLOPE * secondaryShare) *
+        Math.min(1, secondaryScore / 10);
+
       return {
-        batting: 0.65,
-        bowling: 0.00,
-        fielding: 0.15,
+        batting: Number((isBattingDominant ? dominantWeight : secondaryWeight).toFixed(3)),
+        bowling: Number((isBattingDominant ? secondaryWeight : dominantWeight).toFixed(3)),
+        fielding: Number(wFld.toFixed(3)),
+        pressure: Number(wPrs.toFixed(3)),
+        result: Number(wRes.toFixed(3)),
+      };
+    }
+
+    // Fallback: neither discipline is meaningful and there are no
+    // fielding events (passengers, DNB records, token-only cameos).
+    // Keep the legacy specialist split for whichever discipline the
+    // player actually appeared in, so a winning-team passenger's
+    // score stays the result base alone (~8.0).
+    if (hasBowling && !hasBatting) {
+      return {
+        batting: 0.00,
+        bowling: MOTM_CONFIG.WEIGHTS.SPECIALIST_PRIMARY,
+        fielding: wFld,
         pressure: wPrs,
         result: wRes,
       };
     }
-
-    // Both Batting and Bowling present
-    const isBattingDominant = battingImpact >= bowlingImpact;
-    const dominantScore = isBattingDominant ? battingImpact : bowlingImpact;
-    const secondaryScore = isBattingDominant ? bowlingImpact : battingImpact;
-
-    // Check if player is a genuine dual-threat all-rounder (both disciplines substantial)
-    const isBalancedAllRounder = dominantScore >= 30 && secondaryScore >= 25;
-
-    let wBat = 0.0;
-    let wBowl = 0.0;
-
-    if (isBalancedAllRounder) {
-      // Dual-threat: both disciplines carry substantial weight
-      const primaryRatio = dominantScore / (dominantScore + secondaryScore || 1);
-      const secondaryRatio = 1 - primaryRatio;
-
-      const dominantWeight = 0.50 + primaryRatio * 0.15;
-      const secondaryWeight = 0.35 + secondaryRatio * 0.10;
-
-      if (isBattingDominant) {
-        wBat = dominantWeight;
-        wBowl = secondaryWeight;
-      } else {
-        wBowl = dominantWeight;
-        wBat = secondaryWeight;
-      }
-    } else if (isBattingDominant) {
-      // Primary Batter who also bowled
-      wBat = MOTM_CONFIG.WEIGHTS.ALL_ROUNDER_PRIMARY_BASE;
-      wBowl = secondaryScore > 0 ? Math.max(MOTM_CONFIG.WEIGHTS.ALL_ROUNDER_SECONDARY_MIN, Math.min(MOTM_CONFIG.WEIGHTS.ALL_ROUNDER_SECONDARY_MAX, 0.12 + (secondaryScore / 100) * 0.13)) : 0.08;
-    } else {
-      // Primary Bowler who also batted
-      wBowl = MOTM_CONFIG.WEIGHTS.ALL_ROUNDER_PRIMARY_BASE;
-      wBat = secondaryScore > 0 ? Math.max(MOTM_CONFIG.WEIGHTS.ALL_ROUNDER_SECONDARY_MIN, Math.min(MOTM_CONFIG.WEIGHTS.ALL_ROUNDER_SECONDARY_MAX, 0.12 + (secondaryScore / 100) * 0.13)) : 0.08;
-    }
-
     return {
-      batting: Number(wBat.toFixed(3)),
-      bowling: Number(wBowl.toFixed(3)),
-      fielding: Number(wFld.toFixed(3)),
-      pressure: Number(wPrs.toFixed(3)),
-      result: Number(wRes.toFixed(3)),
+      batting: MOTM_CONFIG.WEIGHTS.SPECIALIST_PRIMARY,
+      bowling: 0.00,
+      fielding: wFld,
+      pressure: wPrs,
+      result: wRes,
     };
   }
 
@@ -2087,24 +2386,41 @@ export class ManOfTheMatchEngine {
     const baseDiff = b.baseScore - a.baseScore;
     if (Math.abs(baseDiff) >= 0.05) return baseDiff;
 
-    // Tier 2: Pressure Impact
+    // MoM fix round 2 (audit 2, F12b): the cricketing tiers now
+    // decide BEFORE any alphabetical fallback — previously result
+    // impact sat below pressure/phase/role tiers, so an exact tie
+    // was effectively settled by name. Order: higher result impact
+    // (the performance that decided the match), then higher
+    // primary-discipline impact, then the legacy clutch tiers, and
+    // only then the name — kept purely as the final determinism
+    // guarantee (identical-stat fixtures tie through every
+    // cricketing tier and still resolve stably, input-order
+    // independent because the sort keys never depend on position).
+    // Tier 2: Result Impact
+    const resDiff = b.breakdown.resultImpact - a.breakdown.resultImpact;
+    if (Math.abs(resDiff) >= 0.1) return resDiff;
+
+    // Tier 3: Primary-Discipline Impact (the candidate's stronger
+    // of batting / bowling contribution)
+    const primaryA = Math.max(a.breakdown.battingImpact, a.breakdown.bowlingImpact);
+    const primaryB = Math.max(b.breakdown.battingImpact, b.breakdown.bowlingImpact);
+    const primaryDiff = primaryB - primaryA;
+    if (Math.abs(primaryDiff) >= 0.1) return primaryDiff;
+
+    // Tier 4: Pressure Impact
     const prsDiff = b.breakdown.pressureImpact - a.breakdown.pressureImpact;
     if (Math.abs(prsDiff) >= 0.1) return prsDiff;
 
-    // Tier 3: Decisive-Phase Contribution (Death phase performance)
+    // Tier 5: Decisive-Phase Contribution (Death phase performance)
     if (b.details.deathOversImpact !== a.details.deathOversImpact) {
       return b.details.deathOversImpact ? 1 : -1;
     }
 
-    // Tier 4: Multi-Discipline Contribution (All-rounder over single discipline)
+    // Tier 6: Multi-Discipline Contribution (All-rounder over single discipline)
     if (a.role === 'All-rounder' && b.role !== 'All-rounder') return -1;
     if (b.role === 'All-rounder' && a.role !== 'All-rounder') return 1;
 
-    // Tier 5: Result Impact
-    const resDiff = b.breakdown.resultImpact - a.breakdown.resultImpact;
-    if (Math.abs(resDiff) >= 0.1) return resDiff;
-
-    // Tier 6: Overall normalized efficiency
+    // Tier 7: Overall normalized efficiency
     const effA = a.details.strikeRateDiff + a.details.economyDiff;
     const effB = b.details.strikeRateDiff + b.details.economyDiff;
     const effDiff = effB - effA;
@@ -2280,18 +2596,33 @@ export class ManOfTheMatchEngine {
       const processedDismissedBatters = new Set<string>();
       const dedupeKeyFor = (stableId: string | undefined, nameKey: string): string =>
         stableId ? `id:${stableId}` : nameKey;
-      // A fall-of-wicket's stable id resolves through the innings
-      // Player records: FallOfWicket.playerId is POSITIONAL, so match
-      // the record by positional id first, else by cleaned name.
+      // MoM fix round 2 (audit 2, F10): a fall-of-wicket's victim
+      // identity must be derived CONSISTENTLY across sources, never
+      // through the positional FallOfWicket.playerId. The old
+      // resolution matched the record by positional id FIRST: when
+      // stored ids were inconsistent (imports/legacy data — exactly
+      // the datasets whose FoW ids are foreign), the row resolved
+      // to a DIFFERENT player's stable id, missed the dedupe set,
+      // and the same dismissal was credited twice (one catch became
+      // two). Resolution is now by the FoW batter's cleaned NAME,
+      // occurrence-aware: the n-th FoW row for a name maps to the
+      // n-th player record with that name, so two same-named
+      // dismissed batters still resolve to their own records.
+      const recordsByName = new Map<string, Player[]>();
+      for (const p of inn.players || []) {
+        const key = cleanPlayerName(p.name).toLowerCase();
+        const list = recordsByName.get(key) || [];
+        list.push(p);
+        recordsByName.set(key, list);
+      }
+      const fowOccurrences = new Map<string, number>();
       const stableIdForFow = (f: { playerId?: string; player?: string }): string | undefined => {
-        const players = inn.players || [];
-        const record =
-          (f.playerId ? players.find((p) => p.id === f.playerId) : undefined) ??
-          players.find(
-            (p) =>
-              cleanPlayerName(p.name).toLowerCase() ===
-              cleanPlayerName(f.player ?? '').toLowerCase(),
-          );
+        const nameKey = cleanPlayerName(f.player ?? '').toLowerCase();
+        if (!nameKey) return undefined;
+        const occurrence = fowOccurrences.get(nameKey) || 0;
+        fowOccurrences.set(nameKey, occurrence + 1);
+        const records = recordsByName.get(nameKey) || [];
+        const record = records[occurrence] ?? (occurrence === 0 ? undefined : records[records.length - 1]);
         return record?.playerId;
       };
 
@@ -2321,6 +2652,34 @@ export class ManOfTheMatchEngine {
         }
       };
 
+      // MoM fix round 2 (audit 2, F10): pair each dismissed record
+      // with its fall-of-wicket row by (batter name, occurrence) —
+      // the n-th dismissed record of a name pairs with the n-th FoW
+      // row of that name. The previous pairing preferred the
+      // POSITIONAL id match, which is a trap in exactly the
+      // inconsistent-id datasets F10 is about: a neighbouring
+      // batter whose slot id had been stamped onto the wrong FoW
+      // row borrowed THAT row's fielder, and the catch was credited
+      // for his dismissal too (one catch became two). Occurrence
+      // pairing also disambiguates two same-named dismissed batters
+      // more reliably than either key alone. The positional match
+      // survives only as a rename fallback: when the FoW row's
+      // batter name matches NO dismissed record, the row cannot
+      // belong to anyone else.
+      const fowRowsByName = new Map<string, FallOfWicket[]>();
+      for (const f of inn.fallOfWickets || []) {
+        const key = cleanPlayerName(f.player).toLowerCase();
+        const list = fowRowsByName.get(key) || [];
+        list.push(f);
+        fowRowsByName.set(key, list);
+      }
+      const dismissedNameKeys = new Set(
+        (inn.players || [])
+          .filter((p) => p.isDismissed)
+          .map((p) => cleanPlayerName(p.name).toLowerCase())
+      );
+      const recordOccurrences = new Map<string, number>();
+
       // 1. Process individual player dismissal records in batting lineup
       for (const p of inn.players || []) {
         if (!p.isDismissed) continue;
@@ -2331,16 +2690,23 @@ export class ManOfTheMatchEngine {
             ? bName.toLowerCase()
             : p.id;
 
-        // Find corresponding fallOfWicket if present to resolve missing fielder names.
-        // Prefer the positional-id match (FallOfWicket.playerId is the
-        // batter's Player.id), else the name — with two same-named
-        // dismissed batters the name alone can pick the wrong wicket.
-        const matchingFow =
-          (inn.fallOfWickets || []).find((f) => !!p.id && !!f.playerId && f.playerId === p.id) ??
-          (inn.fallOfWickets || []).find((f) => {
-            if (bName && cleanPlayerName(f.player).toLowerCase() === bName.toLowerCase()) return true;
-            return false;
-          });
+        const nameKey = bName.toLowerCase();
+        const occurrence = recordOccurrences.get(nameKey) || 0;
+        recordOccurrences.set(nameKey, occurrence + 1);
+        const nameRows = fowRowsByName.get(nameKey) || [];
+        let matchingFow =
+          nameRows[occurrence] ?? (occurrence === 0 ? undefined : nameRows[nameRows.length - 1]);
+        if (!matchingFow && p.id) {
+          const byId = (inn.fallOfWickets || []).find(
+            (f) => !!f.playerId && f.playerId === p.id
+          );
+          if (
+            byId &&
+            !dismissedNameKeys.has(cleanPlayerName(byId.player).toLowerCase())
+          ) {
+            matchingFow = byId;
+          }
+        }
 
         // MoM fix 2026-12-07 (audit D5): third fallback — a fielder
         // named ONLY in the dismissal text ("run out (Duo One)",
@@ -2370,7 +2736,14 @@ export class ManOfTheMatchEngine {
             ? bName.toLowerCase()
             : `wicket_${fow.wicket}`;
 
-        if (processedDismissedBatters.has(fowKey)) {
+        // MoM fix round 2 (audit 2, F10): in the id-less universe
+        // source 1 keyed the dismissal by NAME, so an FoW row whose
+        // victim resolves to no stable id must also consult the
+        // name key before crediting again.
+        if (
+          processedDismissedBatters.has(fowKey) ||
+          (!fowStableId && bName && processedDismissedBatters.has(bName.toLowerCase()))
+        ) {
           // Already recorded from player dismissal record
           continue;
         }

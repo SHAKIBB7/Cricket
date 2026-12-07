@@ -619,6 +619,15 @@ describe('Man of the Match Selection Consistency & Audit Verification', () => {
 
     // Every run produced the exact same player
     expect(new Set(selectedPlayers).size).toBe(1);
-    expect(selectedPlayers[0]).toBe('Lockie Ferguson');
+    // MoM fix round 2 (audit 2, F2): the winner of this fixture
+    // changed from Lockie Ferguson to Faf du Plessis. Ferguson's
+    // 3 wickets in an 8-over game saturated the OLD bowling curve
+    // (raw 100) and beat any batting performance by construction;
+    // the recalibrated curve prices the spell at ~89 raw, so the
+    // not-out chase finisher (34* off 20, winning chase) now edges
+    // him — the matched-excellence equivalence F2 targets. The
+    // property THIS case exists to pin — determinism across
+    // repeated PDF generation — is unchanged (set size 1 above).
+    expect(selectedPlayers[0]).toBe('Faf du Plessis');
   });
 });

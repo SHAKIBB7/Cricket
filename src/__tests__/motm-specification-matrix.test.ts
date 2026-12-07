@@ -690,6 +690,9 @@ describe('Man of the Match Comprehensive Specification & Edge Cases', () => {
       // TAIMUR's MOTM (90.2, asserted above) is unchanged because his
       // own wicketless spell (0/15, economy 7.5 — 36% below par) is
       // genuinely tight and keeps full non-wicket credit.
+      // MoM fix round 2 (audit 2, F4): scores moved under the
+      // continuous AR weights — TAIMUR 90.2 -> 91.6, ALAMIN 85.2 ->
+      // 88.3 — but every ordering asserted here is unchanged.
       expect(alaminCand!.finalScore).toBeGreaterThan(mamunCand!.finalScore);
 
       // 3. UI and PDF Consistency: Verify PDF and HTML generation reflect the exact authoritative MOTM
