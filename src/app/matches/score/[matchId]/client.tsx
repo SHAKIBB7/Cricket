@@ -2520,7 +2520,9 @@ export default function LiveScoringPage() {
         </div>
 
         {/* 5b. WAGON WHEEL ZONE PROMPT (optional annotation for the
-            ball just scored — in-flow, never blocks the keypad) */}
+            ball just scored — a popup OVER the scoreboard since
+            TAIMUR's 2026-12-07 order; the ball is already scored,
+            so it never blocks scoring) */}
         {zonePrompt && (
           <ShotZonePicker
             key={`zone-${zonePrompt.inningsNumber}-${zonePrompt.ballIndex}`}

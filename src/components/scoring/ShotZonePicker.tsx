@@ -15,6 +15,13 @@
  * toggle. The RECORDED value is always the semantic zone (0–7,
  * see domain/cricket/wagonWheel.ts) — mirroring changes only what
  * is drawn, never what a tap means.
+ *
+ * Presentation (TAIMUR, 2026-12-07): a POPUP over the scoreboard —
+ * a centred card on a dimmed backdrop that pops in — NOT an
+ * in-flow card at the bottom of the scoring column (the original
+ * layout, which pushed it below the keypad). Tapping the backdrop
+ * is the Skip action. Being a fixed overlay, it also never
+ * disturbs the scoring screen's exact-fit layout.
  */
 
 import React from 'react';
@@ -53,8 +60,14 @@ function ShotZonePicker({
 
   return (
     <div
+      data-testid="shot-zone-backdrop"
+      className="shot-zone-backdrop fixed inset-0 z-[80] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+      onClick={onSkip}
+    >
+    <div
       data-testid="shot-zone-picker"
-      className="shrink-0 mt-2 rounded-2xl border border-[var(--border)] bg-[var(--card)] p-3 shadow-elev1"
+      className="shot-zone-pop w-full max-w-[380px] rounded-2xl border border-[var(--border)] bg-[var(--card)] p-3 shadow-elev2"
+      onClick={(e) => e.stopPropagation()}
     >
       <div className="min-w-0">
         <p className="text-sm font-black text-[var(--foreground)] leading-tight">
@@ -122,6 +135,7 @@ function ShotZonePicker({
       >
         {t('wagon_skip', 'Skip')}
       </button>
+    </div>
     </div>
   );
 }
