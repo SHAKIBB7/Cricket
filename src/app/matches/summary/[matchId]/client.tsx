@@ -553,7 +553,7 @@ export default function MatchSummaryPage() {
               card therefore renders only for non-completed matches
               (below). Same content as the v2.3.17 amber hero it
               replaces, restructured into the broadcast panel. */}
-          <div className="bg-gradient-to-b from-brand-925 via-brand-900 to-brand-950 border border-brand-800 rounded-2xl px-4 py-4 flex flex-col gap-3 shadow-elev1 w-full overflow-hidden">
+          <div className="bg-gradient-to-b from-brand-925 via-brand-900 to-brand-950 border border-brand-800 rounded-2xl px-4 py-3 flex flex-col gap-2 shadow-elev1 w-full overflow-hidden">
             {/* Celebration stack */}
             <div className="flex flex-col items-center justify-center gap-1">
               <div className="bg-gradient-to-tr from-amber-500 via-amber-400 to-yellow-300 shadow-lg shadow-amber-500/30 flex items-center justify-center rounded-full w-12 h-12 p-1">
@@ -578,58 +578,53 @@ export default function MatchSummaryPage() {
             </div>
 
             {/* Broadcast scorebug — the innings comparison, absorbed
-                into the hero (Design C). Column structure mirrors
-                the light comparison card kept for in-progress
-                matches: badge + team name, CHASE chip (or the
-                invisible spacer that holds the baseline), the
-                baseline-aligned score, then overs. */}
+                into the hero (Design C). Tightened 2026-12-07 at
+                TAIMUR's order (the first cut's gaps read too airy on
+                his phone): slimmer panel padding, no fixed name-row
+                height, the CHASE chip row renders ONLY for chase
+                matches (both columns share the match-level condition,
+                so the baselines stay aligned without a spacer row),
+                and the overs ride on the score line itself, the way a
+                real TV scorebug carries them. */}
             {(match.firstInnings || match.secondInnings) && (
-              <div className={`bg-white/10 border border-white/15 rounded-xl grid ${match.firstInnings && match.secondInnings ? 'grid-cols-2' : 'grid-cols-1'} px-3 py-3 items-stretch min-w-0`}>
+              <div className={`bg-white/10 border border-white/15 rounded-xl grid ${match.firstInnings && match.secondInnings ? 'grid-cols-2' : 'grid-cols-1'} px-2 py-2 items-stretch min-w-0`}>
                 {match.firstInnings && (
-                  <div className="flex flex-col items-center justify-center gap-1 h-full min-w-0 px-2">
-                    <div className="flex items-center justify-center font-semibold gap-2 text-caption min-h-[24px] min-w-0 max-w-full">
+                  <div className="flex flex-col items-center justify-center gap-1 h-full min-w-0 px-1">
+                    <div className="flex items-center justify-center font-semibold gap-2 text-caption min-w-0 max-w-full">
                       <TeamBadgeIcon type={match.firstInnings.team === match.teamA ? 'home' : 'away'} size="xs" />
                       <span className="truncate leading-none font-extrabold uppercase tracking-wider text-brand-200">{match.firstInnings.team}</span>
                     </div>
-                    {match.advancedSettings?.matchType === 'CHASE' ? (
+                    {match.advancedSettings?.matchType === 'CHASE' && (
                       <span className="inline-flex items-center justify-center bg-amber-400/15 text-amber-300 font-black uppercase tracking-wider py-0.5 rounded-full text-caption px-2 leading-none shrink-0 truncate max-w-full">
                         {t('target', 'Target')}: {match.targetScore}
-                      </span>
-                    ) : (
-                      <span className="inline-block py-0.5 text-caption invisible select-none leading-none" aria-hidden="true">
-                        Spacer
                       </span>
                     )}
                     <div className="font-black num-font inline-flex items-baseline justify-center leading-none">
                       <span className="text-2xl xs:text-3xl font-black leading-none text-white">{match.firstInnings.totalRuns}</span>
                       <span className="text-sm font-light text-brand-200 px-0.5 leading-none">/</span>
                       <span className="text-base font-bold text-brand-200 leading-none">{match.firstInnings.totalWickets}</span>
+                      <span className="text-caption font-semibold text-brand-200/75 leading-none pl-1.5">({match.firstInnings.oversString} ov)</span>
                     </div>
-                    <span className="text-caption leading-none text-brand-200/75 truncate max-w-full">({match.firstInnings.oversString} ov)</span>
                   </div>
                 )}
 
                 {match.secondInnings && (
-                  <div className={`flex flex-col items-center justify-center gap-1 h-full min-w-0 px-2 ${match.firstInnings ? 'border-l border-white/15' : ''}`}>
-                    <div className="flex items-center justify-center font-semibold gap-2 text-caption min-h-[24px] min-w-0 max-w-full">
+                  <div className={`flex flex-col items-center justify-center gap-1 h-full min-w-0 px-1 ${match.firstInnings ? 'border-l border-white/15' : ''}`}>
+                    <div className="flex items-center justify-center font-semibold gap-2 text-caption min-w-0 max-w-full">
                       <TeamBadgeIcon type={match.secondInnings.team === match.teamA ? 'home' : 'away'} size="xs" />
                       <span className="truncate leading-none font-extrabold uppercase tracking-wider text-brand-200">{match.secondInnings.team}</span>
                     </div>
-                    {match.advancedSettings?.matchType === 'CHASE' ? (
+                    {match.advancedSettings?.matchType === 'CHASE' && (
                       <span className="inline-flex items-center justify-center bg-brand-400/20 text-brand-200 font-black uppercase tracking-wider py-0.5 rounded-full text-caption px-2 leading-none shrink-0 truncate max-w-full">
                         {t('summary_chasing', 'Chasing')}
-                      </span>
-                    ) : (
-                      <span className="inline-block py-0.5 text-caption invisible select-none leading-none" aria-hidden="true">
-                        Spacer
                       </span>
                     )}
                     <div className="font-black num-font inline-flex items-baseline justify-center leading-none">
                       <span className="text-2xl xs:text-3xl font-black leading-none text-white">{match.secondInnings.totalRuns}</span>
                       <span className="text-sm font-light text-brand-200 px-0.5 leading-none">/</span>
                       <span className="text-base font-bold text-brand-200 leading-none">{match.secondInnings.totalWickets}</span>
+                      <span className="text-caption font-semibold text-brand-200/75 leading-none pl-1.5">({match.secondInnings.oversString} ov)</span>
                     </div>
-                    <span className="text-caption leading-none text-brand-200/75 truncate max-w-full">({match.secondInnings.oversString} ov)</span>
                   </div>
                 )}
               </div>
@@ -769,13 +764,27 @@ export default function MatchSummaryPage() {
                   {topScorer.team} · {t('summary_profile', 'Profile')} ↗
                 </span>
               </div>
-              <div className="shrink-0 text-right flex flex-col items-end gap-0.5">
+              {/* Stat pills (TAIMUR 2026-12-07): the balls and the
+                  4s/6s boundary count ride as broadcast-style chips
+                  under the score instead of one cramped caption line —
+                  balls neutral, fours emerald-tinted, sixes a deeper
+                  emerald fill, mirroring the 4/6 chip language of the
+                  live pages. */}
+              <div className="shrink-0 text-right flex flex-col items-end gap-1">
                 <div className="font-black num-font text-score leading-none text-emerald-600 dark:text-emerald-400">
                   {topScorer.player.runs}
                 </div>
-                <span className="block text-caption leading-tight text-[var(--muted-foreground)]">
-                  {topScorer.player.balls}b ({topScorer.player.fours}x4, {topScorer.player.sixes}x6)
-                </span>
+                <div className="flex items-center gap-1">
+                  <span className="inline-flex items-center rounded-full border border-[var(--border)] bg-slate-500/10 px-1.5 py-0.5 text-caption font-bold leading-none text-[var(--muted-foreground)]">
+                    {topScorer.player.balls}b
+                  </span>
+                  <span className="inline-flex items-center rounded-full border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 text-caption font-bold leading-none text-emerald-700 dark:text-emerald-400">
+                    {topScorer.player.fours}×4
+                  </span>
+                  <span className="inline-flex items-center rounded-full border border-emerald-500/40 bg-emerald-500/20 px-1.5 py-0.5 text-caption font-black leading-none text-emerald-800 dark:text-emerald-300">
+                    {topScorer.player.sixes}×6
+                  </span>
+                </div>
               </div>
             </div>
           )}
@@ -805,13 +814,23 @@ export default function MatchSummaryPage() {
                   {topBowler.team} · {t('summary_profile', 'Profile')} ↗
                 </span>
               </div>
-              <div className="shrink-0 text-right flex flex-col items-end gap-0.5">
+              {/* Matching stat pills for the bowler: overs plus the
+                  economy rate — the two numbers a broadcast graphic
+                  pairs with bowling figures. */}
+              <div className="shrink-0 text-right flex flex-col items-end gap-1">
                 <div className="font-black num-font text-score leading-none text-blue-600 dark:text-blue-400">
                   {topBowler.bowler.wickets}-{topBowler.bowler.runs}
                 </div>
-                <span className="block text-caption leading-tight text-[var(--muted-foreground)]">
-                  {Math.floor(topBowler.bowler.ballsBowled / 6)}.{topBowler.bowler.ballsBowled % 6} ov
-                </span>
+                <div className="flex items-center gap-1">
+                  <span className="inline-flex items-center rounded-full border border-[var(--border)] bg-slate-500/10 px-1.5 py-0.5 text-caption font-bold leading-none text-[var(--muted-foreground)]">
+                    {Math.floor(topBowler.bowler.ballsBowled / 6)}.{topBowler.bowler.ballsBowled % 6} ov
+                  </span>
+                  {topBowler.bowler.ballsBowled > 0 && (
+                    <span className="inline-flex items-center rounded-full border border-blue-500/25 bg-blue-500/10 px-1.5 py-0.5 text-caption font-bold leading-none text-blue-700 dark:text-blue-400">
+                      Econ {((topBowler.bowler.runs * 6) / topBowler.bowler.ballsBowled).toFixed(1)}
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
           )}
