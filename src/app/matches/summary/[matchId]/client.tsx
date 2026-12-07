@@ -766,11 +766,13 @@ export default function MatchSummaryPage() {
               </div>
               {/* Stat pills (TAIMUR 2026-12-07): the balls and the
                   4s/6s boundary count ride as broadcast-style chips
-                  under the score instead of one cramped caption line —
-                  balls neutral, fours emerald-tinted, sixes SOLID
-                  VIOLET (TAIMUR's follow-up the same day: two greens
-                  were too easy to confuse — a 4 and a 6 must read
-                  differently at a glance). */}
+                  under the score instead of one cramped caption line.
+                  Colour rule, clarified by TAIMUR the same day: the
+                  FIXED label (×4 / ×6) stays in the default muted
+                  colour — it is the COUNT value that is colourful,
+                  emerald for fours and violet for sixes, so how many
+                  of each he hit reads instantly and the two can never
+                  be confused. */}
               <div className="shrink-0 text-right flex flex-col items-end gap-1">
                 <div className="font-black num-font text-score leading-none text-emerald-600 dark:text-emerald-400">
                   {topScorer.player.runs}
@@ -779,11 +781,11 @@ export default function MatchSummaryPage() {
                   <span className="inline-flex items-center rounded-full border border-[var(--border)] bg-slate-500/10 px-1.5 py-0.5 text-caption font-bold leading-none text-[var(--muted-foreground)]">
                     {topScorer.player.balls}b
                   </span>
-                  <span className="inline-flex items-center rounded-full border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 text-caption font-bold leading-none text-emerald-700 dark:text-emerald-400">
-                    {topScorer.player.fours}×4
+                  <span className="inline-flex items-center rounded-full border border-[var(--border)] bg-slate-500/10 px-1.5 py-0.5 text-caption font-bold leading-none text-[var(--muted-foreground)]">
+                    <span className="font-black text-emerald-600 dark:text-emerald-400">{topScorer.player.fours}</span>×4
                   </span>
-                  <span className="inline-flex items-center rounded-full border border-violet-600 bg-violet-600 px-1.5 py-0.5 text-caption font-black leading-none text-white">
-                    {topScorer.player.sixes}×6
+                  <span className="inline-flex items-center rounded-full border border-[var(--border)] bg-slate-500/10 px-1.5 py-0.5 text-caption font-bold leading-none text-[var(--muted-foreground)]">
+                    <span className="font-black text-violet-600 dark:text-violet-400">{topScorer.player.sixes}</span>×6
                   </span>
                 </div>
               </div>
