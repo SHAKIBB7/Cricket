@@ -13,11 +13,30 @@ describe('View Full Score & Match Summary Vertical Alignment Verification', () =
 
   describe('1. MatchSummaryPage Vertical Alignment & Mobile Responsiveness', () => {
     it('uses a balanced, centered flex column with consistent line-heights for Winner Title in all outcomes', () => {
+      // Design C (2026-12-07, TAIMUR's pick from the mockup round):
+      // the celebration stack now sits on the fixed dark broadcast
+      // hero. The centered flex column and the winner's display
+      // scale are unchanged; the result line drops to h3 in
+      // brand-100, the defeated line is brand-200/75, and the
+      // eyebrow is tracked-out amber-300 — the pins follow.
       expect(summaryContent).toContain('flex flex-col items-center justify-center gap-1');
       expect(summaryContent).toContain('text-display leading-tight');
-      expect(summaryContent).toContain('text-h2 leading-snug');
-      expect(summaryContent).toContain('text-body-small leading-normal');
-      expect(summaryContent).toContain('text-caption text-[var(--muted-foreground)] leading-normal');
+      expect(summaryContent).toContain('text-h3 leading-snug text-brand-100');
+      expect(summaryContent).toContain('text-body-small text-brand-200/75 leading-normal');
+      expect(summaryContent).toContain('uppercase tracking-[0.24em] text-amber-300');
+    });
+
+    it('renders the completed-match scores as a broadcast scorebug inside the dark hero (Design C)', () => {
+      // Design C (2026-12-07): for completed matches the innings
+      // comparison moves INTO the hero as a TV-style scorebug —
+      // deep-green gradient panel, translucent white bug, large
+      // light type — and the light comparison card (pinned by the
+      // next test) renders only for non-completed matches.
+      expect(summaryContent).toContain('bg-gradient-to-b from-brand-925 via-brand-900 to-brand-950');
+      expect(summaryContent).toContain('bg-white/10 border border-white/15 rounded-xl grid');
+      expect(summaryContent).toContain('font-black leading-none text-white');
+      expect(summaryContent).toContain('border-l border-white/15');
+      expect(summaryContent).toContain('!isCompleted && (');
     });
 
     it('enforces side-by-side grid-cols-2 on mobile & desktop with matching column heights and baseline score alignment', () => {
@@ -40,21 +59,20 @@ describe('View Full Score & Match Summary Vertical Alignment Verification', () =
       expect(summaryContent).toContain('text-base font-bold text-[var(--muted-foreground)] leading-none');
     });
 
-    it('aligns Key Match Performers with row-by-row baseline pairing and equalized card heights', () => {
-      // Performer cards container uses items-stretch
-      expect(summaryContent).toContain('grid grid-cols-1 sm:grid-cols-2 gap-3 text-left items-stretch');
-      // Individual cards use h-full (equal heights via the stretch
-      // grid). They used flex-col justify-between until the
-      // 2026-12-07 summary redesign (TAIMUR: too much spacing) —
-      // justify-between stretched a void into the stacked mobile
-      // cards; rows now group at the top with gap-1 while h-full
-      // keeps the pair equal-height.
-      expect(summaryContent).toContain('flex flex-col gap-1 h-full');
+    it('aligns Key Match Performers as stacked rows inside one shared card (Design C)', () => {
+      // Design C (2026-12-07): the two equal-height side-by-side
+      // performer cards became stacked rows inside ONE card, as in
+      // the broadcast mockup. Alignment is now guaranteed by the
+      // shared card padding plus the hairline divider between the
+      // rows, so the old equal-height pins (items-stretch grid,
+      // h-full cards, baseline-paired lines) no longer apply; the
+      // pins below protect the row structure that replaced them.
+      expect(summaryContent).toContain('floating-card shadow-elev1 rounded-2xl px-4 text-left w-full');
+      expect(summaryContent).toContain('flex items-center gap-3 py-3 cursor-pointer group min-w-0');
+      expect(summaryContent).toContain('num-font text-score leading-none');
       // Header rows have aligned captions and icons
       expect(summaryContent).toContain('text-caption leading-none');
-      // Line 1: Name and Runs aligned via items-baseline
-      expect(summaryContent).toContain('flex items-baseline justify-between gap-2');
-      // Line 2: Team and Balls/Overs aligned via items-baseline
+      // Team line and the balls/overs sub-line keep the caption pairing
       expect(summaryContent).toContain('text-caption leading-tight text-[var(--muted-foreground)]');
     });
 
@@ -63,7 +81,13 @@ describe('View Full Score & Match Summary Vertical Alignment Verification', () =
       expect(summaryContent).toContain('relative z-10 shrink-0 text-right flex flex-col justify-center space-y-0.5');
       expect(summaryContent).toContain('text-caption leading-none block');
       expect(summaryContent).toContain('text-card-title leading-snug');
-      expect(summaryContent).toContain('text-h2 leading-tight text-amber-500');
+      // Design C (2026-12-07): the panel is a fixed light-gold
+      // broadcast graphic in both themes — gold gradient pinned,
+      // the points value sits one step larger in amber-600, and
+      // the breakdown is one tight 5-across tile row.
+      expect(summaryContent).toContain('from-amber-50 via-amber-100 to-amber-200');
+      expect(summaryContent).toContain('text-2xl leading-tight text-amber-600');
+      expect(summaryContent).toContain('grid grid-cols-5 gap-2');
     });
 
     it('aligns action and navigation buttons with inline-flex items-center and leading-none', () => {

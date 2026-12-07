@@ -545,35 +545,95 @@ export default function MatchSummaryPage() {
 
       {isCompleted ? (
         <>
-          {/* Celebration hero — trophy + result in ONE compact card
-              (redesign, TAIMUR 2026-12-07: the bare stack floated in
-              loose space; same content, tightened into a hero card). */}
-          <div className="bg-gradient-to-b from-amber-500/15 via-amber-500/5 to-transparent border border-amber-500/30 rounded-2xl px-4 py-4 flex flex-col items-center gap-2 shadow-elev1 w-full">
-          <div className="relative inline-flex items-center justify-center">
-            <div className="bg-gradient-to-tr from-amber-500 via-amber-400 to-yellow-300 shadow-lg shadow-amber-500/30 flex items-center justify-center rounded-full w-16 h-16 p-1">
-              <Trophy className="text-slate-950 w-8 h-8" />
+          {/* Design C — Broadcast Dark hero (TAIMUR's pick from the
+              2026-12-07 mockup round): a fixed deep-green broadcast
+              panel — dark by design in BOTH app themes, like the live
+              page header — carrying the celebration AND both innings
+              scores as a TV-style scorebug. The standalone comparison
+              card therefore renders only for non-completed matches
+              (below). Same content as the v2.3.17 amber hero it
+              replaces, restructured into the broadcast panel. */}
+          <div className="bg-gradient-to-b from-brand-925 via-brand-900 to-brand-950 border border-brand-800 rounded-2xl px-4 py-4 flex flex-col gap-3 shadow-elev1 w-full overflow-hidden">
+            {/* Celebration stack */}
+            <div className="flex flex-col items-center justify-center gap-1">
+              <div className="bg-gradient-to-tr from-amber-500 via-amber-400 to-yellow-300 shadow-lg shadow-amber-500/30 flex items-center justify-center rounded-full w-12 h-12 p-1">
+                <Trophy className="text-slate-950 w-6 h-6" />
+              </div>
+              <p className="text-body-small font-extrabold uppercase tracking-[0.24em] text-amber-300 leading-none pt-2">
+                {isTie ? t('summary_match_tied', 'Match Tied!') : t('summary_congratulations', 'Congratulations!')}
+              </p>
+              {!isTie && match.winner && (
+                <h2 className="font-black tracking-tight text-display leading-tight text-white">
+                  {match.winner}
+                </h2>
+              )}
+              <p className="text-h3 leading-snug text-brand-100">
+                {match.result || (isTie ? t('summary_tied', 'Match Tied') : t('summary_completed', 'Match Completed'))}
+              </p>
+              {!isTie && match.loser && (
+                <p className="text-body-small text-brand-200/75 leading-normal">
+                  {t('summary_defeated', 'Defeated')} {match.loser}
+                </p>
+              )}
             </div>
-          </div>
 
-          {/* Winner Title */}
-          <div className="flex flex-col items-center justify-center gap-1">
-            <h2 className="font-black tracking-tight text-display leading-tight">
-              {isTie ? t('summary_match_tied', 'Match Tied!') : t('summary_congratulations', 'Congratulations!')}
-            </h2>
-            {!isTie && match.winner && (
-              <p className="font-black dark:text-emerald-400 text-h2 leading-snug">
-                {match.winner}
-              </p>
+            {/* Broadcast scorebug — the innings comparison, absorbed
+                into the hero (Design C). Column structure mirrors
+                the light comparison card kept for in-progress
+                matches: badge + team name, CHASE chip (or the
+                invisible spacer that holds the baseline), the
+                baseline-aligned score, then overs. */}
+            {(match.firstInnings || match.secondInnings) && (
+              <div className={`bg-white/10 border border-white/15 rounded-xl grid ${match.firstInnings && match.secondInnings ? 'grid-cols-2' : 'grid-cols-1'} px-3 py-3 items-stretch min-w-0`}>
+                {match.firstInnings && (
+                  <div className="flex flex-col items-center justify-center gap-1 h-full min-w-0 px-2">
+                    <div className="flex items-center justify-center font-semibold gap-2 text-caption min-h-[24px] min-w-0 max-w-full">
+                      <TeamBadgeIcon type={match.firstInnings.team === match.teamA ? 'home' : 'away'} size="xs" />
+                      <span className="truncate leading-none font-extrabold uppercase tracking-wider text-brand-200">{match.firstInnings.team}</span>
+                    </div>
+                    {match.advancedSettings?.matchType === 'CHASE' ? (
+                      <span className="inline-flex items-center justify-center bg-amber-400/15 text-amber-300 font-black uppercase tracking-wider py-0.5 rounded-full text-caption px-2 leading-none shrink-0 truncate max-w-full">
+                        {t('target', 'Target')}: {match.targetScore}
+                      </span>
+                    ) : (
+                      <span className="inline-block py-0.5 text-caption invisible select-none leading-none" aria-hidden="true">
+                        Spacer
+                      </span>
+                    )}
+                    <div className="font-black num-font inline-flex items-baseline justify-center leading-none">
+                      <span className="text-2xl xs:text-3xl font-black leading-none text-white">{match.firstInnings.totalRuns}</span>
+                      <span className="text-sm font-light text-brand-200 px-0.5 leading-none">/</span>
+                      <span className="text-base font-bold text-brand-200 leading-none">{match.firstInnings.totalWickets}</span>
+                    </div>
+                    <span className="text-caption leading-none text-brand-200/75 truncate max-w-full">({match.firstInnings.oversString} ov)</span>
+                  </div>
+                )}
+
+                {match.secondInnings && (
+                  <div className={`flex flex-col items-center justify-center gap-1 h-full min-w-0 px-2 ${match.firstInnings ? 'border-l border-white/15' : ''}`}>
+                    <div className="flex items-center justify-center font-semibold gap-2 text-caption min-h-[24px] min-w-0 max-w-full">
+                      <TeamBadgeIcon type={match.secondInnings.team === match.teamA ? 'home' : 'away'} size="xs" />
+                      <span className="truncate leading-none font-extrabold uppercase tracking-wider text-brand-200">{match.secondInnings.team}</span>
+                    </div>
+                    {match.advancedSettings?.matchType === 'CHASE' ? (
+                      <span className="inline-flex items-center justify-center bg-brand-400/20 text-brand-200 font-black uppercase tracking-wider py-0.5 rounded-full text-caption px-2 leading-none shrink-0 truncate max-w-full">
+                        {t('summary_chasing', 'Chasing')}
+                      </span>
+                    ) : (
+                      <span className="inline-block py-0.5 text-caption invisible select-none leading-none" aria-hidden="true">
+                        Spacer
+                      </span>
+                    )}
+                    <div className="font-black num-font inline-flex items-baseline justify-center leading-none">
+                      <span className="text-2xl xs:text-3xl font-black leading-none text-white">{match.secondInnings.totalRuns}</span>
+                      <span className="text-sm font-light text-brand-200 px-0.5 leading-none">/</span>
+                      <span className="text-base font-bold text-brand-200 leading-none">{match.secondInnings.totalWickets}</span>
+                    </div>
+                    <span className="text-caption leading-none text-brand-200/75 truncate max-w-full">({match.secondInnings.oversString} ov)</span>
+                  </div>
+                )}
+              </div>
             )}
-            <p className="font-semibold text-body-small leading-normal">
-              {match.result || (isTie ? t('summary_tied', 'Match Tied') : t('summary_completed', 'Match Completed'))}
-            </p>
-            {!isTie && match.loser && (
-              <p className="text-caption text-[var(--muted-foreground)] leading-normal">
-                {t('summary_defeated', 'Defeated')} {match.loser}
-              </p>
-            )}
-          </div>
           </div>
         </>
       ) : (
@@ -620,7 +680,11 @@ export default function MatchSummaryPage() {
         </div>
       )}
 
-      {/* Innings Score Comparison Card (Side-by-Side Teams on Mobile & Desktop) */}
+      {/* Innings Score Comparison Card (Side-by-Side Teams on Mobile & Desktop) —
+          non-completed matches only: completed matches carry their
+          scores in the Design C hero scorebug above, so this card
+          must not duplicate them below the hero. */}
+      {!isCompleted && (
       <div className="floating-card shadow-elev1 grid p-3 sm:p-4 rounded-2xl grid-cols-2 gap-3 sm:gap-4 items-stretch min-w-0">
         {match.firstInnings && (
           <div className="flex flex-col items-center justify-center gap-1 h-full min-w-0 border-r border-[var(--border)] pr-2 sm:pr-4">
@@ -670,99 +734,96 @@ export default function MatchSummaryPage() {
           </div>
         )}
       </div>
+      )}
 
-      {/* ── KEY MATCH PERFORMERS ── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left items-stretch">
-        {topScorer && (
-          <div
-            onClick={() => setSelectedBatsman(topScorer.player)}
-            className="floating-card shadow-elev1 cursor-pointer hover:border-emerald-500/50 active:scale-[0.99] transition-all group p-3 rounded-xl flex flex-col gap-1 h-full"
-            title={t('summary_view_batsman', 'Click to view batsman profile')}
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
+      {/* ── KEY MATCH PERFORMERS ──
+          Design C: both performers live as rows inside ONE card
+          (the broadcast mockup), not two side-by-side cards — the
+          rows share the card's horizontal padding and a hairline
+          divider, so the pair is aligned by construction and the
+          stacked void of the old two-card layout is gone. */}
+      {(topScorer || topBowler) && (
+        <div className="floating-card shadow-elev1 rounded-2xl px-4 text-left w-full">
+          {topScorer && (
+            <div
+              onClick={() => setSelectedBatsman(topScorer.player)}
+              className={`flex items-center gap-3 py-3 cursor-pointer group min-w-0 active:scale-[0.99] transition-all ${topBowler ? 'border-b border-[var(--border)]' : ''}`}
+              title={t('summary_view_batsman', 'Click to view batsman profile')}
+            >
+              <div className="w-8 h-8 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
                 <img
                   src="/assets/illustrations/st_bat.png"
                   alt=""
                   aria-hidden="true"
                   className="object-contain w-5 h-5 shrink-0"
                 />
-                <span className="font-bold uppercase tracking-wider text-caption leading-none dark:text-emerald-400 text-emerald-600">
+              </div>
+              <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+                <span className="font-bold uppercase tracking-wider text-caption leading-none text-emerald-600 dark:text-emerald-400">
                   {t('summary_top_batter', 'Top Batter')}
                 </span>
-              </div>
-              <span className="opacity-70 group-hover:opacity-100 transition-opacity font-bold text-emerald-500 text-caption leading-none">
-                {t('summary_profile', 'Profile')} ↗
-              </span>
-            </div>
-            <div className="flex flex-col gap-1">
-              <div className="flex items-baseline justify-between gap-2">
-                <h4 className="font-extrabold group-hover:text-emerald-400 transition-colors truncate text-body leading-snug flex-1 min-w-0">
+                <h4 className="font-extrabold group-hover:text-emerald-500 transition-colors truncate text-body leading-snug">
                   {cleanPlayerName(topScorer.player.name)}
                 </h4>
-                <div className="font-black num-font text-h3 leading-none shrink-0 text-right text-emerald-600 dark:text-emerald-400">
+                <span className="block truncate text-caption leading-tight text-[var(--muted-foreground)]">
+                  {topScorer.team} · {t('summary_profile', 'Profile')} ↗
+                </span>
+              </div>
+              <div className="shrink-0 text-right flex flex-col items-end gap-0.5">
+                <div className="font-black num-font text-score leading-none text-emerald-600 dark:text-emerald-400">
                   {topScorer.player.runs}
                 </div>
-              </div>
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="block truncate text-caption leading-tight text-[var(--muted-foreground)] flex-1 min-w-0">
-                  {topScorer.team}
-                </span>
-                <span className="block text-caption leading-tight text-[var(--muted-foreground)] shrink-0 text-right">
+                <span className="block text-caption leading-tight text-[var(--muted-foreground)]">
                   {topScorer.player.balls}b ({topScorer.player.fours}x4, {topScorer.player.sixes}x6)
                 </span>
               </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {topBowler && (
-          <div
-            onClick={() => setSelectedBowler(topBowler.bowler)}
-            className="floating-card shadow-elev1 cursor-pointer hover:border-blue-500/50 active:scale-[0.99] transition-all group p-3 rounded-xl flex flex-col gap-1 h-full"
-            title={t('summary_view_bowler', 'Click to view bowler profile')}
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
+          {topBowler && (
+            <div
+              onClick={() => setSelectedBowler(topBowler.bowler)}
+              className="flex items-center gap-3 py-3 cursor-pointer group min-w-0 active:scale-[0.99] transition-all"
+              title={t('summary_view_bowler', 'Click to view bowler profile')}
+            >
+              <div className="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0">
                 <img
                   src="/assets/illustrations/opening_bowler.png"
                   alt=""
                   aria-hidden="true"
                   className="object-contain w-5 h-5 shrink-0"
                 />
-                <span className="font-bold uppercase tracking-wider text-caption leading-none dark:text-blue-400 text-blue-600">
+              </div>
+              <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+                <span className="font-bold uppercase tracking-wider text-caption leading-none text-blue-600 dark:text-blue-400">
                   {t('summary_top_bowler', 'Top Bowler')}
                 </span>
-              </div>
-              <span className="opacity-70 group-hover:opacity-100 transition-opacity font-bold text-blue-500 text-caption leading-none">
-                {t('summary_profile', 'Profile')} ↗
-              </span>
-            </div>
-            <div className="flex flex-col gap-1">
-              <div className="flex items-baseline justify-between gap-2">
-                <h4 className="font-extrabold group-hover:text-blue-400 transition-colors truncate text-body leading-snug flex-1 min-w-0">
+                <h4 className="font-extrabold group-hover:text-blue-500 transition-colors truncate text-body leading-snug">
                   {cleanPlayerName(topBowler.bowler.name)}
                 </h4>
-                <div className="font-black num-font text-h3 leading-none shrink-0 text-right text-blue-600 dark:text-blue-400">
+                <span className="block truncate text-caption leading-tight text-[var(--muted-foreground)]">
+                  {topBowler.team} · {t('summary_profile', 'Profile')} ↗
+                </span>
+              </div>
+              <div className="shrink-0 text-right flex flex-col items-end gap-0.5">
+                <div className="font-black num-font text-score leading-none text-blue-600 dark:text-blue-400">
                   {topBowler.bowler.wickets}-{topBowler.bowler.runs}
                 </div>
-              </div>
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="block truncate text-caption leading-tight text-[var(--muted-foreground)] flex-1 min-w-0">
-                  {topBowler.team}
-                </span>
-                <span className="block text-caption leading-tight text-[var(--muted-foreground)] shrink-0 text-right">
+                <span className="block text-caption leading-tight text-[var(--muted-foreground)]">
                   {Math.floor(topBowler.bowler.ballsBowled / 6)}.{topBowler.bowler.ballsBowled % 6} ov
                 </span>
               </div>
             </div>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+      )}
 
-      {/* Man of the Match Hero Card */}
+      {/* Man of the Match Hero Card — Design C: a fixed light-gold
+          broadcast panel in BOTH themes (the mockup's gold tint), so
+          its inner text uses fixed dark-on-gold colours rather than
+          theme tokens. */}
       {mom && (
-        <div className="bg-gradient-to-r from-amber-500/15 via-amber-500/5 to-transparent border border-amber-500/30 flex flex-col relative overflow-hidden p-3 sm:p-4 rounded-2xl text-left gap-3 shadow-floating">
+        <div className="bg-gradient-to-br from-amber-50 via-amber-100 to-amber-200 border border-amber-500/40 flex flex-col relative overflow-hidden p-3 sm:p-4 rounded-2xl text-left gap-3 shadow-floating">
           <div className="flex items-center justify-between gap-4 w-full">
             <div className="flex items-center relative z-10 min-w-0 gap-4 flex-1">
               <div className="bg-amber-500/20 border border-amber-500/40 flex items-center justify-center shadow-lg shadow-amber-500/10 shrink-0 rounded-2xl w-12 h-12 p-1">
@@ -775,19 +836,19 @@ export default function MatchSummaryPage() {
               </div>
               <div className="min-w-0 flex-1 space-y-0.5">
                 <div className="flex items-center gap-2">
-                  <span className="font-bold uppercase dark:text-amber-400 text-amber-600 tracking-wider text-caption leading-none block">
+                  <span className="font-bold uppercase text-amber-700 tracking-wider text-caption leading-none block">
                     {t('center_mom', 'Man of the Match')}
                   </span>
                   {mom.confidence !== undefined && (
-                    <span className="text-xs px-1.5 py-0.5 rounded-full font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 leading-none">
+                    <span className="text-xs px-1.5 py-0.5 rounded-full font-bold bg-amber-500/15 text-amber-700 border border-amber-500/30 leading-none">
                       {Math.round(mom.confidence * 100)}% {t('center_conf', 'Conf')}
                     </span>
                   )}
                 </div>
-                <h3 className="font-black truncate text-card-title leading-snug">
+                <h3 className="font-black truncate text-card-title leading-snug text-slate-950">
                   {mom.name} ({mom.role})
                 </h3>
-                <p className="truncate text-caption leading-none text-[var(--muted-foreground)]">
+                <p className="truncate text-caption leading-none text-slate-600">
                   {mom.balls > 0 ? `${mom.runs} (${mom.balls}b)` : ''}
                   {mom.balls > 0 && mom.ballsBowled > 0 ? ' • ' : ''}
                   {mom.ballsBowled > 0 ? `${mom.wickets}/${mom.bowlingRuns} (${(mom.ballsBowled / 6).toFixed(1)} ov)` : ''}
@@ -796,46 +857,47 @@ export default function MatchSummaryPage() {
               </div>
             </div>
             <div className="relative z-10 shrink-0 text-right flex flex-col justify-center space-y-0.5">
-              <span className="text-caption leading-none text-[var(--muted-foreground)] font-semibold block">
+              <span className="text-caption leading-none text-slate-500 font-semibold block">
                 {t('summary_points', 'Points')}
               </span>
-              <div className="font-black num-font text-h2 leading-tight text-amber-500">
+              <div className="font-black num-font text-2xl leading-tight text-amber-600">
                 {mom.finalScore !== undefined ? mom.finalScore : mom.totalPoints}
               </div>
             </div>
           </div>
 
-          {/* Impact Breakdown */}
+          {/* Impact Breakdown — Design C: one tight row of five
+              tiles at every width (the mockup), value over label. */}
           {mom.breakdown && (
-            <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-5 gap-2 pt-1 border-t border-amber-500/20 text-sm">
-              <div className="bg-amber-500/10 rounded-lg p-1.5 text-center">
-                <span className="block text-[var(--muted-foreground)] font-medium text-xs">{t('batting', 'Batting')}</span>
-                <span className="font-black text-amber-600 dark:text-amber-400">{mom.breakdown.battingImpact}</span>
+            <div className="grid grid-cols-5 gap-2 pt-1 border-t border-amber-500/20 text-sm">
+              <div className="bg-white/70 border border-amber-500/40 rounded-lg px-1 py-1.5 text-center">
+                <span className="block text-stat leading-tight text-amber-700">{mom.breakdown.battingImpact}</span>
+                <span className="block text-[8.5px] font-bold uppercase tracking-wider text-amber-800">{t('batting', 'Batting')}</span>
               </div>
-              <div className="bg-amber-500/10 rounded-lg p-1.5 text-center">
-                <span className="block text-[var(--muted-foreground)] font-medium text-xs">{t('bowling', 'Bowling')}</span>
-                <span className="font-black text-amber-600 dark:text-amber-400">{mom.breakdown.bowlingImpact}</span>
+              <div className="bg-white/70 border border-amber-500/40 rounded-lg px-1 py-1.5 text-center">
+                <span className="block text-stat leading-tight text-amber-700">{mom.breakdown.bowlingImpact}</span>
+                <span className="block text-[8.5px] font-bold uppercase tracking-wider text-amber-800">{t('bowling', 'Bowling')}</span>
               </div>
-              <div className="bg-amber-500/10 rounded-lg p-1.5 text-center">
-                <span className="block text-[var(--muted-foreground)] font-medium text-xs">{t('center_fielding', 'Fielding')}</span>
-                <span className="font-black text-amber-600 dark:text-amber-400">{mom.breakdown.fieldingImpact}</span>
+              <div className="bg-white/70 border border-amber-500/40 rounded-lg px-1 py-1.5 text-center">
+                <span className="block text-stat leading-tight text-amber-700">{mom.breakdown.fieldingImpact}</span>
+                <span className="block text-[8.5px] font-bold uppercase tracking-wider text-amber-800">{t('center_fielding', 'Fielding')}</span>
               </div>
-              <div className="bg-amber-500/10 rounded-lg p-1.5 text-center">
-                <span className="block text-[var(--muted-foreground)] font-medium text-xs">{t('center_pressure', 'Pressure')}</span>
-                <span className="font-black text-amber-600 dark:text-amber-400">{mom.breakdown.pressureImpact}</span>
+              <div className="bg-white/70 border border-amber-500/40 rounded-lg px-1 py-1.5 text-center">
+                <span className="block text-stat leading-tight text-amber-700">{mom.breakdown.pressureImpact}</span>
+                <span className="block text-[8.5px] font-bold uppercase tracking-wider text-amber-800">{t('center_pressure', 'Pressure')}</span>
               </div>
-              <div className="bg-amber-500/10 rounded-lg p-1.5 text-center">
-                <span className="block text-[var(--muted-foreground)] font-medium text-xs">{t('center_result', 'Result')}</span>
-                <span className="font-black text-amber-600 dark:text-amber-400">{mom.breakdown.resultImpact}</span>
+              <div className="bg-white/70 border border-amber-500/40 rounded-lg px-1 py-1.5 text-center">
+                <span className="block text-stat leading-tight text-amber-700">{mom.breakdown.resultImpact}</span>
+                <span className="block text-[8.5px] font-bold uppercase tracking-wider text-amber-800">{t('center_result', 'Result')}</span>
               </div>
             </div>
           )}
 
           {/* AI Reasoning Narrative */}
           {mom.reason && (
-            <div className="bg-amber-500/5 rounded-xl p-2.5 border border-amber-500/20 text-caption leading-relaxed text-[var(--foreground)]">
+            <div className="bg-white/60 rounded-xl px-3 py-2 border border-amber-500/30 text-caption leading-relaxed text-slate-800">
               <p className="line-clamp-3">
-                <span className="font-bold text-amber-600 dark:text-amber-400">{t('summary_ai_context', 'AI Context:')} </span>
+                <span className="font-bold text-amber-700">{t('summary_ai_context', 'AI Context:')} </span>
                 {mom.reason}
               </p>
             </div>
@@ -843,9 +905,9 @@ export default function MatchSummaryPage() {
 
           {/* Runner Up Mention */}
           {mom.runnerUp && (
-            <div className="text-sm text-[var(--muted-foreground)] flex items-center justify-between pt-0.5">
-              <span>{t('summary_runner_up', 'Runner-up:')} <b className="text-[var(--foreground)]">{mom.runnerUp.playerName}</b></span>
-              <span className="font-bold text-amber-500">{mom.runnerUp.finalScore} {t('center_pts', 'pts')}</span>
+            <div className="text-sm text-slate-600 flex items-center justify-between pt-0.5">
+              <span>{t('summary_runner_up', 'Runner-up:')} <b className="text-slate-950">{mom.runnerUp.playerName}</b></span>
+              <span className="font-bold text-amber-600">{mom.runnerUp.finalScore} {t('center_pts', 'pts')}</span>
             </div>
           )}
         </div>
@@ -892,8 +954,9 @@ export default function MatchSummaryPage() {
             </p>
           </div>
 
-          {/* Key Match Highlights Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-xs">
+          {/* Key Match Highlights Grid — Design C: two columns at
+              every width (the mockup), not stacked on phones. */}
+          <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
             <div className="bg-muted/50 border border-[var(--border)] rounded-xl p-3 flex flex-col gap-1">
               <span className="font-extrabold text-emerald-600 dark:text-emerald-400 text-sm uppercase tracking-wider flex items-center gap-2">
                 🏏 {narrativeLang === 'bn' ? 'ব্যাটিং চিত্র' : 'Batting Highlights'}
@@ -929,11 +992,13 @@ export default function MatchSummaryPage() {
       )}
 
 
-      {/* Navigation & Action Buttons */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 pt-1 items-center">
+      {/* Navigation & Action Buttons — Design C: the primary
+          scoreboard action spans the full width; the rest sit in a
+          two-column grid on phones (three on large screens). */}
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-2 pt-1 items-center">
         <Link
           href={`/matches/center/${match.id}`}
-          className="w-full bg-emerald-600 hover:bg-emerald-500 font-bold shadow-elev2 inline-flex items-center justify-center active:scale-[0.99] transition-all py-3 rounded-xl text-body-small min-h-btn gap-2 text-white"
+          className="col-span-2 lg:col-span-3 w-full bg-emerald-600 hover:bg-emerald-500 font-bold shadow-elev2 inline-flex items-center justify-center active:scale-[0.99] transition-all py-3 rounded-xl text-body-small min-h-btn gap-2 text-white"
         >
           <FileText className="w-4 h-4 shrink-0" />
           <span className="leading-none">{t('summary_view_scoreboard', 'View Full Scoreboard')}</span>
