@@ -144,6 +144,9 @@ describe('shot zone capture picker', () => {
     expect(container.textContent).toContain('Ball 0.5');
     expect(container.textContent).toContain('RHB');
     expect(container.textContent).toContain('Zones');
+    // TAIMUR's template wheel (2026-12-08): side markers present.
+    expect(container.textContent).toContain('OFF-SIDE');
+    expect(container.textContent).toContain('LEG-SIDE');
     expect(container.textContent).toContain('Third Man');
     expect(container.textContent).toContain('Fine Leg');
     // TAIMUR 2026-12-06: no Confirm step and no manual hand toggle.

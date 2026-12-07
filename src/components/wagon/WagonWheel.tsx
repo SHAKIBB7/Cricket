@@ -15,7 +15,6 @@ import {
   SHOT_ZONE_NAMES,
   shotZoneCenterAngle,
   shotZoneArc,
-  shotBoundaryPoint,
 } from '@/domain/cricket/wagonWheel';
 import { PITCH_COLORS, BRAND_HEX } from '@/lib/theme/palette-constants';
 
@@ -31,18 +30,15 @@ export function polarPoint(
   return { x: cx + r * Math.sin(rad), y: cy - r * Math.cos(rad) };
 }
 
-/** SVG path for one zone wedge, spanning [startAngle, endAngle]
- * (degrees, clockwise from the top). The wedge apex is the
- * STRIKER (cx, cy + originDy) — shot directions are measured from
- * the striker's end of the pitch, not its middle (TAIMUR,
- * 2026-12-08) — and its base is the boundary arc where those
- * directions meet the rope. Zone arcs come from shotZoneArc:
- * they follow the international field positions, so they are NOT
- * all 45°. */
-export function wedgePath(cx: number, cy: number, r: number, startAngle: number, endAngle: number, originDy: number): string {
-  const p0 = shotBoundaryPoint(cx, cy, r, startAngle, originDy);
-  const p1 = shotBoundaryPoint(cx, cy, r, endAngle, originDy);
-  return `M ${cx} ${cy + originDy} L ${p0.x.toFixed(2)} ${p0.y.toFixed(2)} A ${r} ${r} 0 0 1 ${p1.x.toFixed(2)} ${p1.y.toFixed(2)} Z`;
+/** SVG path for one zone wedge of a circle, spanning
+ * [startAngle, endAngle] (degrees, clockwise from the top) around
+ * the centre, where the pitch sits — the layout of TAIMUR's
+ * template wagon wheel (2026-12-08). Zone arcs come from
+ * shotZoneArc (equal 45° sectors in the template geometry). */
+export function wedgePath(cx: number, cy: number, r: number, startAngle: number, endAngle: number): string {
+  const p0 = polarPoint(cx, cy, r, startAngle);
+  const p1 = polarPoint(cx, cy, r, endAngle);
+  return `M ${cx} ${cy} L ${p0.x.toFixed(2)} ${p0.y.toFixed(2)} A ${r} ${r} 0 0 1 ${p1.x.toFixed(2)} ${p1.y.toFixed(2)} Z`;
 }
 
 export function WagonWheelFigure({
@@ -61,10 +57,7 @@ export function WagonWheelFigure({
   const maxRuns = Math.max(0, ...runsByZone);
   const C = 100;
   const R = 96;
-  // The striker stands at the BOTTOM end of the pitch (drawn
-  // ±19) — every wedge, spoke and label is measured from the
-  // striker marker just below that end, never from the middle
-  // of the pitch (TAIMUR, 2026-12-08).
+  // Striker marker sits just below the pitch's bottom end.
   const STRIKER_DY = 25;
   return (
     <svg
@@ -89,7 +82,7 @@ export function WagonWheelFigure({
         return (
           <path
             key={zone}
-            d={wedgePath(C, C, R, arc.start, arc.end, STRIKER_DY)}
+            d={wedgePath(C, C, R, arc.start, arc.end)}
             fill={BRAND_HEX[600]}
             fillOpacity={runs > 0 ? 0.12 + 0.5 * share : 0.03}
             stroke={PITCH_COLORS.white}
@@ -102,17 +95,12 @@ export function WagonWheelFigure({
         const runs = runsByZone[zone] ?? 0;
         if (runs <= 0 || maxRuns <= 0) return null;
         const angle = shotZoneCenterAngle(zone, leftHanded);
-        const bp = shotBoundaryPoint(C, C, R, angle, STRIKER_DY);
-        const f = 0.15 + 0.7 * (runs / maxRuns);
-        const end = {
-          x: C + (bp.x - C) * f,
-          y: C + STRIKER_DY + (bp.y - (C + STRIKER_DY)) * f,
-        };
+        const end = polarPoint(C, C, 26 + 58 * (runs / maxRuns), angle);
         return (
           <line
             key={`spoke-${zone}`}
             x1={C}
-            y1={C + STRIKER_DY}
+            y1={C}
             x2={end.x}
             y2={end.y}
             stroke={BRAND_HEX[900]}
@@ -131,11 +119,7 @@ export function WagonWheelFigure({
         const pct = Math.round((runs / total) * 100);
         if (pct < 8) return null;
         const angle = shotZoneCenterAngle(zone, leftHanded);
-        const bp = shotBoundaryPoint(C, C, R, angle, STRIKER_DY);
-        const pos = {
-          x: C + (bp.x - C) * 0.8,
-          y: C + STRIKER_DY + (bp.y - (C + STRIKER_DY)) * 0.8,
-        };
+        const pos = polarPoint(C, C, R * 0.84, angle);
         return (
           <text
             key={`lbl-${zone}`}

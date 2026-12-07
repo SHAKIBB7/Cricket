@@ -10,9 +10,10 @@
  *
  * i.e. starting behind square on the off side, sweeping through the
  * off side, down the ground, and around the leg side. Capture UIs
- * draw the field from the striker's viewpoint and mirror it for a
- * left-handed striker, but the RECORDED value is always the
- * semantic zone — a left-hander's Point is still 1.
+ * draw the field in the broadcast orientation of TAIMUR's template
+ * graphic (2026-12-08: off side LEFT for a right-hander) and mirror
+ * it for a left-handed striker, but the RECORDED value is always
+ * the semantic zone — a left-hander's Point is still 1.
  *
  * Attribution rule (shared by the career profile and the live
  * snapshot): a delivery counts only when it carries a valid zone
@@ -58,38 +59,37 @@ export function normalizeShotZone(value: unknown): number | undefined {
 
 /**
  * Zone centre angles, in degrees, for an SVG drawn with 0°
- * pointing UP (the bowler's end) and angles increasing CLOCKWISE
- * — the striker's viewpoint for a RIGHT-hander.
+ * pointing UP (the bowler's end) and angles increasing CLOCKWISE.
  *
- * INTERNATIONAL FIELD GEOMETRY (TAIMUR correction, 2026-12-08):
- * each centre sits on the zone's actual fielding position, not on
- * an equal-45° grid (the old grid put Point at 112.5°, well behind
- * square — TAIMUR flagged that Point belongs SQUARE of the wicket,
- * level with the striker):
+ * TAIMUR'S TEMPLATE (2026-12-08): he supplied the reference wagon
+ * wheel graphic and ordered it used exactly — the BROADCAST
+ * orientation (the view from behind the bowler): for a RIGHT-
+ * hander the OFF side is on the LEFT of the drawing and the LEG
+ * side on the RIGHT, the pitch sits in the centre, and the eight
+ * zones are equal 45° sectors around it:
  *
- *   Long Off 20° (just wide of straight) · Cover 60° (in front of
- *   square, off side) · Point 90° (square — level with the striker)
- *   · Third Man 135° (behind square, off side) · Fine Leg 225°
- *   (behind square, leg side) · Square Leg 270° (square — level
- *   with the striker) · Midwicket 312° (in front of square, leg
- *   side) · Long On 342° (just wide of straight, leg side).
+ *   Long Off 337.5° · Cover 292.5° · Point 247.5° · Third Man
+ *   202.5° · Fine Leg 157.5° · Square Leg 112.5° · Midwicket
+ *   67.5° · Long On 22.5°.
  *
- * For a left-handed striker the field mirrors horizontally, so the
- * drawn angle is 360 − centre; the semantic zone is unchanged.
+ * (This supersedes the same day's striker-viewpoint position
+ * table — the template is the spec now.) For a left-handed
+ * striker the field mirrors horizontally, so the drawn angle is
+ * 360 − centre; the semantic zone is unchanged.
  */
 const ZONE_CENTER_ANGLES: Readonly<Record<number, number>> = {
-  3: 20, // Long Off
-  2: 60, // Cover
-  1: 90, // Point
-  0: 135, // Third Man
-  7: 225, // Fine Leg
-  6: 270, // Square Leg
-  5: 312, // Midwicket
-  4: 342, // Long On
+  3: 337.5, // Long Off
+  2: 292.5, // Cover
+  1: 247.5, // Point
+  0: 202.5, // Third Man
+  7: 157.5, // Fine Leg
+  6: 112.5, // Square Leg
+  5: 67.5, // Midwicket
+  4: 22.5, // Long On
 };
 
 /** Clockwise-from-top order of the zones by centre angle (RHB). */
-const CLOCKWISE_ZONES = [3, 2, 1, 0, 7, 6, 5, 4] as const;
+const CLOCKWISE_ZONES = [4, 5, 6, 7, 0, 1, 2, 3] as const;
 
 export function shotZoneCenterAngle(zone: number, leftHanded: boolean): number {
   const center = ZONE_CENTER_ANGLES[zone] ?? 0;
@@ -99,40 +99,12 @@ export function shotZoneCenterAngle(zone: number, leftHanded: boolean): number {
 /**
  * The wedge arc a zone covers: the boundaries are the midpoints
  * between neighbouring zone centres, so the eight arcs tile the
- * full circle with no gaps (the behind-square arcs — Third Man
- * and Fine Leg — are honestly wider, as they are on a real field
- * map). `end` may exceed 360 for the wrap-around zone (Long On);
+ * full circle with no gaps (with the template's equal spacing
+ * every arc is exactly 45°). `end` may exceed 360 for the
+ * wrap-around zone (Long Off);
  * SVG polar math is periodic, and callers comparing arcs should
  * read them modulo 360.
  */
-/**
- * Where a shot direction meets the boundary rope, drawn the way
- * the game is actually played (TAIMUR, 2026-12-08): directions are
- * measured FROM THE STRIKER, who stands at one END of the pitch —
- * not from the middle of the pitch. The ray starts at the striker
- * (cx, cy + originDy — originDy is the striker's offset below the
- * field centre, where the striker marker is drawn) and is
- * intersected with the field circle (centre cx/cy, radius r).
- * With originDy = 0 this reduces to the centre-based point.
- */
-export function shotBoundaryPoint(
-  cx: number,
-  cy: number,
-  r: number,
-  angleDeg: number,
-  originDy: number,
-): { x: number; y: number } {
-  const rad = (angleDeg * Math.PI) / 180;
-  const dx = Math.sin(rad);
-  const dy = -Math.cos(rad);
-  // |O + t·d − C|² = r² with O − C = (0, originDy):
-  // t² + 2·originDy·dy·t + (originDy² − r²) = 0 — take the far root.
-  const b = 2 * originDy * dy;
-  const c = originDy * originDy - r * r;
-  const t = (-b + Math.sqrt(b * b - 4 * c)) / 2;
-  return { x: cx + t * dx, y: cy + originDy + t * dy };
-}
-
 export function shotZoneArc(
   zone: number,
   leftHanded: boolean,

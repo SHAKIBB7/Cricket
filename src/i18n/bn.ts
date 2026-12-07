@@ -1524,6 +1524,8 @@ export const bnDictionary: Record<string, string> = {
   wagon_ball: 'বল',
   wagon_hand: 'হাত',
   wagon_zones: 'জোন',
+  wagon_off_side: 'অফ-সাইড',
+  wagon_leg_side: 'লেগ-সাইড',
   nav_primary_label: 'প্রধান নেভিগেশন',
   profile_display_name_placeholder: 'আপনার ক্রিকেট ডিসপ্লে নাম লিখুন',
   profile_discard_title: 'পরিবর্তন বাতিল করবেন?',

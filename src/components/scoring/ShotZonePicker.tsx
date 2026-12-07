@@ -27,7 +27,14 @@
  * card (theme-independent, palette in WAGON_PICKER_LIGHT) with a
  * letterspaced eyebrow, stat tiles under the wheel, and the wheel
  * drawn LARGER than the original at his request (R 114 in the
- * 360-wide viewBox, labels tucked to R+10 so nothing clips).
+ * 360-wide viewBox).
+ *
+ * Wheel graphic (TAIMUR, 2026-12-08): his supplied template,
+ * used exactly — broadcast orientation (off side LEFT for a
+ * right-hander), pale-blue sectors in two tones with white
+ * dividers, green pitch in a white halo at the centre, zone
+ * names inside their sectors, OFF-SIDE / LEG-SIDE markers on
+ * the horizontal. Geometry lives in domain/cricket/wagonWheel.ts.
  */
 
 import React from 'react';
@@ -36,9 +43,8 @@ import {
   SHOT_ZONE_NAMES,
   shotZoneCenterAngle,
   shotZoneArc,
-  shotBoundaryPoint,
 } from '@/domain/cricket/wagonWheel';
-import { wedgePath } from '@/components/wagon/WagonWheel';
+import { polarPoint, wedgePath } from '@/components/wagon/WagonWheel';
 import { PITCH_COLORS, BRAND_HEX, WAGON_PICKER_LIGHT } from '@/lib/theme/palette-constants';
 
 type TFn = (key: string, fallback?: string) => string;
@@ -68,10 +74,6 @@ function ShotZonePicker({
   const C = 180;
   const CY = 148;
   const R = 114;
-  // The striker stands at the pitch's bottom end (the marker dot
-  // at CY + 30) — wedges and labels are measured FROM THE STRIKER,
-  // not from the middle of the pitch (TAIMUR, 2026-12-08).
-  const STRIKER_DY = 30;
   const over = Math.floor(ballIndex / 6);
   const ball = (ballIndex % 6) + 1;
   const P = WAGON_PICKER_LIGHT;
@@ -104,51 +106,75 @@ function ShotZonePicker({
         {lh ? 'LHB' : 'RHB'} · {t('wagon_tap_field', 'Tap a field zone to record it — Skip is fine')}
       </p>
 
-      {/* viewBox x is shifted -8: with Point/Square Leg now exactly
-          square (90°/270°) under the international geometry, the
-          end-anchored "Square Leg" label starts a few units left of
-          x=0 and would clip — the shift keeps it whole without
-          shrinking the wheel. */}
-      <svg viewBox="-8 0 360 296" className="w-full block mt-1" role="group" aria-label={t('wagon_field', 'Field zones')}>
-        <circle cx={C} cy={CY} r={R} fill={P.field} stroke={BRAND_HEX[700]} strokeWidth={2.5} />
-        <circle cx={C} cy={CY} r={R * 0.66} fill="none" stroke={PITCH_COLORS.white} strokeOpacity={0.55} strokeWidth={1.2} />
+      {/* TAIMUR's template wagon wheel (2026-12-08): pale-blue
+          sectors in two tones with white dividers, the green pitch
+          in a white halo at the centre, zone names INSIDE their
+          sectors and OFF-SIDE / LEG-SIDE markers on the horizontal
+          (off side LEFT for a right-hander; mirrored for LHB). */}
+      <svg viewBox="0 0 360 296" className="w-full block mt-1" role="group" aria-label={t('wagon_field', 'Field zones')}>
+        <circle cx={C} cy={CY} r={R} fill={P.sectorPale} stroke={P.border} strokeWidth={1.5} />
         {Array.from({ length: SHOT_ZONE_COUNT }, (_, zone) => {
           const arc = shotZoneArc(zone, lh);
+          const deep = zone === 1 || zone === 2 || zone === 5 || zone === 6;
           return (
             <path
               key={zone}
               data-testid={`zone-wedge-${zone}`}
-              d={wedgePath(C, CY, R, arc.start, arc.end, STRIKER_DY)}
-              fill={PITCH_COLORS.grass}
-              fillOpacity={0.35}
-              stroke={PITCH_COLORS.white}
-              strokeOpacity={0.65}
-              strokeWidth={1}
+              d={wedgePath(C, CY, R, arc.start, arc.end)}
+              fill={deep ? P.sectorDeep : P.sectorPale}
+              stroke={P.sectorLine}
+              strokeWidth={1.5}
               className="cursor-pointer"
               onClick={() => onPick(zone)}
             />
           );
         })}
-        {/* Pitch + striker marker */}
-        <rect x={C - 6.5} y={CY - 23} width={13} height={46} rx={2} fill={PITCH_COLORS.strip} stroke={PITCH_COLORS.stripLine} strokeWidth={0.8} pointerEvents="none" />
-        <circle cx={C} cy={CY + STRIKER_DY} r={3.6} fill={BRAND_HEX[700]} pointerEvents="none" />
+        {/* Pitch (green, template-style) in its white halo + the
+            striker marker at its bottom end */}
+        <ellipse cx={C} cy={CY} rx={21} ry={36} fill={P.sectorLine} pointerEvents="none" />
+        <rect x={C - 8} y={CY - 26} width={16} height={52} rx={3} fill={PITCH_COLORS.grassDeep} pointerEvents="none" />
+        <rect x={C - 8} y={CY - 26} width={16} height={12} rx={3} fill={PITCH_COLORS.grass} pointerEvents="none" />
+        <circle cx={C} cy={CY + 32} r={3.6} fill={BRAND_HEX[700]} pointerEvents="none" />
+        {/* OFF-SIDE / LEG-SIDE markers — they swap sides with the
+            mirror for a left-handed striker */}
+        <text
+          x={C + (lh ? 1 : -1) * R * 0.6}
+          y={CY - 5}
+          textAnchor="middle"
+          fontSize={10}
+          fontWeight={800}
+          letterSpacing={1}
+          fill={P.nameInk}
+          pointerEvents="none"
+        >
+          {t('wagon_off_side', 'OFF-SIDE')}
+        </text>
+        <text
+          x={C + (lh ? -1 : 1) * R * 0.6}
+          y={CY - 5}
+          textAnchor="middle"
+          fontSize={10}
+          fontWeight={800}
+          letterSpacing={1}
+          fill={P.nameInk}
+          pointerEvents="none"
+        >
+          {t('wagon_leg_side', 'LEG-SIDE')}
+        </text>
+        {/* Zone names inside their sectors, as in the template */}
         {Array.from({ length: SHOT_ZONE_COUNT }, (_, zone) => {
           const angle = shotZoneCenterAngle(zone, lh);
-          const bp = shotBoundaryPoint(C, CY, R, angle, STRIKER_DY);
-          const rad = (angle * Math.PI) / 180;
-          const pos = { x: bp.x + Math.sin(rad) * 13, y: bp.y - Math.cos(rad) * 13 };
-          const dx = Math.sin(rad);
-          const anchor = dx > 0.3 ? 'start' : dx < -0.3 ? 'end' : 'middle';
+          const pos = polarPoint(C, CY, R * 0.68, angle);
           return (
             <text
               key={`zlbl-${zone}`}
               x={pos.x}
               y={pos.y}
-              textAnchor={anchor}
+              textAnchor="middle"
               dominantBaseline="middle"
-              fontSize={11}
+              fontSize={10.5}
               fontWeight={700}
-              fill={PITCH_COLORS.label}
+              fill={P.nameInk}
               className="cursor-pointer select-none"
               onClick={() => onPick(zone)}
             >

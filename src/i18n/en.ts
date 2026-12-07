@@ -1524,6 +1524,8 @@ export const enDictionary: Record<string, string> = {
   wagon_ball: 'Ball',
   wagon_hand: 'Hand',
   wagon_zones: 'Zones',
+  wagon_off_side: 'OFF-SIDE',
+  wagon_leg_side: 'LEG-SIDE',
   nav_primary_label: 'Primary Navigation',
   profile_display_name_placeholder: 'Enter your cricket display name',
   profile_discard_title: 'Discard changes?',

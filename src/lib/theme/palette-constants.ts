@@ -105,6 +105,13 @@ export const WAGON_PICKER_LIGHT = {
   field: '#57B06E',
   scrim: 'rgba(6,24,16,0.44)',
   shadow: '0 18px 44px rgba(2,32,20,0.35)',
+  // TAIMUR's template wagon wheel (2026-12-08): pale-blue sectors
+  // in two tones, white dividers, the zone names inside the
+  // sectors and OFF-SIDE / LEG-SIDE markers on the horizontal.
+  sectorPale: '#E4F1F8',
+  sectorDeep: '#BEE0F0',
+  sectorLine: '#FFFFFF',
+  nameInk: '#34424E',
 } as const;
 
 /** Hold-to-confirm ring tones (HoldResultButton progress ring). */

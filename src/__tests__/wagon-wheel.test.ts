@@ -25,7 +25,6 @@ import {
   normalizeShotZone,
   shotZoneCenterAngle,
   shotZoneArc,
-  shotBoundaryPoint,
   strongestZone,
 } from '../domain/cricket/wagonWheel';
 import { buildLiveSnapshot } from '../domain/live/buildLiveSnapshot';
@@ -68,66 +67,41 @@ describe('wagon wheel — zone validation', () => {
     expect(normalizeShotZone(4)).toBe(4);
   });
 
-  it('maps zones to the INTERNATIONAL field positions (TAIMUR correction 2026-12-08)', () => {
-    expect(shotZoneCenterAngle(3, false)).toBe(20); // Long Off — just wide of straight
-    expect(shotZoneCenterAngle(2, false)).toBe(60); // Cover — in front of square
-    expect(shotZoneCenterAngle(1, false)).toBe(90); // Point — SQUARE, level with the striker
-    expect(shotZoneCenterAngle(0, false)).toBe(135); // Third Man — behind square
-    expect(shotZoneCenterAngle(7, false)).toBe(225); // Fine Leg — behind square, leg side
-    expect(shotZoneCenterAngle(6, false)).toBe(270); // Square Leg — SQUARE, level with the striker
-    expect(shotZoneCenterAngle(5, false)).toBe(312); // Midwicket — in front of square
-    expect(shotZoneCenterAngle(4, false)).toBe(342); // Long On — just wide of straight
-    // Mirrored for a left-hander; the semantic zone is unchanged.
-    expect(shotZoneCenterAngle(1, true)).toBe(270); // Point flips to the left
-    expect(shotZoneCenterAngle(2, true)).toBe(300);
-    expect(shotZoneCenterAngle(3, true)).toBe(340);
+  it("maps zones onto TAIMUR's template wheel (broadcast view: off side LEFT for a right-hander)", () => {
+    expect(shotZoneCenterAngle(3, false)).toBe(337.5); // Long Off — top-left
+    expect(shotZoneCenterAngle(2, false)).toBe(292.5); // Cover — left
+    expect(shotZoneCenterAngle(1, false)).toBe(247.5); // Point — lower-left
+    expect(shotZoneCenterAngle(0, false)).toBe(202.5); // Third Man — bottom-left
+    expect(shotZoneCenterAngle(7, false)).toBe(157.5); // Fine Leg — bottom-right
+    expect(shotZoneCenterAngle(6, false)).toBe(112.5); // Square Leg — right
+    expect(shotZoneCenterAngle(5, false)).toBe(67.5); // Midwicket — upper-right
+    expect(shotZoneCenterAngle(4, false)).toBe(22.5); // Long On — top-right
+    // Mirrored for a left-hander (off side flips to the right);
+    // the semantic zone is unchanged.
+    expect(shotZoneCenterAngle(1, true)).toBe(112.5); // Point on the right
+    expect(shotZoneCenterAngle(2, true)).toBe(67.5);
+    expect(shotZoneCenterAngle(3, true)).toBe(22.5);
   });
 
-  it('zone arcs tile the full circle with boundaries midway between positions', () => {
-    // Point's arc is centred on square (90°).
-    expect(shotZoneArc(1, false)).toEqual({ start: 75, end: 112.5 });
-    // Third Man runs from behind Point to straight behind the keeper.
-    expect(shotZoneArc(0, false)).toEqual({ start: 112.5, end: 180 });
-    expect(shotZoneArc(7, false)).toEqual({ start: 180, end: 247.5 });
-    // The straight "V" splits at the top: Long On ends where Long Off begins.
-    expect(shotZoneArc(3, false).start).toBe(1);
-    expect(shotZoneArc(4, false).end).toBe(361);
-    // Every arc starts where the previous clockwise zone's arc ends,
-    // and the spans sum to a full circle.
-    const order = [3, 2, 1, 0, 7, 6, 5, 4];
+  it('zone arcs are the template’s equal 45° sectors, tiling the full circle', () => {
+    expect(shotZoneArc(1, false)).toEqual({ start: 225, end: 270 }); // Point
+    expect(shotZoneArc(0, false)).toEqual({ start: 180, end: 225 }); // Third Man
+    expect(shotZoneArc(4, false)).toEqual({ start: 0, end: 45 }); // Long On
+    expect(shotZoneArc(3, false)).toEqual({ start: 315, end: 360 }); // Long Off
+    // Every arc starts where the previous clockwise zone's arc
+    // ends, and the spans sum to a full circle.
+    const order = [4, 5, 6, 7, 0, 1, 2, 3];
     let span = 0;
     for (let i = 0; i < order.length; i++) {
       const arc = shotZoneArc(order[i], false);
       const next = shotZoneArc(order[(i + 1) % order.length], false);
       span += arc.end - arc.start;
-      expect(next.start).toBeCloseTo(arc.end % 360 === 1 && arc.end > 360 ? 1 : arc.end, 5);
+      expect(arc.end - arc.start).toBe(45);
+      expect(next.start).toBeCloseTo(arc.end % 360, 5);
     }
     expect(span).toBeCloseTo(360, 5);
     // Mirrored arcs stay contiguous for a left-hander too.
-    expect(shotZoneArc(1, true)).toEqual({ start: 247.5, end: 285 });
-  });
-
-  it('measures shot directions FROM THE STRIKER, not the middle of the pitch (TAIMUR 2026-12-08)', () => {
-    // From the centre (originDy 0) the boundary point is the plain
-    // circle point: 90° lands at (cx + r, cy).
-    const fromCentre = shotBoundaryPoint(180, 148, 114, 90, 0);
-    expect(fromCentre.x).toBeCloseTo(294, 5);
-    expect(fromCentre.y).toBeCloseTo(148, 5);
-    // From the striker (30 below centre): square (90°) meets the
-    // rope LEVEL WITH THE STRIKER — y = cy + 30, x pulled in by
-    // the circle geometry.
-    const square = shotBoundaryPoint(180, 148, 114, 90, 30);
-    expect(square.y).toBeCloseTo(178, 5);
-    expect(square.x).toBeCloseTo(180 + Math.sqrt(114 * 114 - 30 * 30), 5);
-    // Straight behind (180°) is the bottom of the circle, and
-    // straight down the ground (0°) is the top — from any origin.
-    expect(shotBoundaryPoint(180, 148, 114, 180, 30).y).toBeCloseTo(262, 5);
-    expect(shotBoundaryPoint(180, 148, 114, 0, 30).y).toBeCloseTo(34, 5);
-    // Every direction from the striker lands ON the field circle.
-    for (let a = 0; a < 360; a += 15) {
-      const p = shotBoundaryPoint(180, 148, 114, a, 30);
-      expect(Math.hypot(p.x - 180, p.y - 148)).toBeCloseTo(114, 4);
-    }
+    expect(shotZoneArc(1, true)).toEqual({ start: 90, end: 135 });
   });
 });
 
