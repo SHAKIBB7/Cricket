@@ -36,8 +36,9 @@ import {
   SHOT_ZONE_NAMES,
   shotZoneCenterAngle,
   shotZoneArc,
+  shotBoundaryPoint,
 } from '@/domain/cricket/wagonWheel';
-import { polarPoint, wedgePath } from '@/components/wagon/WagonWheel';
+import { wedgePath } from '@/components/wagon/WagonWheel';
 import { PITCH_COLORS, BRAND_HEX, WAGON_PICKER_LIGHT } from '@/lib/theme/palette-constants';
 
 type TFn = (key: string, fallback?: string) => string;
@@ -67,6 +68,10 @@ function ShotZonePicker({
   const C = 180;
   const CY = 148;
   const R = 114;
+  // The striker stands at the pitch's bottom end (the marker dot
+  // at CY + 30) — wedges and labels are measured FROM THE STRIKER,
+  // not from the middle of the pitch (TAIMUR, 2026-12-08).
+  const STRIKER_DY = 30;
   const over = Math.floor(ballIndex / 6);
   const ball = (ballIndex % 6) + 1;
   const P = WAGON_PICKER_LIGHT;
@@ -113,7 +118,7 @@ function ShotZonePicker({
             <path
               key={zone}
               data-testid={`zone-wedge-${zone}`}
-              d={wedgePath(C, CY, R, arc.start, arc.end)}
+              d={wedgePath(C, CY, R, arc.start, arc.end, STRIKER_DY)}
               fill={PITCH_COLORS.grass}
               fillOpacity={0.35}
               stroke={PITCH_COLORS.white}
@@ -126,11 +131,13 @@ function ShotZonePicker({
         })}
         {/* Pitch + striker marker */}
         <rect x={C - 6.5} y={CY - 23} width={13} height={46} rx={2} fill={PITCH_COLORS.strip} stroke={PITCH_COLORS.stripLine} strokeWidth={0.8} pointerEvents="none" />
-        <circle cx={C} cy={CY + 30} r={3.6} fill={BRAND_HEX[700]} pointerEvents="none" />
+        <circle cx={C} cy={CY + STRIKER_DY} r={3.6} fill={BRAND_HEX[700]} pointerEvents="none" />
         {Array.from({ length: SHOT_ZONE_COUNT }, (_, zone) => {
           const angle = shotZoneCenterAngle(zone, lh);
-          const pos = polarPoint(C, CY, R + 10, angle);
-          const dx = Math.sin((angle * Math.PI) / 180);
+          const bp = shotBoundaryPoint(C, CY, R, angle, STRIKER_DY);
+          const rad = (angle * Math.PI) / 180;
+          const pos = { x: bp.x + Math.sin(rad) * 13, y: bp.y - Math.cos(rad) * 13 };
+          const dx = Math.sin(rad);
           const anchor = dx > 0.3 ? 'start' : dx < -0.3 ? 'end' : 'middle';
           return (
             <text

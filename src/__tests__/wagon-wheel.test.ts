@@ -25,6 +25,7 @@ import {
   normalizeShotZone,
   shotZoneCenterAngle,
   shotZoneArc,
+  shotBoundaryPoint,
   strongestZone,
 } from '../domain/cricket/wagonWheel';
 import { buildLiveSnapshot } from '../domain/live/buildLiveSnapshot';
@@ -104,6 +105,29 @@ describe('wagon wheel — zone validation', () => {
     expect(span).toBeCloseTo(360, 5);
     // Mirrored arcs stay contiguous for a left-hander too.
     expect(shotZoneArc(1, true)).toEqual({ start: 247.5, end: 285 });
+  });
+
+  it('measures shot directions FROM THE STRIKER, not the middle of the pitch (TAIMUR 2026-12-08)', () => {
+    // From the centre (originDy 0) the boundary point is the plain
+    // circle point: 90° lands at (cx + r, cy).
+    const fromCentre = shotBoundaryPoint(180, 148, 114, 90, 0);
+    expect(fromCentre.x).toBeCloseTo(294, 5);
+    expect(fromCentre.y).toBeCloseTo(148, 5);
+    // From the striker (30 below centre): square (90°) meets the
+    // rope LEVEL WITH THE STRIKER — y = cy + 30, x pulled in by
+    // the circle geometry.
+    const square = shotBoundaryPoint(180, 148, 114, 90, 30);
+    expect(square.y).toBeCloseTo(178, 5);
+    expect(square.x).toBeCloseTo(180 + Math.sqrt(114 * 114 - 30 * 30), 5);
+    // Straight behind (180°) is the bottom of the circle, and
+    // straight down the ground (0°) is the top — from any origin.
+    expect(shotBoundaryPoint(180, 148, 114, 180, 30).y).toBeCloseTo(262, 5);
+    expect(shotBoundaryPoint(180, 148, 114, 0, 30).y).toBeCloseTo(34, 5);
+    // Every direction from the striker lands ON the field circle.
+    for (let a = 0; a < 360; a += 15) {
+      const p = shotBoundaryPoint(180, 148, 114, a, 30);
+      expect(Math.hypot(p.x - 180, p.y - 148)).toBeCloseTo(114, 4);
+    }
   });
 });
 

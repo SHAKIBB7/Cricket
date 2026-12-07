@@ -105,6 +105,34 @@ export function shotZoneCenterAngle(zone: number, leftHanded: boolean): number {
  * SVG polar math is periodic, and callers comparing arcs should
  * read them modulo 360.
  */
+/**
+ * Where a shot direction meets the boundary rope, drawn the way
+ * the game is actually played (TAIMUR, 2026-12-08): directions are
+ * measured FROM THE STRIKER, who stands at one END of the pitch —
+ * not from the middle of the pitch. The ray starts at the striker
+ * (cx, cy + originDy — originDy is the striker's offset below the
+ * field centre, where the striker marker is drawn) and is
+ * intersected with the field circle (centre cx/cy, radius r).
+ * With originDy = 0 this reduces to the centre-based point.
+ */
+export function shotBoundaryPoint(
+  cx: number,
+  cy: number,
+  r: number,
+  angleDeg: number,
+  originDy: number,
+): { x: number; y: number } {
+  const rad = (angleDeg * Math.PI) / 180;
+  const dx = Math.sin(rad);
+  const dy = -Math.cos(rad);
+  // |O + t·d − C|² = r² with O − C = (0, originDy):
+  // t² + 2·originDy·dy·t + (originDy² − r²) = 0 — take the far root.
+  const b = 2 * originDy * dy;
+  const c = originDy * originDy - r * r;
+  const t = (-b + Math.sqrt(b * b - 4 * c)) / 2;
+  return { x: cx + t * dx, y: cy + originDy + t * dy };
+}
+
 export function shotZoneArc(
   zone: number,
   leftHanded: boolean,
