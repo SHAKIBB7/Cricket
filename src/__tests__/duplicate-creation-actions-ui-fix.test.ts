@@ -24,7 +24,10 @@ describe('UI Bug Fix: Duplicate Team & Tournament Creation Actions Audit', () =>
       expect(teamsContent).toContain('onClick={() => handleOpenEditor()}');
       // Elevation rollout (2026-11-10): the primary create button now
       // also carries shadow-elev2 (Level 2 coloured cast).
-      expect(teamsContent).toContain('className="bg-emerald-600 font-bold rounded-xl text-caption min-h-[38px] px-4 py-2 shadow-elev2"');
+      // Micro-interactions pass (2026-12-08): the class gained
+      // transition-all + active:scale press feedback; the button,
+      // its functionality and its styling are otherwise unchanged.
+      expect(teamsContent).toContain('className="bg-emerald-600 font-bold rounded-xl text-caption min-h-[38px] px-4 py-2 shadow-elev2 transition-all active:scale-[0.98]"');
     });
 
     it('provides accessible "Create Team" action when teams list is populated', () => {
@@ -57,7 +60,9 @@ describe('UI Bug Fix: Duplicate Team & Tournament Creation Actions Audit', () =>
       expect(tourneyContent).toContain('onClick={() => setShowCreateModal(true)}');
       // Elevation rollout (2026-11-10): the primary create button now
       // also carries shadow-elev2 (Level 2 coloured cast).
-      expect(tourneyContent).toContain('className="bg-emerald-600 font-bold rounded-xl text-caption min-h-[38px] px-4 py-2 shadow-elev2"');
+      // Micro-interactions pass (2026-12-08): same press-feedback
+      // extension as the Teams create button above.
+      expect(tourneyContent).toContain('className="bg-emerald-600 font-bold rounded-xl text-caption min-h-[38px] px-4 py-2 shadow-elev2 transition-all active:scale-[0.98]"');
     });
 
     it('provides accessible "Create Tournament" action when tournaments list is populated', () => {

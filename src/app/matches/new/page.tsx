@@ -7,8 +7,8 @@ import {
   Shield,
   Sliders,
   ChevronDown,
-  ChevronUp,
   ArrowRight,
+  Loader2,
   MapPin,
   Users,
   PlusCircle,
@@ -479,8 +479,14 @@ export default function NewMatchPage() {
     };
   }, []);
 
+  // Micro-interactions pass (2026-12-08): the submit button gets
+  // a pending state for the create+navigate beat, so a double-tap
+  // in the page-slide window is visibly (and actually) inert.
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
   const handleNext = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
 
     const actualTossWinner = isChaseMode ? homeTeam.trim() || '' : (tossWinner === 'home' ? homeTeam.trim() : awayTeam.trim());
     const actualTossDecision = isChaseMode ? 'Batting' : tossDecision;
@@ -604,6 +610,7 @@ export default function NewMatchPage() {
     };
 
     sessionStorage.setItem('pending_match_setup', JSON.stringify(setupData));
+    setIsSubmitting(true);
     router.push('/matches/opening-players');
   };
 
@@ -1384,7 +1391,7 @@ export default function NewMatchPage() {
                 <Sliders className="text-emerald-600 w-4 h-4" />
                 <span>{tr('newm_advanced_rules', 'Advanced Cricket Rules')}</span>
               </div>
-              {showAdvanced ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+              <ChevronDown className={`w-4 h-4 transition-transform ${showAdvanced ? 'rotate-180' : ''}`} />
             </button>
 
             {showAdvanced && (
@@ -1520,10 +1527,21 @@ export default function NewMatchPage() {
           {/* Primary Action Button */}
           <button
             type="submit"
+            disabled={isSubmitting}
+            aria-busy={isSubmitting}
             className="btn-primary py-3.5 px-6 rounded-xl text-body min-h-btn w-full font-black tracking-wide gap-2.5 shadow-elev2 active:scale-[0.99] transition-all"
           >
-            <span>{tr('newm_next_opening', 'Next: Opening Players')}</span>
-            <ArrowRight className="w-5 h-5 shrink-0" />
+            {isSubmitting ? (
+              <>
+                <Loader2 className="w-5 h-5 shrink-0 animate-spin" />
+                <span>{tr('newm_creating', 'Creating…')}</span>
+              </>
+            ) : (
+              <>
+                <span>{tr('newm_next_opening', 'Next: Opening Players')}</span>
+                <ArrowRight className="w-5 h-5 shrink-0" />
+              </>
+            )}
           </button>
         </div>
       </form>

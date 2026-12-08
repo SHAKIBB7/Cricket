@@ -72,7 +72,16 @@ interface ToastItem {
   message: string;
   variant: AppToastVariant;
   durationMs: number;
+  /** Micro-interactions pass (2026-12-08): a dismissed toast
+   * stays mounted in this state for EXIT_MS so ToastNotification's
+   * exit variant can actually play — previously the item was
+   * filtered out in the same tick and every toast vanished
+   * abruptly (the exit variant was dead code on this surface). */
+  leaving?: boolean;
 }
+
+/** Just past TOAST_VARIANTS.exit (150ms) so the fade completes. */
+const EXIT_MS = 180;
 
 const VARIANT_CLASSES: Record<AppToastVariant, string> = {
   default: 'bg-[var(--foreground)] text-[var(--background)]',
@@ -92,19 +101,30 @@ export function AppToastHost() {
   useEffect(() => {
     let nextId = 1;
     const timers = new Map<number, number>();
+    const removalTimers = new Set<number>();
+    const dismissing = new Set<number>();
     const dismiss = (id: number) => {
+      if (dismissing.has(id)) return;
       const item = toastsRef.current.find((t) => t.id === id);
-      if (item) {
-        window.dispatchEvent(
-          new CustomEvent<{ key: string }>(TOAST_DISMISS_EVENT, {
-            detail: { key: item.key },
-          })
-        );
-      }
+      if (!item) return;
+      dismissing.add(id);
+      window.dispatchEvent(
+        new CustomEvent<{ key: string }>(TOAST_DISMISS_EVENT, {
+          detail: { key: item.key },
+        })
+      );
       const timer = timers.get(id);
       if (timer) window.clearTimeout(timer);
       timers.delete(id);
-      setToasts((prev) => prev.filter((t) => t.id !== id));
+      // Phase 1: flip `show` off so the exit animation plays.
+      setToasts((prev) => prev.map((t) => (t.id === id ? { ...t, leaving: true } : t)));
+      // Phase 2: unmount once the exit has finished.
+      const removal = window.setTimeout(() => {
+        removalTimers.delete(removal);
+        dismissing.delete(id);
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, EXIT_MS);
+      removalTimers.add(removal);
     };
     dismissRef.current = dismiss;
     const handler = (e: Event) => {
@@ -128,13 +148,14 @@ export function AppToastHost() {
     return () => {
       window.removeEventListener(TOAST_EVENT, handler);
       timers.forEach((timer) => window.clearTimeout(timer));
+      removalTimers.forEach((timer) => window.clearTimeout(timer));
     };
   }, []);
 
   return (
     <div className="pointer-events-none fixed inset-x-0 top-[max(0.75rem,env(safe-area-inset-top))] z-[100] flex flex-col items-center gap-2 px-4">
       {toasts.map((t) => (
-        <ToastNotification key={t.id} show>
+        <ToastNotification key={t.id} show={!t.leaving}>
           <button
             type="button"
             onClick={() => dismissRef.current(t.id)}

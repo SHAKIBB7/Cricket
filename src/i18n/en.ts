@@ -433,6 +433,7 @@ export const enDictionary: Record<string, string> = {
   newm_named_after: 'Named after nearby reference:',
   newm_nearby_detected: 'Nearby Ground Detected:',
   newm_next_opening: 'Next: Opening Players',
+  newm_creating: 'Creating…',
   newm_no_saved_found: 'No saved teams found. Create your custom teams in the Squad Manager first.',
   newm_no_saved_teams: 'No saved teams. Type any team name above.',
   newm_no_teams_hint: 'No saved teams yet. Enter team names manually, or create reusable squads in Squad Manager.',

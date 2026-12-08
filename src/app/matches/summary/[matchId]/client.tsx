@@ -26,6 +26,7 @@ import { bowlerNamesById } from '@/domain/cricket/analytics/bowlerMatchup';
 import { MatchNarrativeEngine, MatchNarrative } from '@/domain/cricket/analytics/MatchNarrativeEngine';
 import { useLanguage } from '@/context/LanguageContext';
 import { RevealImg } from '@/components/motion/MediaReveal';
+import { Entrance } from '@/components/motion/Entrance';
 import { preloadImages } from '@/lib/preload-images';
 import { TeamBadgeIcon } from '@/components/common/TeamBadgeIcon';
 import { ScoreboardSkeleton } from '@/components/common/Skeleton';
@@ -456,7 +457,7 @@ export default function MatchSummaryPage() {
         <button
           type="button"
           onClick={handleShare}
-          className="inline-flex items-center font-semibold text-emerald-600 dark:text-emerald-400 gap-1 text-xs hover:opacity-75 transition-opacity py-1.5 px-2.5 rounded-lg cursor-pointer bg-muted/50 hover:bg-[var(--muted)] border border-border/40"
+          className="inline-flex items-center font-semibold text-emerald-600 dark:text-emerald-400 gap-1 text-xs hover:opacity-75 transition-all active:scale-95 py-1.5 px-2.5 rounded-lg cursor-pointer bg-muted/50 hover:bg-[var(--muted)] border border-border/40"
           title={t('summary_share_match', 'Share Match')}
         >
           <Share2 className="w-3.5 h-3.5" />
@@ -465,6 +466,7 @@ export default function MatchSummaryPage() {
       </div>
       {/* Tournament Auto-Sync Notification Banner */}
       {syncedTournament && (
+        <Entrance fadeOnly>
         <div className="flex items-center justify-between p-3 sm:p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-left shadow-elev1">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-8 h-8 rounded-xl bg-amber-500/20 flex items-center justify-center shrink-0">
@@ -482,10 +484,12 @@ export default function MatchSummaryPage() {
             {t('summary_view_standings', 'View Standings')}
           </Link>
         </div>
+        </Entrance>
       )}
 
       {/* Super Over Result Banner (If already played) */}
       {match.superOverResult && (
+        <Entrance fadeOnly>
         <div className="bg-purple-600/15 border border-purple-500/30 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-left w-full shadow-elev1">
           <div className="flex items-center gap-3 min-w-0">
             <div className="bg-purple-600 text-white p-2 rounded-xl shrink-0">
@@ -511,10 +515,12 @@ export default function MatchSummaryPage() {
             <span>{t('summary_super_over_scorecard', 'Super Over Scorecard')}</span>
           </Link>
         </div>
+        </Entrance>
       )}
 
       {/* Super Over Tie-Breaker Launcher (When match is tied and super over not started yet) */}
       {isCompleted && isTie && !match.superOverMatchId && (
+        <Entrance fadeOnly>
         <div className="bg-gradient-to-r from-purple-600/15 via-purple-600/5 to-transparent border border-purple-500/30 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-left w-full shadow-elev1">
           <div className="flex items-center gap-3 min-w-0">
             <div className="bg-purple-600 text-white p-2.5 rounded-xl shrink-0 shadow-sm shadow-purple-600/30">
@@ -541,10 +547,12 @@ export default function MatchSummaryPage() {
             <span>{t('summary_start_super_over_btn', 'Start Super Over')} ⚡</span>
           </button>
         </div>
+        </Entrance>
       )}
 
       {isCompleted ? (
         <>
+          <Entrance>
           {/* Design C — Broadcast Dark hero (TAIMUR's pick from the
               2026-12-07 mockup round): a fixed deep-green broadcast
               panel — dark by design in BOTH app themes, like the live
@@ -630,6 +638,7 @@ export default function MatchSummaryPage() {
               </div>
             )}
           </div>
+          </Entrance>
         </>
       ) : (
         /* BV-1: in-progress summary state — the match is NOT finished,
@@ -738,6 +747,7 @@ export default function MatchSummaryPage() {
           divider, so the pair is aligned by construction and the
           stacked void of the old two-card layout is gone. */}
       {(topScorer || topBowler) && (
+        <Entrance delay={0.07}>
         <div className="floating-card shadow-elev1 rounded-2xl px-4 text-left w-full">
           {topScorer && (
             <div
@@ -850,6 +860,7 @@ export default function MatchSummaryPage() {
             </div>
           )}
         </div>
+        </Entrance>
       )}
 
       {/* Man of the Match Hero Card — Design C: a fixed light-gold
@@ -857,6 +868,7 @@ export default function MatchSummaryPage() {
           its inner text uses fixed dark-on-gold colours rather than
           theme tokens. */}
       {mom && (
+        <Entrance delay={0.14}>
         <div className="bg-gradient-to-br from-amber-50 via-amber-100 to-amber-200 border border-amber-500/40 flex flex-col relative overflow-hidden p-3 sm:p-4 rounded-2xl text-left gap-3 shadow-floating">
           <div className="flex items-center justify-between gap-4 w-full">
             <div className="flex items-center relative z-10 min-w-0 gap-4 flex-1">
@@ -945,6 +957,7 @@ export default function MatchSummaryPage() {
             </div>
           )}
         </div>
+        </Entrance>
       )}
 
       {/* ── AI & EDITORIAL MATCH REPORT CARD ── */}

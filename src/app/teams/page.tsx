@@ -600,6 +600,7 @@ export default function TeamsPage() {
         // skeleton -> plain -> reveal.
         <div className="space-y-3" aria-hidden="true" />
       ) : teams.length === 0 ? (
+        <Entrance fadeOnly>
         <div className="bg-[var(--card)] border border-[var(--border)] border-dashed text-center rounded-2xl p-10 space-y-3 shadow-elev1">
           <Users className="opacity-50 text-[var(--muted-foreground)] mx-auto w-10 h-10" />
           <h2 className="font-bold text-body">{t('teams_empty_title', 'No Saved Teams')}</h2>
@@ -609,11 +610,12 @@ export default function TeamsPage() {
           <button
             type="button"
             onClick={() => handleOpenEditor()}
-            className="bg-emerald-600 font-bold rounded-xl text-caption min-h-[38px] px-4 py-2 shadow-elev2"
+            className="bg-emerald-600 font-bold rounded-xl text-caption min-h-[38px] px-4 py-2 shadow-elev2 transition-all active:scale-[0.98]"
           >
             {t('teams_create', 'Create Team')}
           </button>
         </div>
+        </Entrance>
       ) : (
         <div className="space-y-4">
           <RevealGroup active={reveal}>
@@ -643,7 +645,7 @@ export default function TeamsPage() {
                           setExpandedTeamId(isExpanded ? null : team.id);
                         }
                       }}
-                      className="cursor-pointer"
+                      className="cursor-pointer transition-transform active:scale-[0.99]"
                     >
                       {/* Matchday band (TAIMUR pick, 2026-11-10): deep-navy
                           header with a monogram crest, the team name in
@@ -658,7 +660,7 @@ export default function TeamsPage() {
                             e.stopPropagation();
                             handleOpenEditor(team);
                           }}
-                          className="flex items-center justify-center rounded-full bg-white hover:bg-slate-100 text-tourney-navy min-h-[36px] min-w-[36px] p-1.5 shrink-0 transition-colors"
+                          className="flex items-center justify-center rounded-full bg-white hover:bg-slate-100 text-tourney-navy min-h-[36px] min-w-[36px] p-1.5 shrink-0 transition-all active:scale-95"
                           title={t('teams_edit', 'Edit Team')}
                           aria-label={t('teams_edit', 'Edit Team')}
                         >
@@ -667,7 +669,7 @@ export default function TeamsPage() {
 
                         <button
                           onClick={(e) => handleDeleteTeam(team.id, e)}
-                          className="flex items-center justify-center rounded-full bg-white hover:bg-red-100 text-tourney-navy hover:text-red-600 min-h-[36px] min-w-[36px] p-1.5 shrink-0 transition-colors"
+                          className="flex items-center justify-center rounded-full bg-white hover:bg-red-100 text-tourney-navy hover:text-red-600 min-h-[36px] min-w-[36px] p-1.5 shrink-0 transition-all active:scale-95"
                           title={t('teams_delete', 'Delete Team')}
                           aria-label={t('teams_delete', 'Delete Team')}
                         >
@@ -786,7 +788,7 @@ export default function TeamsPage() {
             <button
               type="button"
               onClick={() => handleOpenEditor()}
-              className="bg-emerald-600 hover:bg-emerald-500 font-bold rounded-xl text-caption min-h-[38px] px-4 py-2 flex items-center gap-2 transition-colors shadow-elev2"
+              className="bg-emerald-600 hover:bg-emerald-500 font-bold rounded-xl text-caption min-h-[38px] px-4 py-2 flex items-center gap-2 transition-all active:scale-[0.98] shadow-elev2"
             >
               <PlusCircle className="w-4 h-4" />
               <span>{t('teams_create', 'Create Team')}</span>

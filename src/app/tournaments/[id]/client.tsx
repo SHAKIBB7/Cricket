@@ -440,7 +440,7 @@ export default function TournamentDetailPage() {
  <div className="relative z-10 mx-2 sm:mx-3 -mt-8 flex gap-1 overflow-x-auto no-scrollbar rounded-2xl border border-[var(--border)] border-t-[3px] border-t-tourney-gold bg-[var(--card)] p-1.5 shadow-elev2">
  <button
  onClick={() => setActiveTab('fixtures')}
- className={`flex-1 shrink-0 whitespace-nowrap rounded-xl px-2 min-h-[38px] text-sm sm:text-caption font-bold leading-none flex items-center justify-center transition-colors ${
+ className={`flex-1 shrink-0 whitespace-nowrap rounded-xl px-2 min-h-[38px] text-sm sm:text-caption font-bold leading-none flex items-center justify-center transition-all active:scale-[0.98] ${
  activeTab === 'fixtures'
  ? 'bg-tourney-navy text-white ring-1 ring-tourney-gold/70 shadow-elev1'
  : 'text-tourney-navy dark:text-slate-200 hover:bg-tourney-navy/5 dark:hover:bg-white/10'
@@ -451,7 +451,7 @@ export default function TournamentDetailPage() {
 
  <button
  onClick={() => setActiveTab('schedule')}
- className={`flex-1 shrink-0 whitespace-nowrap rounded-xl px-2 min-h-[38px] text-sm sm:text-caption font-bold leading-none flex items-center justify-center transition-colors ${
+ className={`flex-1 shrink-0 whitespace-nowrap rounded-xl px-2 min-h-[38px] text-sm sm:text-caption font-bold leading-none flex items-center justify-center transition-all active:scale-[0.98] ${
  activeTab === 'schedule'
  ? 'bg-tourney-navy text-white ring-1 ring-tourney-gold/70 shadow-elev1'
  : 'text-tourney-navy dark:text-slate-200 hover:bg-tourney-navy/5 dark:hover:bg-white/10'
@@ -463,7 +463,7 @@ export default function TournamentDetailPage() {
  {isLeagueTournament(tournament) && (
  <button
  onClick={() => setActiveTab('standings')}
- className={`flex-1 shrink-0 whitespace-nowrap rounded-xl px-2 min-h-[38px] text-sm sm:text-caption font-bold leading-none flex items-center justify-center transition-colors ${
+ className={`flex-1 shrink-0 whitespace-nowrap rounded-xl px-2 min-h-[38px] text-sm sm:text-caption font-bold leading-none flex items-center justify-center transition-all active:scale-[0.98] ${
  activeTab === 'standings'
  ? 'bg-tourney-navy text-white ring-1 ring-tourney-gold/70 shadow-elev1'
  : 'text-tourney-navy dark:text-slate-200 hover:bg-tourney-navy/5 dark:hover:bg-white/10'
@@ -476,7 +476,7 @@ export default function TournamentDetailPage() {
  {isLeagueTournament(tournament) && tournament.teams.length >= 4 && (
  <button
  onClick={() => setActiveTab('playoffs')}
- className={`flex-1 shrink-0 whitespace-nowrap rounded-xl px-2 min-h-[38px] text-sm sm:text-caption font-bold leading-none flex items-center justify-center transition-colors ${
+ className={`flex-1 shrink-0 whitespace-nowrap rounded-xl px-2 min-h-[38px] text-sm sm:text-caption font-bold leading-none flex items-center justify-center transition-all active:scale-[0.98] ${
  activeTab === 'playoffs'
  ? 'bg-tourney-navy text-white ring-1 ring-tourney-gold/70 shadow-elev1'
  : 'text-tourney-navy dark:text-slate-200 hover:bg-tourney-navy/5 dark:hover:bg-white/10'
@@ -488,7 +488,7 @@ export default function TournamentDetailPage() {
 
  <button
  onClick={() => setActiveTab('leaders')}
- className={`flex-1 shrink-0 whitespace-nowrap rounded-xl px-2 min-h-[38px] text-sm sm:text-caption font-bold leading-none flex items-center justify-center transition-colors ${
+ className={`flex-1 shrink-0 whitespace-nowrap rounded-xl px-2 min-h-[38px] text-sm sm:text-caption font-bold leading-none flex items-center justify-center transition-all active:scale-[0.98] ${
  activeTab === 'leaders'
  ? 'bg-tourney-navy text-white ring-1 ring-tourney-gold/70 shadow-elev1'
  : 'text-tourney-navy dark:text-slate-200 hover:bg-tourney-navy/5 dark:hover:bg-white/10'

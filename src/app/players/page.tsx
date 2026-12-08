@@ -6,6 +6,10 @@ import { Search, Trophy, Users } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { playerNameKey } from '@/domain/cricket/formatters';
 import { CompactDropdown } from '@/components/common/CompactDropdown';
+import { Skeleton } from '@/components/common/Skeleton';
+import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
+import { Entrance } from '@/components/motion/Entrance';
+import { useLoadReveal } from '@/hooks/useLoadReveal';
 import {
   loadCareerPlayers,
   playerProfileHref,
@@ -38,6 +42,10 @@ export default function PlayersPage() {
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [sortMode, setSortMode] = useState<SortMode>('matches');
+  // Micro-interactions pass (2026-12-08): the load-reveal pattern
+  // every other list page already uses — skeleton gate + one-shot
+  // staggered reveal (see useLoadReveal's contract).
+  const { showSkeleton, reveal } = useLoadReveal(loading);
 
   useEffect(() => {
     let cancelled = false;
@@ -146,16 +154,21 @@ export default function PlayersPage() {
         />
       </div>
 
-      {loading ? (
+      {showSkeleton ? (
         <div className="space-y-2">
           {[0, 1, 2, 3].map((i) => (
-            <div
-              key={i}
-              className="h-[76px] rounded-2xl bg-[var(--card)] border border-[var(--border)] animate-pulse"
-            />
+            <div key={i} className="h-[76px] rounded-2xl overflow-hidden">
+              <Skeleton className="h-full w-full" />
+            </div>
           ))}
         </div>
+      ) : loading ? (
+        // Motion-system gate: data arriving within 150ms renders
+        // plainly — before the gate trips the list area stays
+        // empty under the page chrome (no skeleton flash).
+        <div className="space-y-2" aria-hidden="true" />
       ) : visible.length === 0 ? (
+        <Entrance fadeOnly>
         <div className="border border-dashed border-[var(--border)] rounded-2xl text-center py-12 px-6">
           <Users size={28} className="mx-auto text-[var(--muted-foreground)] mb-3" />
           <p className="text-body font-semibold text-[var(--foreground)]">
@@ -172,11 +185,13 @@ export default function PlayersPage() {
               : t('players_no_match_hint', 'Try a different name or team.')}
           </p>
         </div>
+        </Entrance>
       ) : (
+        <RevealGroup active={reveal}>
         <div className="space-y-2">
-          {visible.map((p) => (
+          {visible.map((p, i) => (
+            <RevealItem key={p.key} index={i}>
             <Link
-              key={p.key}
               href={playerProfileHref(p.key)}
               className="flex items-center gap-3 bg-[var(--card)] border border-[var(--border)] rounded-2xl px-4 py-3 hover:border-emerald-500/50 active:scale-[0.99] transition-all"
             >
@@ -213,8 +228,10 @@ export default function PlayersPage() {
                 </p>
               </div>
             </Link>
+            </RevealItem>
           ))}
         </div>
+        </RevealGroup>
       )}
 
       {!loading && players.length > 0 && (

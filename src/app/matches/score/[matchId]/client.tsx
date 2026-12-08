@@ -3162,7 +3162,7 @@ export default function LiveScoringPage() {
                     type="button"
                     onClick={() => setBowlerError(null)}
                     aria-label={t('dismiss', 'Dismiss')}
-                    className="p-1 rounded-md text-[var(--muted-foreground)] hover:text-red-500 shrink-0"
+                    className="p-1 rounded-md text-[var(--muted-foreground)] hover:text-red-500 shrink-0 transition-transform active:scale-95"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -3177,7 +3177,7 @@ export default function LiveScoringPage() {
                 {extraFlag !== 'none' && (
                   <button
                     onClick={() => setExtraFlag('none')}
-                    className="font-bold hover:underline text-red-500 text-sm"
+                    className="font-bold hover:underline text-red-500 text-sm transition-opacity active:opacity-70"
                   >
                     {t('score_clear_flag', 'Clear Flag')}
                   </button>
@@ -3619,7 +3619,7 @@ export default function LiveScoringPage() {
                   setShowMatchInfoModal(false);
                   setShowDlsModal(true);
                 }}
-                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-cyan-600/15 border border-cyan-500/30 text-cyan-600 dark:text-cyan-400 font-bold text-xs hover:bg-cyan-600/25 transition-all cursor-pointer"
+                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-cyan-600/15 border border-cyan-500/30 text-cyan-600 dark:text-cyan-400 font-bold text-xs hover:bg-cyan-600/25 transition-all active:scale-[0.98] cursor-pointer"
                 title={t('score_dls_calculation', 'DLS Target Calculation')}
               >
                 <CloudRain className="w-4 h-4" />
@@ -3842,7 +3842,7 @@ export default function LiveScoringPage() {
                   <button
                     type="button"
                     onClick={() => setAwardedToBatting(true)}
-                    className={`px-3 py-2.5 rounded-xl border text-xs font-bold min-h-btn flex items-center justify-center text-center transition-all ${
+                    className={`px-3 py-2.5 rounded-xl border text-xs font-bold min-h-btn flex items-center justify-center text-center transition-all active:scale-[0.98] ${
                       awardedToBatting
                         ? 'bg-purple-600 text-white border-purple-500 shadow-elev2 font-black'
                         : 'bg-[var(--muted)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-purple-500/30'
@@ -3853,7 +3853,7 @@ export default function LiveScoringPage() {
                   <button
                     type="button"
                     onClick={() => setAwardedToBatting(false)}
-                    className={`px-3 py-2.5 rounded-xl border text-xs font-bold min-h-btn flex items-center justify-center text-center transition-all ${
+                    className={`px-3 py-2.5 rounded-xl border text-xs font-bold min-h-btn flex items-center justify-center text-center transition-all active:scale-[0.98] ${
                       !awardedToBatting
                         ? 'bg-purple-600 text-white border-purple-500 shadow-elev2 font-black'
                         : 'bg-[var(--muted)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-purple-500/30'
@@ -3917,7 +3917,7 @@ export default function LiveScoringPage() {
               <button
                 type="button"
                 onClick={() => openInn2Picker('striker')}
-                className="input-field w-full font-bold shadow-inset focus:shadow-elev1 text-left flex items-center justify-between gap-2"
+                className="input-field w-full font-bold shadow-inset focus:shadow-elev1 text-left flex items-center justify-between gap-2 transition-all active:scale-[0.99]"
                 aria-label={t('score_second_striker', '2nd Innings Striker')}
               >
                 <span className={inn2Striker ? undefined : 'text-[var(--muted-foreground)]'}>
@@ -3932,7 +3932,7 @@ export default function LiveScoringPage() {
                     type="button"
                     onClick={() => setInn2StrikerHand(hand)}
                     aria-pressed={inn2StrikerHand === hand}
-                    className={`flex-1 py-2 rounded-lg text-xs font-extrabold border transition-colors ${inn2StrikerHand === hand ? 'bg-emerald-600 text-white border-emerald-500' : 'bg-[var(--muted)] text-[var(--muted-foreground)] border-[var(--border)]'}`}
+                    className={`flex-1 py-2 rounded-lg text-xs font-extrabold border transition-all active:scale-[0.98] ${inn2StrikerHand === hand ? 'bg-emerald-600 text-white border-emerald-500' : 'bg-[var(--muted)] text-[var(--muted-foreground)] border-[var(--border)]'}`}
                   >
                     {hand === 'Right-hand Batsman' ? 'RHB · Right-hand' : 'LHB · Left-hand'}
                   </button>
@@ -3941,7 +3941,7 @@ export default function LiveScoringPage() {
               <button
                 type="button"
                 onClick={() => openInn2Picker('nonStriker')}
-                className="input-field w-full font-bold shadow-inset focus:shadow-elev1 text-left flex items-center justify-between gap-2"
+                className="input-field w-full font-bold shadow-inset focus:shadow-elev1 text-left flex items-center justify-between gap-2 transition-all active:scale-[0.99]"
                 aria-label={t('score_second_non_striker', '2nd Innings Non-Striker')}
               >
                 <span className={inn2NonStriker ? undefined : 'text-[var(--muted-foreground)]'}>
@@ -3956,7 +3956,7 @@ export default function LiveScoringPage() {
                     type="button"
                     onClick={() => setInn2NonStrikerHand(hand)}
                     aria-pressed={inn2NonStrikerHand === hand}
-                    className={`flex-1 py-2 rounded-lg text-xs font-extrabold border transition-colors ${inn2NonStrikerHand === hand ? 'bg-emerald-600 text-white border-emerald-500' : 'bg-[var(--muted)] text-[var(--muted-foreground)] border-[var(--border)]'}`}
+                    className={`flex-1 py-2 rounded-lg text-xs font-extrabold border transition-all active:scale-[0.98] ${inn2NonStrikerHand === hand ? 'bg-emerald-600 text-white border-emerald-500' : 'bg-[var(--muted)] text-[var(--muted-foreground)] border-[var(--border)]'}`}
                   >
                     {hand === 'Right-hand Batsman' ? 'RHB · Right-hand' : 'LHB · Left-hand'}
                   </button>
@@ -3965,7 +3965,7 @@ export default function LiveScoringPage() {
               <button
                 type="button"
                 onClick={() => openInn2Picker('bowler')}
-                className="input-field w-full font-bold shadow-inset focus:shadow-elev1 text-left flex items-center justify-between gap-2"
+                className="input-field w-full font-bold shadow-inset focus:shadow-elev1 text-left flex items-center justify-between gap-2 transition-all active:scale-[0.99]"
                 aria-label={t('score_opening_bowler', 'Opening Bowler')}
               >
                 <span className={inn2Bowler ? undefined : 'text-[var(--muted-foreground)]'}>

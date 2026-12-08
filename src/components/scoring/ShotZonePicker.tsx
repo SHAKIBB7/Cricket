@@ -124,7 +124,7 @@ function ShotZonePicker({
               fill={deep ? P.sectorDeep : P.sectorPale}
               stroke={P.sectorLine}
               strokeWidth={1.5}
-              className="cursor-pointer"
+              className="cursor-pointer shot-zone-sector"
               onClick={() => onPick(zone)}
             />
           );
@@ -175,7 +175,7 @@ function ShotZonePicker({
               fontSize={10.5}
               fontWeight={700}
               fill={P.nameInk}
-              className="cursor-pointer select-none"
+              className="cursor-pointer select-none shot-zone-sector"
               onClick={() => onPick(zone)}
             >
               {SHOT_ZONE_NAMES[zone]}

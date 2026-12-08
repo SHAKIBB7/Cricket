@@ -124,6 +124,10 @@ export default function ProfilePage() {
   // Email / Password Form state
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
   const [emailInput, setEmailInput] = useState('');
+  // Micro-interactions pass (2026-12-08): inline email error —
+  // an invalid address used to surface ONLY as a toast, leaving
+  // the field itself unmarked.
+  const [emailError, setEmailError] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
   const [signupNameInput, setSignupNameInput] = useState('');
   const [isSubmittingAuth, setIsSubmittingAuth] = useState(false);
@@ -369,9 +373,11 @@ export default function ProfilePage() {
     const UserProfileService = await loadUserProfileService();
     const emailValidation = UserProfileService.validateEmail(emailInput);
     if (!emailValidation.isValid) {
+      setEmailError(emailValidation.error || 'Please enter a valid email address.');
       handleNotify({ type: 'error', text: emailValidation.error || 'Please enter a valid email address.' });
       return;
     }
+    setEmailError('');
     if (!passwordInput || passwordInput.length < 6) {
       handleNotify({ type: 'error', text: 'Password must be at least 6 characters long.' });
       return;
@@ -949,11 +955,20 @@ export default function ProfilePage() {
                         type="email"
                         required
                         value={emailInput}
-                        onChange={(e) => setEmailInput(e.target.value)}
+                        onChange={(e) => {
+                          setEmailInput(e.target.value);
+                          if (emailError) setEmailError('');
+                        }}
                         placeholder={t('profile_email', 'Email address')}
                         aria-label={t('profile_email', 'Email address')}
-                        className="bg-[var(--card)] border border-[var(--border)] px-3 py-1.5 rounded-lg text-body-small w-full shadow-inset"
+                        aria-invalid={emailError ? true : undefined}
+                        className={`bg-[var(--card)] border ${emailError ? 'border-red-500' : 'border-[var(--border)]'} px-3 py-1.5 rounded-lg text-body-small w-full shadow-inset`}
                       />
+                      {emailError && (
+                        <p role="alert" className="text-caption font-semibold text-red-500">
+                          {emailError}
+                        </p>
+                      )}
                       <input
                         type="password"
                         required

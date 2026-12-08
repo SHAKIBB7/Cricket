@@ -433,6 +433,7 @@ export const bnDictionary: Record<string, string> = {
   newm_named_after: 'কাছের রেফারেন্সের নামে:',
   newm_nearby_detected: 'কাছের মাঠ শনাক্ত হয়েছে:',
   newm_next_opening: 'পরবর্তী: ওপেনিং খেলোয়াড়',
+  newm_creating: 'তৈরি হচ্ছে…',
   newm_no_saved_found: 'কোনো সংরক্ষিত দল পাওয়া যায়নি। আগে Squad Manager-এ আপনার কাস্টম দল তৈরি করুন।',
   newm_no_saved_teams: 'কোনো সংরক্ষিত দল নেই। উপরে যেকোনো দলের নাম লিখুন।',
   newm_no_teams_hint: 'এখনো কোনো সংরক্ষিত দল নেই। ম্যানুয়ালি দলের নাম লিখুন, অথবা Squad Manager-এ পুনঃব্যবহারযোগ্য স্কোয়াড তৈরি করুন।',

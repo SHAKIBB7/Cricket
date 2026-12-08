@@ -23,6 +23,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
+import { Entrance } from '@/components/motion/Entrance';
 import Link from 'next/link';
 import { Eye } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
@@ -136,6 +137,7 @@ export function LiveNowSectionLive() {
   if (visibleDocs.length === 0) return null;
 
   return (
+    <Entrance>
     <section aria-label={t('live_now', 'Live now')} className="flex flex-col gap-2.5">
       <div className="flex items-center gap-2 px-0.5">
         <span className="relative flex h-2.5 w-2.5">
@@ -228,5 +230,6 @@ export function LiveNowSectionLive() {
         );
       })}
     </section>
+    </Entrance>
   );
 }

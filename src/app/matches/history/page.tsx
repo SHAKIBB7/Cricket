@@ -29,6 +29,7 @@ import { SharedMatchBadge } from '@/components/common/SharedMatchBadge';
 import { RematchButton } from '@/components/scoring/RematchButton';
 import { useLoadReveal } from '@/hooks/useLoadReveal';
 import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
+import { Entrance } from '@/components/motion/Entrance';
 
 import {
  dayKeyOf,
@@ -289,7 +290,8 @@ export default function MatchHistoryPage() {
  />
  {/* Active Ground Filter Chip Banner */}
  {filterGround && (
- <div className="flex items-center justify-between p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300 text-caption font-semibold">
+<Entrance fadeOnly>
+<div className="flex items-center justify-between p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300 text-caption font-semibold">
  <div className="flex items-center gap-2 min-w-0">
  <MapPin className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
  <span className="truncate">
@@ -307,10 +309,11 @@ export default function MatchHistoryPage() {
  >
  {t('history_clear_filter', 'Clear Filter')}
  </button>
- </div>
- )}
+</div>
+</Entrance>
+)}
 
- {/* Title & Stats */}
+{/* Title & Stats */}
  <div>
  <div className="flex items-center gap-3">
  <span className="flex items-center justify-center w-11 h-11 rounded-full bg-tourney-navy shrink-0">
@@ -382,7 +385,7 @@ export default function MatchHistoryPage() {
  <button
  key={tab}
  onClick={() => setFilter(tab)}
- className={`flex-1 sm:flex-initial px-3 sm:px-4 py-2 rounded-lg whitespace-nowrap min-h-[44px] transition-colors ${
+ className={`flex-1 sm:flex-initial px-3 sm:px-4 py-2 rounded-lg whitespace-nowrap min-h-[44px] transition-all active:scale-[0.97] ${
  filter === tab
  ? 'bg-[var(--card)] text-[var(--foreground)] shadow-elev2'
  : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
@@ -413,7 +416,8 @@ export default function MatchHistoryPage() {
 
  {/* Batch Actions Bar — select mode only */}
  {selectMode && filteredMatches.length > 0 && (
- <div className="flex items-center justify-between floating-card shadow-elev1 font-semibold min-h-[40px] px-3 py-2 text-caption">
+<Entrance fadeOnly>
+<div className="flex items-center justify-between floating-card shadow-elev1 font-semibold min-h-[40px] px-3 py-2 text-caption">
  <button
  onClick={toggleSelectAll}
  className="flex items-center hover:text-[var(--foreground)] text-[var(--muted-foreground)] min-h-[32px] gap-2"
@@ -436,9 +440,10 @@ export default function MatchHistoryPage() {
  </button>
 )}
  </div>
+</Entrance>
 )}
 
- {/* Matches Timeline */}
+{/* Matches Timeline */}
  {showSkeleton ? (
  /* Skeleton mirrors ONE Season-Timeline day group — rail, day-node
  header and two card slots at the real cards' height (h-[190px]) —
@@ -494,14 +499,16 @@ export default function MatchHistoryPage() {
  </button>
  </div>
  ) : filteredMatches.length === 0 ? (
- <div className="bg-[var(--card)] border border-[var(--border)] border-dashed text-center rounded-2xl p-10 space-y-2">
+<Entrance fadeOnly>
+<div className="bg-[var(--card)] border border-[var(--border)] border-dashed text-center rounded-2xl p-10 space-y-2">
  <History className="opacity-50 text-[var(--muted-foreground)] mx-auto w-8 h-8" />
  <h4 className="font-bold text-body">{t('history_no_matches', 'No matches found')}</h4>
  <p className="text-caption">{t('history_no_matches_desc', 'Try adjusting your filters or search query.')}</p>
  </div>
+</Entrance>
 ) : (
- <div className="relative">
- {/* Timeline rail — fades out below the last node (Polish B) */}
+<div className="relative">
+{/* Timeline rail — fades out below the last node (Polish B) */}
  <div
  aria-hidden
  className="absolute left-4 top-3 bottom-3 w-px -translate-x-1/2"
@@ -579,7 +586,7 @@ export default function MatchHistoryPage() {
  else router.push(`/matches/center/${m.id}`);
  }
  }}
- className={`p-4 rounded-2xl bg-[var(--card)] border transition-all cursor-pointer hover:border-emerald-500/50 shadow-elev1 cv-auto ${
+ className={`p-4 rounded-2xl bg-[var(--card)] border transition-all active:scale-[0.99] cursor-pointer hover:border-emerald-500/50 shadow-elev1 cv-auto ${
  isSelected ? 'border-emerald-500 bg-emerald-500/5' : m.status === 'ONGOING' ? 'border-emerald-500/40' : 'border-[var(--border)]'
  }`}
  >

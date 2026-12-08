@@ -25,6 +25,9 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { motion } from 'framer-motion';
+import { MotionNumber } from '@/components/common/MotionNumber';
+import { EASINGS } from '@/lib/animations';
 import { Bell, Eye, Share2 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { useShellRouteParam } from '@/lib/useShellRouteParam';
@@ -1918,7 +1921,7 @@ export default function LiveMatchPage() {
               <Share2 className="h-[18px] w-[18px]" aria-hidden="true" />
             </button>
             {linkCopied && (
-              <span className="absolute right-0 top-full z-10 mt-1 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-xs font-bold text-white shadow-lg">
+              <span className="chip-pop absolute right-0 top-full z-10 mt-1 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-xs font-bold text-white shadow-lg">
                 {t('live_link_copied', 'Link copied')}
               </span>
             )}
@@ -1937,13 +1940,18 @@ export default function LiveMatchPage() {
               key={key}
               type="button"
               onClick={() => setTab(key)}
-              className={`whitespace-nowrap pb-2 pt-1.5 text-xl transition-all active:scale-95 ${
-                tab === key
-                  ? 'border-b-[2.5px] border-brand-500 font-bold text-white'
-                  : 'border-b-[2.5px] border-transparent font-semibold text-live-sage'
+              className={`relative whitespace-nowrap pb-2 pt-1.5 text-xl transition-all active:scale-95 ${
+                tab === key ? 'font-bold text-white' : 'font-semibold text-live-sage'
               }`}
             >
               {label}
+              {tab === key && (
+                <motion.span
+                  layoutId="live-tab-underline"
+                  transition={{ duration: 0.25, ease: EASINGS.ios }}
+                  className="absolute inset-x-0 bottom-0 h-[2.5px] bg-brand-500"
+                />
+              )}
             </button>
           ))}
         </div>
@@ -2030,7 +2038,13 @@ export default function LiveMatchPage() {
                     {heroTeam}
                   </p>
                   <p className="text-[31px] font-extrabold leading-[1.05] text-brand-400">
-                    {heroInn ? `${heroInn.runs}-${heroInn.wickets}` : '—'}
+                    {heroInn ? (
+                      <>
+                        <MotionNumber value={heroInn.runs} />-<MotionNumber value={heroInn.wickets} />
+                      </>
+                    ) : (
+                      '—'
+                    )}
                     {wicketNow && (
                       <span className="ml-2 align-middle text-[17px] font-extrabold uppercase tracking-wide text-rose-400">
                         {t('live_wicket_word', 'Wicket')}

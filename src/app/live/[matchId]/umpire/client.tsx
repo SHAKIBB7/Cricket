@@ -25,6 +25,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { MotionNumber } from '@/components/common/MotionNumber';
 import { useLanguage } from '@/context/LanguageContext';
 import { useShellRouteParam } from '@/lib/useShellRouteParam';
 import { LIVE_STALE_AFTER_MS, subscribeLiveMatch } from '@/infrastructure/live/LiveWatchService';
@@ -312,7 +313,7 @@ export default function UmpireMatchPage() {
           {cur.battingTeam}
         </p>
         <p className="text-[88px] font-black leading-none tabular-nums text-brand-400">
-          {cur.runs}/{cur.wickets}
+          <MotionNumber value={cur.runs} />/<MotionNumber value={cur.wickets} />
         </p>
         <p className="mt-1 text-4xl font-bold tabular-nums text-emerald-50">
           {cur.oversText} ov{totalOvers != null ? ` / ${totalOvers}` : ''}

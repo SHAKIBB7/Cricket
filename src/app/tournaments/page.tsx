@@ -352,7 +352,7 @@ export default function TournamentsPage() {
  setLoading(true);
  loadData();
  }}
- className="bg-emerald-600 font-bold rounded-xl text-caption min-h-[38px] px-4 py-2 shadow-elev2 text-white"
+ className="bg-emerald-600 font-bold rounded-xl text-caption min-h-[38px] px-4 py-2 shadow-elev2 text-white transition-all active:scale-[0.98]"
  >
  {tr('retry', 'Retry')}
  </button>
@@ -372,7 +372,8 @@ export default function TournamentsPage() {
  // 290ms reveal floor) so the swap is skeleton -> reveal.
  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-4" aria-hidden="true" />
  ) : tournaments.length === 0 ? (
- <div className="bg-[var(--card)] border border-[var(--border)] border-dashed text-center rounded-2xl p-10 space-y-3 shadow-elev1">
+<Entrance fadeOnly>
+<div className="bg-[var(--card)] border border-[var(--border)] border-dashed text-center rounded-2xl p-10 space-y-3 shadow-elev1">
  <div className="bg-amber-500/10 flex items-center justify-center rounded-full text-amber-500 mx-auto w-12 h-12">
  <Trophy className="w-6 h-6" />
  </div>
@@ -383,14 +384,15 @@ export default function TournamentsPage() {
  <button
  type="button"
  onClick={() => setShowCreateModal(true)}
- className="bg-emerald-600 font-bold rounded-xl text-caption min-h-[38px] px-4 py-2 shadow-elev2"
+ className="bg-emerald-600 font-bold rounded-xl text-caption min-h-[38px] px-4 py-2 shadow-elev2 transition-all active:scale-[0.98]"
  >
  {tr('tournaments_create', 'Create Tournament')}
  </button>
- </div>
+</div>
+</Entrance>
 ) : (
- <div className="space-y-4">
- <RevealGroup active={reveal}>
+<div className="space-y-4">
+<RevealGroup active={reveal}>
  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-4">
  {tournaments.map((t, tIndex) => {
  const completedFixtures = t.fixtures.filter((f) => f.winner || f.isTie).length;
@@ -416,7 +418,7 @@ export default function TournamentsPage() {
  router.push(`/tournaments/${t.id}`);
  }
  }}
- className="floating-card shadow-elev1 overflow-hidden transition-all cursor-pointer flex flex-col h-full cv-auto"
+ className="floating-card shadow-elev1 overflow-hidden transition-all active:scale-[0.99] cursor-pointer flex flex-col h-full cv-auto"
  >
  {/* Matchday band (TAIMUR pick, 2026-11-11): the same navy band
      as the Teams page — a gold trophy medallion, the name in
