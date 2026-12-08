@@ -1,5 +1,1 @@
-{
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": "nextjs",
-  "buildCommand": "npm run build"
-}
+{"$schema":"https://openapi.vercel.sh/vercel.json","buildCommand":"npm run build","framework":"nextjs","rewrites":[{"destination":"/live/tournament/_/","source":"/live/tournament/:key"},{"destination":"/live/_/umpire/","source":"/live/:matchId/umpire"},{"destination":"/live/_/","source":"/live/:matchId"},{"destination":"/matches/score/_/","source":"/matches/score/:matchId"},{"destination":"/matches/center/_/","source":"/matches/center/:matchId"},{"destination":"/matches/summary/_/","source":"/matches/summary/:matchId"},{"destination":"/matches/join/_/","source":"/matches/join/:matchId"},{"destination":"/players/_/","source":"/players/:playerKey"},{"destination":"/tournaments/_/","source":"/tournaments/:id"}]}
