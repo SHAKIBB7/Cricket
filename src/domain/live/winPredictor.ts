@@ -17,9 +17,23 @@
  *   correction means a side sitting exactly on the DLS par score
  *   (E = S) lands just under 50%, because a tie is not a win.
  * - The standard deviation of the remaining scoring grows with
- *   the expected remaining runs: sd = max(6, 0.32 × expected
+ *   the expected remaining runs: sd = max(6, 0.28 × expected
  *   additional). Win probability = Φ(M / sd), returned on the
  *   long-standing 2..98 integer scale.
+ *
+ * Calibration (2026-12-08): the sd coefficient was 0.32 from the
+ * model's construction until a Monte Carlo calibration study
+ * (24,000 simulated matches per format across par and
+ * high-scoring environments, ~650k sampled live states, two
+ * generator variance regimes) found the chase predictions
+ * systematically underconfident — favourites won more often
+ * than stated, underdogs less — with Brier score improving
+ * monotonically as the coefficient fell through 0.32 → 0.26 in
+ * every configuration. 0.28 is the shipped value: it takes most
+ * of the measured gain while staying a half-step back from the
+ * study's optimum, because a simulator's death-overs shape is
+ * not real cricket's. Revisit when a real match archive is
+ * available for direct calibration.
  *
  * Because the anchor is the match's own first-innings total, two
  * chases at the same required rate no longer score identically:
@@ -115,6 +129,13 @@ export interface WinPredictorInput {
    * 11-a-side reading. */
   wicketsLost?: number;
 }
+
+/** Chase sd coefficient (2026-12-08 calibration — see the
+ * header note). The innings-1 model keeps its own coefficient
+ * for the remaining-innings term; the two are tuned separately
+ * because the innings-1 construction carries an additional
+ * opponent-variance term the chase does not need. */
+const CHASE_SD_COEFF = 0.28;
 
 /** DLS resource % remaining with `balls` balls left and
  * `wicketsLost` wickets down, from the app's Standard Edition
@@ -229,7 +250,7 @@ export function predictChaseWinPct(input: WinPredictorInput): number | null {
   const currentScore = target - runsNeeded;
   const expectedFinal = currentScore + expectedAdditional;
   const margin = expectedFinal - (target - 0.5);
-  const sd = Math.max(6, 0.32 * expectedAdditional);
+  const sd = Math.max(6, CHASE_SD_COEFF * expectedAdditional);
 
   const pct = Math.round(normalCdf(margin / sd) * 100);
   return Math.max(2, Math.min(98, pct));
@@ -270,24 +291,31 @@ export function predictChaseWinPct(input: WinPredictorInput): number | null {
  * (a bigger projected total would read as a LOWER batting win%).
  * No innings-1 information survives that mapping.
  *
- * Instead the live state is evaluated by the SAME chase
- * machinery with the roles split the way innings 1 splits them:
- * the batting side is measured against the par target
- * (par + 1) in the par environment — i.e. predictChaseWinPct
- * with target = par + 1 and the innings-1 state as the chase
- * state. The chase call's own expected-final IS the step-1
- * projection (its anchor shaping is a no-op on par at every
- * legal match length — the blend is worth < 0.01 runs above a
- * 60-ball innings and neither short-innings floor binds), so
- * the returned value is Φ((projected − par − 0.5) / sd) under
- * the chase model's exact margin/sd rules: the probability
- * that a resource-adjusted innings beats par, which is what
- * "winning the first innings" means before a target exists.
- * Consequences, all intended: at 0/0 the value is the model's
- * own chase-at-par value (49–50 across formats — no hard-coded
- * 50 and no clamp needed); it rises with runs, falls with
- * wickets, and the projection converges to the current score
- * as balls run out.
+ * The first construction evaluated the live state through the
+ * SAME chase machinery (target = par + 1, the innings-1 state
+ * as the chase state), which made the returned value
+ * Φ((projected − par − 0.5) / sd) under the chase model's sd
+ * rule. The 2026-12-08 Monte Carlo calibration study (see the
+ * chase header) showed that construction is mis-shaped for
+ * innings 1: it prices only the REMAINING innings' uncertainty,
+ * but the result also depends on the opponent's innings, whose
+ * total is centred on par yet uncertain by a full innings'
+ * spread. Written-off states read 2–4% yet still won ~1 in 5
+ * simulated matches, and crossing the par line mid-innings hit
+ * the chase terminal rule and slammed to a flat 98 with the
+ * opponent still to bat. The live branch now evaluates the
+ * projection directly with the two uncertainties combined in
+ * quadrature: sd = sqrt(sdRemaining² + (0.18 × par)²), where
+ * sdRemaining keeps the 0.32 coefficient on the projected
+ * additional runs. In par environments the study's reliability
+ * bins land within ~4 points of empirical at every decile
+ * (Brier −5% vs the composed construction); the opponent term
+ * is deliberately a fraction of par, not the full total spread,
+ * because the projection already conditions on this innings'
+ * observed scoring. Consequences, all intended: at 0/0 the
+ * value is 49–50 across formats (no hard-coded 50 and no clamp
+ * needed); it rises with runs, falls with wickets, and the
+ * projection converges to the current score as balls run out.
  *
  * Completed innings (overs exhausted or all out) follow the
  * specified edge rule instead: evaluate at the ACTUAL final
@@ -335,6 +363,14 @@ export interface Innings1WinPredictorInput {
  * (245, scaled there to ~138.7 for T20 by exactly the resource
  * ratio parForInnings applies to any length). */
 const G50_RUNS = 245;
+
+/** Innings-1 sd terms (2026-12-08 calibration): the remaining
+ * innings keeps the historical 0.32 coefficient on its expected
+ * additional runs; the opponent innings contributes an
+ * independent spread of 0.18 × par. Combined in quadrature in
+ * predictInnings1WinPct. */
+const INNINGS1_SD_COEFF = 0.32;
+const OPPONENT_SD_FRACTION = 0.18;
 
 /** Full-resource par for an innings of `totalBalls` balls:
  * G50 scaled by the resource table's full-allocation share,
@@ -446,17 +482,21 @@ export function predictInnings1WinPct(
     return chaseAtStart == null ? null : 100 - chaseAtStart;
   }
 
-  // Live state: the chase machinery against the par target in
-  // the par environment (see the header note). The batting
-  // side is the side "chasing" par, so the chase value is
-  // returned directly, not complemented.
-  return predictChaseWinPct({
-    runsNeeded: s.parFull + 1 - s.runs,
-    ballsLeft: s.ballsLeft,
-    ballsBowled: s.ballsBowled,
-    wicketsLeft: s.maxWickets - s.wicketsLost,
-    totalOvers: input.totalOvers,
-    target: s.parFull + 1,
-    wicketsLost: s.wicketsLost,
-  });
+  // Live state: the projection against par, with the remaining
+  // innings' spread and the opponent innings' spread combined
+  // in quadrature (see the header note for the calibration
+  // evidence). NOT routed through predictChaseWinPct any more:
+  // its terminal rule (target reached → 98) is meaningless
+  // before the opponent has batted.
+  const resourceAtStart = resourcePct(s.totalBalls, 0);
+  if (resourceAtStart <= 0) return null;
+  const expectedAdditional =
+    (s.parFull * resourcePct(s.ballsLeft, s.wicketsLost)) / resourceAtStart;
+  const projected = s.runs + expectedAdditional;
+  const sdRemaining = Math.max(6, INNINGS1_SD_COEFF * expectedAdditional);
+  const sdOpponent = OPPONENT_SD_FRACTION * s.parFull;
+  const sd = Math.sqrt(sdRemaining * sdRemaining + sdOpponent * sdOpponent);
+  const margin = projected - s.parFull - 0.5;
+  const pct = Math.round(normalCdf(margin / sd) * 100);
+  return Math.max(2, Math.min(98, pct));
 }

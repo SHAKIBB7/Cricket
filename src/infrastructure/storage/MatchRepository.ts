@@ -1,4 +1,5 @@
 import { db } from '../database/dexie-db';
+import { filterToLocalOwner } from '../auth/localOwnerScope';
 import { MatchScorecard, DomainEvent, MatchStatus, MatchResultType } from '@/domain/cricket/types';
 import { queueMutationSafely } from '../sync/queueMutationSafely';
 import { canonicalStringify, fnv1aChecksum } from '../sync/eventChunks';
@@ -273,7 +274,8 @@ export class MatchRepository {
   }
 
   static async getAllMatches(): Promise<MatchScorecard[]> {
-    return db.matches.orderBy('updatedAt').reverse().toArray();
+    const all = await db.matches.orderBy('updatedAt').reverse().toArray();
+    return filterToLocalOwner(all);
   }
 
   /**
@@ -282,7 +284,9 @@ export class MatchRepository {
    * scorecard payloads. Same ordering as getAllMatches.
    */
   static async getMatchSummaries(): Promise<MatchSummary[]> {
-    const all = await db.matches.orderBy('updatedAt').reverse().toArray();
+    const all = await filterToLocalOwner(
+      await db.matches.orderBy('updatedAt').reverse().toArray(),
+    );
     const toInnings = (inn: MatchScorecard['firstInnings']): MatchSummaryInnings | undefined =>
       inn
         ? {
@@ -366,19 +370,21 @@ export class MatchRepository {
   }
 
   static async getOngoingMatches(): Promise<MatchScorecard[]> {
-    return db.matches
+    const rows = await db.matches
       .where('status')
       .equals('ONGOING')
       .reverse()
       .sortBy('updatedAt');
+    return filterToLocalOwner(rows);
   }
 
   static async getCompletedMatches(): Promise<MatchScorecard[]> {
-    return db.matches
+    const rows = await db.matches
       .where('status')
       .equals('COMPLETED')
       .reverse()
       .sortBy('updatedAt');
+    return filterToLocalOwner(rows);
   }
 
   static async getLatestOngoingMatch(): Promise<MatchScorecard | undefined> {

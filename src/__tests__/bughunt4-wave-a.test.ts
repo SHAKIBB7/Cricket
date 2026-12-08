@@ -338,12 +338,17 @@ describe('Bug Hunt 4 — win predictor on tiny targets (MED)', () => {
     }
   });
 
-  it('leaves the calibrated Phase-3 battery exactly where it was', () => {
+  it('leaves the calibrated battery exactly where it was', () => {
+    // Originally the Phase-3 battery (Bug Hunt 4: the tiny-target
+    // fix must not disturb calibrated values). The two 49 → 48
+    // moves are the deliberate 2026-12-08 recalibration (chase sd
+    // coefficient 0.32 → 0.28, Monte Carlo study — see
+    // winPredictor.ts header); every other value is unchanged.
     expect(pos(180, 150, 2, 60, 120)).toBe(98); // 30 off 60, 2 down
     expect(pos(180, 120, 7, 12, 120)).toBe(2); // 60 off 12, 7 down
-    expect(pos(151, 68, 2, 60, 120)).toBe(49); // exactly at DLS par
+    expect(pos(151, 68, 2, 60, 120)).toBe(48); // exactly at DLS par
     expect(pos(180, 179, 9, 1, 120)).toBe(49); // 1 off 1, 9 down
-    expect(pos(186, 6, 0, 114, 120)).toBe(49); // very early chase
+    expect(pos(186, 6, 0, 114, 120)).toBe(48); // very early chase
   });
 
   it('stays monotone in runs needed, balls left and wickets lost', () => {

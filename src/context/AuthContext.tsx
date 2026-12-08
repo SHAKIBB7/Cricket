@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import type { User } from 'firebase/auth';
 import { checkFirebaseConfigured } from '@/infrastructure/auth/firebase-config';
+import { setLocalOwnerUid } from '@/infrastructure/auth/localOwnerScope';
 import type { AuthActionResult } from '@/infrastructure/auth/FirebaseAuthService';
 import type { UserProfileData } from '@/infrastructure/auth/UserProfileService';
 
@@ -131,6 +132,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         const newUid = firebaseUser?.uid || null;
         activeUidRef.current = newUid;
+        // Multi-user device separation: list surfaces scope to
+        // the signed-in account from this moment (null = signed
+        // out, lists show the whole device pool again).
+        setLocalOwnerUid(newUid);
         setIsLoading(true);
         setError(null);
 

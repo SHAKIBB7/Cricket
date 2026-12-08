@@ -1,4 +1,5 @@
 import { db } from '../database/dexie-db';
+import { filterToLocalOwner } from '../auth/localOwnerScope';
 import { CricketGround, MatchScorecard, LocationSource, NamingSource } from '@/domain/cricket/types';
 import { queueMutationSafely } from '../sync/queueMutationSafely';
 import { SmartGroundDetectionService } from '../maps/SmartGroundDetectionService';
@@ -419,7 +420,7 @@ export class GroundRepository {
     lng: number,
     maxDistanceMeters: number = 1000
   ): Promise<Array<CricketGround & { distanceMeters: number }>> {
-    const allGrounds = await db.grounds.toArray();
+    const allGrounds = await filterToLocalOwner(await db.grounds.toArray());
     const sanitized = allGrounds.map((g) => this.sanitizeGroundRecord(g));
     const withDistance = sanitized.map((g) => ({
       ...g,
@@ -447,7 +448,9 @@ export class GroundRepository {
    * Loads all saved grounds ordered by updatedAt desc.
    */
   static async getAllGrounds(): Promise<CricketGround[]> {
-    const grounds = await db.grounds.orderBy('updatedAt').reverse().toArray();
+    const grounds = await filterToLocalOwner(
+      await db.grounds.orderBy('updatedAt').reverse().toArray(),
+    );
     return grounds.map((g) => this.sanitizeGroundRecord(g));
   }
 

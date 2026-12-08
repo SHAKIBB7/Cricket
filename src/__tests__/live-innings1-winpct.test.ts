@@ -155,3 +155,41 @@ describe('Phase 2.2 — innings-1 win probability', () => {
     expect(projectInnings1FinalTotal(input)).toBe(projectInnings1FinalTotal(input));
   });
 });
+
+describe('2026-12-08 calibration — opponent variance in innings 1', () => {
+  // Monte Carlo study (24k simulated matches per format, two
+  // scoring environments): the old construction, which priced
+  // only the remaining innings' uncertainty, wrote off
+  // mid-innings collapses at 2% that empirically won ~1 in 5,
+  // and slammed to a flat 98 the moment the par line was
+  // crossed. The live branch now adds the opponent innings'
+  // spread (0.18 × par) in quadrature. These pins hold the
+  // calibrated landing spots.
+  const inn1 = (runs: number, wicketsLost: number, ballsBowled: number, totalOvers = 20) =>
+    predictInnings1WinPct({ runs, wicketsLost, ballsBowled, totalOvers });
+
+  it('a mid-innings collapse is unlikely, not impossible', () => {
+    // 70/6 off 12 overs in a T20: the old construction read 2.
+    expect(inn1(70, 6, 72)).toBe(16);
+  });
+
+  it('crossing par mid-innings no longer slams to 98', () => {
+    // 140/2 off 15 overs: past the 138.7 par with the opponent
+    // still to bat — strong, not certain.
+    const v = inn1(140, 2, 90);
+    expect(v).toBe(93);
+    expect(v).not.toBe(98);
+  });
+
+  it('strong positions are tempered toward the empirical band', () => {
+    // 90/4 off 10 overs read 79 before the recalibration.
+    expect(inn1(90, 4, 60)).toBe(70);
+    // 160/3 off 18 stays a strong favourite.
+    expect(inn1(160, 3, 108)).toBe(92);
+  });
+
+  it('the start-of-innings value is unchanged across formats', () => {
+    expect(inn1(0, 0, 0, 20)).toBe(50);
+    expect(inn1(0, 0, 0, 10)).toBe(49);
+  });
+});

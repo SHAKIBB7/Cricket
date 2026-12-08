@@ -1,4 +1,5 @@
 import { db, SavedTeam, UserProfileRecord } from '../database/dexie-db';
+import { filterToLocalOwner } from '../auth/localOwnerScope';
 import { Tournament } from '@/domain/tournament/types';
 import { normalizeTournamentFormat } from '@/domain/tournament/shared';
 import { canonicalStringify, fnv1aChecksum } from '../sync/eventChunks';
@@ -7,7 +8,8 @@ import { queueMutationSafely } from '../sync/queueMutationSafely';
 export class FeatureHubRepository {
   // ── Teams ──
   static async loadTeams(): Promise<SavedTeam[]> {
-    return db.teams.orderBy('createdAt').reverse().toArray();
+    const teams = await db.teams.orderBy('createdAt').reverse().toArray();
+    return filterToLocalOwner(teams);
   }
 
   static async countTeams(): Promise<number> {
@@ -78,7 +80,9 @@ export class FeatureHubRepository {
 
   // ── Tournaments ──
   static async loadTournaments(): Promise<Tournament[]> {
-    const tournaments = await db.tournaments.orderBy('createdAt').reverse().toArray();
+    const tournaments = await filterToLocalOwner(
+      await db.tournaments.orderBy('createdAt').reverse().toArray(),
+    );
     // Bug Hunt 6 BH6-11: load-time format defaulting — a stored
     // legacy record with no format gains the resolved one (from
     // its fixtures, else knockout) for every consumer of this
