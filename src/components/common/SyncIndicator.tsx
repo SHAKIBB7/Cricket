@@ -38,6 +38,7 @@ export function SyncIndicator({ variant = 'full' }: SyncIndicatorProps) {
     syncState,
     pendingCount,
     failedCount,
+    heldCount,
     lastSyncedAt,
     errorMessage,
     isOnline,
@@ -392,6 +393,20 @@ export function SyncIndicator({ variant = 'full' }: SyncIndicatorProps) {
                     {pendingCount} {pendingCount === 1 ? t('sync_operation_one', 'operation') : t('sync_operations', 'operations')}
                   </span>
                 </div>
+
+                {heldCount > 0 && (
+                  <div className="p-2 rounded-lg bg-muted/50 space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[var(--muted-foreground)]">{t('sync_waiting_owner', 'Waiting for another sign-in:')}</span>
+                      <span className="font-bold text-[var(--foreground)]">
+                        {heldCount} {heldCount === 1 ? t('sync_operation_one', 'operation') : t('sync_operations', 'operations')}
+                      </span>
+                    </div>
+                    <p className="text-caption text-[var(--muted-foreground)]">
+                      {t('sync_held_note', 'These belong to a different account used on this device. They stay safe on this device and sync automatically when that account is signed in.')}
+                    </p>
+                  </div>
+                )}
 
                 {lastSyncedAt && (
                   <div className="flex items-center justify-between p-2 rounded-lg bg-muted/50">

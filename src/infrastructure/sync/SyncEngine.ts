@@ -489,13 +489,50 @@ export class SyncEngine {
   /**
    * Helper to notify all registered UI listeners with the latest state snapshot.
    */
+  /**
+   * Foreign-owner diagnosis (2026-12-08): the uid an operation
+   * BELONGS to — its enqueue-time provenance stamp when present,
+   * otherwise the owner stamped inside its payload (a match
+   * scorecard carries its owner's uid). Null when neither exists
+   * (guest / legacy ops), in which case nothing about ownership
+   * can be proven and the op is treated as the session's own.
+   */
+  private static opOwnerUid(op: SyncQueueRecord): string | null {
+    if (op.userId) return op.userId;
+    const payloadUserId = (op.payload as { userId?: unknown } | null)?.userId;
+    return typeof payloadUserId === 'string' && payloadUserId ? payloadUserId : null;
+  }
+
   private static async notifyListeners(): Promise<void> {
     if (this.listeners.size === 0) return;
     try {
       const pendingCount = await db.sync_queue.where('status').equals('PENDING').count();
       const failedOps = await db.sync_queue.where('status').equals('FAILED').sortBy('createdAt');
-      const heldCount = await this.countHeldOps();
-      const snapshot = this.getSnapshot(pendingCount, failedOps.length, failedOps[0]?.errorMessage ?? null, heldCount);
+      // Foreign-owner partition (2026-12-08): a parked FAILED op
+      // whose owner is a DIFFERENT signed-in user than the
+      // current session is not a failure of this account's sync —
+      // Firestore denies that write by design (the F12-era stuck
+      // op that kept TAIMUR's banner on "Sync Failed — Missing or
+      // insufficient permissions" while everything of his own
+      // synced fine). Such ops count as HELD (they drain when
+      // their owner signs in), never as failed. With no session
+      // uid, ownership cannot be proven and every parked op
+      // counts as failed, exactly as before.
+      let currentUid: string | null = null;
+      try {
+        currentUid = auth?.currentUser?.uid ?? null;
+      } catch {
+        currentUid = null;
+      }
+      const ownFailedOps = currentUid
+        ? failedOps.filter((op) => {
+            const owner = this.opOwnerUid(op);
+            return owner === null || owner === currentUid;
+          })
+        : failedOps;
+      const foreignFailedCount = failedOps.length - ownFailedOps.length;
+      const heldCount = (await this.countHeldOps()) + foreignFailedCount;
+      const snapshot = this.getSnapshot(pendingCount, ownFailedOps.length, ownFailedOps[0]?.errorMessage ?? null, heldCount);
       for (const listener of this.listeners) {
         try {
           listener(snapshot);
@@ -1131,6 +1168,27 @@ export class SyncEngine {
         } catch (opErr: any) {
           console.warn(`SyncEngine: Operation ${op.clientOpId} failed`, opErr);
 
+          // Foreign-owner denial (2026-12-08): Firestore denied
+          // the write because the payload belongs to a different
+          // sign-in than the current session (a match created
+          // under another account on this device). Retrying under
+          // this session can NEVER succeed — the rules deny it by
+          // design — so instead of burning attempts toward a
+          // FAILED parking that misreports the whole sync state,
+          // stamp the op with its true owner and leave it PENDING:
+          // the P3-H1 gate holds it here and it drains
+          // automatically when its owner signs in.
+          if ((opErr as { code?: unknown })?.code === 'permission-denied') {
+            const ownerUid = this.opOwnerUid(op);
+            if (ownerUid && ownerUid !== session.uid) {
+              await db.sync_queue.update(op.clientOpId, {
+                userId: ownerUid,
+                errorMessage: undefined,
+              });
+              continue;
+            }
+          }
+
           // Rate limit check (HTTP 429)
           if (opErr?.status === 429) {
             const retryAfterSec = parseInt(opErr?.headers?.get?.('Retry-After') || '5', 10);
@@ -1293,6 +1351,20 @@ export class SyncEngine {
               continue;
             }
           }
+        }
+        // Foreign-owner diagnosis (2026-12-08): correct a stale
+        // provenance stamp from the payload before the ownership
+        // checks below. An op enqueued under one sign-in (or as a
+        // guest) can carry a payload owned by another — the
+        // payload's uid is the ownership truth the Firestore
+        // rules enforce. Correcting the stamp (status untouched)
+        // lets the P3-H1 machinery treat the op as its owner's:
+        // skipped under other sessions, revivable under its
+        // owner's, and counted as held rather than failed.
+        const payloadOwner = (op.payload as { userId?: unknown } | null)?.userId;
+        if (typeof payloadOwner === 'string' && payloadOwner && payloadOwner !== op.userId) {
+          await db.sync_queue.update(op.clientOpId, { userId: payloadOwner });
+          op.userId = payloadOwner;
         }
         if (op.userId && currentUid && op.userId !== currentUid) {
           continue;

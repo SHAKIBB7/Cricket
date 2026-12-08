@@ -50,6 +50,13 @@ interface SyncContextType {
    * terminally failed sync from a transient one that is
    * still auto-retrying (Phase B4 label taxonomy). */
   failedCount: number;
+  /** Ops held for a different sign-in on this device (P3-H1
+   * foreign-provenance PENDING ops, plus — since the 2026-12-08
+   * foreign-owner fix — parked FAILED ops owned by another
+   * user). The engine always computed this and the provider
+   * compared it for memoization, but the context value dropped
+   * it until 2026-12-08, so no surface could ever show it. */
+  heldCount: number;
   lastSyncedAt: Date | null;
   errorMessage: string | null;
   isOnline: boolean;
@@ -232,6 +239,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       syncState: syncSnapshot.state,
       pendingCount: syncSnapshot.pendingCount,
       failedCount: syncSnapshot.failedCount,
+      heldCount: syncSnapshot.heldCount,
       lastSyncedAt: syncSnapshot.lastSyncedAt,
       errorMessage: syncSnapshot.errorMessage,
       isOnline: syncSnapshot.isOnline,

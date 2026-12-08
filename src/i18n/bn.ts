@@ -184,6 +184,8 @@ export const bnDictionary: Record<string, string> = {
   sync_connected: 'সংযুক্ত',
   sync_disconnected: 'সংযোগ বিচ্ছিন্ন',
   sync_pending_outbox: 'অপেক্ষমাণ আউটবক্স:',
+  sync_waiting_owner: 'অন্য sign-in-এর অপেক্ষায়:',
+  sync_held_note: 'এগুলো এই device-এ ব্যবহৃত অন্য একটি account-এর। এগুলো এই device-এই নিরাপদে থাকবে এবং ওই account দিয়ে sign in করলেই নিজে নিজে sync হয়ে যাবে।',
   sync_operation_one: 'অপারেশন',
   sync_operations: 'অপারেশন',
   sync_last_acknowledged: 'সর্বশেষ স্বীকৃত:',
