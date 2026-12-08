@@ -1075,6 +1075,12 @@ export default function LiveMatchPage() {
   const matchId = useShellRouteParam('matchId', 1);
   const [doc, setDoc] = useState<LiveMatchDocument | null>(null);
   const [resolved, setResolved] = useState(false);
+  // Bug Hunt 7 (2026-12-08): a stalled subscription (neither the
+  // data nor the error callback ever fires — the silent class
+  // behind the 2026-12-07 outage) must not leave the viewer on
+  // "Loading live match…" forever; after a grace period the
+  // loading screen says so and offers a retry.
+  const [slowLoad, setSlowLoad] = useState(false);
   const [tab, setTab] = useState<Tab>('live');
   // Phase 2.3: commentary language override — null follows the
   // app language; the section's toggle sets an explicit choice
@@ -1088,10 +1094,16 @@ export default function LiveMatchPage() {
   useEffect(() => {
     if (!matchId) return;
     setResolved(false);
-    return subscribeLiveMatch(matchId, (next) => {
+    setSlowLoad(false);
+    const slowTimer = setTimeout(() => setSlowLoad(true), 15_000);
+    const unsubscribe = subscribeLiveMatch(matchId, (next) => {
       setDoc(next);
       setResolved(true);
     });
+    return () => {
+      clearTimeout(slowTimer);
+      unsubscribe();
+    };
   }, [matchId]);
 
   // Bug hunt 2026-11-26 D-M2: re-evaluate staleness every minute so
@@ -1118,10 +1130,24 @@ export default function LiveMatchPage() {
 
   if (!matchId || !resolved) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center">
+      <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 px-4 text-center">
         <p className="animate-pulse text-sm font-bold text-[var(--muted-foreground)]">
           {t('live_loading', 'Loading live match…')}
         </p>
+        {slowLoad && matchId && (
+          <>
+            <p className="text-sm font-medium text-[var(--muted-foreground)]">
+              {t('live_loading_slow', 'This is taking longer than usual — the connection may be slow.')}
+            </p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="rounded-full bg-brand-600 px-5 py-2 text-sm font-bold text-white"
+            >
+              {t('live_retry', 'Retry')}
+            </button>
+          </>
+        )}
       </div>
     );
   }

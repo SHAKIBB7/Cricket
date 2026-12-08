@@ -560,6 +560,8 @@ export const enDictionary: Record<string, string> = {
   profile_view_tournaments: 'View Tournaments',
   score_award_to: 'Award To',
   score_bowler_limit_reached: 'This bowler has reached the over limit — please change the bowler.',
+  score_batter_unavailable: 'That player is already at the crease or has already batted in this innings.',
+  score_edit_rejected: 'That edit could not be applied — it conflicts with the recorded match.',
   score_close: 'Close',
   score_close_notification: 'Close notification',
   score_current_status: 'Current Status:',

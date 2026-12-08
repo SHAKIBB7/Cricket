@@ -90,14 +90,23 @@ export default function UmpireMatchPage() {
   const matchId = useShellRouteParam('matchId', 1);
   const [doc, setDoc] = useState<LiveMatchDocument | null>(null);
   const [resolved, setResolved] = useState(false);
+  // Bug Hunt 7 (2026-12-08): same slow-load guard as the broadcast
+  // page — a stalled subscription must not spin "Loading…" forever.
+  const [slowLoad, setSlowLoad] = useState(false);
 
   useEffect(() => {
     if (!matchId) return;
     setResolved(false);
-    return subscribeLiveMatch(matchId, (next) => {
+    setSlowLoad(false);
+    const slowTimer = setTimeout(() => setSlowLoad(true), 15_000);
+    const unsubscribe = subscribeLiveMatch(matchId, (next) => {
       setDoc(next);
       setResolved(true);
     });
+    return () => {
+      clearTimeout(slowTimer);
+      unsubscribe();
+    };
   }, [matchId]);
 
   // Same staleness discipline as the broadcast page (D-M2): an
@@ -117,10 +126,24 @@ export default function UmpireMatchPage() {
 
   if (!matchId || !resolved) {
     return shell(
-      <div className="flex flex-1 items-center justify-center">
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 px-4 text-center">
         <p className="animate-pulse text-base font-bold text-emerald-100/80">
           {t('live_loading', 'Loading live match…')}
         </p>
+        {slowLoad && matchId && (
+          <>
+            <p className="text-sm font-medium text-emerald-100/70">
+              {t('live_loading_slow', 'This is taking longer than usual — the connection may be slow.')}
+            </p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="rounded-full bg-emerald-500 px-5 py-2 text-sm font-bold text-white"
+            >
+              {t('live_retry', 'Retry')}
+            </button>
+          </>
+        )}
       </div>,
     );
   }

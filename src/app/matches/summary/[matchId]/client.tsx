@@ -885,7 +885,7 @@ export default function MatchSummaryPage() {
                 <p className="truncate text-caption leading-none text-slate-600">
                   {mom.balls > 0 ? `${mom.runs} (${mom.balls}b)` : ''}
                   {mom.balls > 0 && mom.ballsBowled > 0 ? ' • ' : ''}
-                  {mom.ballsBowled > 0 ? `${mom.wickets}/${mom.bowlingRuns} (${(mom.ballsBowled / 6).toFixed(1)} ov)` : ''}
+                  {mom.ballsBowled > 0 ? `${mom.wickets}/${mom.bowlingRuns} (${Math.floor(mom.ballsBowled / 6)}.${mom.ballsBowled % 6} ov)` : ''}
                   {mom.balls === 0 && mom.ballsBowled === 0 ? t('center_impact_player', 'Match Impact Player') : ''}
                 </p>
               </div>

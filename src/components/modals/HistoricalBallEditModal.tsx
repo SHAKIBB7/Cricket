@@ -48,6 +48,12 @@ export function HistoricalBallEditModal({
   // from the stored payload. The engine keeps the stored zone when
   // an edit sends none, so this only ever overrides on a new pick.
   const [shotZone, setShotZone] = useState<number | null>(null);
+  // Bug Hunt 7 (2026-12-08): tapping the selected chip again
+  // CLEARS the zone — previously a mis-tapped zone could be
+  // changed but never removed. The flag travels as
+  // BallInput.clearShotZone because an omitted zone means
+  // "preserve the stored one" to the engine.
+  const [zoneCleared, setZoneCleared] = useState(false);
 
   // Pre-fill state when ballEvent changes
   useEffect(() => {
@@ -75,6 +81,7 @@ export function HistoricalBallEditModal({
     );
     const storedZone = p.shotZone ?? p.ballInput?.shotZone;
     setShotZone(isValidShotZone(storedZone) ? storedZone : null);
+    setZoneCleared(false);
   }, [ballEvent]);
 
   const p = ballEvent?.payload || {};
@@ -107,12 +114,14 @@ export function HistoricalBallEditModal({
       // Zones exist only for balls off the bat; when the edit turns
       // the delivery into a wide/bye/leg-bye the pick is dropped
       // here and the engine's attribution excludes it anyway.
-      ...(shotZone !== null &&
-      deliveryType !== 'wide' &&
-      deliveryType !== 'byes' &&
-      deliveryType !== 'leg_byes'
-        ? { shotZone }
-        : {}),
+      ...(zoneCleared
+        ? { clearShotZone: true }
+        : shotZone !== null &&
+            deliveryType !== 'wide' &&
+            deliveryType !== 'byes' &&
+            deliveryType !== 'leg_byes'
+          ? { shotZone }
+          : {}),
     };
 
     onSave(ballIndex, inningsNumber, updatedInput);
@@ -214,8 +223,11 @@ export function HistoricalBallEditModal({
           </div>
 
           {/* Shot Zone Selector (Wagon Wheel) — only for balls off
-              the bat; hidden for wides / byes / leg-byes. */}
-          {deliveryType !== 'wide' && deliveryType !== 'byes' && deliveryType !== 'leg_byes' && (
+              the bat that scored; hidden for wides / byes /
+              leg-byes and for dots (a dot has no shot direction —
+              TAIMUR's capture rule, Bug Hunt 7). Tapping the
+              selected chip again clears the recorded zone. */}
+          {deliveryType !== 'wide' && deliveryType !== 'byes' && deliveryType !== 'leg_byes' && runsScored > 0 && (
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-[var(--foreground)] block">
                 {t('wagon_shot_zone', 'Shot Zone (Wagon Wheel)')}
@@ -226,7 +238,15 @@ export function HistoricalBallEditModal({
                     key={name}
                     type="button"
                     data-testid={`edit-zone-${zone}`}
-                    onClick={() => setShotZone(zone)}
+                    onClick={() => {
+                      if (shotZone === zone) {
+                        setShotZone(null);
+                        setZoneCleared(true);
+                      } else {
+                        setShotZone(zone);
+                        setZoneCleared(false);
+                      }
+                    }}
                     className={`py-1.5 px-2 rounded-lg font-bold text-sm transition-all active:scale-95 ${
                       shotZone === zone
                         ? 'bg-amber-500 text-slate-950 shadow-xs'

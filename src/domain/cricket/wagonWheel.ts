@@ -176,6 +176,10 @@ export function canCarryShotZone(p: {
 export function zonedBatRuns(p: ZonedBallPayload): number | null {
   if (!isValidShotZone(p.shotZone)) return null;
   if (!canCarryShotZone(p)) return null;
+  // Bug Hunt 7 (2026-12-08): a DOT is not a shot — capture never
+  // zones one (TAIMUR's rule), so a zone that reached a 0-run ball
+  // through an edit must not inflate any aggregate's shot counts.
+  if ((p.runsScored ?? 0) <= 0) return null;
   return p.runsScored ?? 0;
 }
 

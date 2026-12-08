@@ -3270,7 +3270,15 @@ export class EventSourcedMatchEngine {
    (updatedInput.isWide ?? false) ||
    (updatedInput.isByes ?? false) ||
    (updatedInput.isLegByes ?? false);
-  const preservedZone = editedIsExtra
+  // Bug Hunt 7 (2026-12-08): the same drop applies when the edit
+  // turns the delivery into a DOT — capture never zones a dot
+  // (TAIMUR's rule), so a stored zone must not survive onto a
+  // 0-run ball through the edit path either.
+  const editedIsDot =
+   !editedIsExtra && (updatedInput.runsScored ?? storedBallInput.runsScored ?? 0) <= 0;
+  // Bug Hunt 7: an explicit clear (the edit modal's chip
+  // toggle-off) drops the zone like an extra/dot conversion does.
+  const preservedZone = editedIsExtra || editedIsDot || updatedInput.clearShotZone
    ? undefined
    : normalizeShotZone(updatedInput.shotZone ?? storedBallInput.shotZone);
 
@@ -3295,6 +3303,51 @@ export class EventSourcedMatchEngine {
    storedBallInput.newBatsmanName
     ? storedBallInput.newBatsmanHand
     : undefined);
+
+  // Bug Hunt 7 (2026-12-08): refuse an edit whose incoming batter
+  // duplicates a person already involved in this innings — the
+  // partner at the other end, the batter out on this ball, or a
+  // batter dismissed earlier. The edit modal's free-text field
+  // accepted any name and replay happily built two records for
+  // one person (the OutModal path is guarded in the score client;
+  // this is the same hole through history). Identity rule: a
+  // name-key clash is a duplicate UNLESS both records carry
+  // different stable playerIds (two same-named teammates).
+  // Retired-hurt batters are not "dismissed" and stay legal.
+  if (updatedInput.newBatsmanName && (updatedInput.isWicket ?? storedBallInput.isWicket)) {
+   try {
+    const targetIdx = this.events.indexOf(targetEvent);
+    const prefix = targetIdx > 0 ? this.events.slice(0, targetIdx) : [];
+    if (prefix.length > 0) {
+     const scratch = EventSourcedMatchEngine.fromEvents(prefix);
+     const innBefore = inningsNumber === 2 ? scratch.secondInnings : scratch.firstInnings;
+     if (innBefore) {
+      const newKey = playerNameKey(updatedInput.newBatsmanName);
+      const newId = preservedBatsmanId;
+      const isDuplicate = (rec: { name: string; playerId?: string } | undefined) => {
+       if (!rec || playerNameKey(rec.name) !== newKey) return false;
+       if (newId && rec.playerId && rec.playerId !== newId) return false;
+       return true;
+      };
+      const outIdx = (updatedInput.isStrikerOut ?? storedBallInput.isStrikerOut ?? true)
+       ? innBefore.strikerIdx
+       : innBefore.nonStrikerIdx;
+      const partnerIdx = outIdx === innBefore.strikerIdx ? innBefore.nonStrikerIdx : innBefore.strikerIdx;
+      const clashes =
+       isDuplicate(innBefore.players[partnerIdx]) ||
+       isDuplicate(innBefore.players[outIdx]) ||
+       innBefore.players.some((p) => p.isDismissed && isDuplicate(p));
+      if (clashes) {
+       this.snapshots.pop();
+       return false;
+      }
+     }
+    }
+   } catch {
+    // A prefix that cannot replay must not block the edit on its
+    // own — the L6 census below still verifies the full replay.
+   }
+  }
 
   const normalizedInput: BallInput = {
    runsScored: updatedInput.runsScored,

@@ -24,17 +24,21 @@ export function wicketsTakenByBowler(
   const name = cleanPlayerName(bowler.name || '');
   if (!name) return [];
   const key = playerNameKey(name);
-  // The dismissal-text channel below searches free text, so it
-  // keeps the plain lowercase spelling; the identity channels use
-  // the canonical key.
-  const lower = name.toLowerCase();
   return (fallOfWickets || []).filter((w) => {
     if (!w) return false;
     if (w.bowlerId && bowler.id && w.bowlerId === bowler.id) return true;
     if (w.bowler && playerNameKey(w.bowler) === key) return true;
     if (w.dismissal) {
+      // Bug Hunt 7 (2026-12-08): the old substring test credited a
+      // prefix-named bowler with another bowler's wickets ("Hasan"
+      // matched "c Z b Hasan Ali"). Parse the bowler segment after
+      // the " b " marker and compare it as a whole name through
+      // the canonical key instead.
       const d = w.dismissal.toLowerCase();
-      if (d.includes(` b ${lower}`) || d.startsWith(`b ${lower}`)) return true;
+      const marker = d.indexOf(' b ');
+      const bowlerPart =
+        marker >= 0 ? d.slice(marker + 3) : d.startsWith('b ') ? d.slice(2) : null;
+      if (bowlerPart && playerNameKey(bowlerPart) === key) return true;
     }
     return false;
   });

@@ -92,6 +92,9 @@ import type { LiveMatchDocument, LiveMatchSnapshot } from '@/domain/live/types';
 const COLLECTION = 'live_matches';
 const MIN_INTERVAL_MS = 1500;
 const MAX_FAILURES = 6;
+/** Bug Hunt 7: upper bound for one Firestore live write (see the
+ * timeout race in flushLiveMatchInner). */
+const WRITE_TIMEOUT_MS = 20_000;
 const BACKOFF_BASE_MS = 2000;
 const BACKOFF_MAX_MS = 60_000;
 const COMPLETED_RETAIN_MS = 30 * 60 * 1000;
@@ -276,7 +279,11 @@ function drainPendingLiveDeletes(): void {
  */
 function stripUndefined<T>(value: T): T {
   if (Array.isArray(value)) {
-    return value.map((item) => stripUndefined(item)) as T;
+    // Bug Hunt 7 (2026-12-08): an undefined ELEMENT survives the
+    // object-property guard below and Firestore rejects the whole
+    // document for it — map it to null, exactly like the
+    // SyncEngine sanitizer already does.
+    return value.map((item) => (item === undefined ? null : stripUndefined(item))) as T;
   }
   if (value !== null && typeof value === 'object') {
     const out: Record<string, unknown> = {};
@@ -792,7 +799,25 @@ async function flushLiveMatchInner(matchId: string): Promise<void> {
   }
   entry.inFlight = true;
   const sentSnapshot = entry.snapshot;
-  const result = await writeNow(matchId, entry);
+  // Bug Hunt 7 (2026-12-08): bound the write. The 2026-12-07
+  // outage class — a Firestore call whose promise never settles —
+  // would otherwise hold inFlight forever: every later publish
+  // early-returns, the health retry skips in-flight entries, and
+  // unpublish waits on this flush indefinitely. On timeout the
+  // flush completes as a failure, so the ordinary backoff / health
+  // machinery below retries with the latest snapshot; the hung
+  // write itself is idempotent (a keyed setDoc) if it ever lands.
+  let writeTimer: ReturnType<typeof setTimeout> | undefined;
+  const result = await Promise.race([
+    writeNow(matchId, entry),
+    new Promise<{ ok: boolean; error?: unknown }>((resolve) => {
+      writeTimer = setTimeout(
+        () => resolve({ ok: false, error: new Error('Live publish write timed out') }),
+        WRITE_TIMEOUT_MS,
+      );
+    }),
+  ]);
+  if (writeTimer) clearTimeout(writeTimer);
   entry.inFlight = false;
   // Bug Hunt 4 A-F4: the broadcast was stopped while this write
   // was in flight. unpublishLiveMatch owns the aftermath (it

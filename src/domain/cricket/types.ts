@@ -64,6 +64,12 @@ export interface BallInput {
    * picked a direction for a ball played off the bat. Absent =
    * no zone recorded; every consumer must treat it that way. */
   shotZone?: number;
+  /** Bug Hunt 7 (2026-12-08): an EDIT explicitly removing the
+   * recorded zone (the edit modal's chip toggle-off). Distinct
+   * from an absent shotZone, which PRESERVES the stored zone —
+   * before this flag there was no UI path that could clear a
+   * mis-tapped zone at all. Honoured by editHistoricalBall only. */
+  clearShotZone?: boolean;
 }
 
 export interface Player {

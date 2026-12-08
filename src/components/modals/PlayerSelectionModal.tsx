@@ -234,7 +234,7 @@ export function PlayerSelectionModal({
         {t('psm_no_squad_pre', 'No Saved Squad for')} {teamName || t('psm_this_team', 'this team')}
       </p>
       <p className="text-sm text-[var(--muted-foreground)]">
-        {t('psm_empty_hint', "Enter the player's name manually below.")}
+        {t('psm_empty_hint', "Enter the player's name manually above.")}
       </p>
     </div>
   );

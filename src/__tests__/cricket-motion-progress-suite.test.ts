@@ -200,10 +200,17 @@ describe('Cricket Motion Progress & Celebration Suite', () => {
       expect(handleConfirmOutBlock).not.toContain('triggerCelebration');
       expect(handleConfirmOutBlock).toContain("scoreResult === 'bowler-limit'");
       expect(handleConfirmOutBlock).toContain('score_bowler_limit_reached');
-      expect(handleConfirmOutBlock.indexOf('setToastMessage')).toBeGreaterThan(
+      // The bowler-limit refusal toast sits behind its guard.
+      expect(handleConfirmOutBlock.indexOf('score_bowler_limit_reached')).toBeGreaterThan(
         handleConfirmOutBlock.indexOf("scoreResult === 'bowler-limit'")
       );
-      expect(handleConfirmOutBlock.match(/setToastMessage/g)).toHaveLength(1);
+      // Bug Hunt 7 (2026-12-08): a SECOND refusal toast joined
+      // this handler — the duplicate-incoming-batter rejection
+      // (score_batter_unavailable). Both toasts are refusals that
+      // fire when NO ball was scored; a scored 4/6 still never
+      // pops a banner, which is what this suite protects.
+      expect(handleConfirmOutBlock).toContain('score_batter_unavailable');
+      expect(handleConfirmOutBlock.match(/setToastMessage/g)).toHaveLength(2);
     });
   });
 

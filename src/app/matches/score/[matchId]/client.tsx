@@ -299,6 +299,48 @@ function squadNamesForTeam(
   return [];
 }
 
+/**
+ * Bug Hunt 7 (2026-12-08): the ENTRIES behind squadNamesForTeam —
+ * same source selection, but keeping the stable ids so the
+ * innings-transition flow can stamp the chase openers' and
+ * opening bowler's playerIds (the name-only projection left them
+ * undefined for saved-team squads, the common case, so innings 2
+ * started identity-less and careers fell back to name keys).
+ */
+function squadPlayersForTeam(
+  engine: EventSourcedMatchEngine | null,
+  savedTeams: SavedTeam[],
+  teamName: string | undefined
+): TeamPlayer[] {
+  if (!engine || !teamName) return [];
+  const found = savedTeams.find(
+    (t) => t.name.trim().toLowerCase() === teamName.trim().toLowerCase()
+  );
+  if (found && Array.isArray(found.players) && found.players.length > 0) {
+    return normalizeSquadPlayers(found.players);
+  }
+  if (teamName === engine.teamA && engine.advancedSettings?.teamASquad) {
+    return normalizeSquadPlayers(engine.advancedSettings.teamASquad);
+  }
+  if (teamName === engine.teamB && engine.advancedSettings?.teamBSquad) {
+    return normalizeSquadPlayers(engine.advancedSettings.teamBSquad);
+  }
+  return [];
+}
+
+/** First occurrence wins; identity is the canonical name key. */
+function dedupeSquadNames(names: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const n of names) {
+    const k = playerNameKey(n);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(n);
+  }
+  return out;
+}
+
 export default function LiveScoringPage() {
   preloadImages('/assets/illustrations/chase_batsman.png');
   const router = useRouter();
@@ -338,10 +380,15 @@ export default function LiveScoringPage() {
   const [zonePrompt, setZonePrompt] = useState<{
     inningsNumber: number;
     ballIndex: number;
+    legalBallIndex: number;
     runs: number;
     strikerName: string;
     leftHanded: boolean;
   } | null>(null);
+  // Bug Hunt 7: how many BALL_SCORED events the log held when the
+  // picker last armed — a scoring call that appends nothing (a
+  // silently refused ball) must not re-arm for the previous ball.
+  const armedBallCountRef = useRef(0);
 
   // Wagon Wheel capture is OPT-IN per device (TAIMUR 2026-12-06):
   // default OFF, flipped by the switch in the Match Info modal and
@@ -854,6 +901,20 @@ export default function LiveScoringPage() {
       livePointsTableTournamentRef.current = null;
       livePointsTableAttemptRef.current = 0;
 
+      // Bug Hunt 7 (2026-12-08): the chase-setup form belongs to
+      // the match it was filled for. The page component is reused
+      // across /matches/score/[matchId] param changes, and these
+      // fields were never reset — the previous match's openers,
+      // bowler and hand choices arrived pre-filled in the next
+      // match's transition modal, one tap away from starting its
+      // chase with the wrong players.
+      setInn2Striker('');
+      setInn2NonStriker('');
+      setInn2Bowler('');
+      setInn2StrikerHand('Right-hand Batsman');
+      setInn2NonStrikerHand('Right-hand Batsman');
+      setInn2PickTarget(null);
+
       // F4-04: a rejected load must end the loading state and surface
       // an error — never a perpetual skeleton with an unhandled
       // rejection.
@@ -1042,12 +1103,27 @@ export default function LiveScoringPage() {
   // as the mid-innings squads above (squadNamesForTeam).
   const inn2BattingSquad = useMemo(() => {
     if (!engine) return [];
-    return squadNamesForTeam(engine, savedTeams, engine.firstInnings.bowlingTeam);
+    // Bug Hunt 7: deduped like the mid-innings lists — a saved
+    // squad with the same name twice rendered duplicate rows with
+    // duplicate React keys/testids in this picker.
+    return dedupeSquadNames(squadNamesForTeam(engine, savedTeams, engine.firstInnings.bowlingTeam));
   }, [engine, savedTeams]);
 
   const inn2FieldingSquad = useMemo(() => {
     if (!engine) return [];
-    return squadNamesForTeam(engine, savedTeams, engine.firstInnings.team);
+    return dedupeSquadNames(squadNamesForTeam(engine, savedTeams, engine.firstInnings.team));
+  }, [engine, savedTeams]);
+
+  // Bug Hunt 7: the squad ENTRIES for the transition picks, so
+  // handleStartSecondInnings can resolve and stamp stable ids.
+  const inn2BattingPlayers = useMemo(() => {
+    if (!engine) return [];
+    return squadPlayersForTeam(engine, savedTeams, engine.firstInnings.bowlingTeam);
+  }, [engine, savedTeams]);
+
+  const inn2FieldingPlayers = useMemo(() => {
+    if (!engine) return [];
+    return squadPlayersForTeam(engine, savedTeams, engine.firstInnings.team);
   }, [engine, savedTeams]);
 
   // The two chase openers must be two different people: whichever
@@ -1299,16 +1375,46 @@ export default function LiveScoringPage() {
       return;
     }
     const counts = new Map<number, number>();
-    let last: { inningsNumber: number; index: number; payload: Record<string, unknown> } | null =
-      null;
+    const legalCounts = new Map<number, number>();
+    let totalBalls = 0;
+    let last: {
+      inningsNumber: number;
+      index: number;
+      legalIndex: number;
+      payload: Record<string, unknown>;
+    } | null = null;
     for (const ev of cloned.events) {
       if (ev.type !== 'BALL_SCORED') continue;
+      totalBalls += 1;
       const n = typeof ev.payload.inningsNumber === 'number' ? ev.payload.inningsNumber : 1;
       const idx = counts.get(n) ?? 0;
       counts.set(n, idx + 1);
-      last = { inningsNumber: n, index: idx, payload: ev.payload as Record<string, unknown> };
+      // Bug Hunt 7 (2026-12-08): the picker's "Ball O.B" label must
+      // count LEGAL deliveries — wides and no-balls do not advance
+      // the over, so the old all-events index announced the wrong
+      // delivery after any extra.
+      const legalIdx = legalCounts.get(n) ?? 0;
+      if (!ev.payload.isWide && !ev.payload.isNoBall) {
+        legalCounts.set(n, legalIdx + 1);
+      }
+      last = {
+        inningsNumber: n,
+        index: idx,
+        legalIndex: legalIdx,
+        payload: ev.payload as Record<string, unknown>,
+      };
     }
     if (!last) {
+      setZonePrompt(null);
+      return;
+    }
+    // Bug Hunt 7 (2026-12-08): a ball the engine silently REFUSED
+    // (innings/over already complete — scoreBall returns undefined
+    // and appends nothing) must not re-arm the picker for the
+    // PREVIOUS ball: a tap would stamp a zone onto a ball the
+    // scorer had already annotated or deliberately Skipped. Only
+    // arm when the log actually grew past the last armed ball.
+    if (totalBalls <= armedBallCountRef.current) {
       setZonePrompt(null);
       return;
     }
@@ -1326,10 +1432,23 @@ export default function LiveScoringPage() {
     }
     const innData = last.inningsNumber === 2 ? cloned.secondInnings : cloned.firstInnings;
     const strikerName = typeof p.striker === 'string' ? p.striker : '';
-    const facer = innData?.players?.find((pl) => playerNameKey(pl.name) === playerNameKey(strikerName));
+    // Bug Hunt 7 (2026-12-08): resolve the facer by the payload's
+    // stamped strikerPlayerId FIRST — the old name-only lookup
+    // picks the wrong record when two teammates share a name (a
+    // known population in this app), and a wrong record's hand
+    // mirrors the field, so the scorer's tap records the mirrored
+    // (wrong) zone. Name-key remains the fallback for legacy logs.
+    const strikerId = typeof p.strikerPlayerId === 'string' ? p.strikerPlayerId : '';
+    const facer =
+      (strikerId
+        ? innData?.players?.find((pl) => pl.playerId === strikerId)
+        : undefined) ??
+      innData?.players?.find((pl) => playerNameKey(pl.name) === playerNameKey(strikerName));
+    armedBallCountRef.current = totalBalls;
     setZonePrompt({
       inningsNumber: last.inningsNumber,
       ballIndex: last.index,
+      legalBallIndex: last.legalIndex,
       runs: typeof p.runsScored === 'number' ? p.runsScored : 0,
       strikerName,
       leftHanded: /left/i.test(facer?.battingHand ?? ''),
@@ -1461,6 +1580,34 @@ export default function LiveScoringPage() {
       return;
     }
 
+    // Bug Hunt 7 (2026-12-08): the OutModal's squad chips exclude
+    // the partner and dismissed batters, but its free-text entry
+    // accepted ANY name — typing the partner (or a dismissed
+    // batter, or the man just out) created a duplicate person at
+    // the crease, and resolvePickedPlayerId then stamped the
+    // at-crease record's own id onto the duplicate. Refuse those
+    // names here; the modal stays open so the scorer can correct
+    // the entry. Retired-hurt batters are NOT blocked — they may
+    // legitimately return.
+    if (payload.newBatsmanName) {
+      const key = playerNameKey(payload.newBatsmanName);
+      const innNow = engine.currentInnings;
+      const outIdx = payload.isStrikerOut ? innNow.strikerIdx : innNow.nonStrikerIdx;
+      const partnerIdx = payload.isStrikerOut ? innNow.nonStrikerIdx : innNow.strikerIdx;
+      const clashesCrease =
+        (innNow.players[partnerIdx] && playerNameKey(innNow.players[partnerIdx].name) === key) ||
+        (innNow.players[outIdx] && playerNameKey(innNow.players[outIdx].name) === key);
+      const clashesDismissed = innNow.players.some(
+        (p) => p.isDismissed && playerNameKey(p.name) === key
+      );
+      if (clashesCrease || clashesDismissed) {
+        setToastMessage(
+          t('score_batter_unavailable', 'That player is already at the crease or has already batted in this innings.')
+        );
+        return;
+      }
+    }
+
     // Phase 1 (Player ID): stamp the incoming batter's stable id
     // when the identity sources agree on exactly one (see
     // resolvePickedPlayerId); when they don't, newBatsmanId stays
@@ -1519,6 +1666,9 @@ export default function LiveScoringPage() {
     if (success) {
       // The prompt's ball may be the one just removed — drop it.
       clearZonePrompt();
+      // Bug Hunt 7: the log shrank — re-baseline the armed-ball
+      // guard so re-scoring the undone ball can arm the picker.
+      armedBallCountRef.current = engine.events.filter((e) => e.type === 'BALL_SCORED').length;
       lastSavedEventIndexRef.current = 0;
       const cloned = engine.clone();
       setEngine(cloned);
@@ -1596,7 +1746,11 @@ export default function LiveScoringPage() {
       // instead of renaming the placeholder slot, which would split
       // his innings across two records.
       const rhCandidate = currentInn.players.find(
-        (p) => isRetiredHurt(p) && cleanPlayerName(p.name) === formatted
+        // Bug Hunt 7 (2026-12-08): canonical key, like every other
+        // identity check — the old exact clean-name compare missed
+        // case/whitespace variants ("TAIMUR" vs "Taimur"), so the
+        // pick fell through to a rename and split the innings.
+        (p) => isRetiredHurt(p) && playerNameKey(p.name) === playerNameKey(formatted)
       );
       if (rhCandidate) {
         const res = engine.resumeRetiredBatter(formatted, batterSlotTarget !== 'nonStriker');
@@ -1844,14 +1998,32 @@ export default function LiveScoringPage() {
     // renameable), but the scorer must be told they were used —
     // previously this happened silently.
     const usedPlaceholderNames = !inn2Striker.trim() || !inn2NonStriker.trim() || !inn2Bowler.trim();
+    // Bug Hunt 7: thread the picked players' stable ids into the
+    // engine (its openerIds parameter existed but was never
+    // passed, and its own squad lookup only consults the match's
+    // advancedSettings squads — saved-team squads, the common
+    // case, started innings 2 with no playerId at all).
+    const openerIds = {
+      strikerPlayerId: resolvePickedPlayerId(inn2Striker, [], inn2BattingPlayers),
+      nonStrikerPlayerId: resolvePickedPlayerId(inn2NonStriker, [], inn2BattingPlayers),
+      bowlerPlayerId: resolvePickedPlayerId(inn2Bowler, [], inn2FieldingPlayers),
+    };
     engine.startSecondInnings(
       inn2Striker.trim() || 'Batter 1',
       inn2NonStriker.trim() || 'Batter 2',
       inn2Bowler.trim() || 'Bowler 1',
       inn2StrikerHand,
-      inn2NonStrikerHand
+      inn2NonStrikerHand,
+      openerIds
     );
     setShowInningsTransitionModal(false);
+    // Bug Hunt 7: the form has been consumed — clear it so a later
+    // transition in this page session starts blank (see loadMatch).
+    setInn2Striker('');
+    setInn2NonStriker('');
+    setInn2Bowler('');
+    setInn2StrikerHand('Right-hand Batsman');
+    setInn2NonStrikerHand('Right-hand Batsman');
     const cloned = engine.clone();
     setEngine(cloned);
     persistState(cloned);
@@ -1907,6 +2079,12 @@ export default function LiveScoringPage() {
       setEngine(cloned);
       persistState(cloned);
       checkInningsCompletion(cloned);
+    } else {
+      // Bug Hunt 7: a refused edit used to fail silently — the
+      // modal closed as if saved. Say why.
+      setToastMessage(
+        t('score_edit_rejected', 'That edit could not be applied — it conflicts with the recorded match.')
+      );
     }
   };
 
@@ -2526,22 +2704,10 @@ export default function LiveScoringPage() {
           ))}
         </div>
 
-        {/* 5b. WAGON WHEEL ZONE PROMPT (optional annotation for the
-            ball just scored — a popup OVER the scoreboard since
-            TAIMUR's 2026-12-07 order; the ball is already scored,
-            so it never blocks scoring) */}
-        {zonePrompt && (
-          <ShotZonePicker
-            key={`zone-${zonePrompt.inningsNumber}-${zonePrompt.ballIndex}`}
-            runs={zonePrompt.runs}
-            ballIndex={zonePrompt.ballIndex}
-            strikerName={zonePrompt.strikerName}
-            leftHanded={zonePrompt.leftHanded}
-            onPick={handleZonePickStable}
-            onSkip={handleZoneSkipStable}
-            t={t}
-          />
-        )}
+        {/* 5b. WAGON WHEEL ZONE PROMPT — mounted ONCE at the modal
+            layer (below, next to PlayerSelectionModal) since Bug
+            Hunt 7; it used to be mounted here AND in the desktop
+            tree, duplicating the fixed overlay in the DOM. */}
 
         {/* 6. BOTTOM UTILITY & ACTION SECTION (COMPACT & CLEAN, NO REDUNDANT SCOREBOARD BUTTON) */}
         <div className="shrink-0 mt-auto space-y-2 pb-2">
@@ -3072,20 +3238,8 @@ export default function LiveScoringPage() {
               </div>
             </div>
 
-            {/* Wagon Wheel zone prompt (desktop tree — same
-                optional annotation as the mobile tree) */}
-            {zonePrompt && (
-              <ShotZonePicker
-                key={`zone-d-${zonePrompt.inningsNumber}-${zonePrompt.ballIndex}`}
-                runs={zonePrompt.runs}
-                ballIndex={zonePrompt.ballIndex}
-                strikerName={zonePrompt.strikerName}
-                leftHanded={zonePrompt.leftHanded}
-                onPick={handleZonePickStable}
-                onSkip={handleZoneSkipStable}
-                t={t}
-              />
-            )}
+            {/* Wagon Wheel zone prompt — single mount at the
+                modal layer (Bug Hunt 7); see the mobile tree note. */}
 
             {/* Quick Actions Row */}
             <div className="grid border-t border-[var(--border)] grid-cols-4 gap-3 pt-4">
@@ -3502,6 +3656,28 @@ export default function LiveScoringPage() {
         isNoBall={extraFlag === 'no_ball'}
         isWide={extraFlag === 'wide'}
       />
+
+      {/* ── WAGON WHEEL ZONE PROMPT (single mount, Bug Hunt 7) ──
+          A popup over the scoreboard (TAIMUR 2026-12-07); the ball
+          is already scored, so it never blocks scoring. It yields
+          to the flows that must come first — the batter selector,
+          the innings-transition modal and the wicket modal: while
+          any of them is open the prompt stays hidden and appears
+          when the flow completes (pre-fix it stacked z-80 on top
+          of them while their focus trap ran in the hidden layer).
+          The label counts LEGAL deliveries (legalBallIndex). */}
+      {zonePrompt && !showPlayerSelectModal && !showInningsTransitionModal && !showWicketModal && (
+        <ShotZonePicker
+          key={`zone-${zonePrompt.inningsNumber}-${zonePrompt.ballIndex}`}
+          runs={zonePrompt.runs}
+          ballIndex={zonePrompt.legalBallIndex}
+          strikerName={zonePrompt.strikerName}
+          leftHanded={zonePrompt.leftHanded}
+          onPick={handleZonePickStable}
+          onSkip={handleZoneSkipStable}
+          t={t}
+        />
+      )}
 
       {/* ── UNIFIED SQUAD PLAYER SELECTION MODAL (BATTER & BOWLER) ── */}
       <PlayerSelectionModal

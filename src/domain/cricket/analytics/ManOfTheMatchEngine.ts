@@ -7,7 +7,7 @@
  */
 
 import { Player, Bowler, InningsData, MatchScorecard, DismissalType, DomainEvent, FallOfWicket } from '../types';
-import { strikeRate, economyRate, cleanPlayerName, playerNameKey, splitFielderCredit, isMatchNoResult, isMatchTie } from '../formatters';
+import { strikeRate, economyRate, cleanPlayerName, playerNameKey, teamNameKey, splitFielderCredit, isMatchNoResult, isMatchTie } from '../formatters';
 import { isRetiredHurt } from '../battingCard';
 import { DotBallAnalytics } from './DotBallAnalytics';
 
@@ -576,7 +576,20 @@ export class ManOfTheMatchEngine {
       return null;
     }
 
-    const benchmarks = this.getBenchmarks(actualOvers, totalRunsInMatch, totalBallsInMatch);
+    // Bug Hunt 7 (2026-12-08): benchmarks (par) describe the MAIN
+    // match. The super-over innings in allInningsList (renumbered
+    // 3/4) score at exhibition rates (~13+ RPO); folding them into
+    // the par blend inflated par (a 90/90 tie: 9.24 -> 9.48) and
+    // loosened TAIMUR'S RULE economy gate in exactly the tied,
+    // low-scoring matches where super overs happen. (D8's ruling
+    // stands: SO runs still count in the teamShare denominator —
+    // that is a different channel, computed per candidate.)
+    const benchmarkInnings = allInningsList.filter((inn) => (inn.inningsNumber ?? 1) <= 2);
+    const benchmarks = this.getBenchmarks(
+      actualOvers,
+      benchmarkInnings.reduce((acc, inn) => acc + (inn.totalRuns || 0), 0),
+      benchmarkInnings.reduce((acc, inn) => acc + (inn.totalBalls || 0), 0)
+    );
 
     // Extract fielding events across the match. The options MUST be
     // forwarded: without them, extractFieldingRecords' third source
@@ -609,21 +622,26 @@ export class ManOfTheMatchEngine {
       id?: string,
       name?: string
     ): CandidateEntry | undefined => {
-      const teamLower = (team || '').toLowerCase();
+      // Bug Hunt 7 (2026-12-08): the team half of the identity is
+      // folded with teamNameKey, not a bare lowercase — a team
+      // string variant ("Hungry XI" vs "Hungry  XI" across a main
+      // match and its linked super over) used to split one player
+      // into two candidates with halved stats.
+      const teamLower = teamNameKey(team || '');
       const nameLower = playerNameKey(name || '');
       if (stableId) {
         const byStable = candidateList.find(
-          (c) => c.team.toLowerCase() === teamLower && c.stableId === stableId
+          (c) => teamNameKey(c.team) === teamLower && c.stableId === stableId
         );
         if (byStable) return byStable;
       }
       if (id) {
-        const byId = candidateList.find((c) => c.team.toLowerCase() === teamLower && c.id === id);
+        const byId = candidateList.find((c) => teamNameKey(c.team) === teamLower && c.id === id);
         if (byId) return byId;
       }
       if (nameLower) {
         const byName = candidateList.find((c) => {
-          if (c.team.toLowerCase() !== teamLower || playerNameKey(c.name) !== nameLower) return false;
+          if (teamNameKey(c.team) !== teamLower || playerNameKey(c.name) !== nameLower) return false;
           // F9-β4: a name match must never merge two DIFFERENT stable
           // identities — same-named teammates are distinct people.
           if (stableId && c.stableId && c.stableId !== stableId) return false;
@@ -711,7 +729,13 @@ export class ManOfTheMatchEngine {
     if (candidateList.length === 0) return null;
 
     // Resolve match outcome
-    const winner = options.winner || options.match?.winner;
+    // Bug Hunt 7 (2026-12-08): the super-over winner normalised
+    // above must feed EVERY winner channel — result impact already
+    // derived it separately, but pressure (+15 defending bonus) and
+    // the context modifier read this `winner`, so an SO-winning
+    // team's players silently lost both when the winner existed
+    // only in the result text / superOverResult.
+    const winner = options.winner || options.match?.winner || options.superOver?.winner;
     const loser = options.loser || options.match?.loser;
     const resultText = options.result || options.match?.result || 'Match Completed';
 
@@ -719,7 +743,7 @@ export class ManOfTheMatchEngine {
     const evaluatedCandidates: UniversalMotmCandidate[] = [];
 
     for (const item of candidateList) {
-      const fieldingLookupKey = `${item.team.toLowerCase()}:${playerNameKey(item.name)}`;
+      const fieldingLookupKey = `${teamNameKey(item.team)}:${playerNameKey(item.name)}`;
       const candidate = this.evaluateCandidate({
         item,
         firstInnings,
@@ -1050,7 +1074,7 @@ export class ManOfTheMatchEngine {
     let found = false;
 
     const msName = playerNameKey(ms.name);
-    const msTeam = ms.team ? ms.team.toLowerCase() : undefined;
+    const msTeam = ms.team ? teamNameKey(ms.team) : undefined;
 
     for (const inn of allInnings) {
       for (const p of inn.players || []) {
@@ -1062,7 +1086,7 @@ export class ManOfTheMatchEngine {
         const matchesId =
           (ms.playerId && p.id && ms.playerId === p.id) ||
           (ms.playerId && p.playerId && ms.playerId === p.playerId);
-        const matchesName = pName === msName && (!msTeam || !inn.team || inn.team.toLowerCase() === msTeam);
+        const matchesName = pName === msName && (!msTeam || !inn.team || teamNameKey(inn.team) === msTeam);
         if (matchesId || matchesName) {
           found = true;
           currentRuns += p.runs || 0;
@@ -1182,7 +1206,7 @@ export class ManOfTheMatchEngine {
     // D8: this team's super-over runs, for the teamShare denominator.
     const superOverTeamRuns = [options.superOver?.innings1, options.superOver?.innings2].reduce(
       (acc, inn) =>
-        acc + (inn && inn.team?.toLowerCase() === item.team.toLowerCase() ? inn.totalRuns || 0 : 0),
+        acc + (inn && teamNameKey(inn.team) === teamNameKey(item.team) ? inn.totalRuns || 0 : 0),
       0
     );
 
@@ -1316,7 +1340,7 @@ export class ManOfTheMatchEngine {
       battingResult,
       bowlingResult,
       benchmarks,
-      isWinner: Boolean(winner && item.team.toLowerCase() === winner.toLowerCase()),
+      isWinner: Boolean(winner && teamNameKey(item.team) === teamNameKey(winner)),
       role,
       rawEvidence,
     });
@@ -1435,7 +1459,7 @@ export class ManOfTheMatchEngine {
     const sr = strikeRate(runs, balls);
 
     // Identify innings played by batter
-    const innings = (firstInnings?.team.toLowerCase() === team.toLowerCase())
+    const innings = (teamNameKey(firstInnings?.team) === teamNameKey(team))
       ? firstInnings
       : secondInnings;
     // D8: candidate runs are merged across main + super-over innings;
@@ -1449,7 +1473,7 @@ export class ManOfTheMatchEngine {
     // Detect chase difficulty in low-target matches
     // If target was very low (e.g. 50 in 20-over match), batting pressure was low
     let targetDifficulty = 1.0;
-    if (secondInnings && secondInnings.team.toLowerCase() === team.toLowerCase()) {
+    if (secondInnings && teamNameKey(secondInnings.team) === teamNameKey(team)) {
       const parExpectedTotal = benchmarks.parRunRate * benchmarks.actualOvers;
       const target = options?.targetScore || (firstInnings?.totalRuns ? firstInnings.totalRuns + 1 : teamTotalRuns);
       if (target < parExpectedTotal * 0.45 && benchmarks.actualOvers >= 10) {
@@ -1512,8 +1536,8 @@ export class ManOfTheMatchEngine {
     let deathOversImpact = false;
     let powerplayImpact = false;
 
-    const isSecondInnings = (secondInnings?.team.toLowerCase() === team.toLowerCase());
-    const isTeamWinner = Boolean(winner && team.toLowerCase() === winner.toLowerCase());
+    const isSecondInnings = (teamNameKey(secondInnings?.team) === teamNameKey(team));
+    const isTeamWinner = Boolean(winner && teamNameKey(team) === teamNameKey(winner));
 
     // MoM fix round 2 (audit 2, F11): a batter who retired hurt and
     // did NOT return left the field — he neither finished the chase
@@ -1729,7 +1753,7 @@ export class ManOfTheMatchEngine {
     for (const oppInn of checkInningsList) {
       const isBowlerInThisInnings = oppInn.bowlers?.some((b) => {
         if (b.id && bowler.id && b.id === bowler.id) return true;
-        const sameTeam = oppInn.bowlingTeam && params.team && oppInn.bowlingTeam.toLowerCase() === params.team.toLowerCase();
+        const sameTeam = oppInn.bowlingTeam && params.team && teamNameKey(oppInn.bowlingTeam) === teamNameKey(params.team);
         const sameName = playerNameKey(b.name) === playerNameKey(bowler.name);
         return Boolean(sameTeam && sameName);
       });
@@ -1737,7 +1761,14 @@ export class ManOfTheMatchEngine {
 
       if (oppInn.fallOfWickets) {
         for (const fow of oppInn.fallOfWickets) {
-          if (fow.bowler && playerNameKey(fow.bowler) !== playerNameKey(bowler.name)) {
+          // Bug Hunt 7 (2026-12-08): a bowler-less row (imported /
+          // legacy cards, run-out rows) must pay NOBODY the quality
+          // bonus — the old guard skipped only rows naming SOMEONE
+          // ELSE, so every bowler in the innings collected phase /
+          // top-order points for wickets he did not take, and the
+          // bonus sits outside the economy gate, breaking TAIMUR'S
+          // RULE (a wicketless above-par spell must earn exactly 0).
+          if (!fow.bowler || playerNameKey(fow.bowler) !== playerNameKey(bowler.name)) {
             continue;
           }
           const overVal = parseFloat(fow.over || '0');
@@ -1993,7 +2024,7 @@ export class ManOfTheMatchEngine {
     }
 
     // Defending low totals bonus
-    const isWinner = Boolean(winner && team.toLowerCase() === winner.toLowerCase());
+    const isWinner = Boolean(winner && teamNameKey(team) === teamNameKey(winner));
     if (isWinner && bowlingResult.score >= 50) {
       clutchPoints += 15;
     }
@@ -2064,7 +2095,7 @@ export class ManOfTheMatchEngine {
       return MOTM_CONFIG.RESULT.TIE_NEUTRAL;
     }
 
-    const isWinner = team.toLowerCase() === effectiveWinner!.toLowerCase();
+    const isWinner = teamNameKey(team) === teamNameKey(effectiveWinner!);
 
     if (isWinner) {
       let winScore = MOTM_CONFIG.RESULT.WINNER_BASE;
@@ -2445,7 +2476,7 @@ export class ManOfTheMatchEngine {
     resultText?: string,
     options?: MotmOptions
   ): string {
-    const isWinnerTeam = Boolean(winningTeam && winner.team.toLowerCase() === winningTeam.toLowerCase());
+    const isWinnerTeam = Boolean(winningTeam && teamNameKey(winner.team) === teamNameKey(winningTeam));
     const stats = winner.stats;
     const ov = benchmarks.actualOvers;
 
@@ -2632,7 +2663,7 @@ export class ManOfTheMatchEngine {
         // (splitFielderCredit in formatters — shared with careerStats, BH6-28).
         const fielders = splitFielderCredit(rawFielder);
         for (const fName of fielders) {
-          const key = `${fieldingTeam.toLowerCase()}:${playerNameKey(fName)}`;
+          const key = `${teamNameKey(fieldingTeam)}:${playerNameKey(fName)}`;
           if (!map.has(key)) {
             map.set(key, { name: fName, team: fieldingTeam, catches: 0, runOuts: 0, stumpings: 0 });
           }

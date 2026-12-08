@@ -126,11 +126,29 @@ export function cleanPlayerName(name: string | null | undefined): string {
  */
 export function playerNameKey(name: string | null | undefined): string {
  if (!name) return '';
- return cleanPlayerName(name)
+ return cleanPlayerName(name.normalize('NFKC'))
  .normalize('NFKC')
  .replace(/\s+/g, ' ')
  .trim()
  .toLowerCase();
+ // (Bug Hunt 7, 2026-12-08: normalising BEFORE cleaning lets the
+ // cleaner see full-width brackets "（…）" as the ASCII '(' it
+ // scans for, so an imported dismissal note in full-width form no
+ // longer survives into the key. The "(No. n)" batting-position tag
+ // stays part of the key — that is the deliberate, pinned decision
+ // of the 2026-12-07 name-key fix, not a defect.)
+}
+
+/**
+ * The canonical TEAM-identity key (Bug Hunt 7, 2026-12-08). Team
+ * strings deserve the same folding player names got in the
+ * 2026-12-07 name-key fix — "Hungry XI" vs "Hungry  XI" (double
+ * space, trailing space, case variant) is one team, and any engine
+ * that keys candidates by team must not split a player's record
+ * across the two spellings. Same pipeline as playerNameKey.
+ */
+export function teamNameKey(name: string | null | undefined): string {
+ return playerNameKey(name);
 }
 
 /**

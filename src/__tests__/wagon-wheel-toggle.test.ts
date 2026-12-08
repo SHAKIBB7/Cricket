@@ -84,9 +84,16 @@ describe('zone prompt gating + tap-to-record wiring', () => {
     expect(scanAt).toBeGreaterThan(gateAt);
   });
 
-  it('both picker sites use onPick and no Confirm plumbing survives', () => {
+  it('the single picker mount uses onPick and no Confirm plumbing survives', () => {
+    // Bug Hunt 7 (2026-12-08): the picker used to be mounted in
+    // BOTH responsive trees (two fixed overlays, duplicate
+    // testids in the DOM). It now mounts exactly once at the
+    // modal layer, gated away from the selector/transition/wicket
+    // flows, and its label index is the LEGAL-ball index while
+    // setBallShotZone keeps the all-balls ballIndex.
     const picks = scoreSrc.match(/onPick=\{handleZonePickStable\}/g) ?? [];
-    expect(picks).toHaveLength(2);
+    expect(picks).toHaveLength(1);
+    expect(scoreSrc).toContain('ballIndex={zonePrompt.legalBallIndex}');
     expect(scoreSrc).not.toContain('handleZoneConfirm');
     expect(scoreSrc).not.toContain('zoneSelected');
     expect(scoreSrc).toContain('engine.setBallShotZone(zonePrompt.inningsNumber, zonePrompt.ballIndex, zone)');

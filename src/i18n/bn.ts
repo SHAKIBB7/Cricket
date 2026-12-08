@@ -560,6 +560,8 @@ export const bnDictionary: Record<string, string> = {
   profile_view_tournaments: 'টুর্নামেন্ট দেখুন',
   score_award_to: 'কাকে দেবেন',
   score_bowler_limit_reached: 'এই বোলার তার ওভারের সীমায় পৌঁছে গেছেন — অনুগ্রহ করে বোলার পরিবর্তন করুন।',
+  score_batter_unavailable: 'এই খেলোয়াড় ইতিমধ্যে ক্রিজে আছেন অথবা এই ইনিংসে ব্যাট করে ফেলেছেন।',
+  score_edit_rejected: 'এই সম্পাদনাটি প্রয়োগ করা যায়নি — এটি রেকর্ড করা ম্যাচের সঙ্গে সাংঘর্ষিক।',
   score_close: 'বন্ধ করুন',
   score_close_notification: 'বিজ্ঞপ্তি বন্ধ করুন',
   score_current_status: 'বর্তমান অবস্থা:',

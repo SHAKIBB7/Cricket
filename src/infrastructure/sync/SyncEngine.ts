@@ -346,6 +346,15 @@ export class SyncEngine {
   private static retryTimer: any = null;
   private static retryAttempt = 0;
   private static isSyncing = false;
+  /** Bug Hunt 7 (2026-12-08): attempt generation for the syncNow
+   * watchdog — a late-settling attempt must never clear a newer
+   * attempt's latch. */
+  private static syncAttemptSeq = 0;
+  /** How long one syncNow attempt may run before the watchdog
+   * releases its latch (a never-settling remote await — the
+   * 2026-12-07 outage class — must not park sync for the whole
+   * session). Public so tests can shrink it. */
+  static syncWatchdogMs = 60_000;
   private static lastSyncedAt: Date | null = null;
   private static lastErrorMessage: string | null = null;
   private static isServerReachable = false;
@@ -1000,6 +1009,24 @@ export class SyncEngine {
     this.lastErrorMessage = null;
     await this.notifyListeners();
 
+    // Bug Hunt 7 (2026-12-08) watchdog: if any await in this
+    // attempt never settles (a hung auth/session/Firestore promise
+    // — the silent-stall class behind the 2026-12-07 live outage),
+    // the latch would otherwise stay set for the whole session and
+    // every later trigger would no-op at the guard above. Release
+    // the latch after the bound and schedule the ordinary retry;
+    // the attempt's own finally is generation-guarded so a
+    // late-settling attempt cannot clobber a newer one.
+    const attempt = ++this.syncAttemptSeq;
+    const watchdog = setTimeout(() => {
+      if (this.syncAttemptSeq === attempt && this.isSyncing) {
+        this.isSyncing = false;
+        this.lastErrorMessage = 'Sync timed out — will retry automatically.';
+        void this.notifyListeners();
+        this.scheduleRetry();
+      }
+    }, this.syncWatchdogMs);
+
     try {
       // 1. Reachability Check
       const reachable = await this.checkServerReachability();
@@ -1013,7 +1040,7 @@ export class SyncEngine {
       // If user identity is unverified, cloud synchronization is safely deferred;
       // offline mode remains 100% functional and records remain safely queued in IndexedDB.
       if (!session || !session.uid || !session.token) {
-        this.isSyncing = false;
+        if (this.syncAttemptSeq === attempt) this.isSyncing = false;
         await this.notifyListeners();
         return;
       }
@@ -1165,7 +1192,8 @@ export class SyncEngine {
       this.lastErrorMessage = err?.message || 'Synchronization paused';
       this.scheduleRetry();
     } finally {
-      this.isSyncing = false;
+      clearTimeout(watchdog);
+      if (this.syncAttemptSeq === attempt) this.isSyncing = false;
       await this.notifyListeners();
     }
   }
