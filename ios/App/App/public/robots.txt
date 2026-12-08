@@ -1,0 +1,12 @@
+User-Agent: *
+Allow: /
+Allow: /tournaments
+Allow: /teams
+Allow: /analytics
+Disallow: /matches/score/
+Disallow: /matches/new
+Disallow: /matches/opening-players
+Disallow: /profile
+Disallow: /offline
+
+Sitemap: https://cricket-theta-snowy.vercel.app/sitemap.xml

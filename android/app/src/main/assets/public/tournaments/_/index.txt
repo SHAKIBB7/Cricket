@@ -1,0 +1,111 @@
+1:"$Sreact.fragment"
+8:I[54062,["4219","static/chunks/app/global-error-e8840d73b67b2d83.js"],"default"]
+:HL["/_next/static/css/3dd17966cea411ea.css","style"]
+2:Tc82,
+              @font-face {
+                font-family: 'Noto Sans Bengali';
+                src: url('/fonts/NotoSansBengali-Regular.woff2') format('woff2');
+                font-weight: 400;
+                font-style: normal;
+                font-display: swap;
+              }
+              @font-face {
+                font-family: 'Noto Sans Bengali';
+                src: url('/fonts/NotoSansBengali-Bold.woff2') format('woff2');
+                font-weight: 700;
+                font-style: normal;
+                font-display: swap;
+              }
+              :root {
+                --background: #f5faf7;
+                --foreground: #0d1a14;
+                --card: #fcfffd;
+                --border: #9ebcab;
+                --muted: #f1f7f3;
+                --primary: #1b7a4e;
+              }
+              .dark {
+                --background: #070d0b;
+                --foreground: #f5faf7;
+                --card: #0e1813;
+                --border: #3d5c4a;
+                --muted: #18261f;
+                --primary: #10b981;
+              }
+              body {
+                background-color: var(--background);
+                color: var(--foreground);
+                font-family: 'Inter', 'Noto Sans Bengali', system-ui, -apple-system, sans-serif;
+                margin: 0;
+                padding: 0;
+                overflow-x: hidden;
+                text-rendering: optimizeLegibility;
+                -webkit-font-smoothing: antialiased;
+              }
+              /* Critical LCP element typography & colors */
+              .text-white/85 { color: rgba(255, 255, 255, 0.85); }
+              .text-white/60 { color: rgba(255, 255, 255, 0.6); }
+              .text-white { color: #ffffff; }
+              .text-emerald-300 { color: #6ee7b7; }
+              .uppercase { text-transform: uppercase; }
+              .tracking-wider { letter-spacing: 0.05em; }
+              .tracking-tight { letter-spacing: -0.025em; }
+              .font-extrabold { font-weight: 800; }
+              .font-bold { font-weight: 700; }
+              .font-black { font-weight: 900; }
+              .font-semibold { font-weight: 600; }
+              .text-[11px] { font-size: 11px; line-height: 1rem; }
+              .text-xs { font-size: clamp(0.625rem, 0.58rem + 0.15vw, 0.6875rem); line-height: 1rem; }
+              .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+              .num-font { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+              @keyframes shimmer {
+                0% { transform: translateX(-100%); }
+                100% { transform: translateX(100%); }
+              }
+              .animate-shimmer {
+                position: relative;
+                overflow: hidden;
+              }
+              .animate-shimmer::after {
+                position: absolute;
+                inset: 0;
+                transform: translateX(-100%);
+                background-image: linear-gradient(90deg, rgba(255, 255, 255, 0) 0, rgba(255, 255, 255, 0.06) 50%, rgba(255, 255, 255, 0) 100%);
+                animation: shimmer 1.6s infinite ease-in-out;
+                content: "";
+              }
+            0:{"P":null,"b":"RWDa_2E4A-dpxfKYKA0kk","p":"","c":["","tournaments","_",""],"i":false,"f":[[["",{"children":["tournaments",{"children":[["id","_","d"],{"children":["__PAGE__",{}]}]}]},"$undefined","$undefined",true],["",["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/_next/static/css/3dd17966cea411ea.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}]],["$","html",null,{"lang":"en","suppressHydrationWarning":true,"children":[["$","head",null,{"children":[["$","meta",null,{"httpEquiv":"Content-Security-Policy","content":"default-src 'self'; script-src 'self' 'unsafe-inline' https://apis.google.com https://www.gstatic.com https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.supabase.co wss://*.supabase.co https://maps.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com https://*.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'"}],["$","link",null,{"rel":"preload","href":"/fonts/NotoSansBengali-Bold.woff2","as":"font","type":"font/woff2","crossOrigin":"anonymous"}],["$","link",null,{"rel":"preload","href":"/fonts/NotoSansBengali-Regular.woff2","as":"font","type":"font/woff2","crossOrigin":"anonymous"}],["$","script",null,{"dangerouslySetInnerHTML":{"__html":"(function(){try{var t=localStorage.getItem('theme');if(t===null||t==='dark'){document.documentElement.classList.add('dark');}}catch(e){document.documentElement.classList.add('dark');}})();"}}],["$","style",null,{"id":"critical-lcp-css","dangerouslySetInnerHTML":{"__html":"$2"}}]]}],"$L3"]}]]}],{"children":["tournaments","$L4",{"children":[["id","_","d"],"$L5",{"children":["__PAGE__","$L6",{},null,false]},null,false]},null,false]},null,false],"$L7",false]],"m":"$undefined","G":["$8",[]],"s":false,"S":true}
+9:I[3518,["3278","static/chunks/3278-ba1db591dc3c6f02.js","2619","static/chunks/2619-04bc32f026a0d946.js","5702","static/chunks/5702-92d5184d415a31db.js","4909","static/chunks/4909-01273b9270ce08f9.js","9023","static/chunks/9023-78f1ddc4a4ee9b9c.js","3518","static/chunks/3518-e9bd9e190d5e3912.js","1077","static/chunks/1077-d0a66efa9e419e98.js","1238","static/chunks/1238-90ff70600de2e04f.js","7511","static/chunks/7511-0c24b916e3927cf9.js","4213","static/chunks/4213-eba61c6af64eb66f.js","4901","static/chunks/4901-6f8b14724ba20e94.js","833","static/chunks/833-06bc5344c7a5b375.js","2772","static/chunks/2772-607f756aa6da950a.js","7177","static/chunks/app/layout-138f8cb8fb182de2.js"],"LanguageProvider"]
+a:I[54901,["3278","static/chunks/3278-ba1db591dc3c6f02.js","2619","static/chunks/2619-04bc32f026a0d946.js","5702","static/chunks/5702-92d5184d415a31db.js","4909","static/chunks/4909-01273b9270ce08f9.js","9023","static/chunks/9023-78f1ddc4a4ee9b9c.js","3518","static/chunks/3518-e9bd9e190d5e3912.js","1077","static/chunks/1077-d0a66efa9e419e98.js","1238","static/chunks/1238-90ff70600de2e04f.js","7511","static/chunks/7511-0c24b916e3927cf9.js","4213","static/chunks/4213-eba61c6af64eb66f.js","4901","static/chunks/4901-6f8b14724ba20e94.js","833","static/chunks/833-06bc5344c7a5b375.js","2772","static/chunks/2772-607f756aa6da950a.js","7177","static/chunks/app/layout-138f8cb8fb182de2.js"],"AuthProvider"]
+b:I[31284,["3278","static/chunks/3278-ba1db591dc3c6f02.js","2619","static/chunks/2619-04bc32f026a0d946.js","5702","static/chunks/5702-92d5184d415a31db.js","4909","static/chunks/4909-01273b9270ce08f9.js","9023","static/chunks/9023-78f1ddc4a4ee9b9c.js","3518","static/chunks/3518-e9bd9e190d5e3912.js","1077","static/chunks/1077-d0a66efa9e419e98.js","1238","static/chunks/1238-90ff70600de2e04f.js","7511","static/chunks/7511-0c24b916e3927cf9.js","4213","static/chunks/4213-eba61c6af64eb66f.js","4901","static/chunks/4901-6f8b14724ba20e94.js","833","static/chunks/833-06bc5344c7a5b375.js","2772","static/chunks/2772-607f756aa6da950a.js","7177","static/chunks/app/layout-138f8cb8fb182de2.js"],"SyncProvider"]
+c:I[45940,["3278","static/chunks/3278-ba1db591dc3c6f02.js","2619","static/chunks/2619-04bc32f026a0d946.js","5702","static/chunks/5702-92d5184d415a31db.js","4909","static/chunks/4909-01273b9270ce08f9.js","9023","static/chunks/9023-78f1ddc4a4ee9b9c.js","3518","static/chunks/3518-e9bd9e190d5e3912.js","1077","static/chunks/1077-d0a66efa9e419e98.js","1238","static/chunks/1238-90ff70600de2e04f.js","7511","static/chunks/7511-0c24b916e3927cf9.js","4213","static/chunks/4213-eba61c6af64eb66f.js","4901","static/chunks/4901-6f8b14724ba20e94.js","833","static/chunks/833-06bc5344c7a5b375.js","2772","static/chunks/2772-607f756aa6da950a.js","7177","static/chunks/app/layout-138f8cb8fb182de2.js"],"PlatformProvider"]
+d:I[77083,["3278","static/chunks/3278-ba1db591dc3c6f02.js","2619","static/chunks/2619-04bc32f026a0d946.js","5702","static/chunks/5702-92d5184d415a31db.js","4909","static/chunks/4909-01273b9270ce08f9.js","9023","static/chunks/9023-78f1ddc4a4ee9b9c.js","3518","static/chunks/3518-e9bd9e190d5e3912.js","1077","static/chunks/1077-d0a66efa9e419e98.js","1238","static/chunks/1238-90ff70600de2e04f.js","7511","static/chunks/7511-0c24b916e3927cf9.js","4213","static/chunks/4213-eba61c6af64eb66f.js","4901","static/chunks/4901-6f8b14724ba20e94.js","833","static/chunks/833-06bc5344c7a5b375.js","2772","static/chunks/2772-607f756aa6da950a.js","7177","static/chunks/app/layout-138f8cb8fb182de2.js"],"ScoringViewProvider"]
+e:I[75786,["3278","static/chunks/3278-ba1db591dc3c6f02.js","2619","static/chunks/2619-04bc32f026a0d946.js","5702","static/chunks/5702-92d5184d415a31db.js","4909","static/chunks/4909-01273b9270ce08f9.js","9023","static/chunks/9023-78f1ddc4a4ee9b9c.js","3518","static/chunks/3518-e9bd9e190d5e3912.js","1077","static/chunks/1077-d0a66efa9e419e98.js","1238","static/chunks/1238-90ff70600de2e04f.js","7511","static/chunks/7511-0c24b916e3927cf9.js","4213","static/chunks/4213-eba61c6af64eb66f.js","4901","static/chunks/4901-6f8b14724ba20e94.js","833","static/chunks/833-06bc5344c7a5b375.js","2772","static/chunks/2772-607f756aa6da950a.js","7177","static/chunks/app/layout-138f8cb8fb182de2.js"],"PdfGenerationProvider"]
+f:I[35381,["3278","static/chunks/3278-ba1db591dc3c6f02.js","2619","static/chunks/2619-04bc32f026a0d946.js","5702","static/chunks/5702-92d5184d415a31db.js","4909","static/chunks/4909-01273b9270ce08f9.js","9023","static/chunks/9023-78f1ddc4a4ee9b9c.js","3518","static/chunks/3518-e9bd9e190d5e3912.js","1077","static/chunks/1077-d0a66efa9e419e98.js","1238","static/chunks/1238-90ff70600de2e04f.js","7511","static/chunks/7511-0c24b916e3927cf9.js","4213","static/chunks/4213-eba61c6af64eb66f.js","4901","static/chunks/4901-6f8b14724ba20e94.js","833","static/chunks/833-06bc5344c7a5b375.js","2772","static/chunks/2772-607f756aa6da950a.js","7177","static/chunks/app/layout-138f8cb8fb182de2.js"],"OverlayProvider"]
+10:I[92805,["3278","static/chunks/3278-ba1db591dc3c6f02.js","2619","static/chunks/2619-04bc32f026a0d946.js","5702","static/chunks/5702-92d5184d415a31db.js","4909","static/chunks/4909-01273b9270ce08f9.js","9023","static/chunks/9023-78f1ddc4a4ee9b9c.js","3518","static/chunks/3518-e9bd9e190d5e3912.js","1077","static/chunks/1077-d0a66efa9e419e98.js","1238","static/chunks/1238-90ff70600de2e04f.js","7511","static/chunks/7511-0c24b916e3927cf9.js","4213","static/chunks/4213-eba61c6af64eb66f.js","4901","static/chunks/4901-6f8b14724ba20e94.js","833","static/chunks/833-06bc5344c7a5b375.js","2772","static/chunks/2772-607f756aa6da950a.js","7177","static/chunks/app/layout-138f8cb8fb182de2.js"],"Navigation"]
+11:I[9766,[],""]
+12:I[50960,["8039","static/chunks/app/error-0f833b28881395c1.js"],"default"]
+13:I[98924,[],""]
+14:I[33486,["4345","static/chunks/app/not-found-97ca65e362880d45.js"],"default"]
+15:I[79127,["3278","static/chunks/3278-ba1db591dc3c6f02.js","2619","static/chunks/2619-04bc32f026a0d946.js","5702","static/chunks/5702-92d5184d415a31db.js","4909","static/chunks/4909-01273b9270ce08f9.js","9023","static/chunks/9023-78f1ddc4a4ee9b9c.js","3518","static/chunks/3518-e9bd9e190d5e3912.js","1077","static/chunks/1077-d0a66efa9e419e98.js","1238","static/chunks/1238-90ff70600de2e04f.js","7511","static/chunks/7511-0c24b916e3927cf9.js","4213","static/chunks/4213-eba61c6af64eb66f.js","4901","static/chunks/4901-6f8b14724ba20e94.js","833","static/chunks/833-06bc5344c7a5b375.js","2772","static/chunks/2772-607f756aa6da950a.js","7177","static/chunks/app/layout-138f8cb8fb182de2.js"],"AppToastHost"]
+16:I[39070,["3278","static/chunks/3278-ba1db591dc3c6f02.js","2619","static/chunks/2619-04bc32f026a0d946.js","5702","static/chunks/5702-92d5184d415a31db.js","4909","static/chunks/4909-01273b9270ce08f9.js","9023","static/chunks/9023-78f1ddc4a4ee9b9c.js","3518","static/chunks/3518-e9bd9e190d5e3912.js","1077","static/chunks/1077-d0a66efa9e419e98.js","1238","static/chunks/1238-90ff70600de2e04f.js","7511","static/chunks/7511-0c24b916e3927cf9.js","4213","static/chunks/4213-eba61c6af64eb66f.js","4901","static/chunks/4901-6f8b14724ba20e94.js","833","static/chunks/833-06bc5344c7a5b375.js","2772","static/chunks/2772-607f756aa6da950a.js","7177","static/chunks/app/layout-138f8cb8fb182de2.js"],"ErrorReporterMount"]
+17:I[25418,["3278","static/chunks/3278-ba1db591dc3c6f02.js","2619","static/chunks/2619-04bc32f026a0d946.js","5702","static/chunks/5702-92d5184d415a31db.js","4909","static/chunks/4909-01273b9270ce08f9.js","9023","static/chunks/9023-78f1ddc4a4ee9b9c.js","3518","static/chunks/3518-e9bd9e190d5e3912.js","1077","static/chunks/1077-d0a66efa9e419e98.js","1238","static/chunks/1238-90ff70600de2e04f.js","7511","static/chunks/7511-0c24b916e3927cf9.js","4213","static/chunks/4213-eba61c6af64eb66f.js","4901","static/chunks/4901-6f8b14724ba20e94.js","833","static/chunks/833-06bc5344c7a5b375.js","2772","static/chunks/2772-607f756aa6da950a.js","7177","static/chunks/app/layout-138f8cb8fb182de2.js"],"ChunkRecoveryMount"]
+18:I[76335,["3278","static/chunks/3278-ba1db591dc3c6f02.js","2619","static/chunks/2619-04bc32f026a0d946.js","5702","static/chunks/5702-92d5184d415a31db.js","4909","static/chunks/4909-01273b9270ce08f9.js","9023","static/chunks/9023-78f1ddc4a4ee9b9c.js","3518","static/chunks/3518-e9bd9e190d5e3912.js","1077","static/chunks/1077-d0a66efa9e419e98.js","1238","static/chunks/1238-90ff70600de2e04f.js","8277","static/chunks/8277-778ea286debb139b.js","7511","static/chunks/7511-0c24b916e3927cf9.js","7988","static/chunks/7988-82f4896d44d0b64d.js","4213","static/chunks/4213-eba61c6af64eb66f.js","4901","static/chunks/4901-6f8b14724ba20e94.js","833","static/chunks/833-06bc5344c7a5b375.js","3378","static/chunks/3378-6d854a2908528c03.js","4184","static/chunks/4184-b387a73654b25bd6.js","5109","static/chunks/app/tournaments/%5Bid%5D/page-98c304c8b2a01618.js"],"default"]
+19:I[24431,[],"OutletBoundary"]
+1b:I[15278,[],"AsyncMetadataOutlet"]
+1d:I[24431,[],"ViewportBoundary"]
+1f:I[24431,[],"MetadataBoundary"]
+20:"$Sreact.suspense"
+3:["$","body",null,{"className":"antialiased","children":["$","$L9",null,{"children":["$","$La",null,{"children":["$","$Lb",null,{"children":["$","$Lc",null,{"children":["$","$Ld",null,{"children":["$","$Le",null,{"children":[["$","$Lf",null,{"children":["$","$L10",null,{"children":["$","$L11",null,{"parallelRouterKey":"children","error":"$12","errorStyles":[],"errorScripts":[],"template":["$","$L13",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":[["$","$L14",null,{}],[]],"forbidden":"$undefined","unauthorized":"$undefined"}]}]}],["$","$L15",null,{}],["$","$L16",null,{}],["$","$L17",null,{}]]}]}]}]}]}]}]}]
+4:["$","$1","c",{"children":[null,["$","$L11",null,{"parallelRouterKey":"children","error":"$undefined","errorStyles":"$undefined","errorScripts":"$undefined","template":["$","$L13",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":"$undefined","forbidden":"$undefined","unauthorized":"$undefined"}]]}]
+5:["$","$1","c",{"children":[null,["$","$L11",null,{"parallelRouterKey":"children","error":"$undefined","errorStyles":"$undefined","errorScripts":"$undefined","template":["$","$L13",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":"$undefined","forbidden":"$undefined","unauthorized":"$undefined"}]]}]
+6:["$","$1","c",{"children":[["$","$L18",null,{}],null,["$","$L19",null,{"children":["$L1a",["$","$L1b",null,{"promise":"$@1c"}]]}]]}]
+7:["$","$1","h",{"children":[null,[["$","$L1d",null,{"children":"$L1e"}],null],["$","$L1f",null,{"children":["$","div",null,{"hidden":true,"children":["$","$20",null,{"fallback":null,"children":"$L21"}]}]}]]}]
+1e:[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"}],["$","meta","2",{"name":"theme-color","media":"(prefers-color-scheme: light)","content":"#ffffff"}],["$","meta","3",{"name":"theme-color","media":"(prefers-color-scheme: dark)","content":"#070d0b"}]]
+1a:null
+1c:{"metadata":[["$","title","0",{"children":"Cric Scorer Pro — Professional Live Cricket Scoring & Tournaments"}],["$","meta","1",{"name":"description","content":"Advanced cross-platform cricket scoring platform for mobile, tablet, and desktop with real-time analytics, event-sourced undo, tournament management, and offline support."}],["$","link","2",{"rel":"manifest","href":"/manifest.json","crossOrigin":"$undefined"}],["$","meta","3",{"name":"mobile-web-app-capable","content":"yes"}],["$","meta","4",{"name":"apple-mobile-web-app-title","content":"Cric Scorer Pro"}],["$","link","5",{"href":"/splash/splash-1290x2796.jpg","media":"(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3)","rel":"apple-touch-startup-image"}],["$","link","6",{"href":"/splash/splash-1179x2556.jpg","media":"(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3)","rel":"apple-touch-startup-image"}],["$","link","7",{"href":"/splash/splash-1170x2532.jpg","media":"(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)","rel":"apple-touch-startup-image"}],["$","link","8",{"href":"/splash/splash-1284x2778.jpg","media":"(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3)","rel":"apple-touch-startup-image"}],["$","link","9",{"href":"/splash/splash-1125x2436.jpg","media":"(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)","rel":"apple-touch-startup-image"}],["$","link","10",{"href":"/splash/splash-1242x2688.jpg","media":"(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3)","rel":"apple-touch-startup-image"}],["$","link","11",{"href":"/splash/splash-828x1792.jpg","media":"(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2)","rel":"apple-touch-startup-image"}],["$","link","12",{"href":"/splash/splash-750x1334.jpg","media":"(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2)","rel":"apple-touch-startup-image"}],["$","link","13",{"href":"/splash/splash-1668x2388.jpg","media":"(device-width: 834px) and (device-height: 1194px) and (-webkit-device-pixel-ratio: 2)","rel":"apple-touch-startup-image"}],["$","link","14",{"href":"/splash/splash-2048x2732.jpg","media":"(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2)","rel":"apple-touch-startup-image"}],["$","meta","15",{"name":"apple-mobile-web-app-status-bar-style","content":"black-translucent"}],["$","meta","16",{"property":"og:title","content":"Cric Scorer Pro — Professional Live Cricket Scoring & Tournaments"}],["$","meta","17",{"property":"og:description","content":"Advanced cross-platform cricket scoring platform for mobile, tablet, and desktop with real-time analytics, event-sourced undo, tournament management, and offline support."}],["$","meta","18",{"property":"og:url","content":"https://cricket-theta-snowy.vercel.app/"}],["$","meta","19",{"property":"og:site_name","content":"Cricket Scorer Pro"}],["$","meta","20",{"property":"og:locale","content":"en_US"}],["$","meta","21",{"property":"og:image","content":"https://cricket-theta-snowy.vercel.app/assets/icon/cricket.png"}],["$","meta","22",{"property":"og:image:width","content":"512"}],["$","meta","23",{"property":"og:image:height","content":"512"}],["$","meta","24",{"property":"og:image:alt","content":"Cricket Scorer Pro"}],["$","meta","25",{"property":"og:type","content":"website"}],["$","meta","26",{"name":"twitter:card","content":"summary"}],["$","meta","27",{"name":"twitter:title","content":"Cric Scorer Pro — Professional Live Cricket Scoring & Tournaments"}],["$","meta","28",{"name":"twitter:description","content":"Advanced cross-platform cricket scoring platform with real-time analytics, event-sourced undo, and offline support."}],["$","meta","29",{"name":"twitter:image","content":"https://cricket-theta-snowy.vercel.app/assets/icon/cricket.png"}],"$L22","$L23","$L24"],"error":null,"digest":"$undefined"}
+25:I[80622,[],"IconMark"]
+22:["$","link","30",{"rel":"icon","href":"/assets/icon/cricket.png","sizes":"any"}]
+23:["$","link","31",{"rel":"apple-touch-icon","href":"/apple-touch-icon.png","sizes":"180x180","type":"image/png"}]
+24:["$","$L25","32",{}]
+21:"$1c:metadata"

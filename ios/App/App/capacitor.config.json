@@ -1,0 +1,20 @@
+{
+	"appId": "com.shakibb7.cricscorerpro",
+	"appName": "Cricket Scorer Pro",
+	"webDir": "out",
+	"server": {
+		"androidScheme": "https",
+		"errorPath": "404.html"
+	},
+	"plugins": {
+		"FirebaseAuthentication": {
+			"skipNativeAuth": true,
+			"providers": [
+				"google.com"
+			]
+		}
+	},
+	"packageClassList": [
+		"FirebaseAuthenticationPlugin"
+	]
+}
