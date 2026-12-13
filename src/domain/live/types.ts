@@ -355,6 +355,49 @@ export interface LiveTournamentLeader {
   detail: string;
 }
 
+/**
+ * Tournament Centre Phase 4 (2026-12-13): one squad player with
+ * their tournament stats summary, merged from the same engines
+ * that feed the leaders tables (NetRunRateEngine leaderboards +
+ * MvpEngine) — no separate stat definitions. Optional blocks are
+ * OMITTED when the player has no such record yet.
+ */
+export interface LiveTournamentPlayer {
+  name: string;
+  /** Stable F9 playerId when known; omitted for name-only records. */
+  playerId?: string;
+  captain?: boolean;
+  /** Tournament matches the player appeared in (squad or innings). */
+  matches: number;
+  batting?: {
+    innings: number;
+    runs: number;
+    highScore: number;
+    average: number;
+    strikeRate: number;
+    fifties: number;
+    hundreds: number;
+    fours: number;
+    sixes: number;
+  };
+  bowling?: {
+    innings: number;
+    wickets: number;
+    bestFigures: string;
+    economy: number;
+    average: number;
+  };
+  /** Man-of-the-Match awards in this tournament, when > 0. */
+  momAwards?: number;
+}
+
+export interface LiveTournamentSquad {
+  team: string;
+  captain?: string;
+  manager?: string;
+  players: LiveTournamentPlayer[];
+}
+
 export interface LiveTournamentDocument {
   schemaVersion: 1;
   tournamentId: string;
@@ -370,6 +413,14 @@ export interface LiveTournamentDocument {
     bowling: LiveTournamentLeader[];
     mvp: LiveTournamentLeader[];
   };
+  /**
+   * Phase 4: per-team squads with player stats. Optional and
+   * omitted entirely when no squad data exists (snapshots
+   * published before Phase 4, or tournaments with no saved
+   * teams and no played matches) — the Centre renders its
+   * graceful no-squads state then.
+   */
+  squads?: LiveTournamentSquad[];
   champion?: string;
   /** Epoch ms of the last publish (client clock; display hint). */
   updatedAtMs: number;

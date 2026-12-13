@@ -473,6 +473,32 @@ describe('live_tournaments/{tournamentId} (Tournament Centre Phase 1)', () => {
     );
     await assertSucceeds(deleteDoc(doc(ownerDb, 'live_tournaments', 'lt1')));
   });
+  it('Phase 4: optional squads list admitted within bound, rejected beyond', async () => {
+    const ownerDb = testEnv.authenticatedContext(OWNER).firestore();
+    const squad = {
+      team: 'Lions',
+      captain: 'Rahim',
+      players: [{ name: 'Rahim', captain: true, matches: 1 }],
+    };
+    await assertSucceeds(
+      setDoc(
+        doc(ownerDb, 'live_tournaments', 'lt5'),
+        validLiveTournamentDoc('lt5', { squads: [squad] })
+      )
+    );
+    await assertFails(
+      setDoc(
+        doc(ownerDb, 'live_tournaments', 'lt6'),
+        validLiveTournamentDoc('lt6', { squads: Array(33).fill(squad) })
+      )
+    );
+    await assertFails(
+      setDoc(
+        doc(ownerDb, 'live_tournaments', 'lt7'),
+        validLiveTournamentDoc('lt7', { squads: 'not-a-list' })
+      )
+    );
+  });
 });
 
 describe('live_matches hardening (audit 2026-12-05 #2 + #3)', () => {

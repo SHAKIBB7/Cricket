@@ -66,6 +66,8 @@ export default function TournamentDetailPage() {
  const { t } = useLanguage();
  const { user } = useAuth();
  const [groundNames, setGroundNames] = useState<string[]>([]);
+ // Tournament Centre Phase 4: saved squads feed the public snapshot.
+ const [savedTeams, setSavedTeams] = useState<import('@/infrastructure/database/dexie-db').SavedTeam[]>([]);
  const router = useRouter();
  // Capacitor shell placeholder-param recovery (no-op on web).
  const tournamentId = useShellRouteParam('id', 1);
@@ -87,11 +89,20 @@ export default function TournamentDetailPage() {
  // F4-03/F4-04: a rejected load must still end the loading state so
  // the page can show its not-found/error state instead of spinning.
  try {
- const [tourney, allMatches] = await Promise.all([
+ const [tourney, allMatches, allTeams] = await Promise.all([
  FeatureHubRepository.getTournament(tournamentId),
  MatchRepository.getAllMatches(),
+ // Squad load must never break the tournament load itself.
+ (async () => {
+ try {
+ return await FeatureHubRepository.loadTeams();
+ } catch {
+ return [];
+ }
+ })(),
  ]);
  setMatches(allMatches);
+ setSavedTeams(allTeams);
  if (tourney) {
  const withSchedule = tourney as TournamentWithSchedule;
  if (withSchedule.schedule && withSchedule.schedule.length > 0) {
@@ -132,10 +143,10 @@ export default function TournamentDetailPage() {
  // and publishes that failed while offline.
  useEffect(() => {
  if (tournament?.publicPage && user?.uid && matches.length >= 0 && !loading) {
- publishTournament(tournament, matches, user.uid);
+ publishTournament(tournament, matches, user.uid, savedTeams);
  }
  // eslint-disable-next-line react-hooks/exhaustive-deps
- }, [tournament?.id, tournament?.publicPage, user?.uid, loading]);
+ }, [tournament?.id, tournament?.publicPage, user?.uid, loading, savedTeams]);
 
  // F2: standings and leaderboards are expensive full-archive
  // computations — run them only for the tabs that render them.
@@ -245,7 +256,7 @@ export default function TournamentDetailPage() {
  // Tournament Centre Phase 1: every tournament edit/result
  // refreshes the public snapshot while the switch is on.
  if (updated.publicPage && user?.uid) {
- publishTournament(updated, matches, user.uid);
+ publishTournament(updated, matches, user.uid, savedTeams);
  }
  return true;
  } catch (err) {
@@ -299,7 +310,7 @@ export default function TournamentDetailPage() {
  const ok = await persistTournament(updated);
  if (!ok) return;
  if (next) {
- if (user?.uid) publishTournament(updated, matches, user.uid);
+ if (user?.uid) publishTournament(updated, matches, user.uid, savedTeams);
  } else {
  // Switch OFF deletes the public snapshot.
  unpublishTournament(tournament.id).catch(() => {});

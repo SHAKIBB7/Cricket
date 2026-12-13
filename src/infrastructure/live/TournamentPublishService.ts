@@ -26,14 +26,22 @@ import { NetRunRateEngine } from '@/domain/tournament/NetRunRateEngine';
 import { MvpEngine } from '@/domain/tournament/MvpEngine';
 import type { Tournament } from '@/domain/tournament/types';
 import type { MatchScorecard } from '@/domain/cricket/types';
+import type { SavedTeam } from '../database/dexie-db';
+import { playerNameKey } from '@/domain/cricket/formatters';
 import type {
   LiveTournamentDocument,
   LiveTournamentFixture,
+  LiveTournamentPlayer,
+  LiveTournamentSquad,
 } from '@/domain/live/types';
 
 export const LIVE_TOURNAMENTS_COLLECTION = 'live_tournaments';
 
 const TOP_LEADERS = 10;
+/** Phase 4 caps: bound the public snapshot size. */
+const MAX_SQUAD_TEAMS = 32;
+const MAX_SQUAD_PLAYERS = 30;
+const MAX_NAME_CHARS = 80;
 const PUBLISH_THROTTLE_MS = 2_000;
 const RETRY_BASE_MS = 5_000;
 const RETRY_MAX_MS = 60_000;
@@ -44,11 +52,199 @@ const RETRY_MAX_MS = 60_000;
  * carried only when present; the caller still strip-undefineds
  * the whole document before writing.
  */
+const capName = (name: string): string => name.slice(0, MAX_NAME_CHARS);
+const round2 = (n: number): number => Math.round(n * 100) / 100;
+
+interface SquadAccumulator {
+  name: string;
+  playerId?: string;
+  matchIds: Set<string>;
+}
+
+/**
+ * Phase 4: per-team squads with per-player tournament stats.
+ * Squad membership merges three sources, identity by canonical
+ * playerNameKey within the team (display names never mutated):
+ *  1. the saved team record matched by name (captain/manager +
+ *     stable playerIds) — the pre-tournament squad;
+ *  2. match squads + innings appearances in this tournament's
+ *     matches — anyone who actually played;
+ *  3. leader-table names for the team (belt and braces).
+ * Stats come from the SAME engines as the leaders tables
+ * (NetRunRateEngine leaderboards, MvpEngine) — full lists, not
+ * top-10 — so a profile can never disagree with the Stats tab.
+ * Returns undefined when no team has any player (field omitted).
+ */
+function buildSquads(
+  tournament: Tournament,
+  matches: MatchScorecard[],
+  savedTeams: SavedTeam[],
+  battingLeaders: ReturnType<typeof NetRunRateEngine.generateLeaderboard>['battingLeaders'],
+  bowlingLeaders: ReturnType<typeof NetRunRateEngine.generateLeaderboard>['bowlingLeaders'],
+  mvpLeaders: ReturnType<typeof MvpEngine.generateMvpTable>,
+): LiveTournamentSquad[] | undefined {
+  const savedByNameKey = new Map<string, SavedTeam>();
+  for (const saved of savedTeams) {
+    const key = playerNameKey(saved.name);
+    if (key && !savedByNameKey.has(key)) savedByNameKey.set(key, saved);
+  }
+
+  const tournamentMatches = NetRunRateEngine.selectTournamentMatches(
+    tournament.id,
+    matches,
+  );
+
+  // Appearances + identity harvest from played matches.
+  const appearances = new Map<string, SquadAccumulator>();
+  const accKey = (team: string, name: string) =>
+    `${playerNameKey(team)}|${playerNameKey(name)}`;
+  const noteAppearance = (
+    team: string,
+    name: string,
+    matchId: string,
+    playerId?: string,
+  ) => {
+    const clean = name.trim();
+    if (!clean || !team.trim()) return;
+    const key = accKey(team, clean);
+    let acc = appearances.get(key);
+    if (!acc) {
+      acc = { name: clean, matchIds: new Set() };
+      appearances.set(key, acc);
+    }
+    acc.matchIds.add(matchId);
+    if (playerId && !acc.playerId) acc.playerId = playerId;
+  };
+  for (const match of tournamentMatches) {
+    for (const p of match.teamASquad ?? []) {
+      noteAppearance(match.teamA, p.name, match.id, p.id || undefined);
+    }
+    for (const p of match.teamBSquad ?? []) {
+      noteAppearance(match.teamB, p.name, match.id, p.id || undefined);
+    }
+    for (const inn of [match.firstInnings, match.secondInnings]) {
+      if (!inn) continue;
+      for (const p of inn.players ?? []) {
+        noteAppearance(inn.team, p.name, match.id, p.playerId || undefined);
+      }
+      for (const b of inn.bowlers ?? []) {
+        noteAppearance(inn.bowlingTeam, b.name, match.id, b.playerId || undefined);
+      }
+    }
+  }
+
+  const battingByKey = new Map(
+    battingLeaders.map((b) => [accKey(b.team, b.name), b]),
+  );
+  const bowlingByKey = new Map(
+    bowlingLeaders.map((b) => [accKey(b.team, b.name), b]),
+  );
+  const mvpByKey = new Map(mvpLeaders.map((m) => [accKey(m.team, m.name), m]));
+
+  const squads: LiveTournamentSquad[] = [];
+  for (const teamName of tournament.teams.slice(0, MAX_SQUAD_TEAMS)) {
+    const saved = savedByNameKey.get(playerNameKey(teamName));
+    const members = new Map<string, SquadAccumulator>();
+
+    for (const p of saved?.players ?? []) {
+      const clean = p.name.trim();
+      if (!clean) continue;
+      members.set(accKey(teamName, clean), {
+        name: clean,
+        playerId: p.id || undefined,
+        matchIds: new Set(),
+      });
+    }
+    // Anyone who appeared for this team, plus leader names.
+    const teamPrefix = `${playerNameKey(teamName)}|`;
+    for (const [key, acc] of appearances) {
+      if (!key.startsWith(teamPrefix)) continue;
+      const existing = members.get(key);
+      if (existing) {
+        existing.matchIds = acc.matchIds;
+        if (!existing.playerId && acc.playerId) existing.playerId = acc.playerId;
+      } else {
+        members.set(key, acc);
+      }
+    }
+    for (const leader of [...battingLeaders, ...bowlingLeaders, ...mvpLeaders]) {
+      if (playerNameKey(leader.team) !== playerNameKey(teamName)) continue;
+      const key = accKey(teamName, leader.name);
+      if (!members.has(key)) {
+        members.set(key, { name: leader.name, matchIds: new Set() });
+      }
+    }
+
+    if (members.size === 0) continue;
+
+    const captainKey = saved?.captain ? playerNameKey(saved.captain) : '';
+    const players: LiveTournamentPlayer[] = [...members.values()].map((acc) => {
+      const key = accKey(teamName, acc.name);
+      const bat = battingByKey.get(key);
+      const bowl = bowlingByKey.get(key);
+      const mvp = mvpByKey.get(key);
+      const player: LiveTournamentPlayer = {
+        name: capName(acc.name),
+        matches: acc.matchIds.size,
+      };
+      const playerId = acc.playerId || mvp?.playerId || undefined;
+      if (playerId) player.playerId = playerId;
+      if (captainKey && playerNameKey(acc.name) === captainKey) {
+        player.captain = true;
+      }
+      if (bat && bat.innings > 0) {
+        player.batting = {
+          innings: bat.innings,
+          runs: bat.runs,
+          highScore: bat.highScore,
+          average: round2(bat.average),
+          strikeRate: round2(bat.strikeRate),
+          fifties: bat.fifties,
+          hundreds: bat.hundreds,
+          fours: bat.fours,
+          sixes: bat.sixes,
+        };
+      }
+      if (bowl && bowl.innings > 0) {
+        player.bowling = {
+          innings: bowl.innings,
+          wickets: bowl.wickets,
+          bestFigures: bowl.bestFigures,
+          economy: round2(bowl.economy),
+          average: round2(bowl.average),
+        };
+      }
+      if (mvp && mvp.awards > 0) player.momAwards = mvp.awards;
+      return player;
+    });
+
+    // Captain first, then most matches, most runs, name.
+    players.sort(
+      (a, b) =>
+        Number(b.captain ?? false) - Number(a.captain ?? false) ||
+        b.matches - a.matches ||
+        (b.batting?.runs ?? 0) - (a.batting?.runs ?? 0) ||
+        a.name.localeCompare(b.name),
+    );
+
+    const squad: LiveTournamentSquad = {
+      team: capName(teamName),
+      players: players.slice(0, MAX_SQUAD_PLAYERS),
+    };
+    if (saved?.captain?.trim()) squad.captain = capName(saved.captain.trim());
+    if (saved?.manager?.trim()) squad.manager = capName(saved.manager.trim());
+    squads.push(squad);
+  }
+
+  return squads.length > 0 ? squads : undefined;
+}
+
 export function buildTournamentSnapshot(
   tournament: Tournament,
   matches: MatchScorecard[],
   ownerUid: string,
   nowMs: number,
+  savedTeams: SavedTeam[] = [],
 ): LiveTournamentDocument {
   const fixtures: LiveTournamentFixture[] = tournament.fixtures.map((f) => {
     const completed = !!f.winner || f.isTie || f.resultType === 'NO_RESULT';
@@ -120,12 +316,22 @@ export function buildTournamentSnapshot(
     updatedAtMs: nowMs,
   };
   if (tournament.champion) snapshot.champion = tournament.champion;
+  const squads = buildSquads(
+    tournament,
+    matches,
+    savedTeams,
+    battingLeaders,
+    bowlingLeaders,
+    mvpLeaders,
+  );
+  if (squads) snapshot.squads = squads;
   return snapshot;
 }
 
 interface PendingPublish {
   tournament: Tournament;
   matches: MatchScorecard[];
+  savedTeams: SavedTeam[];
   ownerUid: string;
   timer: ReturnType<typeof setTimeout> | null;
   retryDelayMs: number;
@@ -141,6 +347,7 @@ async function writeSnapshot(entry: PendingPublish): Promise<void> {
     entry.matches,
     entry.ownerUid,
     Date.now(),
+    entry.savedTeams,
   );
   const clean = stripUndefinedForFirestore(snapshot);
   await setDoc(doc(firestore, LIVE_TOURNAMENTS_COLLECTION, entry.tournament.id), clean);
@@ -178,12 +385,14 @@ export function publishTournament(
   tournament: Tournament,
   matches: MatchScorecard[],
   ownerUid: string | null | undefined,
+  savedTeams: SavedTeam[] = [],
 ): void {
   if (!ownerUid || !checkFirebaseConfigured()) return;
   const existing = pending.get(tournament.id);
   if (existing) {
     existing.tournament = tournament;
     existing.matches = matches;
+    existing.savedTeams = savedTeams;
     existing.ownerUid = ownerUid;
     existing.cancelled = false;
     if (!existing.timer) schedule(existing, PUBLISH_THROTTLE_MS);
@@ -192,6 +401,7 @@ export function publishTournament(
   const entry: PendingPublish = {
     tournament,
     matches,
+    savedTeams,
     ownerUid,
     timer: null,
     retryDelayMs: RETRY_BASE_MS,

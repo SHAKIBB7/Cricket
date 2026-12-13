@@ -842,8 +842,12 @@ service cloud.firestore {
     // the public collection cannot be flooded with junk. Update
     // requires the EXISTING owner (D-H1 hijack guard); delete is
     // owner-only (the Public Page switch turning off).
+    // Phase 4 (2026-12-13) adds the optional 'squads' list
+    // (per-team players + tournament stats, capped client-side
+    // at 32 teams x 30 players; the list bound here mirrors the
+    // teams bound).
     function isValidLiveTournament(data) {
-      return data.keys().hasOnly(['schemaVersion', 'tournamentId', 'ownerUid', 'name', 'format', 'matchOvers', 'teams', 'fixtures', 'standings', 'leaders', 'champion', 'updatedAtMs'])
+      return data.keys().hasOnly(['schemaVersion', 'tournamentId', 'ownerUid', 'name', 'format', 'matchOvers', 'teams', 'fixtures', 'standings', 'leaders', 'squads', 'champion', 'updatedAtMs'])
         && data.schemaVersion == 1
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
         && data.format is string && data.format.size() <= 40
@@ -852,6 +856,7 @@ service cloud.firestore {
         && data.fixtures is list && data.fixtures.size() <= 200
         && data.standings is list && data.standings.size() <= 32
         && data.leaders is map
+        && (!('squads' in data) || (data.squads is list && data.squads.size() <= 32))
         && (!('champion' in data) || (data.champion is string && data.champion.size() <= 80))
         && data.updatedAtMs is number && data.updatedAtMs > 0
         && data.updatedAtMs <= request.time.toMillis() + 300000;
