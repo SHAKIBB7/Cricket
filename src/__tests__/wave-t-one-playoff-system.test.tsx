@@ -21,6 +21,12 @@
  */
 import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
+
+// Tournament Centre Phase 1: the detail page reads the signed-in
+// uid for publishing; render tests run signed-out.
+vi.mock('@/context/AuthContext', () => ({
+  useAuth: () => ({ user: null }),
+}));
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react';
 import { readFileSync } from 'node:fs';

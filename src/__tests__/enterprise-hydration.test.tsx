@@ -49,10 +49,16 @@ describe('enterprise robustness: guarded writes and loads', () => {
     const src = read('src/app/tournaments/[id]/client.tsx');
     expect(src).toContain('const persistTournament = async');
     expect(src).toContain("showAppToast(t('tournament_save_failed'");
-    // No bare save+set pairs remain outside the guarded helper
-    // (the load path uses the `as Tournament` cast form inside
-    // its own try/catch and is intentionally untouched).
-    expect(src).not.toContain('await FeatureHubRepository.saveTournament(updated);\n setTournament(updated);');
+    // The save+set pair exists exactly once — inside the guarded
+    // helper. (2026-12-13: the helper previously called ITSELF
+    // recursively, so no write ever persisted; the old pin
+    // forbidding the pair outright is what let that slip through.
+    // The load path uses the `as Tournament` cast form inside
+    // its own try/catch and is intentionally untouched.)
+    expect(
+      src.split('await FeatureHubRepository.saveTournament(updated);\n setTournament(updated);').length - 1,
+    ).toBe(1);
+    expect(src).not.toContain('await persistTournament(updated);\n return true;');
   });
 
   it('analytics: the match load is guarded with a retryable error state', () => {

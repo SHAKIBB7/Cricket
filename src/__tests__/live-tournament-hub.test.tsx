@@ -35,6 +35,15 @@ vi.mock('@/infrastructure/live/LiveWatchService', () => ({
     watch.hubCb = cb;
     return () => undefined;
   },
+  // Tournament Centre Phase 1: no published snapshot in these
+  // legacy hub tests — the page must fall back to name-keyed hub.
+  subscribeLiveTournament: (
+    _id: string,
+    cb: (doc: unknown) => void,
+  ) => {
+    cb(null);
+    return () => undefined;
+  },
 }));
 
 vi.mock('@/infrastructure/live/LivePresenceService', () => ({

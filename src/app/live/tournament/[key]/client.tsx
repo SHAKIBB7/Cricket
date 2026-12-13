@@ -28,15 +28,20 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Eye } from 'lucide-react';
+import { Eye, Share2 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { useShellRouteParam } from '@/lib/useShellRouteParam';
 import {
   LIVE_STALE_AFTER_MS,
   subscribeLiveMatchesByTournament,
+  subscribeLiveTournament,
 } from '@/infrastructure/live/LiveWatchService';
 import { useLiveViewerCount } from '@/infrastructure/live/LivePresenceService';
-import type { LiveMatchDocument } from '@/domain/live/types';
+import type {
+  LiveMatchDocument,
+  LiveTournamentDocument,
+  LiveTournamentFixture,
+} from '@/domain/live/types';
 
 type TFn = (key: string, fallback: string) => string;
 
@@ -192,21 +197,363 @@ function PointsTable({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
   );
 }
 
+
+/* ===== Tournament Centre Phase 1 (2026-12-13) =====
+ * When the route key is a published tournamentId, the snapshot at
+ * live_tournaments/{id} drives a full Tournament Centre: header,
+ * live strip, and Fixtures / Results / Points Table / Stats tabs
+ * (TAIMUR-approved mockup). When no snapshot exists (old
+ * name-keyed links, unpublished tournaments, rules not yet
+ * deployed) the page falls back to the original name-keyed hub
+ * below — graceful degradation by design. */
+
+type CentreTab = 'fixtures' | 'results' | 'table' | 'stats';
+
+function formatFixtureDate(iso: string, language: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  try {
+    return new Intl.DateTimeFormat(language === 'bn' ? 'bn-BD' : 'en-GB', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      hour: 'numeric',
+      minute: '2-digit',
+    }).format(d);
+  } catch {
+    return d.toLocaleString();
+  }
+}
+
+function CentreFixtureCard({
+  fixture,
+  language,
+  t,
+}: {
+  fixture: LiveTournamentFixture;
+  language: string;
+  t: TFn;
+}) {
+  return (
+    <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-3.5 shadow-[0_6px_18px_rgba(15,23,42,0.05)]">
+      {fixture.scheduledAt && (
+        <p className="text-sm font-bold text-emerald-700 dark:text-emerald-300">
+          {formatFixtureDate(fixture.scheduledAt, language)}
+        </p>
+      )}
+      <p className="mt-0.5 truncate text-lg font-bold text-[var(--foreground)]">
+        {fixture.homeTeam} {t('tc_vs', 'vs')} {fixture.awayTeam ?? t('tc_bye', 'BYE')}
+      </p>
+      {fixture.venue && (
+        <p className="mt-0.5 truncate text-md font-medium text-[var(--muted-foreground)]">
+          {fixture.venue}
+        </p>
+      )}
+      {fixture.status === 'completed' && fixture.resultText && (
+        <p className="mt-1 truncate text-md font-bold text-emerald-700 dark:text-emerald-300">
+          {fixture.resultText}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function CentreStandings({
+  snapshot,
+  t,
+}: {
+  snapshot: LiveTournamentDocument;
+  t: TFn;
+}) {
+  if (snapshot.standings.length === 0) {
+    return (
+      <p className="py-8 text-center text-md font-semibold text-slate-400">
+        {t('tc_no_table', 'Points table will appear after the first match')}
+      </p>
+    );
+  }
+  return (
+    <div>
+      <div className="grid grid-cols-[16px_1fr_24px_24px_24px_24px_30px_52px] items-baseline border-b border-slate-200/80 pb-1.5 text-xs font-bold uppercase text-slate-400 dark:border-white/10">
+        <span>#</span>
+        <span>{t('live_team', 'Team')}</span>
+        <span className="text-right">P</span>
+        <span className="text-right">W</span>
+        <span className="text-right">L</span>
+        <span className="text-right">T</span>
+        <span className="text-right">Pts</span>
+        <span className="text-right">NRR</span>
+      </div>
+      {snapshot.standings.map((row, i) => (
+        <div
+          key={`${row.team}-${i}`}
+          className="grid grid-cols-[16px_1fr_24px_24px_24px_24px_30px_52px] items-baseline border-b border-slate-100 py-2 text-md last:border-none dark:border-white/5"
+        >
+          <span className={`tabular-nums font-bold ${i < 2 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}`}>
+            {i + 1}
+          </span>
+          <span className="truncate font-bold text-[var(--foreground)]">{row.team}</span>
+          <span className="text-right tabular-nums text-slate-500 dark:text-slate-400">{row.played}</span>
+          <span className="text-right tabular-nums text-slate-500 dark:text-slate-400">{row.wins}</span>
+          <span className="text-right tabular-nums text-slate-500 dark:text-slate-400">{row.losses}</span>
+          <span className="text-right tabular-nums text-slate-500 dark:text-slate-400">{row.ties}</span>
+          <span className="text-right font-extrabold tabular-nums text-[var(--foreground)]">{row.points}</span>
+          <span className="text-right tabular-nums text-slate-500 dark:text-slate-400">
+            {row.netRunRate >= 0 ? '+' : ''}
+            {row.netRunRate.toFixed(3)}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function CentreLeaders({
+  title,
+  rows,
+}: {
+  title: string;
+  rows: LiveTournamentDocument['leaders']['batting'];
+}) {
+  if (rows.length === 0) return null;
+  return (
+    <div className="pt-4 first:pt-0">
+      <SectionLabel>{title}</SectionLabel>
+      <div className="flex flex-col gap-2">
+        {rows.map((row, i) => (
+          <div
+            key={`${row.name}-${i}`}
+            className="flex items-baseline gap-2 rounded-2xl border border-[var(--border)] bg-[var(--card)] px-3.5 py-2.5 shadow-[0_6px_18px_rgba(15,23,42,0.05)]"
+          >
+            <span className="w-5 shrink-0 tabular-nums font-bold text-slate-400">{i + 1}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-bold text-[var(--foreground)]">{row.name}</span>
+              <span className="block truncate text-sm font-medium text-[var(--muted-foreground)]">
+                {row.team} · {row.detail}
+              </span>
+            </span>
+            <span className="shrink-0 text-xl font-extrabold tabular-nums text-emerald-700 dark:text-emerald-300">
+              {row.value}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function TournamentCentre({
+  snapshot,
+  liveDocs,
+  language,
+  t,
+}: {
+  snapshot: LiveTournamentDocument;
+  liveDocs: LiveMatchDocument[];
+  language: string;
+  t: TFn;
+}) {
+  const [tab, setTab] = useState<CentreTab>('fixtures');
+  const [copied, setCopied] = useState(false);
+
+  const upcoming = snapshot.fixtures
+    .filter((f) => f.status === 'scheduled' && f.awayTeam)
+    .sort((a, b) => {
+      // Dated fixtures first (soonest first); undated last.
+      if (a.scheduledAt && b.scheduledAt) return a.scheduledAt.localeCompare(b.scheduledAt);
+      if (a.scheduledAt) return -1;
+      if (b.scheduledAt) return 1;
+      return a.round - b.round;
+    });
+  const completed = snapshot.fixtures
+    .filter((f) => f.status === 'completed')
+    .sort((a, b) => b.round - a.round);
+  const hasStats =
+    snapshot.leaders.batting.length > 0 ||
+    snapshot.leaders.bowling.length > 0 ||
+    snapshot.leaders.mvp.length > 0;
+
+  const handleShare = async () => {
+    const url = window.location.href;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: snapshot.name, url });
+        return;
+      }
+      throw new Error('no-share');
+    } catch {
+      try {
+        await navigator.clipboard.writeText(url);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      } catch {
+        /* clipboard unavailable — link is in the address bar */
+      }
+    }
+  };
+
+  const tabs: { id: CentreTab; label: string }[] = [
+    { id: 'fixtures', label: t('tc_tab_fixtures', 'Fixtures') },
+    { id: 'results', label: t('tc_tab_results', 'Results') },
+    { id: 'table', label: t('tc_tab_table', 'Points Table') },
+    { id: 'stats', label: t('tc_tab_stats', 'Stats') },
+  ];
+
+  return (
+    <div className="mx-auto w-full max-w-xl pb-28">
+      <div
+        className="-mx-4 px-4 pb-6 pt-2"
+        style={{ background: 'linear-gradient(180deg, var(--brand-925) 0%, var(--brand-900) 100%)' }}
+      >
+        <div className="flex items-center gap-2.5 py-1.5">
+          <Link
+            href="/"
+            aria-label={t('live_back_home', 'Back to home')}
+            className="flex-none text-2xl font-bold leading-none text-white"
+          >
+            ←
+          </Link>
+          <h1 className="min-w-0 flex-1 truncate text-xl font-bold text-white">{snapshot.name}</h1>
+          {liveDocs.length > 0 && (
+            <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-rose-600 px-2.5 py-1 text-xs font-extrabold tracking-[0.08em] text-white">
+              <span className="relative flex h-1.5 w-1.5">
+                <span className="absolute h-full w-full animate-ping rounded-full bg-white opacity-75" />
+                <span className="relative h-1.5 w-1.5 rounded-full bg-white" />
+              </span>
+              LIVE
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={handleShare}
+            className="flex shrink-0 items-center gap-1.5 rounded-full border border-white/50 px-3 py-1.5 text-sm font-bold text-white transition-transform active:scale-95"
+          >
+            <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+            {copied ? t('tc_link_copied', 'Link copied') : t('tc_share', 'Share')}
+          </button>
+        </div>
+        <p className="truncate pb-1 pl-[30px] text-sm font-medium text-live-sage">
+          {snapshot.matchOvers} {t('overs', 'Overs')} · {snapshot.teams.length}{' '}
+          {t('tc_teams_count', 'teams')} · {snapshot.format}
+        </p>
+        {snapshot.champion && (
+          <p className="pb-1 pl-[30px] text-md font-extrabold text-white">
+            {t('tc_champion', 'Champion')}: {snapshot.champion}
+          </p>
+        )}
+      </div>
+
+      <div className="relative z-10 -mx-4 -mt-[14px] min-h-[46vh] rounded-t-[18px] bg-[var(--card)] px-4 pb-8 pt-3 shadow-[0_-6px_18px_rgba(0,0,0,0.18)]">
+        {liveDocs.length > 0 && (
+          <div className="pb-4">
+            <SectionLabel>
+              {t('live_now', 'Live now')} · {liveDocs.length}
+            </SectionLabel>
+            <div className="flex flex-col gap-2.5">
+              {liveDocs.map((doc) => (
+                <LiveCard key={doc.matchId} doc={doc} t={t} />
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="grid grid-cols-4 border-b border-slate-200/80 dark:border-white/10" role="tablist">
+          {tabs.map(({ id, label }) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              onClick={() => setTab(id)}
+              className={`whitespace-nowrap px-1 py-2.5 text-md transition-colors ${
+                tab === id
+                  ? 'border-b-[3px] border-emerald-500 font-extrabold text-emerald-700 dark:text-emerald-300'
+                  : 'border-b-[3px] border-transparent font-semibold text-slate-400'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="pt-4">
+          {tab === 'fixtures' &&
+            (upcoming.length === 0 ? (
+              <p className="py-8 text-center text-md font-semibold text-slate-400">
+                {t('tc_no_fixtures', 'No upcoming fixtures')}
+              </p>
+            ) : (
+              <div className="flex flex-col gap-2.5">
+                {upcoming.map((f) => (
+                  <CentreFixtureCard key={f.id} fixture={f} language={language} t={t} />
+                ))}
+              </div>
+            ))}
+
+          {tab === 'results' &&
+            (completed.length === 0 ? (
+              <p className="py-8 text-center text-md font-semibold text-slate-400">
+                {t('tc_no_results', 'No results yet')}
+              </p>
+            ) : (
+              <div className="flex flex-col gap-2.5">
+                {completed.map((f) => (
+                  <CentreFixtureCard key={f.id} fixture={f} language={language} t={t} />
+                ))}
+              </div>
+            ))}
+
+          {tab === 'table' && <CentreStandings snapshot={snapshot} t={t} />}
+
+          {tab === 'stats' &&
+            (hasStats ? (
+              <div>
+                <CentreLeaders title={t('tc_most_runs', 'Most Runs')} rows={snapshot.leaders.batting} />
+                <CentreLeaders title={t('tc_most_wickets', 'Most Wickets')} rows={snapshot.leaders.bowling} />
+                <CentreLeaders
+                  title={t('tc_mvp', 'MVP — Player of the Tournament')}
+                  rows={snapshot.leaders.mvp}
+                />
+              </div>
+            ) : (
+              <p className="py-8 text-center text-md font-semibold text-slate-400">
+                {t('tc_no_stats', 'Stats will appear after the first match')}
+              </p>
+            ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function LiveTournamentHubPage() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const key = useShellRouteParam('key', 2);
   const tournamentName = key ?? '';
   const [docs, setDocs] = useState<LiveMatchDocument[]>([]);
   const [resolved, setResolved] = useState(false);
+  // Tournament Centre Phase 1: undefined = still resolving,
+  // null = no published snapshot (legacy name-keyed hub).
+  const [snapshot, setSnapshot] = useState<LiveTournamentDocument | null | undefined>(undefined);
 
   useEffect(() => {
     if (!key) return;
+    setSnapshot(undefined);
+    return subscribeLiveTournament(key, (next) => setSnapshot(next));
+  }, [key]);
+
+  // Live strip keys off the tournament NAME on live documents:
+  // the snapshot's name when published, else the route key
+  // (old name-keyed links).
+  const liveName = snapshot?.name ?? key;
+  useEffect(() => {
+    if (!liveName) return;
     setResolved(false);
-    return subscribeLiveMatchesByTournament(key, (next) => {
+    return subscribeLiveMatchesByTournament(liveName, (next) => {
       setDocs(next);
       setResolved(true);
     });
-  }, [key]);
+  }, [liveName]);
 
   // Re-evaluate staleness every minute, like the other live
   // surfaces: a dead broadcast must stop presenting as live even
@@ -217,7 +564,7 @@ export default function LiveTournamentHubPage() {
     return () => clearInterval(id);
   }, []);
 
-  if (!key || !resolved) {
+  if (!key || !resolved || snapshot === undefined) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center">
         <p className="animate-pulse text-sm font-bold text-[var(--muted-foreground)]">
@@ -249,6 +596,12 @@ export default function LiveTournamentHubPage() {
     .sort((a, b) => (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0))
     .slice(0, 10);
   const hasAnything = liveDocs.length > 0 || tableDoc != null || results.length > 0;
+
+  if (snapshot) {
+    return (
+      <TournamentCentre snapshot={snapshot} liveDocs={liveDocs} language={language} t={t} />
+    );
+  }
 
   return (
     <div className="mx-auto w-full max-w-xl pb-28">

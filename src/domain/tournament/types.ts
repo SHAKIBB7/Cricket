@@ -22,6 +22,12 @@ export interface TournamentFixture {
  stage: TournamentStage;
  matchId?: string; // Optional linked match
  resultText?: string;
+ /** Tournament Centre Phase 1 (2026-12-13): optional scheduled
+  * start (ISO string) shown on the public fixtures list.
+  * Absent on fixtures created before scheduling existed. */
+ scheduledAt?: string;
+ /** Optional venue/ground name for the public fixtures list. */
+ venue?: string;
 }
 
 export interface TournamentStanding {
@@ -50,6 +56,10 @@ export interface Tournament {
  leagueMeetings: number;
  matchOvers: number;
  champion?: string;
+ /** Tournament Centre Phase 1 (2026-12-13): when true, a public
+  * snapshot is published to live_tournaments/{id} for spectators.
+  * Default/absent = private (no public page). */
+ publicPage?: boolean;
  syncStatus?: 'SYNCED' | 'PENDING' | 'LOCAL_ONLY';
 }
 

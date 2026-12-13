@@ -378,6 +378,103 @@ describe('live_matches/{matchId} (Live Spectating)', () => {
   });
 });
 
+
+function validLiveTournamentDoc(id: string, overrides: Record<string, unknown> = {}) {
+  return {
+    schemaVersion: 1,
+    tournamentId: id,
+    ownerUid: OWNER,
+    name: 'Weekend Cup',
+    format: 'league',
+    matchOvers: 20,
+    teams: ['Lions', 'Tigers'],
+    fixtures: [
+      {
+        id: 'f1',
+        round: 1,
+        stage: 'league',
+        homeTeam: 'Lions',
+        awayTeam: 'Tigers',
+        scheduledAt: '2026-12-20T08:00:00.000Z',
+        venue: 'Narsingdi Stadium',
+        status: 'scheduled',
+      },
+    ],
+    standings: [
+      { team: 'Lions', played: 1, wins: 1, losses: 0, ties: 0, points: 2, netRunRate: 0.5 },
+    ],
+    leaders: { batting: [], bowling: [], mvp: [] },
+    updatedAtMs: Date.now(),
+    ...overrides,
+  };
+}
+
+describe('live_tournaments/{tournamentId} (Tournament Centre Phase 1)', () => {
+  it('anyone can read a published tournament, signed out included', async () => {
+    const ownerDb = testEnv.authenticatedContext(OWNER).firestore();
+    await assertSucceeds(
+      setDoc(doc(ownerDb, 'live_tournaments', 'lt1'), validLiveTournamentDoc('lt1'))
+    );
+    const anonDb = testEnv.unauthenticatedContext().firestore();
+    await assertSucceeds(getDoc(doc(anonDb, 'live_tournaments', 'lt1')));
+  });
+
+  it('only the owner can create, and only a valid shape', async () => {
+    const anonDb = testEnv.unauthenticatedContext().firestore();
+    await assertFails(
+      setDoc(doc(anonDb, 'live_tournaments', 'lt1'), validLiveTournamentDoc('lt1'))
+    );
+    const otherDb = testEnv.authenticatedContext(OTHER).firestore();
+    await assertFails(
+      setDoc(doc(otherDb, 'live_tournaments', 'lt1'), validLiveTournamentDoc('lt1'))
+    );
+    const ownerDb = testEnv.authenticatedContext(OWNER).firestore();
+    await assertFails(
+      setDoc(
+        doc(ownerDb, 'live_tournaments', 'lt2'),
+        validLiveTournamentDoc('lt2', { junk: 'x' })
+      )
+    );
+    await assertFails(
+      setDoc(
+        doc(ownerDb, 'live_tournaments', 'lt3'),
+        validLiveTournamentDoc('lt3', { fixtures: Array(201).fill({}) })
+      )
+    );
+    await assertFails(
+      setDoc(doc(ownerDb, 'live_tournaments', 'ltX'), validLiveTournamentDoc('ltY'))
+    );
+    await assertFails(
+      setDoc(
+        doc(ownerDb, 'live_tournaments', 'lt4'),
+        validLiveTournamentDoc('lt4', { updatedAtMs: Date.now() + 60 * 60 * 1000 })
+      )
+    );
+  });
+
+  it('another user cannot hijack or delete a published tournament', async () => {
+    const ownerDb = testEnv.authenticatedContext(OWNER).firestore();
+    await assertSucceeds(
+      setDoc(doc(ownerDb, 'live_tournaments', 'lt1'), validLiveTournamentDoc('lt1'))
+    );
+    const otherDb = testEnv.authenticatedContext(OTHER).firestore();
+    await assertFails(
+      setDoc(
+        doc(otherDb, 'live_tournaments', 'lt1'),
+        validLiveTournamentDoc('lt1', { ownerUid: OTHER })
+      )
+    );
+    await assertFails(deleteDoc(doc(otherDb, 'live_tournaments', 'lt1')));
+    await assertSucceeds(
+      setDoc(
+        doc(ownerDb, 'live_tournaments', 'lt1'),
+        validLiveTournamentDoc('lt1', { champion: 'Lions' })
+      )
+    );
+    await assertSucceeds(deleteDoc(doc(ownerDb, 'live_tournaments', 'lt1')));
+  });
+});
+
 describe('live_matches hardening (audit 2026-12-05 #2 + #3)', () => {
   it('#2: a far-future updatedAtMs is denied on create and update; honest skew is fine', async () => {
     const ownerDb = testEnv.authenticatedContext(OWNER).firestore();

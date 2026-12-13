@@ -44,6 +44,12 @@ import { tournamentToCsv, downloadCsv, tournamentCsvFilename } from '@/features/
 import { showAppToast } from '@/components/common/AppToast';
 import { HoldResultButton } from '@/features/tournaments/HoldResultButton';
 import { useLanguage } from '@/context/LanguageContext';
+import { useAuth } from '@/context/AuthContext';
+import { GroundRepository } from '@/infrastructure/storage/GroundRepository';
+import {
+ publishTournament,
+ unpublishTournament,
+} from '@/infrastructure/live/TournamentPublishService';
 
 /**
  * F2: cheap schedule signature (id/status/winner/link/result per
@@ -58,6 +64,8 @@ function scheduleSignature(schedule: ScheduleFixture[]): string {
 
 export default function TournamentDetailPage() {
  const { t } = useLanguage();
+ const { user } = useAuth();
+ const [groundNames, setGroundNames] = useState<string[]>([]);
  const router = useRouter();
  // Capacitor shell placeholder-param recovery (no-op on web).
  const tournamentId = useShellRouteParam('id', 1);
@@ -111,6 +119,23 @@ export default function TournamentDetailPage() {
  useEffect(() => {
  loadTournament();
  }, [loadTournament]);
+
+ // Tournament Centre Phase 1: venue suggestions from saved grounds.
+ useEffect(() => {
+ GroundRepository.getAllGrounds()
+ .then((grounds) => setGroundNames(grounds.map((g) => g.name).filter(Boolean)))
+ .catch(() => {});
+ }, []);
+
+ // Tournament Centre Phase 1: self-heal the public snapshot on
+ // load — covers match completions recorded since the last visit
+ // and publishes that failed while offline.
+ useEffect(() => {
+ if (tournament?.publicPage && user?.uid && matches.length >= 0 && !loading) {
+ publishTournament(tournament, matches, user.uid);
+ }
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ }, [tournament?.id, tournament?.publicPage, user?.uid, loading]);
 
  // F2: standings and leaderboards are expensive full-archive
  // computations — run them only for the tabs that render them.
@@ -215,7 +240,13 @@ export default function TournamentDetailPage() {
  // recorded result silently never persisted.
  const persistTournament = async (updated: Tournament): Promise<boolean> => {
  try {
- await persistTournament(updated);
+ await FeatureHubRepository.saveTournament(updated);
+ setTournament(updated);
+ // Tournament Centre Phase 1: every tournament edit/result
+ // refreshes the public snapshot while the switch is on.
+ if (updated.publicPage && user?.uid) {
+ publishTournament(updated, matches, user.uid);
+ }
  return true;
  } catch (err) {
  console.error('[TournamentDetail] Failed to save tournament:', err);
@@ -258,6 +289,34 @@ export default function TournamentDetailPage() {
  fixtureId,
  matches,
  });
+ await persistTournament(updated);
+ };
+
+ // Tournament Centre Phase 1: Public Tournament Page switch.
+ const handleTogglePublicPage = async () => {
+ const next = !tournament.publicPage;
+ const updated = { ...tournament, publicPage: next };
+ const ok = await persistTournament(updated);
+ if (!ok) return;
+ if (next) {
+ if (user?.uid) publishTournament(updated, matches, user.uid);
+ } else {
+ // Switch OFF deletes the public snapshot.
+ unpublishTournament(tournament.id).catch(() => {});
+ }
+ };
+
+ // Tournament Centre Phase 1: per-fixture date/time/venue editor.
+ const handleFixtureSchedule = async (
+ fixtureId: string,
+ patch: { scheduledAt?: string; venue?: string }
+ ) => {
+ const updated = {
+ ...tournament,
+ fixtures: tournament.fixtures.map((f) =>
+ f.id === fixtureId ? { ...f, ...patch } : f
+ ),
+ };
  await persistTournament(updated);
  };
 
@@ -500,6 +559,55 @@ export default function TournamentDetailPage() {
  </div>
  </RevealItem>
 
+ {/* Tournament Centre Phase 1: Public Tournament Page switch */}
+ <div className="bg-[var(--card)] border border-[var(--border)] shadow-elev1 rounded-2xl p-4">
+ <div className="flex items-center gap-3">
+ <div className="min-w-0 flex-1">
+ <p className="text-md font-extrabold leading-tight text-[var(--foreground)]">
+ {t('tc_public_page', 'Public Tournament Page')}
+ </p>
+ <p className="text-sm font-semibold leading-tight text-[var(--muted-foreground)] pt-0.5">
+ {tournament.publicPage
+ ? t('tc_public_page_on_desc', 'Anyone with the link can see fixtures, results, points table and stats — no login needed')
+ : t('tc_public_page_off_desc', 'Turn on to publish fixtures, results, points table and stats for spectators')}
+ </p>
+ {!user?.uid && (
+ <p className="text-sm font-bold leading-tight text-amber-600 dark:text-amber-400 pt-1">
+ {t('tc_public_page_signin', 'Sign in to publish the public page')}
+ </p>
+ )}
+ {tournament.publicPage && (
+ <Link
+ href={`/live/tournament/${encodeURIComponent(tournament.id)}`}
+ className="inline-block pt-1.5 text-sm font-extrabold text-emerald-600 dark:text-emerald-400 hover:underline"
+ >
+ {t('tc_public_page_link', 'View public page')} ›
+ </Link>
+ )}
+ </div>
+ <button
+ type="button"
+ role="switch"
+ aria-checked={!!tournament.publicPage}
+ data-testid="public-page-toggle"
+ onClick={handleTogglePublicPage}
+ className={`shrink-0 rounded-full px-3.5 py-2 text-base font-extrabold tracking-wide transition-all active:scale-95 ${
+ tournament.publicPage
+ ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-[0_6px_16px_rgba(5,150,105,0.3)]'
+ : 'bg-[var(--muted)] text-[var(--muted-foreground)] border border-[var(--border)]'
+ }`}
+ >
+ {tournament.publicPage ? 'ON' : 'OFF'}
+ </button>
+ </div>
+ </div>
+
+ <datalist id="tc-ground-names">
+ {groundNames.map((name) => (
+ <option key={name} value={name} />
+ ))}
+ </datalist>
+
  {/* Tab 1: Fixtures */}
  {activeTab === 'fixtures' && (
  <div className="space-y-3">
@@ -552,6 +660,38 @@ export default function TournamentDetailPage() {
  <span>{t('tournaments_id_winner', 'Winner:')} {fixture.winner}</span>
  </p>
 )}
+
+ {/* Tournament Centre Phase 1: date/time/venue for the
+     public fixtures list (optional; old fixtures unaffected) */}
+ <div className="pt-2">
+ <p className="text-sm font-bold text-[var(--muted-foreground)]">
+ {t('tc_fixture_schedule', 'Date, time & venue')}
+ </p>
+ <div className="flex flex-wrap gap-2 pt-1">
+ <input
+ type="datetime-local"
+ aria-label={t('tc_fixture_schedule', 'Date, time & venue')}
+ value={fixture.scheduledAt ? new Date(new Date(fixture.scheduledAt).getTime() - new Date(fixture.scheduledAt).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ''}
+ onChange={(e) =>
+ handleFixtureSchedule(fixture.id, {
+ scheduledAt: e.target.value ? new Date(e.target.value).toISOString() : undefined,
+ })
+ }
+ className="min-h-[40px] rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 text-sm font-semibold text-[var(--foreground)]"
+ />
+ <input
+ type="text"
+ list="tc-ground-names"
+ aria-label={t('tc_fixture_venue_placeholder', 'Venue / ground name')}
+ placeholder={t('tc_fixture_venue_placeholder', 'Venue / ground name')}
+ defaultValue={fixture.venue ?? ''}
+ onBlur={(e) =>
+ handleFixtureSchedule(fixture.id, { venue: e.target.value.trim() || undefined })
+ }
+ className="min-h-[40px] flex-1 min-w-[140px] rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 text-sm font-semibold text-[var(--foreground)]"
+ />
+ </div>
+ </div>
  </div>
 
  {!isBye && (

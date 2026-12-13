@@ -312,3 +312,65 @@ export interface LiveMatchDocument extends LiveMatchSnapshot {
   /** Epoch ms of the last publish (client clock; ordering hint only). */
   updatedAtMs: number;
 }
+
+/**
+ * Tournament Centre Phase 1 (2026-12-13): the public tournament
+ * snapshot document at live_tournaments/{tournamentId}. One
+ * document per published tournament; spectators read it without
+ * signing in. Written only by the owning scorer when the
+ * tournament's Public Page switch is on; deleted when switched
+ * off. Optional fields are OMITTED (never undefined) before the
+ * Firestore write — see TournamentPublishService.
+ */
+export interface LiveTournamentFixture {
+  id: string;
+  round: number;
+  stage: string;
+  homeTeam: string;
+  awayTeam?: string;
+  scheduledAt?: string;
+  venue?: string;
+  status: 'scheduled' | 'completed';
+  winner?: string;
+  resultText?: string;
+  matchId?: string;
+}
+
+export interface LiveTournamentStanding {
+  team: string;
+  played: number;
+  wins: number;
+  losses: number;
+  ties: number;
+  points: number;
+  netRunRate: number;
+}
+
+export interface LiveTournamentLeader {
+  name: string;
+  team: string;
+  /** Headline value: runs (batting), wickets (bowling), awards (MVP). */
+  value: number;
+  /** Secondary line, e.g. "SR 142.5" / "Econ 6.20" / "3 awards". */
+  detail: string;
+}
+
+export interface LiveTournamentDocument {
+  schemaVersion: 1;
+  tournamentId: string;
+  ownerUid: string;
+  name: string;
+  format: string;
+  matchOvers: number;
+  teams: string[];
+  fixtures: LiveTournamentFixture[];
+  standings: LiveTournamentStanding[];
+  leaders: {
+    batting: LiveTournamentLeader[];
+    bowling: LiveTournamentLeader[];
+    mvp: LiveTournamentLeader[];
+  };
+  champion?: string;
+  /** Epoch ms of the last publish (client clock; display hint). */
+  updatedAtMs: number;
+}

@@ -835,6 +835,43 @@ service cloud.firestore {
       }
     }
 
+    // Tournament Centre Phase 1 (2026-12-13): public tournament
+    // snapshot at live_tournaments/{tournamentId}. Same privacy
+    // model as live_matches — world-readable by product decision,
+    // written only by the owning scorer, shape/size validated so
+    // the public collection cannot be flooded with junk. Update
+    // requires the EXISTING owner (D-H1 hijack guard); delete is
+    // owner-only (the Public Page switch turning off).
+    function isValidLiveTournament(data) {
+      return data.keys().hasOnly(['schemaVersion', 'tournamentId', 'ownerUid', 'name', 'format', 'matchOvers', 'teams', 'fixtures', 'standings', 'leaders', 'champion', 'updatedAtMs'])
+        && data.schemaVersion == 1
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.format is string && data.format.size() <= 40
+        && data.matchOvers is number && data.matchOvers >= 1 && data.matchOvers <= 100
+        && data.teams is list && data.teams.size() <= 32
+        && data.fixtures is list && data.fixtures.size() <= 200
+        && data.standings is list && data.standings.size() <= 32
+        && data.leaders is map
+        && (!('champion' in data) || (data.champion is string && data.champion.size() <= 80))
+        && data.updatedAtMs is number && data.updatedAtMs > 0
+        && data.updatedAtMs <= request.time.toMillis() + 300000;
+    }
+
+    match /live_tournaments/{tournamentId} {
+      allow read: if true;
+      allow create: if isAuthenticated()
+        && request.resource.data.tournamentId == tournamentId
+        && request.auth.uid == request.resource.data.ownerUid
+        && isValidLiveTournament(request.resource.data);
+      allow update: if isAuthenticated()
+        && request.resource.data.tournamentId == tournamentId
+        && request.auth.uid == resource.data.ownerUid
+        && request.auth.uid == request.resource.data.ownerUid
+        && isValidLiveTournament(request.resource.data);
+      allow delete: if isAuthenticated()
+        && request.auth.uid == resource.data.ownerUid;
+    }
+
     // Validates a Web Push subscription (Live improvement
     // programme Phase 5, 2026-12-01; encrypted model — Bug Hunt 5
     // fix wave P, 2026-12-03). ONE document per subscription,

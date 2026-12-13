@@ -13,7 +13,7 @@
 
 import { collection, doc, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { checkFirebaseConfigured, firestore } from '../auth/firebase';
-import type { LiveMatchDocument } from '@/domain/live/types';
+import type { LiveMatchDocument, LiveTournamentDocument } from '@/domain/live/types';
 
 const COLLECTION = 'live_matches';
 
@@ -113,6 +113,35 @@ export function subscribeLiveMatch(
       // ahead of the viewer's clock would otherwise defeat the
       // broadcast page's staleness age-out (now - future < 0).
       const data = snap.data() as LiveMatchDocument;
+      onData({ ...data, updatedAtMs: Math.min(data.updatedAtMs ?? 0, Date.now()) });
+    },
+    () => onData(null),
+  );
+}
+
+/**
+ * Tournament Centre Phase 1 (2026-12-13): subscribe to the public
+ * tournament snapshot at live_tournaments/{tournamentId}. Calls
+ * back with null when the document does not exist (never
+ * published, switched off, or rules not yet deployed) so the
+ * Centre page can fall back to the name-keyed hub behaviour.
+ */
+export function subscribeLiveTournament(
+  tournamentId: string,
+  onData: (docData: LiveTournamentDocument | null) => void,
+): () => void {
+  if (!checkFirebaseConfigured()) {
+    onData(null);
+    return () => {};
+  }
+  return onSnapshot(
+    doc(firestore, 'live_tournaments', tournamentId),
+    (snap) => {
+      if (!snap.exists()) {
+        onData(null);
+        return;
+      }
+      const data = snap.data() as LiveTournamentDocument;
       onData({ ...data, updatedAtMs: Math.min(data.updatedAtMs ?? 0, Date.now()) });
     },
     () => onData(null),
