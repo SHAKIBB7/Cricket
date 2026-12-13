@@ -101,12 +101,12 @@ describe('Cricket Navigation Suite (Mobile, Tablet & Desktop)', () => {
       expect(html).toContain('href="/"');
       expect(html).toContain('aria-label="Home"');
       expect(html).toContain('aria-current="page"');
-      // Active mint green background
-      expect(html).toContain('bg-mint');
+      // Active adaptive glass pill (translucent brand emerald)
+      expect(html).toContain('bg-brand-500/[0.14]');
       // Active green text
       expect(html).toContain('text-brand-600');
-      // Active indicator bar visible
-      expect(html).toContain('bg-brand-500 shadow-xs opacity-100 scale-100');
+      // No indicator bar under the label (removed 2026-12-13)
+      expect(html).not.toContain('h-[3px] w-5');
     });
 
     it('activates New Match when pathname is "/matches/new"', () => {
@@ -161,8 +161,8 @@ describe('Cricket Navigation Suite (Mobile, Tablet & Desktop)', () => {
       // Fixed floating wrapper with responsive safe-area positioning lowered for mobile viewports
       expect(html).toContain('bottom-[max(0.35rem,calc(env(safe-area-inset-bottom,0px)*0.65+0.125rem))]');
       // Floating pill styling
-      expect(html).toContain('rounded-[28px]');
-      expect(html).toContain('shadow-[0_8px_24px_-4px_rgba(15,23,42,0.06)');
+      expect(html).toContain('rounded-[30px]');
+      expect(html).toContain('shadow-[0_14px_34px_-8px_rgba(15,23,42,0.18)');
       // 5 items evenly distributed
       expect(html).toContain('grid grid-cols-5');
     });
@@ -294,32 +294,21 @@ describe('Cricket Navigation Suite (Mobile, Tablet & Desktop)', () => {
       expect(html).toContain('dark:bg-slate-900/95');
     });
 
-    it('renders fluid sliding active highlight pill positioned dynamically by route index', () => {
-      const homeHtml = renderToStaticMarkup(
-        <CricketBottomNavigation pathname="/" language="en" t={mockT} />
-      );
-      // Home is index 0 -> translateX(0%)
-      expect(homeHtml).toContain('transform:translateX(0%)');
-      expect(homeHtml).toContain('w-1/5');
-      expect(homeHtml).toContain('rounded-[20px]');
-
-      const newMatchHtml = renderToStaticMarkup(
-        <CricketBottomNavigation pathname="/matches/new" language="en" t={mockT} />
-      );
-      // New Match is index 1 -> translateX(100%)
-      expect(newMatchHtml).toContain('transform:translateX(100%)');
-
-      const tournamentsHtml = renderToStaticMarkup(
-        <CricketBottomNavigation pathname="/tournaments" language="en" t={mockT} />
-      );
-      // Tournaments is index 3 -> translateX(300%)
-      expect(tournamentsHtml).toContain('transform:translateX(300%)');
-
-      const teamsHtml = renderToStaticMarkup(
-        <CricketBottomNavigation pathname="/teams" language="en" t={mockT} />
-      );
-      // Teams is index 4 -> translateX(400%)
-      expect(teamsHtml).toContain('transform:translateX(400%)');
+    it('renders one adaptive glass pill wrapping icon + label on the active tab', () => {
+      for (const path of ['/', '/matches/new', '/tournaments', '/teams']) {
+        const html = renderToStaticMarkup(
+          <CricketBottomNavigation pathname={path} language="en" t={mockT} />
+        );
+        // Exactly one active pill, translucent brand glass, 22px radius
+        expect(html.split('bg-brand-500/[0.14]').length - 1).toBe(1);
+        expect(html).toContain('rounded-[22px]');
+        // Size contrast: selected icon larger, unselected smaller
+        expect(html).toContain('scale-[1.18]');
+        expect(html).toContain('scale-90');
+        // No legacy sliding track / indicator bar
+        expect(html).not.toContain('transform:translateX');
+        expect(html).not.toContain('h-[3px] w-5');
+      }
     });
 
     it('incorporates iOS tactile micro-press feedback and motion-reduction compliance', () => {
@@ -328,7 +317,7 @@ describe('Cricket Navigation Suite (Mobile, Tablet & Desktop)', () => {
       );
 
       // Active scale micro-press
-      expect(html).toContain('active:scale-[0.92]');
+      expect(html).toContain('active:scale-[0.95]');
       // Prefers-reduced-motion safety
       expect(html).toContain('motion-reduce:transition-none');
       expect(html).toContain('motion-reduce:transform-none');
@@ -351,8 +340,8 @@ describe('Cricket Navigation Suite (Mobile, Tablet & Desktop)', () => {
 
       // No tab should be active
       expect(html).not.toContain('aria-current="page"');
-      // Sliding highlight should not be rendered
-      expect(html).not.toContain('transform:translateX');
+      // Active glass pill should not be rendered
+      expect(html).not.toContain('bg-brand-500/[0.14]');
     });
   });
 
@@ -365,10 +354,10 @@ describe('Cricket Navigation Suite (Mobile, Tablet & Desktop)', () => {
       // Top specular reflection sheen bar
       expect(html).toContain('bg-gradient-to-b from-white/60 via-white/15 to-transparent');
       expect(html).toContain('dark:from-white/14 dark:via-white/3 dark:to-transparent');
-      expect(html).toContain('rounded-t-[26px]');
+      expect(html).toContain('rounded-t-[28px]');
     });
 
-    it('uses single continuous sliding active highlight track without competing item background flashes', () => {
+    it('uses a single spring-glide glass pill without competing item background flashes', () => {
       const html = renderToStaticMarkup(
         <CricketBottomNavigation pathname="/" language="en" t={mockT} />
       );
@@ -376,9 +365,11 @@ describe('Cricket Navigation Suite (Mobile, Tablet & Desktop)', () => {
       // Links themselves have transparent background to prevent flash/double-image jumps
       expect(html).toContain('bg-transparent hover:bg-white/30');
 
-      // The emerald active indicator bar is nested inside the fluid sliding track
-      expect(html).toContain('duration-[260ms] ease-[cubic-bezier(0.32,0.72,0,1)]');
-      expect(html).toContain('h-[3px] w-5 sm:w-6 rounded-full bg-brand-500 shadow-xs opacity-100 scale-100');
+      // One adaptive glass pill (framer-motion spring glide, layoutId);
+      // no CSS sliding track and no indicator bar remain
+      expect(html).toContain('bg-brand-500/[0.14]');
+      expect(html).not.toContain('duration-[260ms]');
+      expect(html).not.toContain('h-[3px] w-5');
     });
 
     it('positions navbar lower on viewport while maintaining Home Indicator clearance', () => {

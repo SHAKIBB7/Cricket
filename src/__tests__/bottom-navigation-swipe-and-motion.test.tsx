@@ -54,38 +54,40 @@ describe('Liquid Glass Bottom Navigation Motion & Swipe Verification Suite', () 
     });
   });
 
-  describe('2. Continuous Slide Animation & Single-Identity Track', () => {
-    it('uses a single continuous sliding track for both pill background and emerald bar', () => {
+  describe('2. Adaptive Glass Pill Spring Glide', () => {
+    it('renders a single adaptive glass pill wrapping icon + label, no indicator bar', () => {
       const html = renderToStaticMarkup(
         <CricketBottomNavigation pathname="/" language="en" t={mockT} />
       );
 
-      // Sliding track runs on the shared page clock: 260ms iOS bezier
-      // (Phase 2 navigation upgrade — was 380ms on its own clock)
-      expect(html).toContain('duration-[260ms] ease-[cubic-bezier(0.32,0.72,0,1)]');
-      expect(html).toContain('will-change-transform');
+      // Translucent brand-emerald glass box (framer-motion spring glide
+      // via shared layoutId, stiffness 380 / damping 28)
+      expect(html).toContain('bg-brand-500/[0.14]');
+      expect(html.split('bg-brand-500/[0.14]').length - 1).toBe(1);
 
-      // The emerald bar is nested inside the sliding track
-      expect(html).toContain('h-[3px] w-5 sm:w-6 rounded-full bg-brand-500 shadow-xs opacity-100 scale-100');
+      // Legacy CSS sliding track and indicator bar are gone
+      expect(html).not.toContain('duration-[260ms]');
+      expect(html).not.toContain('h-[3px] w-5');
+      expect(html).not.toContain('transform:translateX');
+
+      // Size contrast: selected larger, unselected smaller
+      expect(html).toContain('scale-[1.18]');
+      expect(html).toContain('scale-90');
+      expect(html).toContain('active:scale-[0.95]');
 
       // Individual link items do not have jarring opaque background jumps
       expect(html).toContain('bg-transparent hover:bg-white/30');
     });
 
-    it('dynamically translates sliding track per active route index', () => {
-      const routes = [
-        { path: '/', expected: 'transform:translateX(0%)' },
-        { path: '/matches/new', expected: 'transform:translateX(100%)' },
-        { path: '/matches/history', expected: 'transform:translateX(200%)' },
-        { path: '/tournaments', expected: 'transform:translateX(300%)' },
-        { path: '/teams', expected: 'transform:translateX(400%)' },
-      ];
+    it('marks exactly one tab active per primary route', () => {
+      const routes = ['/', '/matches/new', '/matches/history', '/tournaments', '/teams'];
 
-      for (const { path, expected } of routes) {
+      for (const path of routes) {
         const html = renderToStaticMarkup(
           <CricketBottomNavigation pathname={path} language="en" t={mockT} />
         );
-        expect(html).toContain(expected);
+        expect(html.split('aria-current="page"').length - 1).toBe(1);
+        expect(html.split('bg-brand-500/[0.14]').length - 1).toBe(1);
       }
     });
   });

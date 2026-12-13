@@ -1,9 +1,28 @@
 'use client';
 
+/**
+ * Floating bottom navigation — adaptive glass pill revision (2026-12-13,
+ * TAIMUR-approved from preview):
+ *  - floating pill bar, radius 30px, mint-white canvas tint, soft elevation
+ *  - active tab: translucent brand-emerald glass box that adaptively wraps
+ *    BOTH the icon and the label below it (width follows the label length,
+ *    capped at the cell), top inner highlight, soft border
+ *  - the box glides between tabs with a framer-motion spring
+ *    (stiffness 380, damping 28) via a shared layoutId
+ *  - size contrast: selected icon/label larger, unselected smaller + muted
+ *  - no indicator bar under the label (removed at TAIMUR's direction —
+ *    glass box + size + colour already mark the active tab)
+ *  - press scale 0.95, labels weight 600 active / 500 inactive, no
+ *    letter-spacing (Bengali conjuncts must never be tracked)
+ * Behaviour contract unchanged: routes, active detection, optimistic index,
+ * swipe-to-switch, haptics, safe-area, dark mode, custom cricket icons,
+ * aria-current.
+ */
+
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useReducedMotion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { HapticFeedbackService } from '@/infrastructure/haptics/HapticFeedbackService';
 import { signalTabNavigation } from '@/lib/navigation-direction';
 import {
@@ -19,6 +38,8 @@ export interface CricketBottomNavigationProps {
   language?: string;
   t: (key: string, fallback?: string) => string;
 }
+
+const PILL_SPRING = { type: 'spring', stiffness: 380, damping: 28 } as const;
 
 export function CricketBottomNavigation({ pathname, language = 'en', t }: CricketBottomNavigationProps) {
   const shouldReduceMotion = useReducedMotion();
@@ -145,112 +166,85 @@ export function CricketBottomNavigation({ pathname, language = 'en', t }: Cricke
       aria-label={t('nav_cricket_navigation', 'Cricket Navigation')}
       className="md:hidden fixed bottom-[max(0.35rem,calc(env(safe-area-inset-bottom,0px)*0.65+0.125rem))] left-0 right-0 z-40 pointer-events-none flex justify-center px-2.5 sm:px-4"
     >
-      <div className="liquid-glass-nav pointer-events-auto relative w-full max-w-[430px] sm:max-w-[460px] bg-white/95 dark:bg-slate-900/95 rounded-[28px] sm:rounded-[32px] border border-white/60 dark:border-white/10 shadow-[0_8px_24px_-4px_rgba(15,23,42,0.06),0_2px_6px_rgba(15,23,42,0.03)] dark:shadow-[0_8px_24px_-4px_rgba(0,0,0,0.5)] p-1.5 sm:p-2 transition-[transform,opacity,background-color,border-color] duration-200 overflow-hidden">
-        {/* Liquid glass top specular reflection sheen for ~50% clearer optical definition */}
+      <div className="liquid-glass-nav pointer-events-auto relative w-full max-w-[430px] sm:max-w-[460px] bg-white/95 dark:bg-slate-900/95 rounded-[30px] sm:rounded-[32px] border border-white/60 dark:border-white/10 shadow-[0_14px_34px_-8px_rgba(15,23,42,0.18),0_3px_10px_rgba(15,23,42,0.08)] dark:shadow-[0_14px_34px_-8px_rgba(0,0,0,0.6)] p-1.5 sm:p-2 transition-[background-color,border-color] duration-200 overflow-hidden">
+        {/* Liquid glass top specular reflection sheen */}
         <div
-          className="absolute top-0 inset-x-3 h-[42%] rounded-t-[26px] sm:rounded-t-[30px] bg-gradient-to-b from-white/60 via-white/15 to-transparent dark:from-white/14 dark:via-white/3 dark:to-transparent pointer-events-none"
+          className="absolute top-0 inset-x-3 h-[42%] rounded-t-[28px] sm:rounded-t-[30px] bg-gradient-to-b from-white/60 via-white/15 to-transparent dark:from-white/14 dark:via-white/3 dark:to-transparent pointer-events-none"
           aria-hidden="true"
         />
 
-        <div className="relative">
-          {/* Fluid Sliding Liquid Glass Active Highlight Track with Continuous Physics */}
-          {effectiveIndex !== -1 && (
-            <div
-              className="absolute top-0 bottom-0 w-1/5 p-0.5 pointer-events-none transition-transform duration-[260ms] ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none will-change-transform z-0"
-              style={{
-                transform: `translateX(${effectiveIndex * 100}%)`,
-              }}
-              aria-hidden="true"
-            >
-              <div className="w-full h-full rounded-[20px] sm:rounded-[22px] bg-mint/85 dark:bg-emerald-950/60 border border-emerald-500/25 dark:border-emerald-500/40 shadow-[0_2px_12px_rgba(16,185,129,0.15),inset_0_1.5px_1px_rgba(255,255,255,0.92)] dark:shadow-[0_2px_14px_rgba(16,185,129,0.25),inset_0_1.5px_1px_rgba(255,255,255,0.18)] relative overflow-hidden flex flex-col justify-end items-center pb-1">
-                {/* Water-drop liquid meniscus reflection: authentic surface tension sheen */}
-                <div
-                  className="absolute top-0 inset-x-1.5 h-[45%] rounded-t-[18px] bg-gradient-to-b from-white/80 via-white/25 to-transparent dark:from-white/20 dark:to-transparent pointer-events-none"
-                  aria-hidden="true"
-                />
-                {/* Organic fluid volumetric refraction glow */}
-                <div
-                  className="absolute inset-0 bg-radial from-emerald-400/20 via-transparent to-transparent pointer-events-none opacity-85"
-                  aria-hidden="true"
-                />
-                {/* Emerald Active Indicator Bar gliding continuously with the track */}
-                <div
-                  className="h-[3px] w-5 sm:w-6 rounded-full bg-brand-500 shadow-xs opacity-100 scale-100 relative z-10"
-                  aria-hidden="true"
-                />
-              </div>
-            </div>
-          )}
+        <div
+          className="grid grid-cols-5 items-center relative z-10"
+          role="menubar"
+          onTouchStart={handleTouchStart}
+          onTouchEnd={handleTouchEnd}
+        >
+          {navItems.map((item, index) => {
+            const Icon = item.icon;
+            const isActive = item.isActive;
+            const isEffectivelyActive = effectiveIndex === index;
 
-          {/* 5 Cricket Navigation Items */}
-          <div
-            className="grid grid-cols-5 items-center relative z-10"
-            role="menubar"
-            onTouchStart={handleTouchStart}
-            onTouchEnd={handleTouchEnd}
-          >
-            {navItems.map((item, index) => {
-              const Icon = item.icon;
-              const isActive = item.isActive;
-              const isEffectivelyActive = effectiveIndex === index;
-
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => {
-                    if (effectiveIndex !== index) {
-                      if (activeIndex !== -1 && index !== activeIndex) {
-                        signalTabNavigation(index - activeIndex);
-                      }
-                      setOptimisticIndex(index);
-                      HapticFeedbackService.light();
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={() => {
+                  if (effectiveIndex !== index) {
+                    if (activeIndex !== -1 && index !== activeIndex) {
+                      signalTabNavigation(index - activeIndex);
                     }
-                  }}
-                  role="menuitem"
-                  aria-current={isActive ? 'page' : undefined}
-                  aria-label={item.label}
-                  className="group relative flex flex-col items-center justify-center min-h-[58px] sm:min-h-[62px] py-1 sm:py-1.5 px-0.5 rounded-[20px] sm:rounded-[22px] transition-[transform,opacity,background-color,border-color] duration-200 ease-out active:scale-[0.92] select-none motion-reduce:transition-none motion-reduce:transform-none focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-500/50 bg-transparent hover:bg-white/30 dark:hover:bg-slate-800/30 border border-transparent"
-                >
-                  {/* Standardized Optical Centering Wrapper with Liquid Glass Disc Detail */}
+                    setOptimisticIndex(index);
+                    HapticFeedbackService.light();
+                  }
+                }}
+                role="menuitem"
+                aria-current={isActive ? 'page' : undefined}
+                aria-label={item.label}
+                className="group relative flex items-center justify-center min-h-[54px] sm:min-h-[58px] rounded-[22px] transition-[transform,opacity] duration-200 ease-out active:scale-[0.95] select-none motion-reduce:transition-none motion-reduce:transform-none focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-500/50 bg-transparent hover:bg-white/30 dark:hover:bg-slate-800/30 border border-transparent"
+              >
+                {/* Adaptive content box: width follows the label, so the
+                    active glass pill always wraps icon + label together */}
+                <div className="relative flex flex-col items-center px-2 py-0.5 max-w-full">
+                  {isEffectivelyActive && (
+                    <motion.div
+                      layoutId="cricket-nav-active-pill"
+                      transition={shouldReduceMotion ? { duration: 0 } : PILL_SPRING}
+                      className="absolute inset-0 rounded-[22px] bg-brand-500/[0.14] dark:bg-brand-500/[0.16] border border-brand-500/30 dark:border-brand-500/40 shadow-[0_4px_14px_rgba(16,185,129,0.16),inset_0_1.5px_1px_rgba(255,255,255,0.95)] dark:shadow-[0_4px_14px_rgba(16,185,129,0.25),inset_0_1.5px_1px_rgba(255,255,255,0.16)] pointer-events-none"
+                      aria-hidden="true"
+                    />
+                  )}
+
+                  {/* Icon disc — selected larger, unselected smaller */}
                   <div
-                    className={`w-9 h-9 sm:w-9.5 sm:h-9.5 flex items-center justify-center shrink-0 transition-[transform,opacity,background-color,border-color] duration-200 ${
+                    className={`relative z-10 w-9 h-9 sm:w-9.5 sm:h-9.5 flex items-center justify-center shrink-0 transition-[transform,background-color] duration-200 ease-[cubic-bezier(0.34,1.4,0.64,1)] motion-reduce:transition-none ${
                       isEffectivelyActive
-                        ? ''
-                        : 'rounded-full bg-slate-100/80 dark:bg-slate-800/70 group-hover:bg-white/80 dark:group-hover:bg-slate-700/70 group-hover:scale-105 shadow-[inset_0_1px_1px_rgba(255,255,255,0.6)] dark:shadow-[inset_0_1px_1px_rgba(255,255,255,0.08)]'
+                        ? 'scale-[1.18]'
+                        : 'scale-90 rounded-full bg-slate-100/80 dark:bg-slate-800/70 group-hover:bg-white/80 dark:group-hover:bg-slate-700/70 shadow-[inset_0_1px_1px_rgba(255,255,255,0.6)] dark:shadow-[inset_0_1px_1px_rgba(255,255,255,0.08)]'
                     }`}
                   >
                     <Icon
                       isActive={isEffectivelyActive}
                       size={28}
-                      className={`transition-transform duration-200 ease-out ${
-                        isEffectivelyActive
-                          ? 'w-7 h-7 sm:w-7.5 sm:h-7.5 scale-105'
-                          : 'w-6.5 h-6.5 sm:w-7 sm:h-7 group-hover:scale-105'
-                      }`}
+                      className={isEffectivelyActive ? 'w-7 h-7 sm:w-7.5 sm:h-7.5' : 'w-6.5 h-6.5 sm:w-7 sm:h-7'}
                     />
                   </div>
 
-                  {/* Typography with Balanced Baseline */}
+                  {/* Label — inside the glass box when selected */}
                   <span
-                    className={`text-xs xs:text-xs sm:text-sm leading-tight text-center tracking-tight whitespace-nowrap max-w-full px-0.5 mt-0.5 transition-colors duration-200 ${
+                    className={`relative z-10 text-xs sm:text-sm leading-tight text-center whitespace-nowrap px-0.5 mt-0.5 transition-[transform,opacity,color] duration-200 ease-[cubic-bezier(0.34,1.4,0.64,1)] motion-reduce:transition-none ${
                       isEffectivelyActive
-                        ? 'font-bold text-brand-600 dark:text-emerald-400'
-                        : 'font-medium text-[var(--muted-foreground)] group-hover:text-[var(--foreground)]'
+                        ? 'scale-110 font-semibold text-brand-600 dark:text-emerald-400'
+                        : 'scale-[0.94] opacity-75 font-medium text-[var(--muted-foreground)] group-hover:text-[var(--foreground)]'
                     }`}
                   >
                     {item.label}
                   </span>
-
-                  {/* Vertical spacing keeper matching the sliding emerald indicator bar */}
-                  <div className="h-[3px] mt-1 pointer-events-none" aria-hidden="true" />
-                </Link>
-              );
-            })}
-          </div>
+                </div>
+              </Link>
+            );
+          })}
         </div>
       </div>
     </nav>
   );
 }
-
