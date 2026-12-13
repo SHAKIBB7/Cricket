@@ -23,6 +23,7 @@ import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
 import { MediaReveal, RevealImg } from '@/components/motion/MediaReveal';
 import { preloadImages } from '@/lib/preload-images';
 import { LiveNowSection } from '@/components/live/LiveNowSection';
+import { FollowedTournamentsSection } from '@/components/live/FollowedTournamentsSection';
 import { BROADCAST_GREEN } from '@/lib/theme/palette-constants';
 
 const StadiumLottieAnimation = dynamic(
@@ -201,6 +202,12 @@ export default function HomePage() {
           inside the section. Placed above the resume banner so a
           spectator opening the app sees live cricket first. */}
       <LiveNowSection />
+
+      {/* ── FOLLOWED TOURNAMENTS (Tournament Centre Phase 2,
+          2026-12-13) ── Device-local follows; renders nothing
+          unless at least one tournament is followed, and the
+          Firestore-backed cards idle-load only then. */}
+      <FollowedTournamentsSection />
 
       {/* ── UNFINISHED MATCH RESUME BANNER ──
           Performance fix programme 2026-11-15 (Fix 4): this slot

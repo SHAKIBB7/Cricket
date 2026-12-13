@@ -37,6 +37,7 @@ import {
   subscribeLiveTournament,
 } from '@/infrastructure/live/LiveWatchService';
 import { useLiveViewerCount } from '@/infrastructure/live/LivePresenceService';
+import { useFollowedTournaments } from '@/infrastructure/live/followedTournaments';
 import type {
   LiveMatchDocument,
   LiveTournamentDocument,
@@ -355,6 +356,12 @@ function TournamentCentre({
 }) {
   const [tab, setTab] = useState<CentreTab>('fixtures');
   const [copied, setCopied] = useState(false);
+  // Phase 2: device-local follow. Only snapshot-keyed Centre
+  // pages get the button — legacy name-keyed hub pages have no
+  // stable tournamentId to follow or read a snapshot by, so
+  // they keep no button (documented Phase 2 decision).
+  const { isFollowing, toggleFollow } = useFollowedTournaments();
+  const following = isFollowing(snapshot.tournamentId);
 
   const upcoming = snapshot.fixtures
     .filter((f) => f.status === 'scheduled' && f.awayTeam)
@@ -423,6 +430,18 @@ function TournamentCentre({
               LIVE
             </span>
           )}
+          <button
+            type="button"
+            aria-pressed={following}
+            onClick={() => toggleFollow({ id: snapshot.tournamentId, name: snapshot.name })}
+            className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-bold transition-transform active:scale-95 ${
+              following
+                ? 'border border-white bg-white text-emerald-800'
+                : 'border border-white/70 text-white'
+            }`}
+          >
+            {following ? `✓ ${t('tc_following', 'Following')}` : `+ ${t('tc_follow', 'Follow')}`}
+          </button>
           <button
             type="button"
             onClick={handleShare}

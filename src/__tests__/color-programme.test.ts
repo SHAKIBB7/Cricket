@@ -104,11 +104,14 @@ describe('signature gold — moments only', () => {
     expect(dark['gold-foreground']).toBe(light['gold-foreground']);
   });
 
-  it('gold classes/vars appear ONLY in the two LIVE badge files', () => {
+  it('gold classes/vars appear ONLY in the LIVE badge files', () => {
     const GOLD_USE = /(?:bg|text|border|ring|fill|stroke|from|via|to)-gold\b|var\(--gold/;
     const allowed = new Set([
       path.normalize('src/app/live/[matchId]/client.tsx'),
       path.normalize('src/components/live/LiveNowSectionLive.tsx'),
+      // Tournament Centre Phase 2 (2026-12-13): the followed-
+      // tournament Home card carries the same gold LIVE badge.
+      path.normalize('src/components/live/FollowedTournamentsSectionLive.tsx'),
     ]);
     const offenders: string[] = [];
     const collect = (dir: string) => {
