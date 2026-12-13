@@ -231,6 +231,22 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Bengali conjuncts (যুক্তাক্ষর) must never carry letter-spacing:
+   every browser engine inserts the tracking space INSIDE half-form
+   conjuncts, splitting joined spellings apart (W3C Bengali gap
+   analysis, issue #117). Tracking is a Latin micro-label device —
+   in Bengali mode it is zeroed on every surface that sets it:
+   tracking utilities (incl. arbitrary values) and the .btn family
+   (which bakes tracking-tight in via @apply). English mode is
+   untouched. TAIMUR reported the broken spellings 2026-12-13. */
+html[lang="bn"] [class*="tracking-"],
+html[lang="bn"] .btn-primary,
+html[lang="bn"] .btn-secondary,
+html[lang="bn"] .btn-ghost,
+html[lang="bn"] .btn-danger {
+  letter-spacing: normal;
+}
+
 /* Custom scrollbars */
 ::-webkit-scrollbar {
   width: 6px;

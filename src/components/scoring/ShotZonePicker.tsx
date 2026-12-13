@@ -71,6 +71,9 @@ function ShotZonePicker({
   t: TFn;
 }) {
   const lh = leftHanded;
+  // Letter-spacing splits Bengali conjuncts (যুক্তাক্ষর) in every
+  // browser engine — the side markers track only in English.
+  const markerTracking = /[\u0980-\u09FF]/.test(t('wagon_off_side', 'OFF-SIDE')) ? 0 : 1;
   const C = 180;
   const CY = 148;
   const R = 114;
@@ -143,7 +146,7 @@ function ShotZonePicker({
           textAnchor="middle"
           fontSize={10}
           fontWeight={800}
-          letterSpacing={1}
+          letterSpacing={markerTracking}
           fill={P.nameInk}
           pointerEvents="none"
         >
@@ -155,7 +158,7 @@ function ShotZonePicker({
           textAnchor="middle"
           fontSize={10}
           fontWeight={800}
-          letterSpacing={1}
+          letterSpacing={markerTracking}
           fill={P.nameInk}
           pointerEvents="none"
         >
