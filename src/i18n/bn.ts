@@ -1416,6 +1416,8 @@ export const bnDictionary: Record<string, string> = {
   tc_profile_mom: 'ম্যাচ সেরার পুরস্কার',
   tc_profile_not_played: 'এই টুর্নামেন্টে এখনো কোনো ম্যাচ খেলেননি',
   // Tournament Discovery (2026-12-14): all public tournaments.
+  tc_unpublish_failed: 'পাবলিক পেজ সরানো যায়নি — সংযোগ ও সাইন-ইন যাচাই করে আবার চেষ্টা করুন।',
+  tc_my_tournaments: 'আমার টুর্নামেন্ট',
   tc_discovery_title: 'পাবলিক টুর্নামেন্ট',
   tc_discovery_subtitle: 'সব জায়গার স্কোরারদের টুর্নামেন্ট — দেখতে tap করুন, Home-এ রাখতে ফলো করুন',
   tc_discovery_search: 'টুর্নামেন্ট বা দলের নাম দিয়ে খুঁজুন',
@@ -1423,7 +1425,6 @@ export const bnDictionary: Record<string, string> = {
   tc_discovery_empty_hint: 'কোনো স্কোরার পাবলিক টুর্নামেন্ট পেজ চালু করলেই তা সবার জন্য এখানে দেখা যাবে।',
   tc_discovery_no_results: 'আপনার খোঁজের সঙ্গে কোনো টুর্নামেন্ট মিলল না',
   tc_browse_public: 'পাবলিক টুর্নামেন্ট দেখুন',
-  tc_browse_public_hint: 'যেকোনো জায়গার টুর্নামেন্ট খুঁজে ফলো করুন',
   tc_updated_just_now: 'এইমাত্র আপডেট হয়েছে',
   tc_updated_minutes_ago: '{n} মিনিট আগে আপডেট হয়েছে',
   tc_updated_hours_ago: '{n} ঘণ্টা আগে আপডেট হয়েছে',

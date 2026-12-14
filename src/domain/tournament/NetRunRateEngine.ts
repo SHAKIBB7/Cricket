@@ -136,6 +136,7 @@ export class NetRunRateEngine {
  let entry = battingMap.get(key);
  if (!entry) {
  entry = {
+ playerId: player.playerId || undefined,
  name: cleanName,
  team: battingTeam,
  innings: 0,
@@ -206,6 +207,7 @@ export class NetRunRateEngine {
  let entry = bowlingMap.get(key);
  if (!entry) {
  entry = {
+ playerId: bowler.playerId || undefined,
  name: cleanName,
  team: bowlingTeam,
  innings: 0,

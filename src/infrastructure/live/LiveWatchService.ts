@@ -16,6 +16,7 @@ import { checkFirebaseConfigured, firestore } from '../auth/firebase';
 import {
   DISCOVERY_LIMIT,
   normalizeDiscoveryList,
+  normalizeLiveTournament,
 } from '@/domain/live/tournamentDiscovery';
 import type { LiveMatchDocument, LiveTournamentDocument } from '@/domain/live/types';
 
@@ -146,7 +147,9 @@ export function subscribeLiveTournament(
         return;
       }
       const data = snap.data() as LiveTournamentDocument;
-      onData({ ...data, updatedAtMs: Math.min(data.updatedAtMs ?? 0, Date.now()) });
+      // Defensive shape (2026-12-14 audit): a forged doc missing
+      // standings/leaders must not blank the Centre page.
+      onData(normalizeLiveTournament(data, Date.now()));
     },
     () => onData(null),
   );

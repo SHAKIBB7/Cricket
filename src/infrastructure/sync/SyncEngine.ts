@@ -4040,7 +4040,19 @@ export class SyncEngine {
                   (branch as { syncStatus?: string }).syncStatus = 'CONFLICT';
                   await db.tournaments.put(branch);
                 }
-                await db.tournaments.put({ ...remoteTourney, syncStatus: 'SYNCED' });
+                // Tournament Centre (2026-12-14 audit): the
+                // Firestore tournament payload has no publicPage
+                // field (rules hasOnly forbids it), so installing
+                // the remote copy wholesale flipped the Public
+                // Page switch OFF and orphaned the public doc.
+                // publicPage is device-local state: preserve it.
+                await db.tournaments.put({
+                  ...remoteTourney,
+                  ...(local.publicPage !== undefined
+                    ? { publicPage: local.publicPage }
+                    : {}),
+                  syncStatus: 'SYNCED',
+                });
               }
             }
           }
@@ -4142,6 +4154,12 @@ export class SyncEngine {
                     };
                     (branch as { syncStatus?: string }).syncStatus = 'CONFLICT';
                     await db.tournaments.put(branch);
+                  }
+                  // Same publicPage preservation as the
+                  // Firestore pull above (older Supabase rows
+                  // predate the field).
+                  if (tourneyObj.publicPage === undefined && local.publicPage !== undefined) {
+                    tourneyObj.publicPage = local.publicPage;
                   }
                   await db.tournaments.put(tourneyObj);
                 }

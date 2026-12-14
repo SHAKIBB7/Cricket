@@ -24,17 +24,19 @@ export function pickNextFixture(
 ): LiveTournamentFixture | null {
   const scheduled = snapshot.fixtures.filter((f) => f.status === 'scheduled' && f.awayTeam);
   if (scheduled.length === 0) return null;
-  const rank = (f: LiveTournamentFixture): [number, string, number] => {
-    if (!f.scheduledAt) return [1, '', f.round];
+  // Compare parsed instants, not ISO strings: offsets make
+  // string order wrong (2026-12-14 audit).
+  const rank = (f: LiveTournamentFixture): [number, number, number] => {
+    if (!f.scheduledAt) return [1, 0, f.round];
     const at = Date.parse(f.scheduledAt);
-    if (Number.isNaN(at)) return [1, '', f.round];
-    return at >= nowMs ? [0, f.scheduledAt, f.round] : [2, f.scheduledAt, f.round];
+    if (Number.isNaN(at)) return [1, 0, f.round];
+    return at >= nowMs ? [0, at, f.round] : [2, at, f.round];
   };
   return [...scheduled].sort((a, b) => {
     const ra = rank(a);
     const rb = rank(b);
     if (ra[0] !== rb[0]) return ra[0] - rb[0];
-    if (ra[1] !== rb[1]) return ra[1].localeCompare(rb[1]);
+    if (ra[1] !== rb[1]) return ra[1] - rb[1];
     return ra[2] - rb[2];
   })[0];
 }

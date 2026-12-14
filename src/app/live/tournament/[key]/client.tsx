@@ -575,10 +575,20 @@ function TournamentCentre({
   const upcoming = snapshot.fixtures
     .filter((f) => f.status === 'scheduled' && f.awayTeam)
     .sort((a, b) => {
-      // Dated fixtures first (soonest first); undated last.
-      if (a.scheduledAt && b.scheduledAt) return a.scheduledAt.localeCompare(b.scheduledAt);
-      if (a.scheduledAt) return -1;
-      if (b.scheduledAt) return 1;
+      // Future-dated first (soonest first), undated next,
+      // past-dated unrecorded last — a stale fixture must not
+      // pin to the top (2026-12-14 audit). Instants compared
+      // numerically; ISO string order breaks across offsets.
+      const rank = (f: (typeof snapshot.fixtures)[number]): [number, number] => {
+        if (!f.scheduledAt) return [1, 0];
+        const at = Date.parse(f.scheduledAt);
+        if (Number.isNaN(at)) return [1, 0];
+        return at >= Date.now() ? [0, at] : [2, at];
+      };
+      const ra = rank(a);
+      const rb = rank(b);
+      if (ra[0] !== rb[0]) return ra[0] - rb[0];
+      if (ra[1] !== rb[1]) return ra[1] - rb[1];
       return a.round - b.round;
     });
   const completed = snapshot.fixtures

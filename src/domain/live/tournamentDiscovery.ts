@@ -22,6 +22,40 @@ export const DISCOVERY_LIMIT = 50;
  * dedupes by tournamentId, sorts most-recently-updated first
  * and caps at DISCOVERY_LIMIT.
  */
+/**
+ * Defensive normalization of ONE raw snapshot document
+ * (2026-12-14 audit): rules validate only top-level shape, so
+ * a forged/half-written doc can carry missing standings /
+ * leaders / fixtures or a non-numeric matchOvers — the Centre
+ * and Home card dereference those and blanked. Every consumer
+ * gets arrays and numbers it can trust; identity fields are
+ * the caller's to validate.
+ */
+export function normalizeLiveTournament(
+  doc: LiveTournamentDocument,
+  nowMs: number,
+): LiveTournamentDocument {
+  const leaders = (doc.leaders ?? {}) as Partial<LiveTournamentDocument['leaders']>;
+  return {
+    ...doc,
+    format: typeof doc.format === 'string' ? doc.format : '',
+    matchOvers:
+      typeof doc.matchOvers === 'number' && Number.isFinite(doc.matchOvers)
+        ? doc.matchOvers
+        : 0,
+    teams: Array.isArray(doc.teams) ? doc.teams.filter((t) => typeof t === 'string') : [],
+    fixtures: Array.isArray(doc.fixtures) ? doc.fixtures : [],
+    standings: Array.isArray(doc.standings) ? doc.standings : [],
+    leaders: {
+      batting: Array.isArray(leaders.batting) ? leaders.batting : [],
+      bowling: Array.isArray(leaders.bowling) ? leaders.bowling : [],
+      mvp: Array.isArray(leaders.mvp) ? leaders.mvp : [],
+    },
+    squads: Array.isArray(doc.squads) ? doc.squads : undefined,
+    updatedAtMs: Math.min(doc.updatedAtMs ?? 0, nowMs),
+  };
+}
+
 export function normalizeDiscoveryList(
   docs: LiveTournamentDocument[],
   nowMs: number,
@@ -34,12 +68,7 @@ export function normalizeDiscoveryList(
     if (typeof doc.name !== 'string' || doc.name.length === 0) continue;
     if (seen.has(doc.tournamentId)) continue;
     seen.add(doc.tournamentId);
-    out.push({
-      ...doc,
-      teams: Array.isArray(doc.teams) ? doc.teams : [],
-      fixtures: Array.isArray(doc.fixtures) ? doc.fixtures : [],
-      updatedAtMs: Math.min(doc.updatedAtMs ?? 0, nowMs),
-    });
+    out.push(normalizeLiveTournament(doc, nowMs));
   }
   out.sort((a, b) => (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0));
   return out.slice(0, Math.max(0, limit));

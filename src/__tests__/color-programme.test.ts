@@ -113,8 +113,10 @@ describe('signature gold — moments only', () => {
       // tournament Home card carries the same gold LIVE badge.
       path.normalize('src/components/live/FollowedTournamentsSectionLive.tsx'),
       // Tournament Discovery (2026-12-14): the discovery card
-      // carries the same gold LIVE badge.
-      path.normalize('src/app/live/tournaments/client.tsx'),
+      // carries the same gold LIVE badge. Extracted to the
+      // shared list component the same day (Public tab inside
+      // Tournaments & Leagues + standalone /live/tournaments).
+      path.normalize('src/components/live/PublicTournamentsList.tsx'),
     ]);
     const offenders: string[] = [];
     const collect = (dir: string) => {

@@ -58,6 +58,9 @@ import {
 } from '@/domain/live/tournamentDiscovery';
 import { readFollowedTournaments } from '@/infrastructure/live/followedTournaments';
 import TournamentDiscoveryPage from '@/app/live/tournaments/client';
+import { PublicTournamentsList } from '@/components/live/PublicTournamentsList';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 
 const NOW = Date.parse('2026-12-14T12:00:00.000Z');
 
@@ -260,5 +263,37 @@ describe('discovery page', () => {
     expect(container.textContent).not.toContain('Narsingdi Topy League');
     await act(async () => setValue('sylhet'));
     expect(container.textContent).toContain('No tournaments match your search');
+  });
+});
+
+describe('discovery entry redesign (TAIMUR, 2026-12-14)', () => {
+  it('Home carries no separate browse box; Tournaments screen hosts the Public tab', () => {
+    const home = fs.readFileSync(path.resolve(process.cwd(), 'src/app/page.tsx'), 'utf8');
+    expect(home).not.toContain('/live/tournaments');
+    expect(home).not.toContain('tc_browse_public');
+    const tourneys = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/app/tournaments/page.tsx'),
+      'utf8',
+    );
+    expect(tourneys).toContain('tc_my_tournaments');
+    expect(tourneys).toContain('PublicTournamentsList');
+    // Firestore chunk stays out of the route's initial bundle.
+    expect(tourneys).toContain("import('@/components/live/PublicTournamentsList')");
+  });
+
+  it('shared list renders standalone (the Public tab surface)', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(<PublicTournamentsList />);
+    });
+    await act(async () => {
+      watch.publicCb?.([makeDoc()]);
+    });
+    expect(container.textContent).toContain('Narsingdi Topy League');
+    expect(container.querySelector('input[type="search"]')).toBeTruthy();
+    act(() => root.unmount());
+    container.remove();
   });
 });

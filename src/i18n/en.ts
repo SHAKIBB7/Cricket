@@ -1416,6 +1416,8 @@ export const enDictionary: Record<string, string> = {
   tc_profile_mom: 'Player of the Match awards',
   tc_profile_not_played: 'Has not played a match in this tournament yet',
   // Tournament Discovery (2026-12-14): all public tournaments.
+  tc_unpublish_failed: 'Public page could not be removed — check your connection and sign-in, then try again.',
+  tc_my_tournaments: 'My Tournaments',
   tc_discovery_title: 'Public Tournaments',
   tc_discovery_subtitle: 'Tournaments from scorers everywhere — tap to view, follow to pin on Home',
   tc_discovery_search: 'Search by tournament or team name',
@@ -1423,7 +1425,6 @@ export const enDictionary: Record<string, string> = {
   tc_discovery_empty_hint: 'When a scorer turns on the Public Tournament Page, it will appear here for everyone to find.',
   tc_discovery_no_results: 'No tournaments match your search',
   tc_browse_public: 'Browse public tournaments',
-  tc_browse_public_hint: 'Find and follow tournaments from anywhere',
   tc_updated_just_now: 'Updated just now',
   tc_updated_minutes_ago: 'Updated {n} min ago',
   tc_updated_hours_ago: 'Updated {n}h ago',

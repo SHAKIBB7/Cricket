@@ -312,8 +312,18 @@ export default function TournamentDetailPage() {
  if (next) {
  if (user?.uid) publishTournament(updated, matches, user.uid, savedTeams);
  } else {
- // Switch OFF deletes the public snapshot.
- unpublishTournament(tournament.id).catch(() => {});
+ // Switch OFF deletes the public snapshot. Failure must
+ // surface (2026-12-14 audit): a swallowed delete left the
+ // page public while the switch showed OFF.
+ unpublishTournament(tournament.id).catch(() => {
+ showAppToast(
+ t(
+ 'tc_unpublish_failed',
+ 'Public page could not be removed — check your connection and sign-in, then try again.'
+ ),
+ { variant: 'error' }
+ );
+ });
  }
  };
 

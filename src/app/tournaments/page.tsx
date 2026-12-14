@@ -45,6 +45,21 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useLoadReveal } from '@/hooks/useLoadReveal';
 import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
 import { Entrance } from '@/components/motion/Entrance';
+import dynamic from 'next/dynamic';
+/**
+ * Public tournaments tab (TAIMUR, 2026-12-14): discovery list
+ * lives inside Tournaments & Leagues, not a separate Home box.
+ * Dynamically imported so its Firestore subscription chunk
+ * loads only when the Public tab is first opened — this
+ * route's initial bundle stays as light as before.
+ */
+const PublicTournamentsList = dynamic(
+  () =>
+    import('@/components/live/PublicTournamentsList').then(
+      (mod) => mod.PublicTournamentsList
+    ),
+  { ssr: false }
+);
 
 export default function TournamentsPage() {
  const { t: tr } = useLanguage();
@@ -57,6 +72,7 @@ export default function TournamentsPage() {
  const [showCreateModal, setShowCreateModal] = useState(false);
  const [tournamentToDelete, setTournamentToDelete] = useState<string | null>(null);
  const [loading, setLoading] = useState(true);
+ const [tab, setTab] = useState<'my' | 'public'>('my');
  // Motion system (TAIMUR, 2026-11-11): the skeleton shows only
  // past the 150ms gate, and `reveal` arms the one-shot staggered
  // scale-in for the tournament cards when data lands after it.
@@ -285,6 +301,24 @@ export default function TournamentsPage() {
  try {
  const FeatureHubRepository = await loadFeatureHubRepository();
  await FeatureHubRepository.deleteTournament(tournamentToDelete);
+ // Tournament Centre (2026-12-14 audit): deleting a public
+ // tournament must also remove its public snapshot, or it
+ // stays listed in Discovery forever. Best-effort: local
+ // delete already succeeded; failure surfaces as a toast.
+ try {
+ const { unpublishTournament } = await import(
+ '@/infrastructure/live/TournamentPublishService'
+ );
+ await unpublishTournament(tournamentToDelete);
+ } catch {
+ showAppToast(
+ tr(
+ 'tc_unpublish_failed',
+ 'Public page could not be removed — check your connection and sign-in, then try again.'
+ ),
+ { variant: 'error' }
+ );
+ }
  loadData();
  } catch (err: any) {
  console.error('[TournamentsPage] Failed to delete tournament:', err);
@@ -339,8 +373,41 @@ export default function TournamentsPage() {
  <div className="h-[3px] rounded-full bg-tourney-gold mt-3" />
  </div>
 
- {/* Tournaments Grid */}
- {loadError && !loading ? (
+ {/* My | Public segmented control (TAIMUR, 2026-12-14):
+     public-tournament browsing attaches to this existing
+     Tournaments option instead of a separate Home box. */}
+ <div
+ role="tablist"
+ aria-label={tr('home_tournaments_leagues', 'Tournaments & Leagues')}
+ className="flex rounded-full border border-[var(--border)] bg-[var(--card)] p-1 shadow-elev1"
+ >
+ {(
+ [
+ { key: 'my', label: tr('tc_my_tournaments', 'My Tournaments') },
+ { key: 'public', label: tr('tc_discovery_title', 'Public Tournaments') },
+ ] as const
+ ).map((item) => (
+ <button
+ key={item.key}
+ type="button"
+ role="tab"
+ aria-selected={tab === item.key}
+ onClick={() => setTab(item.key)}
+ className={`flex-1 rounded-full px-3 py-2 text-md font-bold transition-all active:scale-[0.98] ${
+ tab === item.key
+ ? 'bg-emerald-700 text-white dark:bg-emerald-600'
+ : 'text-[var(--muted-foreground)]'
+ }`}
+ >
+ {item.label}
+ </button>
+ ))}
+ </div>
+
+ {/* Tournaments Grid / Public discovery list */}
+ {tab === 'public' ? (
+ <PublicTournamentsList />
+ ) : loadError && !loading ? (
  <div className="bg-[var(--card)] border border-red-300 dark:border-red-500/40 text-center rounded-2xl p-10 space-y-3 shadow-elev1" data-testid="tournaments-load-error">
  <h2 className="font-bold text-body">{tr('tournaments_load_error', "Couldn't load your tournaments")}</h2>
  <p className="text-caption max-w-sm mx-auto">

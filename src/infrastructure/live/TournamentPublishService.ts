@@ -42,6 +42,14 @@ const TOP_LEADERS = 10;
 const MAX_SQUAD_TEAMS = 32;
 const MAX_SQUAD_PLAYERS = 30;
 const MAX_NAME_CHARS = 80;
+/** Rules bounds (firestore.rules isValidLiveTournament): the
+ * builder must never emit a snapshot the rules reject, or every
+ * publish is permission-denied forever with the switch showing
+ * ON (audit 2026-12-14: 21 teams x 1 meeting = 210 fixtures). */
+const MAX_TEAMS = 32;
+const MAX_FIXTURES = 200;
+const MAX_TOURNAMENT_NAME_CHARS = 120;
+const MAX_FORMAT_CHARS = 40;
 const PUBLISH_THROTTLE_MS = 2_000;
 const RETRY_BASE_MS = 5_000;
 const RETRY_MAX_MS = 60_000;
@@ -96,8 +104,14 @@ function buildSquads(
 
   // Appearances + identity harvest from played matches.
   const appearances = new Map<string, SquadAccumulator>();
-  const accKey = (team: string, name: string) =>
-    `${playerNameKey(team)}|${playerNameKey(name)}`;
+  // Identity is playerId-first, exactly like the leaderboards:
+  // name-only keying merged two distinct same-named players in
+  // one team into one squad entry carrying the wrong player's
+  // stats (audit 2026-12-14). Name key is the legacy fallback.
+  const accKey = (team: string, name: string, playerId?: string) =>
+    playerId
+      ? `${playerNameKey(team)}|pid:${playerId}`
+      : `${playerNameKey(team)}|${playerNameKey(name)}`;
   const noteAppearance = (
     team: string,
     name: string,
@@ -106,8 +120,20 @@ function buildSquads(
   ) => {
     const clean = name.trim();
     if (!clean || !team.trim()) return;
-    const key = accKey(team, clean);
+    const key = accKey(team, clean, playerId);
     let acc = appearances.get(key);
+    if (!acc && playerId) {
+      // Same person previously noted without an id: adopt the
+      // name-keyed entry so appearances stay in one place.
+      const nameKey = accKey(team, clean);
+      acc = appearances.get(nameKey);
+      if (acc && !acc.playerId) {
+        appearances.delete(nameKey);
+        appearances.set(key, acc);
+      } else {
+        acc = undefined;
+      }
+    }
     if (!acc) {
       acc = { name: clean, matchIds: new Set() };
       appearances.set(key, acc);
@@ -134,12 +160,14 @@ function buildSquads(
   }
 
   const battingByKey = new Map(
-    battingLeaders.map((b) => [accKey(b.team, b.name), b]),
+    battingLeaders.map((b) => [accKey(b.team, b.name, b.playerId), b]),
   );
   const bowlingByKey = new Map(
-    bowlingLeaders.map((b) => [accKey(b.team, b.name), b]),
+    bowlingLeaders.map((b) => [accKey(b.team, b.name, b.playerId), b]),
   );
-  const mvpByKey = new Map(mvpLeaders.map((m) => [accKey(m.team, m.name), m]));
+  const mvpByKey = new Map(
+    mvpLeaders.map((m) => [accKey(m.team, m.name, m.playerId ?? undefined), m]),
+  );
 
   const squads: LiveTournamentSquad[] = [];
   for (const teamName of tournament.teams.slice(0, MAX_SQUAD_TEAMS)) {
@@ -149,7 +177,7 @@ function buildSquads(
     for (const p of saved?.players ?? []) {
       const clean = p.name.trim();
       if (!clean) continue;
-      members.set(accKey(teamName, clean), {
+      members.set(accKey(teamName, clean, p.id || undefined), {
         name: clean,
         playerId: p.id || undefined,
         matchIds: new Set(),
@@ -159,7 +187,9 @@ function buildSquads(
     const teamPrefix = `${playerNameKey(teamName)}|`;
     for (const [key, acc] of appearances) {
       if (!key.startsWith(teamPrefix)) continue;
-      const existing = members.get(key);
+      const existing =
+        members.get(key) ??
+        (acc.playerId ? members.get(accKey(teamName, acc.name)) : undefined);
       if (existing) {
         existing.matchIds = acc.matchIds;
         if (!existing.playerId && acc.playerId) existing.playerId = acc.playerId;
@@ -169,9 +199,15 @@ function buildSquads(
     }
     for (const leader of [...battingLeaders, ...bowlingLeaders, ...mvpLeaders]) {
       if (playerNameKey(leader.team) !== playerNameKey(teamName)) continue;
-      const key = accKey(teamName, leader.name);
-      if (!members.has(key)) {
-        members.set(key, { name: leader.name, matchIds: new Set() });
+      const leaderId =
+        ('playerId' in leader ? leader.playerId : undefined) || undefined;
+      const key = accKey(teamName, leader.name, leaderId);
+      if (!members.has(key) && !members.has(accKey(teamName, leader.name))) {
+        members.set(key, {
+          name: leader.name,
+          playerId: leaderId,
+          matchIds: new Set(),
+        });
       }
     }
 
@@ -179,10 +215,14 @@ function buildSquads(
 
     const captainKey = saved?.captain ? playerNameKey(saved.captain) : '';
     const players: LiveTournamentPlayer[] = [...members.values()].map((acc) => {
-      const key = accKey(teamName, acc.name);
-      const bat = battingByKey.get(key);
-      const bowl = bowlingByKey.get(key);
-      const mvp = mvpByKey.get(key);
+      const key = accKey(teamName, acc.name, acc.playerId);
+      const nameKey = accKey(teamName, acc.name);
+      // Name-key fallback only reaches leaders that carry no
+      // playerId themselves (id'd leaders sit under pid keys),
+      // so same-named distinct players cannot cross-match here.
+      const bat = battingByKey.get(key) ?? battingByKey.get(nameKey);
+      const bowl = bowlingByKey.get(key) ?? bowlingByKey.get(nameKey);
+      const mvp = mvpByKey.get(key) ?? mvpByKey.get(nameKey);
       const player: LiveTournamentPlayer = {
         name: capName(acc.name),
         matches: acc.matchIds.size,
@@ -246,8 +286,11 @@ export function buildTournamentSnapshot(
   nowMs: number,
   savedTeams: SavedTeam[] = [],
 ): LiveTournamentDocument {
-  const fixtures: LiveTournamentFixture[] = tournament.fixtures.map((f) => {
-    const completed = !!f.winner || f.isTie || f.resultType === 'NO_RESULT';
+  const fixtures: LiveTournamentFixture[] = tournament.fixtures
+    .slice(0, MAX_FIXTURES)
+    .map((f) => {
+    const completed =
+      !!f.winner || f.isTie || f.resultType === 'TIE' || f.resultType === 'NO_RESULT';
     const out: LiveTournamentFixture = {
       id: f.id,
       round: f.round,
@@ -260,14 +303,16 @@ export function buildTournamentSnapshot(
     if (f.venue) out.venue = f.venue;
     if (f.winner) out.winner = f.winner;
     if (f.resultText) out.resultText = f.resultText;
-    else if (f.isTie) out.resultText = 'Match tied';
+    else if (f.isTie || f.resultType === 'TIE') out.resultText = 'Match tied';
     else if (f.resultType === 'NO_RESULT') out.resultText = 'No result';
     else if (f.winner) out.resultText = `${f.winner} won`;
     if (f.matchId) out.matchId = f.matchId;
     return out;
   });
 
-  const standings = TournamentEngine.standings(tournament, matches).map((s) => ({
+  const standings = TournamentEngine.standings(tournament, matches)
+    .slice(0, MAX_TEAMS)
+    .map((s) => ({
     team: s.team,
     played: s.played,
     wins: s.wins,
@@ -287,10 +332,10 @@ export function buildTournamentSnapshot(
     schemaVersion: 1,
     tournamentId: tournament.id,
     ownerUid,
-    name: tournament.name,
-    format: tournament.format,
-    matchOvers: tournament.matchOvers,
-    teams: [...tournament.teams],
+    name: tournament.name.slice(0, MAX_TOURNAMENT_NAME_CHARS),
+    format: tournament.format.slice(0, MAX_FORMAT_CHARS),
+    matchOvers: Math.min(100, Math.max(1, tournament.matchOvers || 1)),
+    teams: tournament.teams.slice(0, MAX_TEAMS),
     fixtures,
     standings,
     leaders: {
@@ -315,7 +360,7 @@ export function buildTournamentSnapshot(
     },
     updatedAtMs: nowMs,
   };
-  if (tournament.champion) snapshot.champion = tournament.champion;
+  if (tournament.champion) snapshot.champion = capName(tournament.champion);
   const squads = buildSquads(
     tournament,
     matches,
@@ -337,6 +382,9 @@ interface PendingPublish {
   retryDelayMs: number;
   /** Set when unpublish wins over a queued publish. */
   cancelled: boolean;
+  /** Bumped by unpublish; a write that resolves after an
+   * unpublish must delete again instead of resurrecting. */
+  generation: number;
 }
 
 const pending = new Map<string, PendingPublish>();
@@ -358,17 +406,37 @@ function schedule(entry: PendingPublish, delayMs: number): void {
   entry.timer = setTimeout(() => {
     entry.timer = null;
     if (entry.cancelled) return;
+    const generationAtWrite = entry.generation;
     writeSnapshot(entry)
-      .then(() => {
+      .then(async () => {
         entry.retryDelayMs = RETRY_BASE_MS;
         if (pending.get(entry.tournament.id) === entry) {
           pending.delete(entry.tournament.id);
         }
+        // Unpublish raced this in-flight write and its delete
+        // landed first: delete again so the public page the
+        // owner just switched off does not resurrect.
+        if (entry.cancelled || entry.generation !== generationAtWrite) {
+          await deleteDoc(
+            doc(firestore, LIVE_TOURNAMENTS_COLLECTION, entry.tournament.id),
+          ).catch(() => undefined);
+        }
       })
-      .catch(() => {
+      .catch((err: unknown) => {
         if (entry.cancelled) return;
-        // Offline / permission hiccup: retry with capped backoff
-        // while the app stays open. The tournament screen also
+        // permission-denied is not transient (rules bound, wrong
+        // owner, clock skew): retrying forever only burns quota
+        // silently. Stop; the screen-load self-heal re-tries
+        // after the owner fixes the cause.
+        const code = (err as { code?: string } | null)?.code;
+        if (code === 'permission-denied') {
+          if (pending.get(entry.tournament.id) === entry) {
+            pending.delete(entry.tournament.id);
+          }
+          return;
+        }
+        // Offline hiccup: retry with capped backoff while the
+        // app stays open. The tournament screen also
         // re-publishes on load, so a closed app self-heals.
         entry.retryDelayMs = Math.min(entry.retryDelayMs * 2, RETRY_MAX_MS);
         schedule(entry, entry.retryDelayMs);
@@ -406,6 +474,7 @@ export function publishTournament(
     timer: null,
     retryDelayMs: RETRY_BASE_MS,
     cancelled: false,
+    generation: 0,
   };
   pending.set(tournament.id, entry);
   schedule(entry, 0);
@@ -417,6 +486,7 @@ export async function unpublishTournament(tournamentId: string): Promise<void> {
   const existing = pending.get(tournamentId);
   if (existing) {
     existing.cancelled = true;
+    existing.generation += 1;
     if (existing.timer) clearTimeout(existing.timer);
     pending.delete(tournamentId);
   }

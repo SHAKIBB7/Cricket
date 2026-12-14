@@ -64,6 +64,7 @@ export interface Tournament {
 }
 
 export interface BattingLeader {
+ playerId?: string;
  name: string;
  team: string;
  innings: number;
@@ -104,6 +105,7 @@ export interface MvpEntry {
 }
 
 export interface BowlingLeader {
+ playerId?: string;
  name: string;
  team: string;
  innings: number;
