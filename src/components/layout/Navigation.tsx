@@ -4,13 +4,13 @@ import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  User,
   Sun,
   Moon,
 } from 'lucide-react';
 import { useScoringView } from '@/context/ScoringViewContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { SyncIndicator } from '@/components/common/SyncIndicator';
+import { HeaderProfileButton } from '@/components/common/ProfileAvatar';
 import { PageTransition } from '@/components/layout/PageTransition';
 import { useEngineNavigationLabel } from '@/domain/cricket/match-engine/engine-metadata';
 import { CricketBottomNavigation, CricketDesktopNavigation } from '@/components/navigation';
@@ -392,14 +392,7 @@ export function Navigation({ children }: { children: React.ReactNode }) {
                 <Moon className="w-4 h-4 text-[var(--foreground)] stroke-[2] transition-transform duration-200" />
               )}
             </button>
-            <Link
-              href="/profile"
-              className="bg-[var(--muted)] hover:text-[var(--foreground)] transition-all active:scale-95 duration-150 p-2 sm:p-2.5 rounded-xl text-[var(--muted-foreground)] min-w-[40px] sm:min-w-[44px] min-h-[40px] sm:min-h-[44px] flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 relative before:content-[''] before:absolute before:-inset-1 before:min-w-[44px] before:min-h-[44px]"
-              aria-label={t('nav_profile_sync_label', 'Profile and Sync')}
-              title={t('nav_profile_sync_title', 'Profile & Sync')}
-            >
-              <User className="w-4 h-4 stroke-[2] transition-transform duration-150" />
-            </Link>
+            <HeaderProfileButton />
           </div>
         </header>
 

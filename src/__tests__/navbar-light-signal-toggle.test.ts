@@ -41,7 +41,9 @@ describe('Navbar Light Signal Information Panel Toggle & Gestures', () => {
       const scoreboardIndex = header.indexOf('SCOREBOARD');
       const lightSignalIndex = header.indexOf('<SyncIndicator variant="compact" />');
       const themeToggleIndex = header.indexOf('toggleTheme');
-      const profileIndex = header.indexOf('href="/profile"');
+      // Profile button extracted to HeaderProfileButton (2026-12-14,
+      // Google photo avatar) — same header spot, after theme toggle.
+      const profileIndex = header.indexOf('<HeaderProfileButton />');
 
       // Verify all elements exist in the top navbar
       expect(scoreboardIndex).toBeGreaterThan(-1);

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ChevronRight, ChevronDown, Moon, Sun, RefreshCw, CheckCircle2, ArrowUpCircle } from 'lucide-react';
 import { useSyncStatus } from '@/context/SyncContext';
 import { useAuth } from '@/context/AuthContext';
+import { ProfileAvatar } from '@/components/common/ProfileAvatar';
 import { BRAND_HEX, UI_ICON_HEX } from '@/lib/theme/palette-constants';
 
 function useOptionalSyncStatus() {
@@ -91,6 +92,8 @@ export function ToolsAndAccountsPanel({
   // Real user authentication snapshot
   const user = authCtx?.user || null;
   const userDisplayName = user?.displayName || (user?.email ? user.email.split('@')[0] : null);
+  // Same photo precedence as header/profile hero (TAIMUR 2026-12-14).
+  const userPhotoURL = authCtx?.profile?.photoURL || user?.photoURL || null;
 
   // Update relative timestamp periodically
   useEffect(() => {
@@ -305,20 +308,27 @@ export function ToolsAndAccountsPanel({
           }`}
         >
           <div className="flex items-center gap-2.5 lg:gap-3 min-w-0 flex-1">
-            {/* 40-44px Soft Blue Squircle User & Cog Icon */}
-            <div
-              className="w-10 h-10 lg:w-11 lg:h-11 rounded-[14px] lg:roundedNone-2xl bg-blue-50 dark:bg-blue-950/70 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 motion-reduce:transform-none transition-transform duration-200"
-              aria-hidden="true"
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M19 21v-2a4 4 0 0 0-3-3.87" />
-                <circle cx="12" cy="7" r="4" />
-                <path d="M5 21v-2a4 4 0 0 1 4-4h4" />
-                {/* Small Cog badge at bottom right */}
-                <circle cx="18" cy="18" r="3" fill={UI_ICON_HEX.blue600} stroke={UI_ICON_HEX.blue700} strokeWidth="1" />
-                <path d="M18 16.5v3M16.5 18h3" stroke="#ffffff" strokeWidth="1" strokeLinecap="round" />
-              </svg>
-            </div>
+            {/* 40-44px squircle: signed-in account photo when
+                available, else the soft blue User & Cog icon */}
+            <ProfileAvatar
+              photoURL={userPhotoURL}
+              imgClassName="w-10 h-10 lg:w-11 lg:h-11 rounded-[14px] lg:rounded-2xl object-cover shrink-0 border border-blue-500/20 shadow-2xs group-hover:scale-105 motion-reduce:transform-none transition-transform duration-200"
+              fallback={
+                <div
+                  className="w-10 h-10 lg:w-11 lg:h-11 rounded-[14px] lg:roundedNone-2xl bg-blue-50 dark:bg-blue-950/70 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 motion-reduce:transform-none transition-transform duration-200"
+                  aria-hidden="true"
+                >
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M19 21v-2a4 4 0 0 0-3-3.87" />
+                    <circle cx="12" cy="7" r="4" />
+                    <path d="M5 21v-2a4 4 0 0 1 4-4h4" />
+                    {/* Small Cog badge at bottom right */}
+                    <circle cx="18" cy="18" r="3" fill={UI_ICON_HEX.blue600} stroke={UI_ICON_HEX.blue700} strokeWidth="1" />
+                    <path d="M18 16.5v3M16.5 18h3" stroke="#ffffff" strokeWidth="1" strokeLinecap="round" />
+                  </svg>
+                </div>
+              }
+            />
 
             {/* Labels Column */}
             <div className="min-w-0 flex-1">
