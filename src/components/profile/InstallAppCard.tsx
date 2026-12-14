@@ -58,8 +58,8 @@ export function InstallAppCard() {
             <Smartphone className="w-5 h-5 text-emerald-600 dark:text-emerald-400 stroke-[1.75]" />
           </div>
           <div className="min-w-0">
-            <h3 className="font-bold text-base text-[var(--foreground)] truncate">{t('install_app', 'Install App')}</h3>
-            <p className="text-caption text-[var(--muted-foreground)] truncate">
+            <h3 className="font-bold text-base text-[var(--foreground)] leading-tight">{t('install_app', 'Install App')}</h3>
+            <p className="text-caption text-[var(--muted-foreground)] leading-tight line-clamp-2">
               {installState === 'installed'
                 ? t('install_app_installed_desc', 'Cricket Scorer Pro is installed on this device')
                 : t('install_app_desc', 'Add Cricket Scorer Pro to your home screen or desktop — full offline scoring, no browser chrome')}

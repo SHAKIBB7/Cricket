@@ -163,7 +163,7 @@ export function LocalFileBackupSection({ onRestoreComplete, onNotify }: LocalFil
             <FileJson className="w-5 h-5 text-emerald-600 dark:text-emerald-400 stroke-[1.75]" />
           </div>
           <div className="min-w-0">
-            <h3 className="font-bold text-base text-[var(--foreground)] truncate">{t('fb_title', 'Backup & Restore (File)')}</h3>
+            <h3 className="font-bold text-base text-[var(--foreground)] leading-tight break-words">{t('fb_title', 'Backup & Restore (File)')}</h3>
             <p className="text-caption text-[var(--muted-foreground)] leading-snug line-clamp-2">
               {t('fb_desc', 'A portable JSON backup saved on this device — no account or cloud needed.')}
             </p>

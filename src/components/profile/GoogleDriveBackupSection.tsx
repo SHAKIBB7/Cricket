@@ -261,7 +261,7 @@ export function GoogleDriveBackupSection({
             <HardDrive className="w-5 h-5 text-blue-600 dark:text-blue-400 stroke-[1.75]" />
           </div>
           <div className="min-w-0">
-            <h3 className="font-bold text-base text-[var(--foreground)] truncate">
+            <h3 className="font-bold text-base text-[var(--foreground)] leading-tight break-words">
               {t('google_drive_backup_title', 'Google Drive Archive & Disaster Recovery')}
             </h3>
             <p className="text-caption text-[var(--muted-foreground)] line-clamp-2">

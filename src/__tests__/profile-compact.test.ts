@@ -104,3 +104,36 @@ describe('Account & Profile compact round 2 (structural, 2026-12-14)', () => {
     expect(modal).not.toContain('space-y-3.5');
   });
 });
+
+describe('Quick Navigation tile order (TAIMUR 2026-12-14)', () => {
+  it('tiles read icon -> label -> count, count pinned to tile bottom', () => {
+    for (const [key, expr] of [
+      ['local_matches', 'stats.matchesCount'],
+      ['saved_squads', 'stats.teamsCount'],
+      ['tournaments_count', 'stats.tournamentsCount'],
+      ['venues_count', 'stats.groundsCount'],
+      ['pending_sync', 'stats.pendingSyncCount'],
+    ] as const) {
+      const labelIdx = page.indexOf(`{t('${key}'`);
+      const countIdx = page.indexOf(`{${expr}}`, labelIdx);
+      expect(labelIdx).toBeGreaterThan(-1);
+      expect(countIdx).toBeGreaterThan(labelIdx);
+    }
+    expect(page).toContain('num-font leading-tight mt-auto pt-0.5');
+    expect(page).toContain('min-h-[64px] active:scale-98 cursor-pointer w-full h-full flex flex-col');
+  });
+
+  it('card titles wrap instead of truncating beside status pills', () => {
+    expect(page).not.toContain("truncate\">\n                    {t('auto_cloud_backup'");
+    expect(page).toContain('leading-tight break-words');
+    for (const file of [
+      'src/components/profile/GoogleDriveBackupSection.tsx',
+      'src/components/profile/LocalFileBackupSection.tsx',
+    ]) {
+      expect(read(file)).toContain('font-bold text-base text-[var(--foreground)] leading-tight break-words');
+    }
+    const install = read('src/components/profile/InstallAppCard.tsx');
+    expect(install).not.toContain('text-caption text-[var(--muted-foreground)] truncate');
+    expect(install).toContain('leading-tight line-clamp-2');
+  });
+});
