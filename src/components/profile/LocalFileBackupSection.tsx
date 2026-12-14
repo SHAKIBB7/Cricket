@@ -154,17 +154,17 @@ export function LocalFileBackupSection({ onRestoreComplete, onNotify }: LocalFil
   return (
     <div
       data-testid="local-file-backup-section"
-      className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-3 sm:p-4 shadow-elev1 space-y-3"
+      className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-2.5 sm:p-3 shadow-elev1 space-y-2.5"
     >
       {/* ── CARD HEADER ── */}
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-3 min-w-0">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <div className="w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
             <FileJson className="w-5 h-5 text-emerald-600 dark:text-emerald-400 stroke-[1.75]" />
           </div>
           <div className="min-w-0">
             <h3 className="font-bold text-base text-[var(--foreground)] truncate">{t('fb_title', 'Backup & Restore (File)')}</h3>
-            <p className="text-base text-[var(--muted-foreground)] leading-snug">
+            <p className="text-caption text-[var(--muted-foreground)] leading-snug line-clamp-2">
               {t('fb_desc', 'A portable JSON backup saved on this device — no account or cloud needed.')}
             </p>
           </div>
@@ -193,13 +193,13 @@ export function LocalFileBackupSection({ onRestoreComplete, onNotify }: LocalFil
       )}
 
       {/* ── ACTION BUTTONS ── */}
-      <div className="flex items-center gap-2.5 flex-wrap pt-1">
+      <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
           data-testid="file-backup-download-button"
           onClick={handleExport}
           disabled={isExporting || isImporting}
-          className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 disabled:opacity-50 text-white font-semibold text-md inline-flex items-center gap-2 transition-colors shadow-elev2"
+          className="px-2 py-2 min-h-[44px] justify-center rounded-lg bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 disabled:opacity-50 text-white font-semibold text-caption inline-flex items-center gap-2 transition-colors shadow-elev2"
         >
           {isExporting ? (
             <>
@@ -218,7 +218,7 @@ export function LocalFileBackupSection({ onRestoreComplete, onNotify }: LocalFil
           data-testid="file-backup-restore-button"
           onClick={() => fileInputRef.current?.click()}
           disabled={isExporting || isImporting}
-          className="px-4 py-2 rounded-xl bg-[var(--card)] hover:bg-[var(--muted)] border border-[var(--border)] disabled:opacity-50 text-[var(--foreground)] font-semibold text-md inline-flex items-center gap-2 transition-colors shadow-elev1"
+          className="px-2 py-2 min-h-[44px] justify-center rounded-lg bg-[var(--card)] hover:bg-[var(--muted)] border border-[var(--border)] disabled:opacity-50 text-[var(--foreground)] font-semibold text-caption inline-flex items-center gap-2 transition-colors shadow-elev1"
         >
           <Upload className="w-4 h-4" />
           <span>{t('fb_restore_from_file', 'Restore from file…')}</span>
@@ -349,7 +349,7 @@ export function LocalFileBackupSection({ onRestoreComplete, onNotify }: LocalFil
                 data-testid="file-confirm-restore-button"
                 onClick={handleConfirmRestore}
                 disabled={isImporting}
-                className={`px-4 py-1.5 rounded-xl text-white font-semibold text-md inline-flex items-center gap-1.5 transition-colors shadow-elev2 disabled:opacity-50 ${
+                className={`px-4 py-1.5 rounded-xl text-white font-semibold text-caption inline-flex items-center gap-1.5 transition-colors shadow-elev2 disabled:opacity-50 ${
                   restoreMode === 'replace'
                     ? 'bg-amber-600 hover:bg-amber-700'
                     : 'bg-emerald-600 hover:bg-emerald-700'

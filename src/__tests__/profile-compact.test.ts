@@ -18,8 +18,8 @@ describe('Account & Profile compact layout', () => {
     expect(page).not.toContain('p-4 sm:p-5');
     expect(page).not.toContain('space-y-4 sm:space-y-5');
     expect(page).not.toContain('gap-4 sm:gap-5');
-    expect(page).toContain('p-3 sm:p-4 shadow-elev1 space-y-3');
-    expect(page).toContain('grid grid-cols-1 lg:grid-cols-12 gap-3');
+    expect(page).toContain('p-2 sm:p-3 shadow-elev1 space-y-2');
+    expect(page).toContain('grid grid-cols-1 lg:grid-cols-12 gap-2');
   });
 
   it('section headings are small uppercase, not text-lg', () => {
@@ -35,8 +35,8 @@ describe('Account & Profile compact layout', () => {
   });
 
   it('stat tiles are compact with smaller numerals', () => {
-    expect(page).toContain('p-2.5 rounded-lg');
-    expect(page).toContain('text-lg sm:text-xl font-bold text-[var(--foreground)] num-font');
+    expect(page).toContain('p-2 rounded-lg');
+    expect(page).toContain('text-base sm:text-lg font-bold text-[var(--foreground)] num-font');
     expect(page).not.toContain('text-xl sm:text-2xl');
   });
 
@@ -55,7 +55,52 @@ describe('Account & Profile compact layout', () => {
       const src = read(file);
       expect(src).not.toContain('p-4 sm:p-5');
       expect(src).toContain('rounded-xl border');
-      expect(src).toContain('p-3 sm:p-4');
+      expect(src).toMatch(/p-2\.5|px-2\.5 py-2/);
     }
+  });
+});
+
+describe('Account & Profile compact round 2 (structural, 2026-12-14)', () => {
+  it('hero: Scorer ID is a full-width row, not squeezed in identity column', () => {
+    expect(page).toContain('{!isEditingName && <ScorerIdRow uid={user.uid} />}');
+    const scorer = read('src/components/profile/ScorerIdRow.tsx');
+    expect(scorer).toContain('whitespace-nowrap shrink-0');
+    expect(scorer).toContain('truncate" title=');
+  });
+
+  it('quick navigation tiles are compact 3-col, pending fills orphan', () => {
+    expect(page).toContain('grid grid-cols-3 lg:grid-cols-5');
+    expect(page).toContain('col-span-2 lg:col-span-1');
+  });
+
+  it('cloud duplicate stat tiles collapsed to one strip; explainer collapsible', () => {
+    expect(page).not.toContain('grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1');
+    expect(page).toContain('Backed-up entity metrics: one compact strip');
+    expect(page).toContain('<details className="group bg-muted/30');
+  });
+
+  it('install is one row; drive/file buttons side-by-side 44px; disaster box collapsible', () => {
+    const install = read('src/components/profile/InstallAppCard.tsx');
+    expect(install).toContain('px-2.5 py-2 sm:px-3');
+    expect(install).not.toContain('flex-wrap');
+    for (const f of ['src/components/profile/GoogleDriveBackupSection.tsx','src/components/profile/LocalFileBackupSection.tsx']) {
+      const src = read(f);
+      expect(src).toContain('grid grid-cols-2 gap-2');
+      expect(src).toContain('min-h-[44px] justify-center');
+    }
+    expect(read('src/components/profile/GoogleDriveBackupSection.tsx')).toContain('<details className="group bg-muted/20');
+  });
+
+  it('preferences segmented controls are 40px total', () => {
+    expect(page).toContain('p-0.5 rounded-lg');
+    expect(page).toContain('min-h-[36px] rounded-md text-caption');
+  });
+
+  it('record wicket modal compact contract', () => {
+    const modal = read('src/components/modals/OutModal.tsx');
+    expect(modal).toContain('px-3 sm:px-4 py-2.5 space-y-2.5');
+    expect(modal).toContain('min-h-[44px]');
+    expect(modal).toContain('min-h-[48px]');
+    expect(modal).not.toContain('space-y-3.5');
   });
 });

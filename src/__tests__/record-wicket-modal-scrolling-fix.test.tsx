@@ -16,7 +16,7 @@ describe('Record Wicket Modal Scrolling & Dismissal Type UI Enterprise Fix', () 
     it('verifies OutModal has only one primary vertical scroll container inside the modal card', () => {
       // The modal card body is the single scroll container
       expect(outModalContent).toContain(
-        'className="overflow-y-auto overscroll-contain flex-1 min-h-0 px-4 sm:px-5 py-3.5 space-y-3.5 touch-pan-y"'
+        'className="overflow-y-auto overscroll-contain flex-1 min-h-0 px-3 sm:px-4 py-2.5 space-y-2.5 touch-pan-y"'
       );
 
       // Verify that squad members chips container does NOT have max-h-24 overflow-y-auto

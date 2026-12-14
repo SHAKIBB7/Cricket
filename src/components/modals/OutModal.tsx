@@ -223,7 +223,7 @@ export function OutModal({
       className="flex flex-col overflow-hidden text-sm"
     >
             {/* Header */}
-            <div className="flex items-center justify-between border-b border-[var(--border)] px-4 sm:px-5 py-3 shrink-0 bg-[var(--card)]">
+            <div className="flex items-center justify-between border-b border-[var(--border)] px-3 sm:px-4 py-2 shrink-0 bg-[var(--card)]">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-red-500/10 text-red-500 flex items-center justify-center border border-red-500/20 shrink-0 overflow-hidden">
                   <WicketLottieAnimation size="xs" />
@@ -248,7 +248,7 @@ export function OutModal({
             </div>
 
             <div
-              className="overflow-y-auto overscroll-contain flex-1 min-h-0 px-4 sm:px-5 py-3.5 space-y-3.5 touch-pan-y"
+              className="overflow-y-auto overscroll-contain flex-1 min-h-0 px-3 sm:px-4 py-2.5 space-y-2.5 touch-pan-y"
               style={{ WebkitOverflowScrolling: 'touch', overscrollBehaviorY: 'contain' }}
             >
               {/* Delivery Rule Alert Banners */}
@@ -274,12 +274,12 @@ export function OutModal({
                 <label className="font-bold text-xs text-[var(--foreground)]">
                   {t('delivery_type', 'Delivery Type')}
                 </label>
-                <div className="grid grid-cols-3 gap-1.5 p-1 bg-muted/50 rounded-xl border border-[var(--border)]">
+                <div className="grid grid-cols-3 gap-1 p-0.5 bg-muted/50 rounded-xl border border-[var(--border)]">
                   <button
                     type="button"
                     onClick={() => handleDeliveryTypeChange('normal')}
                     disabled={isFreeHit}
-                    className={`py-1.5 px-2 rounded-lg text-xs font-bold transition-all ${
+                    className={`py-1 px-2 min-h-[36px] rounded-lg text-xs font-bold transition-all ${
                       deliveryType === 'normal'
                         ? 'bg-[var(--card)] text-[var(--foreground)] shadow-xs font-black'
                         : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
@@ -291,7 +291,7 @@ export function OutModal({
                     type="button"
                     onClick={() => handleDeliveryTypeChange('wide')}
                     disabled={isFreeHit}
-                    className={`py-1.5 px-2 rounded-lg text-xs font-bold transition-all ${
+                    className={`py-1 px-2 min-h-[36px] rounded-lg text-xs font-bold transition-all ${
                       deliveryType === 'wide'
                         ? 'bg-amber-500 text-white shadow-xs font-black'
                         : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
@@ -302,7 +302,7 @@ export function OutModal({
                   <button
                     type="button"
                     onClick={() => handleDeliveryTypeChange('no_ball')}
-                    className={`py-1.5 px-2 rounded-lg text-xs font-bold transition-all ${
+                    className={`py-1 px-2 min-h-[36px] rounded-lg text-xs font-bold transition-all ${
                       deliveryType === 'no_ball'
                         ? 'bg-red-500 text-white shadow-xs font-black'
                         : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
@@ -362,7 +362,7 @@ export function OutModal({
                     <button
                       type="button"
                       onClick={() => setIsStrikerOut(true)}
-                      className={`px-3 py-2.5 rounded-xl border text-xs font-bold transition-all flex flex-col items-center justify-center gap-0.5 min-h-[48px] select-none active:scale-[0.98] ${
+                      className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition-all flex flex-col items-center justify-center gap-0.5 min-h-[44px] select-none active:scale-[0.98] ${
                         isStrikerOut
                           ? 'bg-red-600 text-white border-red-600 shadow-xs'
                           : 'bg-muted/80 text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)] hover:border-red-500/40'
@@ -377,7 +377,7 @@ export function OutModal({
                     <button
                       type="button"
                       onClick={() => setIsStrikerOut(false)}
-                      className={`px-3 py-2.5 rounded-xl border text-xs font-bold transition-all flex flex-col items-center justify-center gap-0.5 min-h-[48px] select-none active:scale-[0.98] ${
+                      className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition-all flex flex-col items-center justify-center gap-0.5 min-h-[44px] select-none active:scale-[0.98] ${
                         !isStrikerOut
                           ? 'bg-red-600 text-white border-red-600 shadow-xs'
                           : 'bg-muted/80 text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)] hover:border-red-500/40'
@@ -442,7 +442,7 @@ export function OutModal({
                         key={r}
                         type="button"
                         onClick={() => setRunsScored(r)}
-                        className={`py-2 rounded-xl text-xs font-bold border transition-all active:scale-95 ${
+                        className={`py-1.5 min-h-[40px] rounded-xl text-xs font-bold border transition-all active:scale-95 ${
                           runsScored === r
                             ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-emerald-600 shadow-xs font-black'
                             : 'bg-muted/80 text-[var(--muted-foreground)] border-[var(--border)] hover:bg-[var(--muted)] hover:text-[var(--foreground)]'
@@ -511,7 +511,7 @@ export function OutModal({
                         type="button"
                         onClick={() => setNewBatsmanHand(hand)}
                         aria-pressed={newBatsmanHand === hand}
-                        className={`flex-1 py-2 rounded-lg text-xs font-extrabold border transition-colors ${newBatsmanHand === hand ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-emerald-600' : 'bg-[var(--muted)] text-[var(--muted-foreground)] border-[var(--border)]'}`}
+                        className={`flex-1 py-1.5 min-h-[40px] rounded-lg text-xs font-extrabold border transition-colors ${newBatsmanHand === hand ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-emerald-600' : 'bg-[var(--muted)] text-[var(--muted-foreground)] border-[var(--border)]'}`}
                       >
                         {hand === 'Right-hand Batsman' ? 'RHB · Right-hand' : 'LHB · Left-hand'}
                       </button>
@@ -527,11 +527,11 @@ export function OutModal({
             </div>
 
             {/* Confirm Action Button Sticky Footer */}
-            <div className="border-t border-[var(--border)] bg-[var(--card)] px-4 sm:px-5 py-3 shrink-0 pb-safe">
+            <div className="border-t border-[var(--border)] bg-[var(--card)] px-3 sm:px-4 py-2 shrink-0 pb-safe">
               <button
                 type="button"
                 onClick={handleConfirm}
-                className="btn-danger w-full py-3 text-sm min-h-btn active:scale-[0.98] shadow-sm font-black flex items-center justify-center gap-2 cursor-pointer"
+                className="btn-danger w-full py-2 text-sm min-h-[48px] active:scale-[0.98] shadow-sm font-black flex items-center justify-center gap-2 cursor-pointer"
               >
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>{t('out_confirm', 'Confirm Wicket')} ({dismissalType})</span>

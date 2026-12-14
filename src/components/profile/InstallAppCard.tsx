@@ -51,15 +51,15 @@ export function InstallAppCard() {
   };
 
   return (
-    <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-3 sm:p-4 shadow-elev1">
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-3 min-w-0">
+    <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] px-2.5 py-2 sm:px-3 shadow-elev1">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
             <Smartphone className="w-5 h-5 text-emerald-600 dark:text-emerald-400 stroke-[1.75]" />
           </div>
           <div className="min-w-0">
             <h3 className="font-bold text-base text-[var(--foreground)] truncate">{t('install_app', 'Install App')}</h3>
-            <p className="text-caption text-[var(--muted-foreground)] mt-0.5">
+            <p className="text-caption text-[var(--muted-foreground)] truncate">
               {installState === 'installed'
                 ? t('install_app_installed_desc', 'Cricket Scorer Pro is installed on this device')
                 : t('install_app_desc', 'Add Cricket Scorer Pro to your home screen or desktop — full offline scoring, no browser chrome')}

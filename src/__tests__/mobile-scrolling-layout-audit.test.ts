@@ -177,7 +177,7 @@ describe('Enterprise Mobile Scrolling, Viewport Overflow & Action Accessibility 
         'utf-8',
       );
       expect(unifiedModalContent).toContain('max-h-[calc(100dvh-2rem)]');
-      expect(outModalContent).toContain('border-t border-[var(--border)] bg-[var(--card)] px-4 sm:px-5 py-3 shrink-0 pb-safe');
+      expect(outModalContent).toContain('border-t border-[var(--border)] bg-[var(--card)] px-3 sm:px-4 py-2 shrink-0 pb-safe');
       expect(outModalContent).toContain('Confirm Wicket');
     });
 

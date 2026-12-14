@@ -243,7 +243,7 @@ export function GoogleDriveBackupSection({
   return (
     <div
       data-testid="google-drive-backup-section"
-      className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-3 sm:p-4 shadow-elev1 space-y-3"
+      className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-2.5 sm:p-3 shadow-elev1 space-y-2.5"
     >
       <ConfirmationDialog
         open={!!backupToDelete}
@@ -255,16 +255,16 @@ export function GoogleDriveBackupSection({
         onCancel={() => setBackupToDelete(null)}
       />
       {/* ── CARD HEADER ── */}
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-blue-500/15 border border-blue-500/30 flex items-center justify-center shrink-0">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+          <div className="w-9 h-9 rounded-lg bg-blue-500/15 border border-blue-500/30 flex items-center justify-center shrink-0">
             <HardDrive className="w-5 h-5 text-blue-600 dark:text-blue-400 stroke-[1.75]" />
           </div>
           <div className="min-w-0">
             <h3 className="font-bold text-base text-[var(--foreground)] truncate">
               {t('google_drive_backup_title', 'Google Drive Archive & Disaster Recovery')}
             </h3>
-            <p className="text-caption text-[var(--muted-foreground)] mt-0.5">
+            <p className="text-caption text-[var(--muted-foreground)] line-clamp-2">
               {t(
                 'google_drive_backup_desc',
                 'Create disaster-recovery snapshots and restore your cricket history on any device'
@@ -312,13 +312,13 @@ export function GoogleDriveBackupSection({
       )}
 
       {/* ── ACTION BUTTONS ── */}
-      <div className="flex items-center gap-2.5 flex-wrap pt-1">
+      <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
           data-testid="backup-now-button"
           onClick={handleCreateBackup}
           disabled={isBackingUp || isRestoringId !== null}
-          className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50 text-white font-semibold text-md inline-flex items-center gap-2 transition-colors shadow-elev2"
+          className="px-2 py-2 min-h-[44px] justify-center rounded-lg bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50 text-white font-semibold text-caption inline-flex items-center gap-2 transition-colors shadow-elev2"
         >
           {isBackingUp ? (
             <>
@@ -338,7 +338,7 @@ export function GoogleDriveBackupSection({
           data-testid="refresh-backups-button"
           onClick={handleListBackups}
           disabled={isLoadingBackups || isBackingUp}
-          className="px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--muted)] text-[var(--foreground)] text-md font-medium inline-flex items-center gap-1.5 transition-colors"
+          className="px-2 py-2 min-h-[44px] justify-center rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--muted)] text-[var(--foreground)] text-caption font-medium inline-flex items-center gap-1.5 transition-colors"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isLoadingBackups ? 'animate-spin' : ''}`} />
           <span>{backups.length > 0 ? t('gd_refresh_archives', 'Refresh Archives') : t('gd_view_archives', 'View Drive Archives')}</span>
@@ -424,15 +424,15 @@ export function GoogleDriveBackupSection({
           </div>
         </div>
       ) : (
-        <div className="bg-muted/20 rounded-lg p-2.5 border border-[var(--border)] text-caption text-[var(--muted-foreground)] space-y-1">
-          <p className="font-medium text-[var(--foreground)] text-base flex items-center gap-1.5">
+        <details className="group bg-muted/20 rounded-lg px-2.5 py-1.5 border border-[var(--border)] text-caption text-[var(--muted-foreground)]">
+          <summary className="font-medium text-[var(--foreground)] text-caption flex items-center gap-1.5 cursor-pointer select-none min-h-[32px]">
             <ShieldCheck className="w-4 h-4 text-blue-500 shrink-0" />
-            <span>{t('gd_recovery_title', 'Disaster Recovery & Independent Snapshot Archive')}</span>
-          </p>
-          <p className="text-sm leading-relaxed">
+            <span className="truncate">{t('gd_recovery_title', 'Disaster Recovery & Independent Snapshot Archive')}</span>
+          </summary>
+          <p className="text-sm leading-relaxed pb-1">
             {t('gd_recovery_desc', 'Google Drive backups are self-contained JSON archives stored directly in your Google Drive under least-privilege permissions. You can restore your complete database on any device or browser even without server connectivity.')}
           </p>
-        </div>
+        </details>
       )}
 
       {/* ── RESTORE CONFIRMATION MODAL ── */}
@@ -536,7 +536,7 @@ export function GoogleDriveBackupSection({
                 data-testid="confirm-restore-button"
                 onClick={handleConfirmRestore}
                 disabled={isRestoringId !== null}
-                className="px-4 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-md inline-flex items-center gap-1.5 transition-colors shadow-elev2 disabled:opacity-50"
+                className="px-4 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-caption inline-flex items-center gap-1.5 transition-colors shadow-elev2 disabled:opacity-50"
               >
                 {isRestoringId ? (
                   <>

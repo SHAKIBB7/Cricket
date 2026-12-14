@@ -80,7 +80,7 @@ export function SyncConflictsSection({ onRestoreComplete, onNotify }: SyncConfli
   if (loadFailed) {
     return (
       <div
-        className="bg-[var(--card)] rounded-xl border border-amber-500/40 p-3 sm:p-4 shadow-elev1 space-y-3"
+        className="bg-[var(--card)] rounded-xl border border-amber-500/40 p-2.5 sm:p-3 shadow-elev1 space-y-2.5"
         data-testid="sync-conflicts-load-error"
       >
         <h3 className="font-bold text-[var(--foreground)] text-body leading-tight">
@@ -177,7 +177,7 @@ export function SyncConflictsSection({ onRestoreComplete, onNotify }: SyncConfli
 
   return (
     <div
-      className="bg-[var(--card)] rounded-xl border border-amber-500/40 p-3 sm:p-4 shadow-elev1 space-y-3"
+      className="bg-[var(--card)] rounded-xl border border-amber-500/40 p-2.5 sm:p-3 shadow-elev1 space-y-2.5"
       data-testid="sync-conflicts-section"
     >
       <div className="flex items-start justify-between gap-3">

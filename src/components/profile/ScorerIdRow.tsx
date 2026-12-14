@@ -34,11 +34,11 @@ export function ScorerIdRow({ uid }: { uid: string }) {
   return (
     <div
       data-testid="scorer-id-row"
-      className="mt-2 rounded-lg border border-[var(--border)] bg-muted/60 p-2.5"
+      className="rounded-lg border border-[var(--border)] bg-muted/60 px-2.5 py-2"
     >
       <div className="flex items-center gap-2">
         <Users className="w-4 h-4 shrink-0 text-[var(--muted-foreground)]" aria-hidden="true" />
-        <span className="text-xs font-extrabold text-[var(--foreground)]">
+        <span className="text-xs font-extrabold text-[var(--foreground)] whitespace-nowrap shrink-0">
           {t('profile_scorer_id', 'My Scorer ID')}
         </span>
         <span className="ml-auto min-w-0 truncate text-sm font-mono text-[var(--muted-foreground)]">
@@ -53,7 +53,7 @@ export function ScorerIdRow({ uid }: { uid: string }) {
           <span>{copied ? t('copied', 'Copied!') : t('share_copy_id', 'Copy ID')}</span>
         </button>
       </div>
-      <p className="mt-1 text-sm font-medium leading-snug text-[var(--muted-foreground)]">
+      <p className="mt-0.5 text-sm font-medium leading-snug text-[var(--muted-foreground)] truncate" title={t('profile_scorer_id_help', 'Share this ID with a match owner so they can add you as a scorer')}>
         {t(
           'profile_scorer_id_help',
           'Share this ID with a match owner so they can add you as a scorer',
