@@ -53,4 +53,15 @@ describe('vercel.json shell rewrites', () => {
     expect(idx('/live/tournament/:key')).toBeLessThan(idx('/live/:matchId'));
     expect(idx('/live/:matchId/umpire')).toBeLessThan(idx('/live/:matchId'));
   });
+
+  it('routes the static discovery page before the general live shell', () => {
+    // Tournament Discovery (2026-12-14): /live/tournaments is a
+    // static page beside /live/[matchId]; without this ordering
+    // a cold deep link would be rewritten to the match shell
+    // with matchId="tournaments".
+    const idx = (source: string) => vercel.rewrites.findIndex((r) => r.source === source);
+    const hit = vercel.rewrites.find((r) => r.source === '/live/tournaments');
+    expect(hit?.destination).toBe('/live/tournaments/');
+    expect(idx('/live/tournaments')).toBeLessThan(idx('/live/:matchId'));
+  });
 });

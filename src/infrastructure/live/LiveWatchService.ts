@@ -11,8 +11,12 @@
  * the empty state and a no-op unsubscribe.
  */
 
-import { collection, doc, limit, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, doc, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { checkFirebaseConfigured, firestore } from '../auth/firebase';
+import {
+  DISCOVERY_LIMIT,
+  normalizeDiscoveryList,
+} from '@/domain/live/tournamentDiscovery';
 import type { LiveMatchDocument, LiveTournamentDocument } from '@/domain/live/types';
 
 const COLLECTION = 'live_matches';
@@ -145,5 +149,37 @@ export function subscribeLiveTournament(
       onData({ ...data, updatedAtMs: Math.min(data.updatedAtMs ?? 0, Date.now()) });
     },
     () => onData(null),
+  );
+}
+
+/**
+ * Tournament Discovery (2026-12-14): every public tournament,
+ * most recently updated first, for the /live/tournaments page.
+ * The rules allow public read on live_tournaments, so no
+ * sign-in is needed. Ordering is on the single field
+ * updatedAtMs (automatic index, no composite) and the query is
+ * bounded at DISCOVERY_LIMIT documents for Spark safety;
+ * normalizeDiscoveryList re-sorts after clamping forged future
+ * timestamps and drops malformed docs.
+ */
+export function subscribePublicTournaments(
+  onData: (docs: LiveTournamentDocument[]) => void,
+): () => void {
+  if (!checkFirebaseConfigured()) {
+    onData([]);
+    return () => {};
+  }
+  const q = query(
+    collection(firestore, 'live_tournaments'),
+    orderBy('updatedAtMs', 'desc'),
+    limit(DISCOVERY_LIMIT),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const docs = snap.docs.map((d) => d.data() as LiveTournamentDocument);
+      onData(normalizeDiscoveryList(docs, Date.now()));
+    },
+    () => onData([]),
   );
 }

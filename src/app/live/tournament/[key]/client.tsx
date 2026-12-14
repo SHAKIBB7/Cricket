@@ -772,6 +772,16 @@ function TournamentCentre({
         </div>
           </>
         )}
+
+        {/* Tournament Discovery (2026-12-14): onward link so a
+            spectator who arrived by shared link can find every
+            other public tournament too. */}
+        <Link
+          href="/live/tournaments"
+          className="mt-6 flex items-center justify-center gap-1.5 rounded-full border border-emerald-700 px-4 py-2.5 text-md font-bold text-emerald-700 transition-transform active:scale-95 dark:border-emerald-400 dark:text-emerald-300"
+        >
+          {t('tc_browse_public', 'Browse public tournaments')} ›
+        </Link>
       </div>
     </div>
   );

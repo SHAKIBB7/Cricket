@@ -11,6 +11,7 @@ import {
   ArrowRight,
   TrendingUp,
   Award,
+  Globe,
 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import type { MatchScorecard } from '@/domain/cricket/types';
@@ -208,6 +209,30 @@ export default function HomePage() {
           unless at least one tournament is followed, and the
           Firestore-backed cards idle-load only then. */}
       <FollowedTournamentsSection />
+
+      {/* ── PUBLIC TOURNAMENTS DISCOVERY (2026-12-14) ──
+          Entry to /live/tournaments: every public tournament in
+          one place, so spectators can find and follow another
+          scorer's tournament without a shared link. A slim
+          always-visible row; the sections above still render
+          nothing when empty. */}
+      <Link
+        href="/live/tournaments"
+        className="flex items-center gap-3 rounded-[20px] border border-[var(--border)] bg-[var(--card)] p-3.5 shadow-[0_6px_18px_rgba(15,23,42,0.05)] transition-transform active:scale-[0.99]"
+      >
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-600/10 text-emerald-700 dark:text-emerald-300">
+          <Globe className="h-5 w-5" aria-hidden="true" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-lg font-extrabold text-[var(--foreground)]">
+            {t('tc_browse_public', 'Browse public tournaments')}
+          </span>
+          <span className="block truncate text-sm font-medium text-[var(--muted-foreground)]">
+            {t('tc_browse_public_hint', 'Find and follow tournaments from anywhere')}
+          </span>
+        </span>
+        <span className="shrink-0 text-xs font-bold text-emerald-600 dark:text-emerald-400">›</span>
+      </Link>
 
       {/* ── UNFINISHED MATCH RESUME BANNER ──
           Performance fix programme 2026-11-15 (Fix 4): this slot
