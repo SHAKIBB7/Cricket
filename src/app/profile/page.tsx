@@ -1200,14 +1200,14 @@ export default function ProfilePage() {
                 className="bg-muted/50 hover:bg-[var(--muted)] border border-[var(--border)] hover:border-emerald-500/50 p-2 rounded-lg transition-all text-left group min-h-[64px] active:scale-98 cursor-pointer w-full h-full flex flex-col"
                 title={t('profile_view_history', 'View Match History')}
               >
-                <div className="flex items-center justify-between text-[var(--muted-foreground)]">
-                  <Activity className="w-4 h-4 text-emerald-500" />
-                  <ChevronRight className="w-3.5 h-3.5 opacity-40 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+                <div className="flex items-center gap-1 text-[var(--muted-foreground)]">
+                  <Activity className="w-4 h-4 text-emerald-500 shrink-0" />
+                  <p className="text-xs text-[var(--muted-foreground)] font-medium leading-tight flex-1 min-w-0">
+                    {t('local_matches', 'Local Matches')}
+                  </p>
+                  <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-40 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
                 </div>
-                <p className="text-xs text-[var(--muted-foreground)] font-medium leading-tight pt-1">
-                  {t('local_matches', 'Local Matches')}
-                </p>
-                <p className="text-base sm:text-lg font-bold text-[var(--foreground)] num-font leading-tight mt-auto pt-0.5" suppressHydrationWarning>
+                <p className="text-base sm:text-lg font-bold text-[var(--foreground)] num-font leading-tight mt-auto pt-1" suppressHydrationWarning>
                   {stats.matchesCount}
                 </p>
               </button>
@@ -1221,14 +1221,14 @@ export default function ProfilePage() {
                 className="bg-muted/50 hover:bg-[var(--muted)] border border-[var(--border)] hover:border-blue-500/50 p-2 rounded-lg transition-all text-left group min-h-[64px] active:scale-98 cursor-pointer w-full h-full flex flex-col"
                 title={t('profile_manage_teams', 'Manage Squads & Teams')}
               >
-                <div className="flex items-center justify-between text-[var(--muted-foreground)]">
-                  <Users className="w-4 h-4 text-blue-500" />
-                  <ChevronRight className="w-3.5 h-3.5 opacity-40 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+                <div className="flex items-center gap-1 text-[var(--muted-foreground)]">
+                  <Users className="w-4 h-4 text-blue-500 shrink-0" />
+                  <p className="text-xs text-[var(--muted-foreground)] font-medium leading-tight flex-1 min-w-0">
+                    {t('saved_squads', 'Saved Squads')}
+                  </p>
+                  <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-40 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
                 </div>
-                <p className="text-xs text-[var(--muted-foreground)] font-medium leading-tight pt-1">
-                  {t('saved_squads', 'Saved Squads')}
-                </p>
-                <p className="text-base sm:text-lg font-bold text-[var(--foreground)] num-font leading-tight mt-auto pt-0.5" suppressHydrationWarning>
+                <p className="text-base sm:text-lg font-bold text-[var(--foreground)] num-font leading-tight mt-auto pt-1" suppressHydrationWarning>
                   {stats.teamsCount}
                 </p>
               </button>
@@ -1242,14 +1242,14 @@ export default function ProfilePage() {
                 className="bg-muted/50 hover:bg-[var(--muted)] border border-[var(--border)] hover:border-amber-500/50 p-2 rounded-lg transition-all text-left group min-h-[64px] active:scale-98 cursor-pointer w-full h-full flex flex-col"
                 title={t('profile_view_tournaments', 'View Tournaments')}
               >
-                <div className="flex items-center justify-between text-[var(--muted-foreground)]">
-                  <Trophy className="w-4 h-4 text-amber-500" />
-                  <ChevronRight className="w-3.5 h-3.5 opacity-40 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+                <div className="flex items-center gap-1 text-[var(--muted-foreground)]">
+                  <Trophy className="w-4 h-4 text-amber-500 shrink-0" />
+                  <p className="text-xs text-[var(--muted-foreground)] font-medium leading-tight flex-1 min-w-0">
+                    {t('tournaments_count', 'Tournaments')}
+                  </p>
+                  <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-40 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
                 </div>
-                <p className="text-xs text-[var(--muted-foreground)] font-medium leading-tight pt-1">
-                  {t('tournaments_count', 'Tournaments')}
-                </p>
-                <p className="text-base sm:text-lg font-bold text-[var(--foreground)] num-font leading-tight mt-auto pt-0.5" suppressHydrationWarning>
+                <p className="text-base sm:text-lg font-bold text-[var(--foreground)] num-font leading-tight mt-auto pt-1" suppressHydrationWarning>
                   {stats.tournamentsCount}
                 </p>
               </button>
@@ -1263,14 +1263,14 @@ export default function ProfilePage() {
                 className="bg-muted/50 hover:bg-[var(--muted)] border border-[var(--border)] hover:border-emerald-500/50 p-2 rounded-lg transition-all text-left group min-h-[64px] active:scale-98 cursor-pointer w-full h-full flex flex-col"
                 title={t('profile_manage_grounds', 'Manage Grounds & Venues')}
               >
-                <div className="flex items-center justify-between text-[var(--muted-foreground)]">
-                  <MapPin className="w-4 h-4 text-emerald-500" />
-                  <ChevronRight className="w-3.5 h-3.5 opacity-40 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+                <div className="flex items-center gap-1 text-[var(--muted-foreground)]">
+                  <MapPin className="w-4 h-4 text-emerald-500 shrink-0" />
+                  <p className="text-xs text-[var(--muted-foreground)] font-medium leading-tight flex-1 min-w-0">
+                    {t('venues_count', 'Venues')}
+                  </p>
+                  <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-40 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
                 </div>
-                <p className="text-xs text-[var(--muted-foreground)] font-medium leading-tight pt-1">
-                  {t('venues_count', 'Venues')}
-                </p>
-                <p className="text-base sm:text-lg font-bold text-[var(--foreground)] num-font leading-tight mt-auto pt-0.5" suppressHydrationWarning>
+                <p className="text-base sm:text-lg font-bold text-[var(--foreground)] num-font leading-tight mt-auto pt-1" suppressHydrationWarning>
                   {stats.groundsCount}
                 </p>
               </button>
@@ -1282,13 +1282,13 @@ export default function ProfilePage() {
                 className="bg-muted/50 border border-[var(--border)] p-2 rounded-lg text-left w-full h-full min-h-[64px] flex flex-col"
                 title={t('profile_pending_title', 'Pending local mutations awaiting background upload')}
               >
-                <div className="flex items-center justify-between text-[var(--muted-foreground)]">
-                  <Cloud className="w-4 h-4 text-emerald-500" />
+                <div className="flex items-center gap-1 text-[var(--muted-foreground)]">
+                  <Cloud className="w-4 h-4 text-emerald-500 shrink-0" />
+                  <p className="text-xs text-[var(--muted-foreground)] font-medium leading-tight flex-1 min-w-0">
+                    {t('pending_sync', 'Pending Sync')}
+                  </p>
                 </div>
-                <p className="text-xs text-[var(--muted-foreground)] font-medium leading-tight pt-1">
-                  {t('pending_sync', 'Pending Sync')}
-                </p>
-                <p className="text-base sm:text-lg font-bold text-[var(--foreground)] num-font leading-tight mt-auto pt-0.5" suppressHydrationWarning>
+                <p className="text-base sm:text-lg font-bold text-[var(--foreground)] num-font leading-tight mt-auto pt-1" suppressHydrationWarning>
                   {stats.pendingSyncCount}
                 </p>
               </div>

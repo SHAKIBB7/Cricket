@@ -106,7 +106,12 @@ describe('Account & Profile compact round 2 (structural, 2026-12-14)', () => {
 });
 
 describe('Quick Navigation tile order (TAIMUR 2026-12-14)', () => {
-  it('tiles read icon -> label -> count, count pinned to tile bottom', () => {
+  it('tiles are two lines: icon + label same line, digit only below', () => {
+    // Line 1 row: icon and label side by side (flex row, label flex-1)
+    expect(page).toContain('flex items-center gap-1 text-[var(--muted-foreground)]');
+    expect(page).toContain('font-medium leading-tight flex-1 min-w-0');
+    // Old stacked label (own line under icon) is gone
+    expect(page).not.toContain('font-medium leading-tight pt-1');
     for (const [key, expr] of [
       ['local_matches', 'stats.matchesCount'],
       ['saved_squads', 'stats.teamsCount'],
@@ -119,7 +124,7 @@ describe('Quick Navigation tile order (TAIMUR 2026-12-14)', () => {
       expect(labelIdx).toBeGreaterThan(-1);
       expect(countIdx).toBeGreaterThan(labelIdx);
     }
-    expect(page).toContain('num-font leading-tight mt-auto pt-0.5');
+    expect(page).toContain('num-font leading-tight mt-auto pt-1');
     expect(page).toContain('min-h-[64px] active:scale-98 cursor-pointer w-full h-full flex flex-col');
   });
 
