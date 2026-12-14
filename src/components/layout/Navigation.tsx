@@ -326,7 +326,7 @@ export function Navigation({ children }: { children: React.ReactNode }) {
             <img src="/assets/icon/cricket.png" alt="" aria-hidden="true" className="object-contain w-full h-full" width={36} height={36} decoding="async" />
           </div>
           <div className="min-w-0">
-            <h1 className="font-extrabold tracking-tight bg-gradient-to-r from-emerald-600 to-green-500 bg-clip-text text-card-title truncate">
+            <h1 className="font-extrabold tracking-tight brand-title-shimmer text-card-title truncate">
               Cricket Scorer Pro
             </h1>
             <p className="font-medium text-caption truncate text-[var(--muted-foreground)]">{engineNavLabel}</p>
@@ -356,7 +356,7 @@ export function Navigation({ children }: { children: React.ReactNode }) {
             <div className="bg-slate-900 border border-emerald-500/30 flex items-center justify-center overflow-hidden shrink-0 shadow-xs rounded-md p-0.5 w-6 h-6">
               <img src="/assets/icon/cricket.png" alt="" aria-hidden="true" className="object-contain w-full h-full" width={24} height={24} decoding="async" />
             </div>
-            <span className="font-extrabold tracking-tight bg-gradient-to-r from-emerald-600 to-green-500 bg-clip-text text-body-small whitespace-nowrap">
+            <span className="font-extrabold tracking-tight brand-title-shimmer text-body-small whitespace-nowrap">
               Cricket Scorer Pro
             </span>
           </Link>
