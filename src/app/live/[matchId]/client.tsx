@@ -27,6 +27,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { MotionNumber } from '@/components/common/MotionNumber';
+import { WicketFlashNumber } from '@/components/scoring/WicketFlashNumber';
 import { EASINGS } from '@/lib/animations';
 import { Bell, Eye, Share2 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
@@ -2040,7 +2041,7 @@ export default function LiveMatchPage() {
                   <p className="text-[31px] font-extrabold leading-[1.05] text-brand-400">
                     {heroInn ? (
                       <>
-                        <MotionNumber value={heroInn.runs} />-<MotionNumber value={heroInn.wickets} />
+                        <MotionNumber value={heroInn.runs} />-<WicketFlashNumber testId="live-score-wickets" value={heroInn.wickets} />
                       </>
                     ) : (
                       '—'

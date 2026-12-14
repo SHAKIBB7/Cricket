@@ -610,7 +610,7 @@ export default function MatchSummaryPage() {
                     <div className="font-black num-font inline-flex items-baseline justify-center leading-none">
                       <span className="text-2xl xs:text-3xl font-black leading-none text-white">{match.firstInnings.totalRuns}</span>
                       <span className="text-sm font-light text-brand-200 px-0.5 leading-none">/</span>
-                      <span className="text-base font-bold text-brand-200 leading-none">{match.firstInnings.totalWickets}</span>
+                      <span data-testid="summary-score-wickets" className="text-base font-bold text-rose-400 leading-none">{match.firstInnings.totalWickets}</span>
                       <span className="text-caption font-semibold text-brand-200/75 leading-none pl-1.5">({match.firstInnings.oversString} ov)</span>
                     </div>
                   </div>
@@ -630,7 +630,7 @@ export default function MatchSummaryPage() {
                     <div className="font-black num-font inline-flex items-baseline justify-center leading-none">
                       <span className="text-2xl xs:text-3xl font-black leading-none text-white">{match.secondInnings.totalRuns}</span>
                       <span className="text-sm font-light text-brand-200 px-0.5 leading-none">/</span>
-                      <span className="text-base font-bold text-brand-200 leading-none">{match.secondInnings.totalWickets}</span>
+                      <span data-testid="summary-score-wickets" className="text-base font-bold text-rose-400 leading-none">{match.secondInnings.totalWickets}</span>
                       <span className="text-caption font-semibold text-brand-200/75 leading-none pl-1.5">({match.secondInnings.oversString} ov)</span>
                     </div>
                   </div>

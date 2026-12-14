@@ -79,6 +79,7 @@ import { useLongPress } from '@/hooks/useLongPress';
 import { useRecentBallsAutoSlide } from '@/hooks/useRecentBallsAutoSlide';
 import { motion, AnimatePresence } from 'framer-motion';
 import { MotionNumber } from '@/components/common/MotionNumber';
+import { WicketFlashNumber } from '@/components/scoring/WicketFlashNumber';
 import { ScorePageSkeleton } from '@/components/common/Skeleton';
 import { useLoadReveal } from '@/hooks/useLoadReveal';
 import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
@@ -2494,9 +2495,11 @@ export default function LiveScoringPage() {
                   <span className="text-2xl sm:text-3xl font-light text-emerald-300/40 mx-1 select-none">
                     /
                   </span>
-                  <span data-testid="main-score-wickets" className="font-black text-3xl sm:text-4xl tracking-tight text-white [font-variant-numeric:tabular-nums]">
-                    <MotionNumber value={inn.totalWickets} />
-                  </span>
+                  <WicketFlashNumber
+                    testId="main-score-wickets"
+                    value={inn.totalWickets}
+                    className="font-black text-3xl sm:text-4xl tracking-tight [font-variant-numeric:tabular-nums]"
+                  />
                 </div>
               </div>
 
@@ -2942,9 +2945,11 @@ export default function LiveScoringPage() {
                 <span className="text-3xl sm:text-4xl lg:text-5xl font-light text-emerald-300/40 mx-2 select-none">
                   /
                 </span>
-                <span data-testid="main-score-wickets" className="font-black text-4xl sm:text-5xl lg:text-6xl tracking-tight text-white [font-variant-numeric:tabular-nums]">
-                  <MotionNumber value={inn.totalWickets} />
-                </span>
+                <WicketFlashNumber
+                  testId="main-score-wickets"
+                  value={inn.totalWickets}
+                  className="font-black text-4xl sm:text-5xl lg:text-6xl tracking-tight [font-variant-numeric:tabular-nums]"
+                />
               </div>
             </div>
 

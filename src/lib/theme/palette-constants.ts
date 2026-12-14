@@ -190,3 +190,13 @@ export const KEYPAD_GLOW = {
   four: 'rgba(59,130,246,0.60)',
   six: 'rgba(168,85,247,0.75)',
 } as const;
+
+/** Main-score wicket digit + fall flash (TAIMUR, 2026-12-14).
+ *  `base` mirrors Tailwind rose-400, the permanent wicket-count
+ *  colour on the dark score heroes; `peak` is the brief flash tint. */
+export const WICKET_FLASH_COLORS = {
+  base: '#fb7185',
+  peak: '#ffe4e6',
+  shadowTransparent: 'rgba(251, 113, 133, 0)',
+  shadowPeak: 'rgba(251, 113, 133, 0.85)',
+} as const;

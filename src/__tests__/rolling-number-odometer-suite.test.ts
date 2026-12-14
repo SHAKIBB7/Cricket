@@ -423,7 +423,7 @@ describe('Rolling Number Odometer Animation System — Comprehensive Validation 
       // primary score cluster (total / wickets / overs / target) keeps
       // the digit-roll.
       expect(source).toContain('<MotionNumber value={inn.totalRuns} />');
-      expect(source).toContain('<MotionNumber value={inn.totalWickets} />');
+      expect(source).toContain('value={inn.totalWickets}');
       expect(source).toContain('<MotionNumber value={inn.oversString} />');
       expect(source).toContain('<MotionNumber value={engine.targetScore} />');
 

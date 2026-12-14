@@ -50,7 +50,7 @@ describe('micro-interactions pass (2026-12-08)', () => {
 
   it('live hero score ticks and the tab underline is a shared layout element', () => {
     expect(liveClient).toContain('MotionNumber value={heroInn.runs}');
-    expect(liveClient).toContain('MotionNumber value={heroInn.wickets}');
+    expect(liveClient).toContain('WicketFlashNumber testId="live-score-wickets" value={heroInn.wickets}');
     expect(liveClient).toContain('layoutId="live-tab-underline"');
     expect(liveClient).toContain('chip-pop');
   });

@@ -221,7 +221,7 @@ describe('Premium Animation System — Comprehensive Validation Suite', () => {
       const content = fs.readFileSync(scorePath, 'utf8');
 
       expect(content).toContain('<MotionNumber value={inn.totalRuns} />');
-      expect(content).toContain('<MotionNumber value={inn.totalWickets} />');
+      expect(content).toContain('value={inn.totalWickets}');
       expect(content).toContain('<MotionNumber value={inn.oversString} />');
     });
   });
