@@ -162,7 +162,8 @@ describe('Cricket Navigation Suite (Mobile, Tablet & Desktop)', () => {
       expect(html).toContain('bottom-[max(0.35rem,calc(env(safe-area-inset-bottom,0px)*0.65+0.125rem))]');
       // Floating pill styling
       expect(html).toContain('rounded-[30px]');
-      expect(html).toContain('shadow-[0_14px_34px_-8px_rgba(15,23,42,0.18)');
+      // Nav B (2026-12-14): shadow/border/canvas live in .liquid-glass-nav CSS (pinned in nav-sync-refine.test.ts)
+      expect(html).toContain('liquid-glass-nav');
       // 5 items evenly distributed
       expect(html).toContain('grid grid-cols-5');
     });
@@ -286,12 +287,12 @@ describe('Cricket Navigation Suite (Mobile, Tablet & Desktop)', () => {
       // of every navigation. The surface is now near-opaque
       // (bg-white/95), which reads the same at rest.
       expect(html).not.toContain('backdrop-blur');
-      // Thin specular border for frosted edge definition
-      expect(html).toContain('border-white/60');
-      expect(html).toContain('dark:border-white/10');
-      // Near-opaque surface background
-      expect(html).toContain('bg-white/95');
-      expect(html).toContain('dark:bg-slate-900/95');
+      // Nav B (TAIMUR, 2026-12-14): white canvas mixed into the
+      // white page — border/shadow/canvas now single-sourced in
+      // .liquid-glass-nav (emerald border + 3D shadow, pinned in
+      // nav-sync-refine.test.ts); no conflicting utilities here.
+      expect(html).not.toContain('border-white/60');
+      expect(html).not.toContain('bg-white/95');
     });
 
     it('renders one adaptive glass pill wrapping icon + label on the active tab', () => {

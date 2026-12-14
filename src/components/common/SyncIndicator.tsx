@@ -79,7 +79,7 @@ export function CloudSyncIcon({
         strokeLinecap="round"
         strokeLinejoin="round"
         aria-hidden="true"
-        className="w-5 h-5"
+        className="w-[18px] h-[18px]"
       >
         <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />
         <g
@@ -87,16 +87,16 @@ export function CloudSyncIcon({
           className={spinning ? 'animate-spin motion-reduce:animate-none' : undefined}
           style={spinning ? { transformOrigin: '12px 14px', animationDuration: '1.6s' } : undefined}
         >
-          <path d="M14.9 12.2A3.2 3.2 0 0 0 9.3 12.6" />
-          <path d="M15.1 9.9v2.5h-2.5" />
-          <path d="M9.1 15.8A3.2 3.2 0 0 0 14.7 15.4" />
-          <path d="M8.9 18.1v-2.5h2.5" />
+          <path d="M14.8 12.9A2.9 2.9 0 0 0 9.2 12.9" strokeWidth={1.75} />
+          <path d="M14.8 10.8v2.1h-2.1" strokeWidth={1.75} />
+          <path d="M9.2 15.1A2.9 2.9 0 0 0 14.8 15.1" strokeWidth={1.75} />
+          <path d="M9.2 17.2v-2.1h2.1" strokeWidth={1.75} />
         </g>
       </svg>
       <span
         data-testid="cloud-sync-status-dot"
         aria-hidden="true"
-        className={`absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full ring-2 ring-[var(--card)] ${syncStatusDotClass(state, heldCount)}${updateAvailable && state === 'SYNCED' ? ' animate-bounce motion-reduce:animate-none' : ''}`}
+        className={`absolute -top-[1.5px] -right-[1.5px] w-[7px] h-[7px] rounded-full ring-2 ring-[var(--card)] ${syncStatusDotClass(state, heldCount)}${updateAvailable && state === 'SYNCED' ? ' animate-bounce motion-reduce:animate-none' : ''}`}
       />
     </span>
   );

@@ -166,7 +166,7 @@ export function CricketBottomNavigation({ pathname, language = 'en', t }: Cricke
       aria-label={t('nav_cricket_navigation', 'Cricket Navigation')}
       className="md:hidden fixed bottom-[max(0.35rem,calc(env(safe-area-inset-bottom,0px)*0.65+0.125rem))] left-0 right-0 z-40 pointer-events-none flex justify-center px-2.5 sm:px-4"
     >
-      <div className="liquid-glass-nav pointer-events-auto relative w-full max-w-[430px] sm:max-w-[460px] bg-white/95 dark:bg-slate-900/95 rounded-[30px] sm:rounded-[32px] border border-white/60 dark:border-white/10 shadow-[0_14px_34px_-8px_rgba(15,23,42,0.18),0_3px_10px_rgba(15,23,42,0.08)] dark:shadow-[0_14px_34px_-8px_rgba(0,0,0,0.6)] p-1.5 sm:p-2 transition-[background-color,border-color] duration-200 overflow-hidden">
+      <div className="liquid-glass-nav pointer-events-auto relative w-full max-w-[430px] sm:max-w-[460px] rounded-[30px] sm:rounded-[32px] p-1.5 sm:p-2 transition-[background-color,border-color] duration-200 overflow-hidden">
         {/* Liquid glass top specular reflection sheen */}
         <div
           className="absolute top-0 inset-x-3 h-[42%] rounded-t-[28px] sm:rounded-t-[30px] bg-gradient-to-b from-white/60 via-white/15 to-transparent dark:from-white/14 dark:via-white/3 dark:to-transparent pointer-events-none"
