@@ -431,6 +431,7 @@ export const enDictionary: Record<string, string> = {
   newm_low_accuracy_prefix: 'Low GPS accuracy',
   newm_low_accuracy_suffix: 'We recommend picking on map.',
   newm_map: 'Map',
+  newm_maps_unavailable: 'Nearby ground search unavailable — type the ground name or pick on map.',
   newm_match_overs: 'Match Overs (1 - 90)',
   newm_named_after: 'Named after nearby reference:',
   newm_nearby_detected: 'Nearby Ground Detected:',

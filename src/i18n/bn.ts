@@ -431,6 +431,7 @@ export const bnDictionary: Record<string, string> = {
   newm_low_accuracy_prefix: 'GPS নির্ভুলতা কম',
   newm_low_accuracy_suffix: 'ম্যাপে বেছে নেওয়ার পরামর্শ দিচ্ছি।',
   newm_map: 'ম্যাপ',
+  newm_maps_unavailable: 'কাছের মাঠ খোঁজা যাচ্ছে না — মাঠের নাম লিখুন বা ম্যাপে বেছে নিন।',
   newm_match_overs: 'ম্যাচ ওভার (১ - ৯০)',
   newm_named_after: 'কাছের রেফারেন্সের নামে:',
   newm_nearby_detected: 'কাছের মাঠ শনাক্ত হয়েছে:',

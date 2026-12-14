@@ -1136,6 +1136,16 @@ export default function NewMatchPage() {
                   </div>
                 )}
 
+                {/* Maps/Places unavailable (CSP/auth/billing) — never fail silently */}
+                {gpsStatus === 'acquired' && smartDetectionResult &&
+                  (smartDetectionResult.apiStatus === 'API_ERROR' ||
+                    smartDetectionResult.apiStatus === 'NO_API_KEY') && (
+                  <div className="p-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 flex items-center gap-2 text-caption text-amber-800 dark:text-amber-200">
+                    <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
+                    <span>{tr('newm_maps_unavailable', 'Nearby ground search unavailable — type the ground name or pick on map.')}</span>
+                  </div>
+                )}
+
                 {/* Low GPS Accuracy Warning */}
                 {gpsStatus === 'acquired' && gpsResult?.isLowAccuracy && !selectedGround && (
                   <div className="p-2 rounded-xl border border-amber-500/40 bg-amber-500/10 flex items-center justify-between gap-2 text-sm text-amber-800 dark:text-amber-200">
