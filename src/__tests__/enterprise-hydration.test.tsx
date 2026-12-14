@@ -84,9 +84,10 @@ describe('enterprise robustness: guarded writes and loads', () => {
     // The audit's two truly unnamed buttons:
     expect(read('src/components/common/CompactDropdown.tsx')).toContain("aria-label={t('clear_search', 'Clear search')}");
     expect(read('src/app/matches/score/[matchId]/client.tsx')).toContain("aria-label={t('dismiss', 'Dismiss')}");
-    // Placeholder-only auth inputs gained programmatic labels:
-    expect(read('src/app/profile/page.tsx')).toContain("aria-label={t('profile_email', 'Email address')}");
-    expect(read('src/app/profile/page.tsx')).toContain("aria-label={t('profile_password', 'Password')}");
+    // Auth inputs carry visible paired labels (UI/UX audit B1, 2026-12-14;
+    // supersedes the earlier aria-label-only treatment):
+    expect(read('src/app/profile/page.tsx')).toContain('htmlFor="auth-email"');
+    expect(read('src/app/profile/page.tsx')).toContain('htmlFor="auth-password"');
   });
 
   it('cards are keyboard-operable and <html lang> follows the UI language', () => {

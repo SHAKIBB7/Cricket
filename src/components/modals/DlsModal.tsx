@@ -423,7 +423,7 @@ export function DlsModal({
                 min={0}
                 value={t1Score}
                 onCommit={setT1Score}
-                className="w-full bg-[var(--muted)] border border-[var(--border)] rounded-xl p-2.5 font-black text-sm"
+                className="w-full bg-[var(--muted)] border border-[var(--input-border)] rounded-xl p-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 font-black text-sm"
               />
             </div>
 
@@ -437,7 +437,7 @@ export function DlsModal({
                 max={50}
                 value={matchOvers}
                 onCommit={setMatchOvers}
-                className="w-full bg-[var(--muted)] border border-[var(--border)] rounded-xl p-2.5 font-black text-sm"
+                className="w-full bg-[var(--muted)] border border-[var(--input-border)] rounded-xl p-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 font-black text-sm"
               />
             </div>
 
@@ -455,7 +455,7 @@ export function DlsModal({
                     allowDecimal
                     value={t1Bowled}
                     onCommit={setT1Bowled}
-                    className="w-full bg-[var(--muted)] border border-[var(--border)] rounded-xl p-2.5 font-black text-sm"
+                    className="w-full bg-[var(--muted)] border border-[var(--input-border)] rounded-xl p-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 font-black text-sm"
                   />
                 </div>
 
@@ -487,7 +487,7 @@ export function DlsModal({
                     max={matchOvers}
                     value={revisedOvers}
                     onCommit={setRevisedOvers}
-                    className="w-full bg-[var(--muted)] border border-[var(--border)] rounded-xl p-2.5 font-black text-sm text-blue-600 dark:text-blue-400"
+                    className="w-full bg-[var(--muted)] border border-[var(--input-border)] rounded-xl p-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 font-black text-sm text-blue-600 dark:text-blue-400"
                   />
                 </div>
 
@@ -522,7 +522,7 @@ export function DlsModal({
                 allowDecimal
                 value={t2Bowled}
                 onCommit={setT2Bowled}
-                className="w-full bg-[var(--muted)] border border-[var(--border)] rounded-xl p-2.5 font-black text-sm"
+                className="w-full bg-[var(--muted)] border border-[var(--input-border)] rounded-xl p-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 font-black text-sm"
               />
             </div>
 
@@ -534,7 +534,7 @@ export function DlsModal({
                 min={0}
                 value={t2Runs}
                 onCommit={setT2Runs}
-                className="w-full bg-[var(--muted)] border border-[var(--border)] rounded-xl p-2.5 font-black text-sm"
+                className="w-full bg-[var(--muted)] border border-[var(--input-border)] rounded-xl p-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 font-black text-sm"
               />
             </div>
           </div>

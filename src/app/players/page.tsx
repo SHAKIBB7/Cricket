@@ -139,7 +139,9 @@ export default function PlayersPage() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t('players_search_placeholder', 'Search players or teams…')}
-            className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-body-sm text-[var(--foreground)] outline-none focus:border-emerald-500/60 shadow-inset focus:shadow-elev1"
+            aria-label={t('players_search_placeholder', 'Search players or teams…')}
+            autoComplete="off"
+            className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[var(--card)] border border-[var(--input-border)] text-body-sm text-[var(--foreground)] outline-none focus:border-emerald-500/60 shadow-inset focus:shadow-elev1 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
           />
         </div>
         <CompactDropdown

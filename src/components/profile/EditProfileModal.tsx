@@ -362,6 +362,7 @@ export function EditProfileModal({
             <input
               id="modal-display-name"
               type="text"
+              autoComplete="name"
               value={nameInput}
               onChange={(e) => {
                 setNameInput(e.target.value);
@@ -371,7 +372,7 @@ export function EditProfileModal({
               required
               disabled={isSaving}
               placeholder={t('profile_display_name_placeholder', 'Enter your cricket display name')}
-              className="bg-[var(--card)] border border-[var(--border)] focus:border-emerald-500 focus-visible:ring-2 focus-visible:ring-emerald-500/20 px-3.5 py-2.5 rounded-xl text-body-small outline-none w-full text-[var(--foreground)] transition-all font-medium shadow-inset"
+              className="bg-[var(--card)] border border-[var(--input-border)] focus:border-emerald-500 focus-visible:ring-2 focus-visible:ring-emerald-500/40 px-3.5 py-2.5 rounded-xl text-body-small outline-none w-full text-[var(--foreground)] transition-all font-medium shadow-inset"
             />
             <p className="text-sm text-[var(--muted-foreground)]">
               {t('profile_display_name_hint', 'This name is shown across your match scorecards, PDF match reports, and tournaments.')}
@@ -388,7 +389,7 @@ export function EditProfileModal({
               value={email}
               readOnly
               disabled
-              className="bg-muted/60 border border-[var(--border)] px-3.5 py-2 rounded-xl text-caption text-[var(--muted-foreground)] w-full cursor-not-allowed font-mono"
+              className="bg-muted/60 border border-[var(--input-border)] px-3.5 py-2 rounded-xl text-caption text-[var(--muted-foreground)] w-full cursor-not-allowed font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
             />
           </div>
 

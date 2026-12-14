@@ -456,7 +456,7 @@ function BatsmanProfileModalContent({
          placeholder={t('modal_player_name_placeholder', 'Player name')}
          autoFocus
          maxLength={50}
-         className="bg-slate-800/90 border border-emerald-500/70 focus:border-emerald-400 rounded-lg px-2.5 py-1 text-sm font-bold text-white outline-none ring-1 ring-emerald-500/30 flex-1 min-w-0"
+         className="bg-slate-800/90 border border-emerald-500/70 focus:border-emerald-400 rounded-lg px-2.5 py-1 text-sm font-bold text-white outline-none ring-1 ring-emerald-500/30 flex-1 min-w-0 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
        />
        <button
          type="button"

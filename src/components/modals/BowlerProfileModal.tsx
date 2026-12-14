@@ -423,7 +423,7 @@ function BowlerProfileModalContent({
          placeholder={t('modal_bowler_name_placeholder', 'Bowler name')}
          autoFocus
          maxLength={50}
-         className="bg-slate-800/90 border border-blue-500/70 focus:border-blue-400 rounded-lg px-2.5 py-1 text-sm font-bold text-white outline-none ring-1 ring-blue-500/30 flex-1 min-w-0"
+         className="bg-slate-800/90 border border-blue-500/70 focus:border-blue-400 rounded-lg px-2.5 py-1 text-sm font-bold text-white outline-none ring-1 ring-blue-500/30 flex-1 min-w-0 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
        />
        <button
          type="button"

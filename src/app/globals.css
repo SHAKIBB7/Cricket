@@ -152,6 +152,11 @@
   --muted-foreground-rgb: 63 83 72;
   --border: #9ebcab;
   --border-rgb: 158 188 171;
+  /* Input-only border (UI/UX audit B4, TAIMUR option B 2026-12-14):
+     >=3:1 on background/card/muted (3.20/3.35/3.11) while card and
+     divider borders keep the soft --border above. */
+  --input-border: #74937f;
+  --input-border-rgb: 116 147 127;
   --accent: #047857;
   --accent-rgb: 4 120 87;
   --danger: #b91c1c;
@@ -196,6 +201,10 @@
   --muted-foreground-rgb: 141 168 152;
   --border: #3d5c4a;
   --border-rgb: 61 92 74;
+  /* Input-only border, dark (option B): 4.05/3.74/3.24:1 on
+     background/card/muted. Cards/dividers keep soft --border. */
+  --input-border: #527a66;
+  --input-border-rgb: 82 122 102;
   --accent: #10b981;
   --accent-rgb: 16 185 129;
   --danger: #f87171;
@@ -897,7 +906,7 @@ button:disabled,
 
   /* Premium Form Input */
   .input-field {
-    @apply w-full bg-[var(--muted)] hover:bg-[var(--muted)] focus:bg-[var(--card)] border border-[var(--border)] rounded-xl px-3.5 py-2.5 text-body-small text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 transition-all duration-150;
+    @apply w-full bg-[var(--muted)] hover:bg-[var(--muted)] focus:bg-[var(--card)] border border-[var(--input-border)] rounded-xl px-3.5 py-2.5 text-body-small text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 transition-all duration-150;
   }
 
   /* Safe Scroll Margin on Mobile to Clear Fixed Bottom Navigation */

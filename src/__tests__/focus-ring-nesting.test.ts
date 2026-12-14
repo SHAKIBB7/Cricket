@@ -33,7 +33,7 @@ describe('Nested focus box — CompactDropdown', () => {
   it('the outer container shows focus once via focus-within', () => {
     expect(src).toContain('focus-within:border-emerald-500');
     expect(src).toContain('focus-within:ring-2');
-    expect(src).toContain('focus-within:ring-emerald-500/20');
+    expect(src).toContain('focus-within:ring-emerald-500/40'); // standard ring alpha (UI/UX audit B3)
   });
 });
 

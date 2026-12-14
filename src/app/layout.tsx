@@ -174,6 +174,7 @@ export default function RootLayout({
                 --foreground: #0d1a14;
                 --card: #fcfffd;
                 --border: #9ebcab;
+                --input-border: #74937f;
                 --muted: #f1f7f3;
                 --primary: #1b7a4e;
               }
@@ -182,6 +183,7 @@ export default function RootLayout({
                 --foreground: #f5faf7;
                 --card: #0e1813;
                 --border: #3d5c4a;
+                --input-border: #527a66;
                 --muted: #18261f;
                 --primary: #10b981;
               }

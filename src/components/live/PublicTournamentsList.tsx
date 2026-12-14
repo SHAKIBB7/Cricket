@@ -236,7 +236,8 @@ export function PublicTournamentsList() {
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t('tc_discovery_search', 'Search by tournament or team name')}
           aria-label={t('tc_discovery_search', 'Search by tournament or team name')}
-          className="w-full rounded-full border border-[var(--border)] bg-[var(--background)] py-2.5 pl-10 pr-4 text-md font-medium text-[var(--foreground)] outline-none placeholder:text-[var(--muted-foreground)] focus:border-emerald-600 dark:focus:border-emerald-400"
+          autoComplete="off"
+          className="w-full rounded-full border border-[var(--input-border)] bg-[var(--background)] py-2.5 pl-10 pr-4 text-md font-medium text-[var(--foreground)] outline-none placeholder:text-[var(--muted-foreground)] focus:border-emerald-600 dark:focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
         />
       </div>
 

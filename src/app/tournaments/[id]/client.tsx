@@ -698,7 +698,7 @@ export default function TournamentDetailPage() {
  scheduledAt: e.target.value ? new Date(e.target.value).toISOString() : undefined,
  })
  }
- className="min-h-[40px] rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 text-sm font-semibold text-[var(--foreground)]"
+ className="min-h-[44px] rounded-xl border border-[var(--input-border)] bg-[var(--card)] px-3 text-sm font-semibold text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
  />
  <input
  type="text"
@@ -709,7 +709,7 @@ export default function TournamentDetailPage() {
  onBlur={(e) =>
  handleFixtureSchedule(fixture.id, { venue: e.target.value.trim() || undefined })
  }
- className="min-h-[40px] flex-1 min-w-[140px] rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 text-sm font-semibold text-[var(--foreground)]"
+ className="min-h-[44px] flex-1 min-w-[140px] rounded-xl border border-[var(--input-border)] bg-[var(--card)] px-3 text-sm font-semibold text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
  />
  </div>
  </div>

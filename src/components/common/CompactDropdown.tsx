@@ -388,8 +388,8 @@ export function CompactDropdown<T = string | number>({
           error
             ? 'border-red-500 bg-red-500/5 focus-within:ring-2 focus-within:ring-red-500/20'
             : isOpen
-            ? 'border-emerald-500 ring-2 ring-emerald-500/20 bg-[var(--card)]'
-            : 'border-[var(--border)] bg-[var(--card)] hover:border-emerald-500/50 focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/20'
+            ? 'border-emerald-500 ring-2 ring-emerald-500/40 bg-[var(--card)]'
+            : 'border-[var(--input-border)] bg-[var(--card)] hover:border-emerald-500/50 focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/40'
         } ${disabled ? 'opacity-55 cursor-not-allowed bg-muted/50' : ''} ${sizeStyles[size]} ${buttonClassName}`}
       >
         {/* Leading Icon / Badge */}
@@ -414,6 +414,8 @@ export function CompactDropdown<T = string | number>({
               onChange(e.target.value as unknown as T);
             }}
             placeholder={inputPlaceholder || placeholder}
+            aria-label={inputPlaceholder || placeholder}
+            autoComplete="off"
             className="flex-1 min-w-0 bg-transparent font-bold text-[var(--foreground)] focus:outline-none rounded placeholder:text-[var(--muted-foreground)] placeholder:font-normal"
             onClick={(e) => e.stopPropagation()}
             onFocus={() => {
@@ -518,6 +520,8 @@ export function CompactDropdown<T = string | number>({
                     setHighlightedIndex(0);
                   }}
                   placeholder={searchPlaceholder}
+                  aria-label={searchPlaceholder}
+                  autoComplete="off"
                   className="w-full bg-transparent text-caption font-medium text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none rounded"
                   onClick={(e) => e.stopPropagation()}
                 />

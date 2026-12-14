@@ -27,7 +27,7 @@ describe('UI Bug Fix: Duplicate Team & Tournament Creation Actions Audit', () =>
       // Micro-interactions pass (2026-12-08): the class gained
       // transition-all + active:scale press feedback; the button,
       // its functionality and its styling are otherwise unchanged.
-      expect(teamsContent).toContain('className="bg-emerald-600 font-bold rounded-xl text-caption min-h-[38px] px-4 py-2 shadow-elev2 transition-all active:scale-[0.98]"');
+      expect(teamsContent).toContain('className="bg-emerald-600 font-bold rounded-xl text-caption min-h-[44px] px-4 py-2 shadow-elev2 transition-all active:scale-[0.98]"');
     });
 
     it('provides accessible "Create Team" action when teams list is populated', () => {

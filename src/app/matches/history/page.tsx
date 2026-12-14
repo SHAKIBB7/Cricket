@@ -358,12 +358,14 @@ export default function MatchHistoryPage() {
  autoFocus
  type="text"
  placeholder={t('history_search_placeholder', 'Search teams or venue...')}
+ aria-label={t('history_search_placeholder', 'Search teams or venue...')}
+ autoComplete="off"
  value={search}
  onChange={(e) => setSearch(e.target.value)}
  onKeyDown={(e) => {
  if (e.key === 'Escape') setSearchOpen(false);
  }}
- className="bg-[var(--card)] border border-[var(--border)] focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 shadow-inset focus:shadow-elev1 rounded-xl min-h-[44px] w-full pl-9 pr-3 py-2 text-caption"
+ className="bg-[var(--card)] border border-[var(--input-border)] focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 shadow-inset focus:shadow-elev1 rounded-xl min-h-[44px] w-full pl-9 pr-3 py-2 text-caption"
  />
  </div>
  <button

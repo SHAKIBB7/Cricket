@@ -710,7 +710,11 @@ export default function ProfilePage() {
                               maxLength={50}
                               disabled={isSavingName}
                               placeholder={t('edit_name', 'Enter display name')}
-                              className="bg-[var(--card)] border border-[var(--border)] focus:border-emerald-500 px-2.5 py-1 rounded-lg text-body-small outline-none w-full text-[var(--foreground)] shadow-inset focus:shadow-elev1"
+                              aria-label={t('edit_name', 'Enter display name')}
+                              autoComplete="name"
+                              aria-invalid={nameError ? true : undefined}
+                              aria-describedby={nameError ? 'profile-name-error' : undefined}
+                              className="bg-[var(--card)] border border-[var(--input-border)] focus:border-emerald-500 px-2.5 py-1 min-h-[44px] rounded-lg text-body-small outline-none w-full text-[var(--foreground)] shadow-inset focus:shadow-elev1 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
                               autoFocus
                             />
                             <button
@@ -736,7 +740,10 @@ export default function ProfilePage() {
                             </button>
                           </div>
                           {nameError && (
-                            <p className="text-sm text-red-500 font-medium">{nameError}</p>
+                            <p id="profile-name-error" role="alert" className="text-sm text-red-500 font-medium flex items-center gap-2">
+                              <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                              <span>{nameError}</span>
+                            </p>
                           )}
                         </form>
                       ) : (
@@ -942,17 +949,29 @@ export default function ProfilePage() {
 
                     <form onSubmit={handleEmailAuthSubmit} className="space-y-2">
                       {authMode === 'signup' && (
-                        <input
-                          type="text"
-                          value={signupNameInput}
-                          onChange={(e) => setSignupNameInput(e.target.value)}
-                          placeholder={t('profile_display_name', 'Display Name')}
-                          aria-label={t('profile_display_name', 'Display Name')}
-                          className="bg-[var(--card)] border border-[var(--border)] px-3 py-1.5 rounded-lg text-body-small w-full shadow-inset"
-                        />
+                        <div className="space-y-1">
+                          <label htmlFor="auth-display-name" className="font-semibold text-caption block">
+                            {t('profile_display_name', 'Display Name')}
+                          </label>
+                          <input
+                            id="auth-display-name"
+                            type="text"
+                            autoComplete="name"
+                            value={signupNameInput}
+                            onChange={(e) => setSignupNameInput(e.target.value)}
+                            placeholder={t('profile_display_name', 'Display Name')}
+                            className="bg-[var(--card)] border border-[var(--input-border)] px-3 py-1.5 min-h-[44px] rounded-lg text-body-small w-full shadow-inset focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+                          />
+                        </div>
                       )}
-                      <input
+                      <div className="space-y-1">
+                        <label htmlFor="auth-email" className="font-semibold text-caption block">
+                          {t('profile_email', 'Email address')}
+                        </label>
+                        <input
+                        id="auth-email"
                         type="email"
+                        autoComplete="email"
                         required
                         value={emailInput}
                         onChange={(e) => {
@@ -960,25 +979,33 @@ export default function ProfilePage() {
                           if (emailError) setEmailError('');
                         }}
                         placeholder={t('profile_email', 'Email address')}
-                        aria-label={t('profile_email', 'Email address')}
                         aria-invalid={emailError ? true : undefined}
-                        className={`bg-[var(--card)] border ${emailError ? 'border-red-500' : 'border-[var(--border)]'} px-3 py-1.5 rounded-lg text-body-small w-full shadow-inset`}
-                      />
-                      {emailError && (
-                        <p role="alert" className="text-caption font-semibold text-red-500">
-                          {emailError}
-                        </p>
-                      )}
-                      <input
-                        type="password"
-                        required
-                        value={passwordInput}
-                        onChange={(e) => setPasswordInput(e.target.value)}
-                        placeholder={t('profile_password', 'Password')}
-                        aria-label={t('profile_password', 'Password')}
-                        minLength={6}
-                        className="bg-[var(--card)] border border-[var(--border)] px-3 py-1.5 rounded-lg text-body-small w-full shadow-inset"
-                      />
+                        aria-describedby={emailError ? 'auth-email-error' : undefined}
+                        className={`bg-[var(--card)] border ${emailError ? 'border-red-500' : 'border-[var(--input-border)]'} px-3 py-1.5 min-h-[44px] rounded-lg text-body-small w-full shadow-inset focus:outline-none focus:ring-2 focus:ring-emerald-500/40`}
+                        />
+                        {emailError && (
+                          <p id="auth-email-error" role="alert" className="text-caption font-semibold text-red-500 flex items-center gap-2">
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <span>{emailError}</span>
+                          </p>
+                        )}
+                      </div>
+                      <div className="space-y-1">
+                        <label htmlFor="auth-password" className="font-semibold text-caption block">
+                          {t('profile_password', 'Password')}
+                        </label>
+                        <input
+                          id="auth-password"
+                          type="password"
+                          autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
+                          required
+                          value={passwordInput}
+                          onChange={(e) => setPasswordInput(e.target.value)}
+                          placeholder={t('profile_password', 'Password')}
+                          minLength={6}
+                          className="bg-[var(--card)] border border-[var(--input-border)] px-3 py-1.5 min-h-[44px] rounded-lg text-body-small w-full shadow-inset focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+                        />
+                      </div>
                       <button
                         type="submit"
                         disabled={isSubmittingAuth || !isOnline}

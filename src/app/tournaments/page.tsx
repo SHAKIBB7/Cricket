@@ -660,6 +660,7 @@ export default function TournamentsPage() {
             {formError && (
               <Entrance
                 role="alert"
+                id="tournament-form-error"
                 className="bg-red-500/10 border border-red-500/30 text-red-500 dark:text-red-400 p-3 rounded-xl flex items-start gap-3 text-xs font-semibold"
               >
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -676,9 +677,13 @@ export default function TournamentsPage() {
             )}
 
             <div className="space-y-1">
-              <label className="font-semibold text-caption">{tr('tournaments_name_label', 'Tournament Name')}</label>
+              <label htmlFor="tournament-name" className="font-semibold text-caption">{tr('tournaments_name_label', 'Tournament Name')}</label>
               <input
+                id="tournament-name"
                 type="text"
+                autoComplete="off"
+                aria-invalid={formError ? true : undefined}
+                aria-describedby={formError ? 'tournament-form-error' : undefined}
                 required
                 disabled={isSaving}
                 placeholder={tr('tournaments_name_placeholder', 'e.g. Bangladesh Premier League')}
@@ -687,7 +692,7 @@ export default function TournamentsPage() {
                   setName(e.target.value);
                   if (formError) setFormError(null);
                 }}
-                className="bg-[var(--muted)] border border-[var(--border)] font-bold p-card rounded-xl w-full text-body-small disabled:opacity-60 shadow-inset"
+                className="bg-[var(--muted)] border border-[var(--input-border)] font-bold p-card rounded-xl w-full text-body-small disabled:opacity-60 shadow-inset focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
               />
             </div>
 
@@ -724,29 +729,31 @@ export default function TournamentsPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label className="font-semibold text-caption">{tr('tournaments_match_overs', 'Match Overs')}</label>
+                <label htmlFor="tournament-match-overs" className="font-semibold text-caption">{tr('tournaments_match_overs', 'Match Overs')}</label>
                 <NumericInput
+                  id="tournament-match-overs"
                   min={1}
                   max={90}
                   fallback={16}
                   value={matchOvers}
                   disabled={isSaving}
                   onChange={(val) => setMatchOvers(val)}
-                  className="bg-[var(--muted)] border font-bold p-card rounded-xl min-h-[42px] w-full text-body-small text-center shadow-inset"
+                  className="bg-[var(--muted)] border border-[var(--input-border)] font-bold p-card rounded-xl min-h-[44px] w-full text-body-small text-center shadow-inset focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
                 />
               </div>
 
               {format === 'league' && (
                 <div className="space-y-1">
-                  <label className="font-semibold text-caption">{tr('tournaments_meetings_per_pair', 'Meetings per Pair')}</label>
+                  <label htmlFor="tournament-meetings" className="font-semibold text-caption">{tr('tournaments_meetings_per_pair', 'Meetings per Pair')}</label>
                   <NumericInput
+                    id="tournament-meetings"
                     min={1}
                     max={5}
                     fallback={1}
                     value={leagueMeetings}
                     disabled={isSaving}
                     onChange={(val) => setLeagueMeetings(val)}
-                    className="bg-[var(--muted)] border font-bold p-card rounded-xl min-h-[42px] w-full text-body-small text-center shadow-inset"
+                    className="bg-[var(--muted)] border border-[var(--input-border)] font-bold p-card rounded-xl min-h-[44px] w-full text-body-small text-center shadow-inset focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
                   />
                 </div>
               )}

@@ -224,7 +224,7 @@ export function MatchScorersPanel({
               onChange={(e) => setNewScorerUid(e.target.value)}
               placeholder={t('share_add_placeholder', 'Paste a Scorer ID (UID)')}
               aria-label={t('share_add_placeholder', 'Paste a Scorer ID (UID)')}
-              className="min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--card)] px-2.5 py-2 text-sm font-mono text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50"
+              className="min-w-0 flex-1 rounded-lg border border-[var(--input-border)] bg-[var(--card)] px-2.5 py-2 text-sm font-mono text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50"
             />
             <button
               type="button"

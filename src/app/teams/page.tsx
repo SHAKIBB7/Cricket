@@ -398,6 +398,7 @@ export default function TeamsPage() {
             {formError && (
               <Entrance
                 role="alert"
+                id="team-form-error"
                 className="p-3 bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 rounded-xl text-caption flex items-center gap-2"
               >
                 <AlertCircle className="w-4 h-4 shrink-0" />
@@ -407,9 +408,13 @@ export default function TeamsPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="space-y-1">
-                <label className="font-semibold text-caption">{t('teams_name_label', 'Team Name')} *</label>
+                <label htmlFor="team-name" className="font-semibold text-caption">{t('teams_name_label', 'Team Name')} *</label>
                 <input
+                  id="team-name"
                   type="text"
+                  autoComplete="off"
+                  aria-invalid={formError ? true : undefined}
+                  aria-describedby={formError ? 'team-form-error' : undefined}
                   required
                   disabled={isSaving}
                   placeholder={t('teams_name_placeholder', 'e.g. Dhaka Gladiators')}
@@ -418,7 +423,7 @@ export default function TeamsPage() {
                     setName(e.target.value);
                     if (formError) setFormError(null);
                   }}
-                  className="bg-[var(--muted)] border border-[var(--border)] font-bold p-card rounded-xl min-h-[42px] w-full text-body-small focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/25 focus:border-emerald-500 disabled:opacity-60 shadow-inset focus:shadow-elev1"
+                  className="bg-[var(--muted)] border border-[var(--input-border)] font-bold p-card rounded-xl min-h-[44px] w-full text-body-small focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus:border-emerald-500 disabled:opacity-60 shadow-inset focus:shadow-elev1"
                 />
               </div>
 
@@ -441,9 +446,11 @@ export default function TeamsPage() {
               </div>
 
               <div className="space-y-1">
-                <label className="font-semibold text-caption">{t('teams_manager', 'Manager')}</label>
+                <label htmlFor="team-manager" className="font-semibold text-caption">{t('teams_manager', 'Manager')}</label>
                 <input
+                  id="team-manager"
                   type="text"
+                  autoComplete="off"
                   disabled={isSaving}
                   placeholder={t('teams_manager_placeholder', 'Manager Name')}
                   value={manager}
@@ -451,7 +458,7 @@ export default function TeamsPage() {
                     setManager(e.target.value);
                     if (formError) setFormError(null);
                   }}
-                  className="bg-[var(--muted)] border border-[var(--border)] p-card rounded-xl min-h-[42px] w-full text-body-small focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/25 focus:border-emerald-500 disabled:opacity-60 shadow-inset focus:shadow-elev1"
+                  className="bg-[var(--muted)] border border-[var(--input-border)] p-card rounded-xl min-h-[44px] w-full text-body-small focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus:border-emerald-500 disabled:opacity-60 shadow-inset focus:shadow-elev1"
                 />
               </div>
             </div>
@@ -468,11 +475,13 @@ export default function TeamsPage() {
               <div className="grid gap-2 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 p-1 pb-4">
                 {PLAYER_SLOT_LABELS.map((_slotLabel, index) => (
                   <div key={index} className="space-y-1">
-                    <label className="font-semibold text-[var(--muted-foreground)] text-caption">
+                    <label htmlFor={`team-player-${index}`} className="font-semibold text-[var(--muted-foreground)] text-caption">
                       {slotLabelText(index)}
                     </label>
                     <input
+                      id={`team-player-${index}`}
                       type="text"
+                      autoComplete="off"
                       disabled={isSaving}
                       placeholder={`${t('teams_player_placeholder', 'Player')} ${index + 1}`}
                       value={playerSlots[index] || ''}
@@ -482,7 +491,7 @@ export default function TeamsPage() {
                         setPlayerSlots(next);
                         if (formError) setFormError(null);
                       }}
-                      className="bg-[var(--muted)] border border-[var(--border)] font-medium rounded-lg min-h-[38px] w-full p-2 text-caption focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/25 focus:border-emerald-500 disabled:opacity-60 shadow-inset focus:shadow-elev1"
+                      className="bg-[var(--muted)] border border-[var(--input-border)] font-medium rounded-lg min-h-[44px] w-full p-2 text-caption focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus:border-emerald-500 disabled:opacity-60 shadow-inset focus:shadow-elev1"
                     />
                   </div>
                 ))}
@@ -610,7 +619,7 @@ export default function TeamsPage() {
           <button
             type="button"
             onClick={() => handleOpenEditor()}
-            className="bg-emerald-600 font-bold rounded-xl text-caption min-h-[38px] px-4 py-2 shadow-elev2 transition-all active:scale-[0.98]"
+            className="bg-emerald-600 font-bold rounded-xl text-caption min-h-[44px] px-4 py-2 shadow-elev2 transition-all active:scale-[0.98]"
           >
             {t('teams_create', 'Create Team')}
           </button>
@@ -788,7 +797,7 @@ export default function TeamsPage() {
             <button
               type="button"
               onClick={() => handleOpenEditor()}
-              className="bg-emerald-600 hover:bg-emerald-500 font-bold rounded-xl text-caption min-h-[38px] px-4 py-2 flex items-center gap-2 transition-all active:scale-[0.98] shadow-elev2"
+              className="bg-emerald-600 hover:bg-emerald-500 font-bold rounded-xl text-caption min-h-[44px] px-4 py-2 flex items-center gap-2 transition-all active:scale-[0.98] shadow-elev2"
             >
               <PlusCircle className="w-4 h-4" />
               <span>{t('teams_create', 'Create Team')}</span>

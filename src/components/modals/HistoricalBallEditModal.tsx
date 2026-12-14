@@ -337,7 +337,7 @@ export function HistoricalBallEditModal({
                       value={fielderName}
                       onChange={(e) => setFielderName(e.target.value)}
                       placeholder={t('hbe_fielder_ph', 'Enter fielder name...')}
-                      className="w-full bg-[var(--card)] border border-[var(--border)] rounded-lg p-2 font-medium text-xs"
+                      className="w-full bg-[var(--card)] border border-[var(--input-border)] rounded-lg p-2 font-medium text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
                     />
                   </div>
                 )}
@@ -352,7 +352,7 @@ export function HistoricalBallEditModal({
                     value={newBatsmanName}
                     onChange={(e) => setNewBatsmanName(e.target.value)}
                     placeholder={t('hbe_new_batter_ph', 'Enter incoming batter name...')}
-                    className="w-full bg-[var(--card)] border border-[var(--border)] rounded-lg p-2 font-medium text-xs"
+                    className="w-full bg-[var(--card)] border border-[var(--input-border)] rounded-lg p-2 font-medium text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
                   />
                 </div>
 

@@ -408,7 +408,9 @@ export default function GroundsPage() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t('grounds_search_placeholder', 'Search grounds...')}
-                className="w-full bg-card/95 backdrop-blur-md border border-[var(--border)] rounded-xl pl-9 pr-3 py-2 text-caption focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 font-medium shadow-inset focus:shadow-elev1"
+                aria-label={t('grounds_search_placeholder', 'Search grounds...')}
+                autoComplete="off"
+                className="w-full min-h-[44px] bg-card/95 backdrop-blur-md border border-[var(--input-border)] rounded-xl pl-9 pr-3 py-2 text-caption focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 font-medium shadow-inset focus:shadow-elev1"
               />
             </div>
 
