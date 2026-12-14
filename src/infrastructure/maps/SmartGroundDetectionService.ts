@@ -2,6 +2,7 @@ import { CricketGround, NamingSource } from '@/domain/cricket/types';
 import { GroundRepository } from '../storage/GroundRepository';
 import { AutoGpsLocationService } from '../gps/AutoGpsLocationService';
 import { GoogleMapsLoaderService } from './GoogleMapsLoaderService';
+import { fetchOsmNearbyCandidates, fetchOsmLocality, OSM_SEARCH_RADIUS_METERS } from './OsmGroundProvider';
 
 export type PlaceCategory =
   | 'CRICKET_STADIUM'
@@ -19,6 +20,8 @@ export interface RawPlaceCandidate {
   googlePlaceId?: string;
   address?: string;
   types?: string[];
+  provider?: 'OSM' | 'GOOGLE' | 'SAVED';
+  osmId?: string;
   isSaved?: boolean;
   savedGroundId?: string;
 }
@@ -42,13 +45,14 @@ export interface EvaluatedCandidate {
 export const PROGRESSIVE_RADII_SEQUENCE: number[] = [
   50, 100, 150, 200, 250, 300, 350, 400, 450, 500,
   600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500,
+  1750, 2000, 2250, 2500,
 ];
 
 export interface SmartDetectionConfig {
   radiiSequence?: number[];
   initialRadiusMeters: number; // default 50m
   stepMeters?: number; // legacy compatibility
-  maxRadiusMeters: number; // default 1500m
+  maxRadiusMeters: number; // default 2500m
   confidenceThreshold: number; // default 0.60
   dbProximityThresholdMeters: number; // default 50m
   allowLocalityFallback: boolean; // default true
@@ -78,7 +82,7 @@ export const DEFAULT_SMART_DETECTION_CONFIG: SmartDetectionConfig = {
   radiiSequence: PROGRESSIVE_RADII_SEQUENCE,
   initialRadiusMeters: 50,
   stepMeters: 50,
-  maxRadiusMeters: 1500,
+  maxRadiusMeters: OSM_SEARCH_RADIUS_METERS,
   confidenceThreshold: 0.6,
   dbProximityThresholdMeters: 50,
   allowLocalityFallback: true,
@@ -246,10 +250,21 @@ export class SmartGroundDetectionService {
       lowerName.includes('stadium') ||
       lowerName.includes('oval') ||
       joinedTypes.includes('stadium') ||
+      joinedTypes.includes('sport=cricket') ||
       lowerName.includes('cricket club') ||
       lowerName.includes('cricket academy')
     ) {
       return { category: 'CRICKET_STADIUM', relevance: 1.0 };
+    }
+
+    // OSM leisure=pitch / sports_centre without a cricket keyword in the
+    // name is still a real playing field (e.g. "Narshingdi Jela Stadium"
+    // is tagged leisure=pitch in OSM).
+    if (
+      joinedTypes.includes('osm:leisure=pitch') ||
+      joinedTypes.includes('osm:leisure=sports_centre')
+    ) {
+      return { category: 'SPORTS_FACILITY', relevance: 0.9 };
     }
 
     // 3. Sports Facilities, Sports Grounds, Athletic Complexes
@@ -408,21 +423,31 @@ export class SmartGroundDetectionService {
   static calculateConfidenceScore(
     categoryRelevance: number,
     distanceMeters: number,
-    accuracyMeters?: number
+    accuracyMeters?: number,
+    category?: PlaceCategory
   ): number {
-    if (distanceMeters > 1500) return 0;
+    if (distanceMeters > OSM_SEARCH_RADIUS_METERS) return 0;
     if (categoryRelevance < 0.1) return 0.05;
 
     // Account for GPS accuracy: if accuracy is 20m, candidate at 110m has effective distance ~100m
     const effectiveDistance = Math.max(0, distanceMeters - (accuracyMeters ? accuracyMeters / 2 : 0));
 
-    // Distance decay factor:
-    // 0 - 100m: 1.0
-    // 100 - 500m: 1.0 down to 0.78
-    // 500 - 1000m: 0.78 down to 0.55
-    // 1000 - 1500m: 0.55 down to 0.35
+    // Distance decay factor. A real stadium is a destination venue, so
+    // its decay is gentler: a stadium at 1.5 km still clears the 0.60
+    // threshold (previously anything beyond ~890 m was rejected despite
+    // the search radius). Other categories keep the steeper curve.
     let distanceFactor = 1.0;
-    if (effectiveDistance <= 100) {
+    if (category === 'CRICKET_STADIUM') {
+      if (effectiveDistance <= 100) {
+        distanceFactor = 1.0;
+      } else if (effectiveDistance <= 500) {
+        distanceFactor = 1.0 - ((effectiveDistance - 100) / 400) * 0.1;
+      } else if (effectiveDistance <= 1500) {
+        distanceFactor = 0.9 - ((effectiveDistance - 500) / 1000) * 0.28;
+      } else {
+        distanceFactor = 0.62 - ((effectiveDistance - 1500) / 1000) * 0.17;
+      }
+    } else if (effectiveDistance <= 100) {
       distanceFactor = 1.0;
     } else if (effectiveDistance <= 500) {
       distanceFactor = 1.0 - ((effectiveDistance - 100) / 400) * 0.22;
@@ -431,7 +456,7 @@ export class SmartGroundDetectionService {
     } else if (effectiveDistance <= 1500) {
       distanceFactor = 0.55 - ((effectiveDistance - 1000) / 500) * 0.2;
     } else {
-      distanceFactor = 0;
+      distanceFactor = 0.35 - ((effectiveDistance - 1500) / 1000) * 0.15;
     }
 
     // GPS accuracy penalty factor
@@ -452,6 +477,21 @@ export class SmartGroundDetectionService {
   static async resolveLocalityName(latitude: number, longitude: number): Promise<string | undefined> {
     if (typeof window === 'undefined' || !navigator.onLine) {
       return undefined;
+    }
+
+    // Free OSM reverse geocode first (no key/card); Google as fallback.
+    // Browser-only guard keeps unit tests hermetic (no live network);
+    // the Google fallback below still runs under test stubs.
+    try {
+      const osmLocality =
+        typeof document !== 'undefined'
+          ? await fetchOsmLocality(latitude, longitude)
+          : undefined;
+      if (osmLocality && this.isReadableAlphabeticName(osmLocality)) {
+        return this.sanitizeLocalityName(osmLocality);
+      }
+    } catch {
+      // fall through to Google
     }
 
     try {
@@ -598,8 +638,8 @@ export class SmartGroundDetectionService {
     }
 
     // ─────────────────────────────────────────────────────────────
-    // STEP 2: Retrieve candidate places up to max radius (1500m)
-    // Single efficient API request (respects API efficiency requirement)
+    // STEP 2: Retrieve candidate places up to max radius (2500m)
+    // Free OSM first; Google Places only as a fallback (see below).
     // ─────────────────────────────────────────────────────────────
     let rawCandidates: RawPlaceCandidate[] = [];
     let apiStatus: ApiDetectionStatus = 'SUCCESS';
@@ -627,41 +667,71 @@ export class SmartGroundDetectionService {
       // Ignore
     }
 
-    // If online and Google Maps Places is available, fetch places up to 1500m in ONE call
+    // Provider order (2026-12-14): saved grounds (above) -> free OSM
+    // nearby search -> Google Places only if OSM found nothing ->
+    // locality fallback. OSM needs no API key or billing card, so naming
+    // works even when Google auth/billing does not.
     if (typeof window === 'undefined' || !navigator.onLine) {
       apiStatus = 'OFFLINE';
     } else {
+      let osmResponded = false;
       try {
-        let isLoaded = GoogleMapsLoaderService.isLoaded();
-        if (!isLoaded && GoogleMapsLoaderService.hasValidKey()) {
-          const loadRes = await GoogleMapsLoaderService.load();
-          isLoaded = loadRes.success;
-          if (!isLoaded) {
-            apiStatus = 'API_ERROR';
-            apiErrorMessage = loadRes.errorMessage || 'Failed to initialize Google Maps Platform SDK.';
-          }
-        } else if (!GoogleMapsLoaderService.hasValidKey()) {
-          apiStatus = 'NO_API_KEY';
-        }
-
-        if (isLoaded) {
-          const google = window.google;
-          if (google?.maps?.places?.PlacesService) {
-            const placesRes = await this.fetchPlacesSingleRequest(
-              playingLat,
-              playingLng,
-              config.maxRadiusMeters,
-              google
-            );
-            rawCandidates.push(...placesRes.candidates);
-            apiStatus = placesRes.status;
-            apiErrorMessage = placesRes.errorMessage;
-          }
+        const osm = await fetchOsmNearbyCandidates(
+          playingLat,
+          playingLng,
+          config.maxRadiusMeters
+        );
+        osmResponded = osm.responded;
+        rawCandidates.push(...osm.candidates);
+        if (osm.candidates.length > 0) {
+          apiStatus = 'SUCCESS';
         }
       } catch (err: any) {
-        apiStatus = 'API_ERROR';
-        apiErrorMessage = err?.message || 'Google Places API call encountered an error.';
-        console.warn('[SmartGroundDetection] Places API call note:', err);
+        console.warn('[SmartGroundDetection] OSM nearby search note:', err);
+      }
+
+      const hasRemoteCandidates = rawCandidates.some((c) => !c.isSaved);
+      if (!hasRemoteCandidates) {
+        try {
+          let isLoaded = GoogleMapsLoaderService.isLoaded();
+          if (!isLoaded && GoogleMapsLoaderService.hasValidKey()) {
+            const loadRes = await GoogleMapsLoaderService.load();
+            isLoaded = loadRes.success;
+            if (!isLoaded && !osmResponded) {
+              apiStatus = 'API_ERROR';
+              apiErrorMessage = loadRes.errorMessage || 'Failed to initialize Google Maps Platform SDK.';
+            }
+          } else if (!GoogleMapsLoaderService.hasValidKey() && !osmResponded) {
+            apiStatus = 'NO_API_KEY';
+          }
+
+          if (isLoaded) {
+            const google = window.google;
+            if (google?.maps?.places?.PlacesService) {
+              const placesRes = await this.fetchPlacesSingleRequest(
+                playingLat,
+                playingLng,
+                config.maxRadiusMeters,
+                google
+              );
+              rawCandidates.push(...placesRes.candidates.map((c) => ({ ...c, provider: 'GOOGLE' as const })));
+              if (placesRes.candidates.length > 0 || !osmResponded) {
+                apiStatus = placesRes.status;
+                apiErrorMessage = placesRes.errorMessage;
+              }
+            }
+          }
+        } catch (err: any) {
+          if (!osmResponded) {
+            apiStatus = 'API_ERROR';
+            apiErrorMessage = err?.message || 'Google Places API call encountered an error.';
+          }
+          console.warn('[SmartGroundDetection] Places API call note:', err);
+        }
+      }
+
+      if (apiStatus === 'SUCCESS' && !rawCandidates.some((c) => !c.isSaved)) {
+        apiStatus = osmResponded ? 'ZERO_RESULTS' : apiStatus;
       }
     }
 
@@ -733,7 +803,8 @@ export class SmartGroundDetectionService {
       const confidence = this.calculateConfidenceScore(
         classification.relevance,
         distance,
-        gpsAccuracy
+        gpsAccuracy,
+        classification.category
       );
 
       let namingSource: NamingSource = 'PLACES_CRICKET';

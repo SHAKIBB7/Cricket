@@ -171,7 +171,7 @@ describe('Smart Automatic Cricket Ground Detection & Naming System Suite', () =>
   // ─────────────────────────────────────────────────────────────
   // SCENARIO 6: No relevant ground exists within 1,500 meters
   // ─────────────────────────────────────────────────────────────
-  it('Scenario 6: stops expanding at 1500m and falls back to locality-based provisional name', async () => {
+  it('Scenario 6: stops expanding at 2500m (OSM radius) and falls back to locality-based provisional name', async () => {
     // Candidate is far away (> 2.5km)
     const candidates: RawPlaceCandidate[] = [
       {
@@ -189,7 +189,7 @@ describe('Smart Automatic Cricket Ground Detection & Naming System Suite', () =>
       candidates
     );
 
-    expect(result.detectionRadiusMeters).toBe(1500);
+    expect(result.detectionRadiusMeters).toBe(2500);
     expect(result.isProvisional).toBe(true);
     expect(result.namingSource).toBe('LOCALITY_FALLBACK');
     expect(result.ground.name).toBe('Unnamed Ground');
@@ -594,7 +594,7 @@ describe('Smart Automatic Cricket Ground Detection & Naming System Suite', () =>
     });
 
     // 3. No suitable candidate exists within 1,500 meters
-    it('Verification 3: stops expanding at 1500 meters when candidate is beyond 1,500m', async () => {
+    it('Verification 3: stops expanding at 2500 meters when candidate confidence is too low', async () => {
       // Candidate at 2200m away
       const lat2200 = userPlayingLat + 0.019;
       const lng2200 = userPlayingLng + 0.005;
@@ -615,7 +615,7 @@ describe('Smart Automatic Cricket Ground Detection & Naming System Suite', () =>
         candidates
       );
 
-      expect(result.detectionRadiusMeters).toBe(1500);
+      expect(result.detectionRadiusMeters).toBe(2500);
       expect(result.matchedCandidate).toBeUndefined();
       expect(result.isProvisional).toBe(true);
       expect(result.namingSource).toBe('LOCALITY_FALLBACK');

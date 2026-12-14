@@ -51,3 +51,27 @@ describe('CSP allows the Google Maps JS SDK', () => {
     }
   });
 });
+
+describe('CSP allows the free OSM ground-name provider', () => {
+  const headerCsp = read('next.config.mjs');
+  const metaCsp = read('src/app/layout.tsx');
+  const osmHosts = [
+    'https://overpass-api.de',
+    'https://overpass.kumi.systems',
+    'https://nominatim.openstreetmap.org',
+  ];
+
+  it('connect-src includes Overpass + Nominatim hosts in both copies', () => {
+    for (const source of [headerCsp, metaCsp]) {
+      const connect = source.match(/"connect-src ([^"]+)"/);
+      for (const host of osmHosts) {
+        expect(connect?.[1]).toContain(host);
+      }
+    }
+  });
+
+  it('the two CSP copies keep identical connect-src', () => {
+    const connectOf = (source: string) => source.match(/"connect-src ([^"]+)"/)?.[1];
+    expect(connectOf(metaCsp)).toBe(connectOf(headerCsp));
+  });
+});
