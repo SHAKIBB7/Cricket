@@ -124,9 +124,14 @@ export function CompactDropdown<T = string | number>({
   const listTouchStartYRef = useRef(0);
   const listTouchStartXRef = useRef(0);
   const listScrollTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const listMaxDriftRef = useRef(0);
 
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  // Combobox (allowCustomInput) filter: the typed text IS the search.
+  // Chevron-open resets it to '' (full list); typing sets it to the
+  // typed value. Select-only mode keeps the panel search box instead.
+  const [filterQuery, setFilterQuery] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState<number>(-1);
   const [placement, setPlacement] = useState<'top' | 'bottom'>('bottom');
 
@@ -137,14 +142,19 @@ export function CompactDropdown<T = string | number>({
 
   // Filter options based on search query
   const filteredOptions = useMemo(() => {
-    if (!searchQuery.trim()) return normalizedOptions;
-    const q = searchQuery.toLowerCase().trim();
+    const activeQuery = allowCustomInput ? filterQuery : searchQuery;
+    if (!activeQuery.trim()) return normalizedOptions;
+    const q = activeQuery.toLowerCase().trim();
     return normalizedOptions.filter(
       (opt) =>
         opt.label.toLowerCase().includes(q) ||
         (opt.sublabel && opt.sublabel.toLowerCase().includes(q))
     );
-  }, [normalizedOptions, searchQuery]);
+  }, [normalizedOptions, searchQuery, filterQuery, allowCustomInput]);
+
+  const panelVisible =
+    isOpen &&
+    !(allowCustomInput && filterQuery.trim() !== '' && filteredOptions.length === 0);
 
   // Find currently selected option
   const selectedOption = useMemo(() => {
@@ -185,6 +195,7 @@ export function CompactDropdown<T = string | number>({
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
         setIsOpen(false);
         setSearchQuery('');
+        setFilterQuery('');
         setHighlightedIndex(-1);
       }
     }
@@ -193,6 +204,7 @@ export function CompactDropdown<T = string | number>({
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
         setIsOpen(false);
         setSearchQuery('');
+        setFilterQuery('');
         setHighlightedIndex(-1);
       }
     }
@@ -225,13 +237,13 @@ export function CompactDropdown<T = string | number>({
 
   // Focus search input when dropdown opens
   useEffect(() => {
-    if (isOpen && isSearchEnabled) {
+    if (isOpen && isSearchEnabled && !allowCustomInput) {
       const timer = setTimeout(() => {
         searchInputRef.current?.focus();
       }, 50);
       return () => clearTimeout(timer);
     }
-  }, [isOpen, isSearchEnabled]);
+  }, [isOpen, isSearchEnabled, allowCustomInput]);
 
   const toggleDropdown = (e?: React.MouseEvent) => {
     if (e) {
@@ -241,14 +253,16 @@ export function CompactDropdown<T = string | number>({
     if (!isOpen) {
       setIsOpen(true);
       setSearchQuery('');
+      setFilterQuery('');
       // Highlight currently selected option
-      const currentIdx = filteredOptions.findIndex(
+      const currentIdx = normalizedOptions.findIndex(
         (o) => String(o.value).toLowerCase() === String(value).toLowerCase()
       );
       setHighlightedIndex(currentIdx >= 0 ? currentIdx : 0);
     } else {
       setIsOpen(false);
       setSearchQuery('');
+      setFilterQuery('');
       setHighlightedIndex(-1);
     }
   };
@@ -264,6 +278,7 @@ export function CompactDropdown<T = string | number>({
   const handleListTouchStart = (e: React.TouchEvent) => {
     if (e.touches.length === 1) {
       isScrollingListRef.current = false;
+      listMaxDriftRef.current = 0;
       listTouchStartYRef.current = e.touches[0].clientY;
       listTouchStartXRef.current = e.touches[0].clientX;
     }
@@ -273,13 +288,20 @@ export function CompactDropdown<T = string | number>({
     if (e.touches.length === 1) {
       const dy = Math.abs(e.touches[0].clientY - listTouchStartYRef.current);
       const dx = Math.abs(e.touches[0].clientX - listTouchStartXRef.current);
-      if (dy > 6 || dx > 6) {
+      listMaxDriftRef.current = Math.max(listMaxDriftRef.current, dx, dy);
+      if (dy > 12 || dx > 12) {
         isScrollingListRef.current = true;
       }
     }
   };
 
   const handleListTouchEnd = () => {
+    // A tap with small natural drift must still select: reset the
+    // guard synchronously so the click that follows is not eaten.
+    if (listMaxDriftRef.current <= 12) {
+      isScrollingListRef.current = false;
+    }
+    listMaxDriftRef.current = 0;
     if (isScrollingListRef.current) {
       if (listScrollTimeoutRef.current) {
         clearTimeout(listScrollTimeoutRef.current);
@@ -306,15 +328,40 @@ export function CompactDropdown<T = string | number>({
     if (autoCloseOnSelect) {
       setIsOpen(false);
       setSearchQuery('');
+      setFilterQuery('');
       setHighlightedIndex(-1);
     }
   };
 
-  // Keyboard navigation
+  // Keyboard navigation — WAI-ARIA combobox pattern.
+  // Custom-input mode: Space/Enter type/confirm, never hijacked to
+  // open; ArrowDown opens; Enter selects the highlighted match or
+  // confirms the typed value. Select-only mode keeps button
+  // semantics (Enter/Space/Arrows open).
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (disabled) return;
 
-    if (!isOpen) {
+    if (!panelVisible) {
+      if (allowCustomInput) {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          setFilterQuery('');
+          setIsOpen(true);
+          const currentIdx = normalizedOptions.findIndex(
+            (o) => String(o.value).toLowerCase() === String(value).toLowerCase()
+          );
+          setHighlightedIndex(currentIdx >= 0 ? currentIdx : 0);
+        } else if (e.key === 'Enter') {
+          // Confirm the typed value; never submit the form by surprise.
+          e.preventDefault();
+          setIsOpen(false);
+          setFilterQuery('');
+          setHighlightedIndex(-1);
+          onChange(value);
+        }
+        // Space and every other key type normally.
+        return;
+      }
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         setIsOpen(true);
@@ -328,6 +375,7 @@ export function CompactDropdown<T = string | number>({
         e.preventDefault();
         setIsOpen(false);
         setSearchQuery('');
+        setFilterQuery('');
         setHighlightedIndex(-1);
         break;
       case 'ArrowDown':
@@ -346,10 +394,16 @@ export function CompactDropdown<T = string | number>({
         e.preventDefault();
         if (highlightedIndex >= 0 && highlightedIndex < filteredOptions.length) {
           handleSelect(filteredOptions[highlightedIndex]);
+        } else if (allowCustomInput) {
+          setIsOpen(false);
+          setFilterQuery('');
+          setHighlightedIndex(-1);
+          onChange(value);
         }
         break;
       case 'Tab':
         setIsOpen(false);
+        setFilterQuery('');
         break;
     }
   };
@@ -410,19 +464,31 @@ export function CompactDropdown<T = string | number>({
             disabled={disabled}
             value={value !== undefined && value !== null ? String(value) : ''}
             onChange={(e) => {
-              if (onInputChange) onInputChange(e.target.value);
-              onChange(e.target.value as unknown as T);
+              const typed = e.target.value;
+              // Typing is not selection: when the parent separates
+              // the two (onInputChange), onChange fires only on
+              // select/confirm. Value-setter parents without
+              // onInputChange keep receiving typed text via onChange.
+              if (onInputChange) onInputChange(typed);
+              else onChange(typed as unknown as T);
+              setFilterQuery(typed);
+              setHighlightedIndex(-1);
+              if (normalizedOptions.length > 0) setIsOpen(true);
             }}
             placeholder={inputPlaceholder || placeholder}
             aria-label={inputPlaceholder || placeholder}
+            role="combobox"
+            aria-expanded={panelVisible}
+            aria-controls={`${id}-menu`}
+            aria-autocomplete="list"
+            aria-activedescendant={
+              panelVisible && highlightedIndex >= 0
+                ? `${id}-option-${highlightedIndex}`
+                : undefined
+            }
             autoComplete="off"
             className="flex-1 min-w-0 bg-transparent font-bold text-[var(--foreground)] focus:outline-none rounded placeholder:text-[var(--muted-foreground)] placeholder:font-normal"
             onClick={(e) => e.stopPropagation()}
-            onFocus={() => {
-              if (!isOpen && normalizedOptions.length > 0) {
-                setIsOpen(true);
-              }
-            }}
           />
         ) : (
           <button
@@ -470,7 +536,7 @@ export function CompactDropdown<T = string | number>({
             disabled={disabled}
             onClick={toggleDropdown}
             aria-label={isOpen ? 'Close menu' : 'Open options menu'}
-            className="p-1 rounded-lg hover:bg-[var(--muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] active:scale-95 transition-all focus:outline-none cursor-pointer"
+            className="w-11 h-11 -my-2 -mr-2.5 flex items-center justify-center rounded-lg hover:bg-[var(--muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] active:scale-95 transition-all focus:outline-none cursor-pointer"
             title={isOpen ? 'Close options' : 'Show all options'}
           >
             <ChevronDown
@@ -491,7 +557,7 @@ export function CompactDropdown<T = string | number>({
 
       {/* Dropdown Menu Panel with Framer Motion */}
       <AnimatePresence>
-        {isOpen && (
+        {panelVisible && (
           <motion.div
             id={`${id}-menu`}
             role="listbox"
@@ -508,7 +574,7 @@ export function CompactDropdown<T = string | number>({
             } bg-[var(--card)] border border-[var(--border)] rounded-xl ${elevated ? 'shadow-elev3' : 'shadow-xl'} overflow-hidden backdrop-blur-md ${dropdownClassName}`}
           >
             {/* Optional Search Filter Field */}
-            {isSearchEnabled && (
+            {isSearchEnabled && !allowCustomInput && (
               <div className="p-2 border-b border-border/70 bg-muted/40 flex items-center gap-2">
                 <Search className="w-3.5 h-3.5 text-[var(--muted-foreground)] shrink-0 ml-1" />
                 <input
@@ -580,10 +646,14 @@ export function CompactDropdown<T = string | number>({
                   return (
                     <button
                       key={String(option.value) + index}
+                      id={`${id}-option-${index}`}
                       type="button"
                       role="option"
                       aria-selected={isSelected}
                       disabled={option.disabled}
+                      onMouseDown={(e) => {
+                        if (allowCustomInput) e.preventDefault();
+                      }}
                       onClick={(e) => handleSelect(option, e)}
                       onMouseEnter={() => setHighlightedIndex(index)}
                       className={`w-full px-3.5 py-2.5 text-left flex items-center justify-between gap-2.5 transition-colors cursor-pointer min-h-[40px] ${
