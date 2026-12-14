@@ -24,6 +24,84 @@ interface SyncIndicatorProps {
   variant?: 'full' | 'compact';
 }
 
+export type CloudSyncState = 'OFFLINE' | 'SYNCING' | 'PENDING' | 'SYNCED' | 'ERROR';
+
+/**
+ * Status-dot colour for the header cloud-sync icon (TAIMUR,
+ * 2026-12-14). The dot carries the same meaning the old plain
+ * header dot did: emerald = synced/active, blue = syncing,
+ * amber = pending / offline / held for another sign-in,
+ * rose = failed/retrying. Held ops downgrade a SYNCED dot to
+ * amber so the waiting state is visible without opening the
+ * panel; an active sync or an error outranks held.
+ */
+export function syncStatusDotClass(state: CloudSyncState, heldCount = 0): string {
+  switch (state) {
+    case 'SYNCING':
+      return 'bg-blue-500 animate-pulse motion-reduce:animate-none';
+    case 'PENDING':
+    case 'OFFLINE':
+      return 'bg-amber-500';
+    case 'ERROR':
+      return 'bg-rose-500';
+    case 'SYNCED':
+    default:
+      return heldCount > 0 ? 'bg-amber-500' : 'bg-emerald-500';
+  }
+}
+
+/**
+ * Live Cloud Sync & Telemetry header icon (TAIMUR, 2026-12-14):
+ * minimalist outline cloud — same stroke weight as the moon /
+ * profile header icons — with circular sync arrows inside and a
+ * small status dot at the top-right. The arrows rotate only
+ * while a sync is actually running (and never under
+ * prefers-reduced-motion); the dot colour encodes the state.
+ */
+export function CloudSyncIcon({
+  state,
+  spinning = false,
+  heldCount = 0,
+  updateAvailable = false,
+}: {
+  state: CloudSyncState;
+  spinning?: boolean;
+  heldCount?: number;
+  updateAvailable?: boolean;
+}) {
+  return (
+    <span className="relative inline-flex shrink-0" data-testid="cloud-sync-icon" data-sync-state={state}>
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        className="w-5 h-5"
+      >
+        <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />
+        <g
+          data-testid="cloud-sync-arrows"
+          className={spinning ? 'animate-spin motion-reduce:animate-none' : undefined}
+          style={spinning ? { transformOrigin: '12px 14px', animationDuration: '1.6s' } : undefined}
+        >
+          <path d="M14.9 12.2A3.2 3.2 0 0 0 9.3 12.6" />
+          <path d="M15.1 9.9v2.5h-2.5" />
+          <path d="M9.1 15.8A3.2 3.2 0 0 0 14.7 15.4" />
+          <path d="M8.9 18.1v-2.5h2.5" />
+        </g>
+      </svg>
+      <span
+        data-testid="cloud-sync-status-dot"
+        aria-hidden="true"
+        className={`absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full ring-2 ring-[var(--card)] ${syncStatusDotClass(state, heldCount)}${updateAvailable && state === 'SYNCED' ? ' animate-bounce motion-reduce:animate-none' : ''}`}
+      />
+    </span>
+  );
+}
+
 export function SyncIndicator({ variant = 'full' }: SyncIndicatorProps) {
   // F4-i18n: the sync modal was fully hardcoded English; it now goes
   // through t() with the English string as fallback (the pattern the
@@ -242,20 +320,19 @@ export function SyncIndicator({ variant = 'full' }: SyncIndicatorProps) {
           onClick={toggleModal}
           aria-expanded={showModal}
           aria-haspopup="dialog"
+          aria-label={current.label}
           suppressHydrationWarning
-          className={`relative flex items-center justify-center gap-1.5 px-2.5 py-1.5 min-w-[40px] sm:min-w-0 min-h-[40px] sm:min-h-[36px] rounded-xl border text-caption font-semibold transition-all cursor-pointer shadow-elev1 before:content-[''] before:absolute before:-inset-1 before:min-w-[44px] before:min-h-[44px] ${current.bgColor} ${current.textColor} ${showModal ? 'z-[60]' : ''}`}
+          className={`relative flex items-center justify-center gap-1.5 bg-[var(--muted)] hover:text-[var(--foreground)] transition-all active:scale-95 duration-150 p-2 sm:p-2.5 rounded-xl text-[var(--muted-foreground)] min-w-[40px] sm:min-w-[44px] min-h-[40px] sm:min-h-[44px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 before:content-[''] before:absolute before:-inset-1 before:min-w-[44px] before:min-h-[44px] ${showModal ? 'z-[60]' : ''}`}
           title={`${current.label} — ${t('sync_click_for_details', 'Click to toggle details')}`}
           data-testid="sync-indicator-toggle"
         >
-          {syncState === 'SYNCING' || syncingManual ? (
-            <RefreshCw className="w-3 h-3 animate-spin shrink-0" />
-          ) : (
-            <span className={`w-2 h-2 rounded-full shrink-0 ${current.dotColor}`} />
-          )}
+          <CloudSyncIcon
+            state={syncState}
+            spinning={syncState === 'SYNCING' || syncingManual || isSetupInProgress}
+            heldCount={heldCount}
+            updateAvailable={isUpdateAvailable}
+          />
           <span className="hidden sm:inline text-sm truncate" suppressHydrationWarning>{current.label}</span>
-          {isUpdateAvailable && (
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-bounce ml-0.5" />
-          )}
         </button>
 
         {renderModal()}
