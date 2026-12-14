@@ -124,3 +124,30 @@ describe('OversSelector (A pill chips + Custom box + stepper)', () => {
     }
   });
 });
+
+describe('format-name pill (TAIMUR 2026-12-14, placement A)', () => {
+  const pill = () =>
+    container!.querySelector('[data-testid="overs-format-pill"]') as HTMLElement;
+
+  it('named formats filled, generic T{n} tinted; updates on preset/stepper/typing', () => {
+    render(6);
+    expect(pill().textContent).toContain('Powerplay');
+    expect(pill().dataset.named).toBe('true');
+    expect(pill().className).toContain('bg-emerald-700');
+    click(chip('20 ov'));
+    expect(pill().textContent).toContain('T20');
+    expect(pill().dataset.named).toBe('true');
+    click(stepperBtn('Decrease overs')); // 19 generic
+    expect(pill().textContent).toContain('T19');
+    expect(pill().dataset.named).toBe('false');
+    expect(pill().className).toContain('bg-emerald-500/15');
+    type('15');
+    expect(pill().textContent).toContain('Super Ninety');
+    expect(pill().dataset.named).toBe('true');
+    type('50');
+    expect(pill().textContent).toContain('ODI');
+    type('12');
+    expect(pill().textContent).toContain('T12');
+    expect(pill().dataset.named).toBe('false');
+  });
+});

@@ -4,6 +4,7 @@ import React from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { NumericInput } from './NumericInput';
 import { useLanguage } from '@/context/LanguageContext';
+import { formatNameForOvers } from '@/domain/cricket/matchFormat';
 
 export interface OversSelectorProps {
   /** Current overs value (always a valid number; parents own the state). */
@@ -41,6 +42,7 @@ export function OversSelector({
   const { t } = useLanguage();
   const unit = unitLabel ?? t('newm_ov', 'ov');
   const isCustom = !presets.includes(value);
+  const format = formatNameForOvers(value);
   const clamp = (n: number) => Math.min(max, Math.max(min, n));
 
   return (
@@ -72,6 +74,25 @@ export function OversSelector({
       <div className="flex items-center gap-2">
         <span className="text-caption font-semibold text-[var(--muted-foreground)]">
           {t('overs_custom', 'Custom')}
+        </span>
+        {/* Format-name pill (TAIMUR 2026-12-14, placement A): named
+            formats filled, generic T{n} tinted; updates with value. */}
+        <span
+          data-testid="overs-format-pill"
+          data-named={format.named}
+          className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full border text-caption font-extrabold whitespace-nowrap ${
+            format.named
+              ? 'bg-emerald-700 dark:bg-emerald-500 border-emerald-700 dark:border-emerald-500 text-white dark:text-emerald-950'
+              : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-800 dark:text-emerald-300'
+          }`}
+        >
+          <span
+            aria-hidden="true"
+            className={`w-1.5 h-1.5 rounded-full ${
+              format.named ? 'bg-white dark:bg-emerald-950' : 'bg-emerald-700 dark:bg-emerald-400'
+            }`}
+          />
+          {format.name}
         </span>
         <div
           className={`ml-auto flex items-center rounded-full border bg-[var(--card)] overflow-hidden transition-shadow ${
