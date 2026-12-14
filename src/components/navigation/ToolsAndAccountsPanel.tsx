@@ -312,7 +312,7 @@ export function ToolsAndAccountsPanel({
                 available, else the soft blue User & Cog icon */}
             <ProfileAvatar
               photoURL={userPhotoURL}
-              imgClassName="w-10 h-10 lg:w-11 lg:h-11 rounded-[14px] lg:rounded-2xl object-cover shrink-0 border border-blue-500/20 shadow-2xs group-hover:scale-105 motion-reduce:transform-none transition-transform duration-200"
+              imgClassName="w-10 h-10 lg:w-11 lg:h-11 rounded-[14px] lg:rounded-2xl object-cover shrink-0 header-avatar-photo group-hover:scale-105 motion-reduce:transform-none transition-transform duration-200"
               fallback={
                 <div
                   className="w-10 h-10 lg:w-11 lg:h-11 rounded-[14px] lg:roundedNone-2xl bg-blue-50 dark:bg-blue-950/70 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 motion-reduce:transform-none transition-transform duration-200"

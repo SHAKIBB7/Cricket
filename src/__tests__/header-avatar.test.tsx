@@ -45,14 +45,18 @@ const baseAuth = {
 };
 
 describe('Header avatar — Google photo in profile button', () => {
-  it('renders round-cropped photo at fixed 24px when signed in with photoURL', () => {
+  it('renders premium squircle photo filling the button when signed in with photoURL', () => {
     const html = renderHeader({
       ...baseAuth,
       user: { uid: 'u1', displayName: 'Test Scorer', email: 't@example.com', photoURL: GOOGLE_PHOTO },
     });
     expect(html).toContain('data-testid="profile-avatar-photo"');
     expect(html).toContain(GOOGLE_PHOTO);
-    expect(html).toContain('w-6 h-6 rounded-full object-cover');
+    // Option B squircle: photo edge-to-edge, glass highlight overlay.
+    expect(html).toContain('absolute inset-0 rounded-xl overflow-hidden header-avatar-photo');
+    expect(html).toContain('w-full h-full object-cover');
+    expect(html).toContain('header-avatar-glass');
+    expect(html).not.toContain('w-6 h-6 rounded-full');
     expect(html).toContain('referrerPolicy="no-referrer"');
     expect(html).toContain('href="/profile"');
     // Same footprint/hit area as moon + sync neighbours.
@@ -90,7 +94,8 @@ describe('Header avatar — Google photo in profile button', () => {
 
   it('ProfileAvatar error fallback is wired (onError -> generic icon, no broken glyph)', () => {
     const src = read('src/components/common/ProfileAvatar.tsx');
-    expect(src).toContain('onError={() => setFailedSrc(src)}');
+    expect(src).toContain('setFailedSrc(src)');
+    expect(src).toContain('onPhotoError?.()');
     expect(src).toContain('failedSrc === src');
     // Blank/whitespace photoURL treated as no photo.
     const html = renderToStaticMarkup(
@@ -105,9 +110,27 @@ describe('Header avatar — Google photo in profile button', () => {
     expect(read('src/app/layout.tsx')).toContain("img-src 'self' data: blob: https:");
   });
 
-  it('desktop panel squircle uses the same avatar component', () => {
+  it('desktop panel squircle uses the same avatar component + treatment', () => {
     const panel = read('src/components/navigation/ToolsAndAccountsPanel.tsx');
     expect(panel).toContain('ProfileAvatar');
     expect(panel).toContain('userPhotoURL');
+    expect(panel).toContain('header-avatar-photo');
+  });
+
+  it('squircle CSS carries the approved B border/shadow/glass values', () => {
+    const css = read('src/app/globals.css');
+    expect(css).toContain('.header-avatar-photo');
+    expect(css).toContain('border: 1px solid rgba(27, 122, 78, 0.28)');
+    expect(css).toContain('0 2px 6px rgba(13, 26, 20, 0.20)');
+    expect(css).toContain('border-color: rgba(52, 211, 153, 0.38)');
+    expect(css).toContain('0 2px 8px rgba(0, 0, 0, 0.55)');
+    expect(css).toContain('inset 0 1px 0 rgba(255, 255, 255, 0.40)');
+    expect(css).toContain('inset 0 -8px 12px -8px rgba(13, 26, 20, 0.35)');
+  });
+
+  it('signed-out fallback keeps the muted button (no squircle)', () => {
+    const html = renderHeader(baseAuth);
+    expect(html).toContain('bg-[var(--muted)]');
+    expect(html).not.toContain('header-avatar-photo');
   });
 });
