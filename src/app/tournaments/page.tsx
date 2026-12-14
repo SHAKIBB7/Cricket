@@ -39,6 +39,7 @@ import { ConfirmationDialog } from '@/components/overlay/ConfirmationDialog';
 import { showAppToast } from '@/components/common/AppToast';
 import { useDismissGuard } from '@/hooks/useUnsavedChanges';
 import { NumericInput } from '@/components/common/NumericInput';
+import { OversSelector } from '@/components/common/OversSelector';
 import { TournamentCardSkeleton } from '@/components/common/Skeleton';
 import { CompactDropdown } from '@/components/common/CompactDropdown';
 import { useLanguage } from '@/context/LanguageContext';
@@ -730,15 +731,11 @@ export default function TournamentsPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <label htmlFor="tournament-match-overs" className="font-semibold text-caption">{tr('tournaments_match_overs', 'Match Overs')}</label>
-                <NumericInput
+                <OversSelector
                   id="tournament-match-overs"
-                  min={1}
-                  max={90}
-                  fallback={16}
-                  value={matchOvers}
+                  value={Number(matchOvers) || 16}
                   disabled={isSaving}
                   onChange={(val) => setMatchOvers(val)}
-                  className="bg-[var(--muted)] border border-[var(--input-border)] font-bold p-card rounded-xl min-h-[44px] w-full text-body-small text-center shadow-inset focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
                 />
               </div>
 

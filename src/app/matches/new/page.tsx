@@ -27,6 +27,7 @@ import dynamic from 'next/dynamic';
 import { CompactDropdown } from '@/components/common/CompactDropdown';
 import { BowlingLimiterDrawer } from '@/components/common/BowlingLimiterDrawer';
 import { NumericInput } from '@/components/common/NumericInput';
+import { OversSelector } from '@/components/common/OversSelector';
 import { CricketGround, MatchLocationMetadata } from '@/domain/cricket/types';
 import type { TeamPlayer } from '@/domain/teams/playerIdentity';
 import { consumeRematchPrefill } from '@/features/scoring/rematch/rematchPrefill';
@@ -838,32 +839,10 @@ export default function NewMatchPage() {
                 <label htmlFor="match-overs-input" className="font-semibold text-caption block">
                   {tr('newm_match_overs', 'Match Overs (1 - 90)')}
                 </label>
-                <div className="flex items-center gap-1.5">
-                  {[5, 6, 10, 20].map((quickOver) => (
-                    <button
-                      key={quickOver}
-                      type="button"
-                      onClick={() => setOvers(quickOver)}
-                      className={`flex-1 py-2 rounded-xl text-caption font-bold border transition-all active:scale-95 ${
-                        overs === quickOver
-                          ? 'bg-emerald-700 text-white border-emerald-700 shadow-elev2 font-black'
-                          : 'bg-[var(--muted)] text-[var(--muted-foreground)] border-[var(--border)] hover:border-emerald-500/40 hover:text-[var(--foreground)] shadow-elev1'
-                      }`}
-                    >
-                      {quickOver} {tr('newm_ov', 'Ov')}
-                    </button>
-                  ))}
-                </div>
-                <NumericInput
+                <OversSelector
                   id="match-overs-input"
-                  min={1}
-                  max={90}
-                  fallback={6}
-                  required
                   value={overs}
-                  onChange={(val) => setOvers(Number(val) || 6)}
-                  className="input-field font-black text-center text-body-small mt-1 shadow-inset focus:shadow-elev1"
-                  aria-label={tr('newm_match_overs', 'Match Overs (1 - 90)')}
+                  onChange={setOvers}
                 />
               </div>
 

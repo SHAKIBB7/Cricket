@@ -103,8 +103,11 @@ describe('new match screen applies the elevation scale', () => {
   });
 
   it('selected overs chip carries level 2, unselected chips level 1', () => {
-    expect(page).toContain('shadow-elev2 font-black');
-    expect(page).toContain('hover:text-[var(--foreground)] shadow-elev1');
+    // Chips live in the shared OversSelector since the 2026-12-14
+    // pill-chips + Custom stepper redesign; elevation contract same.
+    const selector = read('src/components/common/OversSelector.tsx');
+    expect(selector).toContain('dark:border-emerald-500 shadow-elev2');
+    expect(selector).toContain('hover:text-[var(--foreground)] shadow-elev1');
   });
 
   it('the page-owned saved-team modal panel floats at level 3', () => {
