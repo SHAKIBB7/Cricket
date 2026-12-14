@@ -51,8 +51,14 @@ describe('Brand title shimmer (globals.css single source)', () => {
   it('both title surfaces use the shimmer class, old flat gradient gone', () => {
     expect(nav.match(/brand-title-shimmer/g)).toHaveLength(2);
     expect(nav).not.toContain('from-emerald-600 to-green-500');
-    // Layout classes unchanged (no shift)
-    expect(nav).toContain('brand-title-shimmer text-body-small whitespace-nowrap');
-    expect(nav).toContain('brand-title-shimmer text-card-title truncate');
+    // TAIMUR 2026-12-14: title anchored top-left corner at the
+    // 16px size token (TAIMUR: 20px too big); scoring header keeps
+    // the compact size so SCOREBOARD + actions still fit 393px.
+    expect(nav).toContain('items-start justify-between');
+    expect(nav).toContain('flex items-center self-start shrink min-w-0 min-h-[40px]');
+    expect(nav).toContain("isScoringScreen ? 'text-body-small' : 'text-appbar-title'");
+    expect(nav).toContain('brand-title-shimmer text-appbar-title truncate');
+    const tw = read('tailwind.config.js');
+    expect(tw).toContain("'appbar-title': ['1rem'");
   });
 });

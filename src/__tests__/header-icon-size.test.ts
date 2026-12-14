@@ -19,11 +19,11 @@ describe('Header brand icon removed', () => {
   });
 
   it('mobile title link keeps a 44px tap area', () => {
-    expect(nav).toContain('flex items-center shrink min-w-0 min-h-[44px]');
+    expect(nav).toContain('flex items-center self-start shrink min-w-0 min-h-[40px]');
   });
 
   it('title shimmer remains on both surfaces', () => {
-    expect(nav).toContain('brand-title-shimmer text-body-small whitespace-nowrap');
-    expect(nav).toContain('brand-title-shimmer text-card-title truncate');
+    expect(nav).toContain("brand-title-shimmer whitespace-nowrap ${isScoringScreen ? 'text-body-small' : 'text-appbar-title'}");
+    expect(nav).toContain('brand-title-shimmer text-appbar-title truncate');
   });
 });

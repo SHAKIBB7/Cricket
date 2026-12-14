@@ -151,6 +151,8 @@ module.exports = {
         'score': ['clamp(1.05rem, 0.95rem + 0.9vw, 1.65rem)', { lineHeight: '1', fontWeight: '900' }],
         'stat': ['clamp(0.85rem, 0.78rem + 0.4vw, 1.15rem)', { lineHeight: '1.1', fontWeight: '800' }],
         'nav': ['clamp(0.75rem, 0.7rem + 0.2vw, 0.825rem)', { lineHeight: '1.2', fontWeight: '600' }],
+        // Header brand title — TAIMUR chose 16px (2026-12-14)
+        'appbar-title': ['1rem', { lineHeight: '1.2', fontWeight: '800' }],
       },
       spacing: {
         'screen-x': 'clamp(0.5rem, 0.3rem + 1.3vw, 1.5rem)',

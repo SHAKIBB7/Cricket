@@ -323,7 +323,7 @@ export function Navigation({ children }: { children: React.ReactNode }) {
         {/* Brand */}
         <Link href="/" className="flex items-center hover:opacity-90 transition-opacity px-2.5 py-2 mb-3.5 short:mb-2 rounded-xl hover:bg-muted/50">
           <div className="min-w-0">
-            <h1 className="font-extrabold tracking-tight brand-title-shimmer text-card-title truncate">
+            <h1 className="font-extrabold tracking-tight brand-title-shimmer text-appbar-title truncate">
               Cricket Scorer Pro
             </h1>
             <p className="font-medium text-caption truncate text-[var(--muted-foreground)]">{engineNavLabel}</p>
@@ -348,9 +348,9 @@ export function Navigation({ children }: { children: React.ReactNode }) {
       {/* Main Content Area */}
       <main ref={mainRef} onScroll={handleMainScroll} className={`flex-1 flex flex-col min-w-0 ${isScoringScreen ? 'h-full overflow-y-auto overflow-x-hidden pb-0' : 'min-h-0 md:h-full md:overflow-y-auto md:overflow-x-hidden pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:pb-0'}`}>
         {/* Top Header Navigation (Cricket Scorer Pro → SCOREBOARD → • → Theme) */}
-        <header className={`${isScoringScreen ? 'flex' : 'flex md:hidden'} items-center justify-between border-b border-[var(--border)] bg-[var(--card)] sticky top-0 z-30 shadow-elev1 px-3 sm:px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top,0px))] min-h-btn shrink-0`}>
-          <Link href="/" className="flex items-center shrink min-w-0 min-h-[44px]" title={t('home', 'Home')}>
-            <span className="font-extrabold tracking-tight brand-title-shimmer text-body-small whitespace-nowrap">
+        <header className={`${isScoringScreen ? 'flex' : 'flex md:hidden'} items-start justify-between border-b border-[var(--border)] bg-[var(--card)] sticky top-0 z-30 shadow-elev1 px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top,0px))] min-h-btn shrink-0`}>
+          <Link href="/" className="flex items-center self-start shrink min-w-0 min-h-[40px]" title={t('home', 'Home')}>
+            <span className={`font-extrabold tracking-tight brand-title-shimmer whitespace-nowrap ${isScoringScreen ? 'text-body-small' : 'text-appbar-title'}`}>
               Cricket Scorer Pro
             </span>
           </Link>
