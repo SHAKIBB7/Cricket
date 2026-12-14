@@ -154,12 +154,12 @@ export function LocalFileBackupSection({ onRestoreComplete, onNotify }: LocalFil
   return (
     <div
       data-testid="local-file-backup-section"
-      className="bg-[var(--card)] rounded-2xl border border-[var(--border)] p-4 sm:p-5 shadow-elev1 space-y-4"
+      className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-3 sm:p-4 shadow-elev1 space-y-3"
     >
       {/* ── CARD HEADER ── */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
             <FileJson className="w-5 h-5 text-emerald-600 dark:text-emerald-400 stroke-[1.75]" />
           </div>
           <div className="min-w-0">
@@ -178,7 +178,7 @@ export function LocalFileBackupSection({ onRestoreComplete, onNotify }: LocalFil
 
       {/* ── INLINE ERROR ALERT ── */}
       {errorNotice && (
-        <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-caption text-red-600 dark:text-red-400 flex items-start gap-2">
+        <div className="p-2.5 rounded-lg bg-red-500/10 border border-red-500/30 text-caption text-red-600 dark:text-red-400 flex items-start gap-2">
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           <div className="flex-1 text-base leading-relaxed">{errorNotice}</div>
           <button
@@ -239,7 +239,7 @@ export function LocalFileBackupSection({ onRestoreComplete, onNotify }: LocalFil
           data-testid="file-restore-confirmation-modal"
           className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
         >
-          <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl max-w-md w-full p-5 shadow-elev3 space-y-4">
+          <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl max-w-md w-full p-4 shadow-elev3 space-y-3">
             <div className="flex items-center justify-between pb-3 border-b border-[var(--border)]">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">

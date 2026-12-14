@@ -220,7 +220,7 @@ export function DeleteAccountSection({ onNotify, onDeleted }: DeleteAccountSecti
         ariaLabel={t('profile_delete_account_hold_title', 'Final step — hold to delete')}
         dismissOnBackdrop={stage !== 'deleting'}
       >
-        <div className="p-5 space-y-4">
+        <div className="p-4 space-y-3">
           <h2 className="text-lg font-semibold">
             {t('profile_delete_account_hold_title', 'Final step — hold to delete')}
           </h2>

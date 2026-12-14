@@ -200,7 +200,7 @@ export function EditProfileModal({
       onClose={guardedClose}
       ariaLabel={t('edit_profile', 'Edit Profile')}
       dismissOnBackdrop={false}
-      className="flex max-w-lg flex-col space-y-4 overflow-hidden p-4 sm:p-6"
+      className="flex max-w-lg flex-col space-y-3 overflow-hidden p-4"
     >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[var(--border)] pb-3.5 shrink-0">
@@ -229,7 +229,7 @@ export function EditProfileModal({
         </div>
 
         {/* Scrollable Form Body */}
-        <form onSubmit={handleSubmit} className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4 pr-1">
+        <form onSubmit={handleSubmit} className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-3 pr-1">
           {/* Error Alert */}
           {errorMessage && (
             <div className="bg-red-500/10 border border-red-500/30 p-3 rounded-xl flex items-start gap-2 text-caption text-red-500">
@@ -239,7 +239,7 @@ export function EditProfileModal({
           )}
 
           {/* Avatar Hero & Upload Row */}
-          <div className="bg-muted/40 border border-[var(--border)] rounded-2xl p-4 flex flex-col sm:flex-row items-center sm:items-start gap-4">
+          <div className="bg-muted/40 border border-[var(--border)] rounded-xl p-4 flex flex-col sm:flex-row items-center sm:items-start gap-4">
             {/* Circular Preview */}
             <div className="relative group shrink-0">
               <div className="w-20 h-20 sm:w-22 sm:h-22 rounded-full bg-[var(--muted)] flex items-center justify-center overflow-hidden border-2 border-emerald-500/40 shadow-sm">

@@ -595,14 +595,14 @@ export default function ProfilePage() {
 
   if (showSkeleton) {
     return (
-      <div className="max-w-4xl xl:max-w-5xl mx-auto w-full space-y-4 sm:space-y-5 pb-10 pb-safe">
+      <div className="max-w-4xl xl:max-w-5xl mx-auto w-full space-y-3 pb-6 pb-safe">
         <ProfileSkeleton />
       </div>
     );
   }
 
   return (
-    <div className="max-w-4xl xl:max-w-5xl mx-auto w-full space-y-4 sm:space-y-5 pb-10 pb-safe">
+    <div className="max-w-4xl xl:max-w-5xl mx-auto w-full space-y-3 pb-6 pb-safe">
       {/* ── Page Header (Enterprise Clean) ── */}
       <div className="flex items-center justify-between py-1 border-b border-[var(--border)] pb-3 flex-wrap gap-3">
         <div className="flex items-center gap-2 min-w-0">
@@ -646,19 +646,19 @@ export default function ProfilePage() {
       {/* ═══════════════════════════════════════════════════════════════ */}
       {/* ── ENTERPRISE RESPONSIVE DASHBOARD LAYOUT ─────────────────── */}
       {/* ═══════════════════════════════════════════════════════════════ */}
-      <RevealGroup reveal={reveal} className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
+      <RevealGroup reveal={reveal} className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
         {/* ── LEFT COLUMN: Profile Hero, Identity, Preferences (cols 12 -> 5) ── */}
-        <div className="lg:col-span-5 space-y-4 sm:space-y-5">
+        <div className="lg:col-span-5 space-y-3">
           {/* 1. Main Profile Card */}
           <RevealItem>
-          <div className="bg-[var(--card)] rounded-2xl border border-[var(--border)] p-4 sm:p-5 shadow-elev1 space-y-4">
+          <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-3 sm:p-4 shadow-elev1 space-y-3">
             {isAuthLoading ? (
               /* BV-3: while auth is still resolving, show a neutral
                  skeleton — never the guest card with a disabled
                  sign-in button (the pre-auth flash). */
-              <div className="space-y-4" aria-busy="true" aria-label={t('profile_loading_account', 'Loading account')}>
-                <div className="flex items-center gap-4">
-                  <div className="w-16 h-16 rounded-full bg-[var(--muted)] animate-pulse shrink-0" />
+              <div className="space-y-3" aria-busy="true" aria-label={t('profile_loading_account', 'Loading account')}>
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-full bg-[var(--muted)] animate-pulse shrink-0" />
                   <div className="flex-1 space-y-2 min-w-0">
                     <div className="h-5 w-2/3 rounded bg-[var(--muted)] animate-pulse" />
                     <div className="h-3.5 w-1/2 rounded bg-[var(--muted)] animate-pulse" />
@@ -667,12 +667,12 @@ export default function ProfilePage() {
                 <div className="h-10 rounded-xl bg-[var(--muted)] animate-pulse" />
               </div>
             ) : user ? (
-              <div className="space-y-4">
+              <div className="space-y-3">
                 <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-4 min-w-0 flex-1">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
                     {/* Circular Avatar with Camera Action */}
                     <div className="relative group shrink-0">
-                      <div className="w-16 h-16 sm:w-18 sm:h-18 rounded-full bg-[var(--muted)] flex items-center justify-center overflow-hidden border-2 border-emerald-500/40 shadow-xs">
+                      <div className="w-12 h-12 rounded-full bg-[var(--muted)] flex items-center justify-center overflow-hidden border-2 border-emerald-500/40 shadow-xs">
                         {activePhoto ? (
                           <img
                             src={activePhoto}
@@ -752,7 +752,7 @@ export default function ProfilePage() {
                         </form>
                       ) : (
                         <div>
-                          <h2 className="font-extrabold text-lg sm:text-xl text-[var(--foreground)] truncate leading-tight">
+                          <h2 className="font-extrabold text-base sm:text-lg text-[var(--foreground)] truncate leading-tight">
                             {activeDisplayName}
                           </h2>
                           <p className="text-caption text-[var(--muted-foreground)] truncate mt-0.5">
@@ -821,7 +821,7 @@ export default function ProfilePage() {
                   <button
                     type="button"
                     onClick={() => setShowEditModal(true)}
-                    className="flex-1 bg-emerald-600/10 hover:bg-emerald-600 text-emerald-700 dark:text-emerald-400 hover:text-white border border-emerald-500/25 py-2 px-3 rounded-xl font-semibold text-caption flex items-center justify-center gap-2 transition-all active:scale-98"
+                    className="flex-1 bg-emerald-600/10 hover:bg-emerald-600 text-emerald-700 dark:text-emerald-400 hover:text-white border border-emerald-500/25 py-2 px-3 min-h-[44px] rounded-lg font-semibold text-caption flex items-center justify-center gap-2 transition-all active:scale-98"
                   >
                     <Edit2 className="w-3.5 h-3.5" />
                     <span>{t('edit_profile', 'Edit Profile & Avatar')}</span>
@@ -831,7 +831,7 @@ export default function ProfilePage() {
                     type="button"
                     onClick={handleSignOut}
                     disabled={isAuthLoading}
-                    className="bg-[var(--muted)] hover:bg-red-500/15 hover:text-red-500 text-[var(--muted-foreground)] border border-[var(--border)] py-2 px-3.5 rounded-xl font-semibold text-caption flex items-center justify-center gap-2 transition-all active:scale-98"
+                    className="bg-[var(--muted)] hover:bg-red-500/15 hover:text-red-500 text-[var(--muted-foreground)] border border-[var(--border)] py-2 px-3 min-h-[44px] rounded-lg font-semibold text-caption flex items-center justify-center gap-2 transition-all active:scale-98"
                     title={t('sign_out', 'Sign Out')}
                   >
                     <LogOut className="w-3.5 h-3.5" />
@@ -841,7 +841,7 @@ export default function ProfilePage() {
 
                 {/* Email Verification / Password Reset Info for Non-Google Users */}
                 {!isGoogleUser && (
-                  <div className="bg-muted/40 border border-[var(--border)] rounded-xl p-3 space-y-2 text-caption">
+                  <div className="bg-muted/40 border border-[var(--border)] rounded-lg p-2.5 space-y-2 text-caption">
                     <div className="flex items-center justify-between">
                       <span className="text-[var(--muted-foreground)]">{t('profile_email_verification', 'Email Verification:')}</span>
                       {user.emailVerified ? (
@@ -887,10 +887,10 @@ export default function ProfilePage() {
               </div>
             ) : (
               /* Guest Account Card */
-              <div className="space-y-4">
+              <div className="space-y-3">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-14 h-14 rounded-full bg-[var(--muted)] flex items-center justify-center shrink-0 border border-[var(--border)]">
+                    <div className="w-11 h-11 rounded-full bg-[var(--muted)] flex items-center justify-center shrink-0 border border-[var(--border)]">
                       <UserIcon className="w-6 h-6 text-[var(--muted-foreground)] stroke-[1.75]" />
                     </div>
                     <div className="min-w-0">
@@ -912,7 +912,7 @@ export default function ProfilePage() {
                   <button
                     onClick={handleGoogleSignIn}
                     disabled={isAuthLoading || !isOnline}
-                    className="w-full font-semibold bg-white hover:bg-slate-50 text-slate-900 border border-[var(--border)] py-2.5 px-3 rounded-xl text-body-small flex items-center justify-center gap-2 shadow-elev2 transition-transform active:scale-98"
+                    className="w-full font-semibold bg-white hover:bg-slate-50 text-slate-900 border border-[var(--border)] py-2 px-3 min-h-[44px] rounded-lg text-body-small flex items-center justify-center gap-2 shadow-elev2 transition-transform active:scale-98"
                   >
                     <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                       <path fill={GOOGLE_BRAND.blue} d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
@@ -1027,8 +1027,8 @@ export default function ProfilePage() {
 
           {/* 2. Preferences & Display Card (Theme & Language) */}
           <RevealItem>
-          <div className="bg-[var(--card)] rounded-2xl border border-[var(--border)] p-4 sm:p-5 shadow-elev1 space-y-4">
-            <h3 className="font-bold text-lg uppercase tracking-wider text-[var(--muted-foreground)]">
+          <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-3 sm:p-4 shadow-elev1 space-y-3">
+            <h3 className="font-bold text-caption uppercase tracking-wider text-[var(--muted-foreground)]">
               {t('preferences', 'Preferences & Display')}
             </h3>
 
@@ -1041,7 +1041,7 @@ export default function ProfilePage() {
                 <button
                   type="button"
                   onClick={() => handleThemeChange('light')}
-                  className={`py-1.5 px-2 rounded-lg text-caption font-semibold flex items-center justify-center gap-2 transition-all ${
+                  className={`py-1.5 px-2 min-h-[40px] rounded-lg text-caption font-semibold flex items-center justify-center gap-2 transition-all ${
                     currentTheme === 'light'
                       ? 'bg-[var(--card)] text-[var(--foreground)] shadow-elev2 font-bold'
                       : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
@@ -1054,7 +1054,7 @@ export default function ProfilePage() {
                 <button
                   type="button"
                   onClick={() => handleThemeChange('dark')}
-                  className={`py-1.5 px-2 rounded-lg text-caption font-semibold flex items-center justify-center gap-2 transition-all ${
+                  className={`py-1.5 px-2 min-h-[40px] rounded-lg text-caption font-semibold flex items-center justify-center gap-2 transition-all ${
                     currentTheme === 'dark'
                       ? 'bg-[var(--card)] text-[var(--foreground)] shadow-elev2 font-bold'
                       : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
@@ -1076,7 +1076,7 @@ export default function ProfilePage() {
                 <button
                   type="button"
                   onClick={() => setLanguage('en')}
-                  className={`py-1.5 px-3 rounded-lg text-caption font-semibold flex items-center justify-center gap-2 transition-all ${
+                  className={`py-1.5 px-3 min-h-[40px] rounded-lg text-caption font-semibold flex items-center justify-center gap-2 transition-all ${
                     language === 'en'
                       ? 'bg-[var(--card)] text-emerald-700 dark:text-emerald-400 shadow-elev2 font-bold'
                       : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
@@ -1087,7 +1087,7 @@ export default function ProfilePage() {
                 <button
                   type="button"
                   onClick={() => setLanguage('bn')}
-                  className={`py-1.5 px-3 rounded-lg text-caption font-semibold flex items-center justify-center gap-2 transition-all ${
+                  className={`py-1.5 px-3 min-h-[40px] rounded-lg text-caption font-semibold flex items-center justify-center gap-2 transition-all ${
                     language === 'bn'
                       ? 'bg-[var(--card)] text-emerald-700 dark:text-emerald-400 shadow-elev2 font-bold'
                       : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
@@ -1122,8 +1122,8 @@ export default function ProfilePage() {
 
           {/* 3. System & Developer Diagnostics (Collapsible Disclosure) */}
           <RevealItem>
-          <details className="group text-caption text-[var(--muted-foreground)] bg-[var(--card)] rounded-2xl border border-[var(--border)] overflow-hidden shadow-elev1 transition-colors">
-            <summary className="flex items-center justify-between p-4 cursor-pointer select-none hover:bg-muted/50 transition-colors">
+          <details className="group text-caption text-[var(--muted-foreground)] bg-[var(--card)] rounded-xl border border-[var(--border)] overflow-hidden shadow-elev1 transition-colors">
+            <summary className="flex items-center justify-between px-3 py-2.5 min-h-[44px] cursor-pointer select-none hover:bg-muted/50 transition-colors">
               <div className="flex items-center gap-2 text-[var(--muted-foreground)]">
                 <Terminal className="w-4 h-4 shrink-0 text-emerald-500" />
                 <span className="font-bold text-base uppercase tracking-wider text-[var(--foreground)]">
@@ -1133,7 +1133,7 @@ export default function ProfilePage() {
               <ChevronDown className="w-4 h-4 text-[var(--muted-foreground)] transition-transform duration-200 group-open:rotate-180" />
             </summary>
 
-            <div className="p-4 pt-1 space-y-3 text-sm border-t border-[var(--border)] bg-muted/20">
+            <div className="p-3 pt-1 space-y-2 text-sm border-t border-[var(--border)] bg-muted/20">
               <div className="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-[var(--border)]">
                 <span className="font-bold text-[var(--foreground)]">Cric Scorer Pro • Version 2.5.0</span>
                 <GoogleConnectionStatusBadge user={user} isOnline={isOnline} />
@@ -1181,30 +1181,30 @@ export default function ProfilePage() {
         </div>
 
         {/* ── RIGHT COLUMN: Stats, Sync, Google Drive, Backups, Danger Zone (cols 12 -> 7) ── */}
-        <div className="lg:col-span-7 space-y-4 sm:space-y-5">
+        <div className="lg:col-span-7 space-y-3">
           {/* 1. Interactive Account Overview Metrics */}
-          <div className="bg-[var(--card)] rounded-2xl border border-[var(--border)] p-4 sm:p-5 shadow-elev1 space-y-3">
+          <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-3 sm:p-4 shadow-elev1 space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="font-bold text-lg uppercase tracking-wider text-[var(--muted-foreground)]">
+              <h3 className="font-bold text-caption uppercase tracking-wider text-[var(--muted-foreground)]">
                 {t('quick_navigation', 'Account Overview & Quick Navigation')}
               </h3>
               <span className="text-sm text-[var(--muted-foreground)]">{t('profile_indexeddb_cache', 'IndexedDB Local Cache')}</span>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-3 text-left">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 sm:gap-3 text-left">
               {/* Local Matches Card */}
               <RevealItem>
               <button
                 type="button"
                 onClick={() => router.push('/matches/history')}
-                className="bg-muted/50 hover:bg-[var(--muted)] border border-[var(--border)] hover:border-emerald-500/50 p-3 rounded-xl transition-all text-left group active:scale-98 cursor-pointer w-full h-full"
+                className="bg-muted/50 hover:bg-[var(--muted)] border border-[var(--border)] hover:border-emerald-500/50 p-2.5 rounded-lg transition-all text-left group active:scale-98 cursor-pointer w-full h-full"
                 title={t('profile_view_history', 'View Match History')}
               >
                 <div className="flex items-center justify-between text-[var(--muted-foreground)] mb-1">
                   <Activity className="w-4 h-4 text-emerald-500" />
                   <ChevronRight className="w-3.5 h-3.5 opacity-40 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
                 </div>
-                <p className="text-xl sm:text-2xl font-bold text-[var(--foreground)] num-font" suppressHydrationWarning>
+                <p className="text-lg sm:text-xl font-bold text-[var(--foreground)] num-font" suppressHydrationWarning>
                   {stats.matchesCount}
                 </p>
                 <p className="text-sm sm:text-base text-[var(--muted-foreground)] font-medium truncate mt-0.5">
@@ -1218,14 +1218,14 @@ export default function ProfilePage() {
               <button
                 type="button"
                 onClick={() => router.push('/teams')}
-                className="bg-muted/50 hover:bg-[var(--muted)] border border-[var(--border)] hover:border-blue-500/50 p-3 rounded-xl transition-all text-left group active:scale-98 cursor-pointer w-full h-full"
+                className="bg-muted/50 hover:bg-[var(--muted)] border border-[var(--border)] hover:border-blue-500/50 p-2.5 rounded-lg transition-all text-left group active:scale-98 cursor-pointer w-full h-full"
                 title={t('profile_manage_teams', 'Manage Squads & Teams')}
               >
                 <div className="flex items-center justify-between text-[var(--muted-foreground)] mb-1">
                   <Users className="w-4 h-4 text-blue-500" />
                   <ChevronRight className="w-3.5 h-3.5 opacity-40 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
                 </div>
-                <p className="text-xl sm:text-2xl font-bold text-[var(--foreground)] num-font" suppressHydrationWarning>
+                <p className="text-lg sm:text-xl font-bold text-[var(--foreground)] num-font" suppressHydrationWarning>
                   {stats.teamsCount}
                 </p>
                 <p className="text-sm sm:text-base text-[var(--muted-foreground)] font-medium truncate mt-0.5">
@@ -1239,14 +1239,14 @@ export default function ProfilePage() {
               <button
                 type="button"
                 onClick={() => router.push('/tournaments')}
-                className="bg-muted/50 hover:bg-[var(--muted)] border border-[var(--border)] hover:border-amber-500/50 p-3 rounded-xl transition-all text-left group active:scale-98 cursor-pointer w-full h-full"
+                className="bg-muted/50 hover:bg-[var(--muted)] border border-[var(--border)] hover:border-amber-500/50 p-2.5 rounded-lg transition-all text-left group active:scale-98 cursor-pointer w-full h-full"
                 title={t('profile_view_tournaments', 'View Tournaments')}
               >
                 <div className="flex items-center justify-between text-[var(--muted-foreground)] mb-1">
                   <Trophy className="w-4 h-4 text-amber-500" />
                   <ChevronRight className="w-3.5 h-3.5 opacity-40 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
                 </div>
-                <p className="text-xl sm:text-2xl font-bold text-[var(--foreground)] num-font" suppressHydrationWarning>
+                <p className="text-lg sm:text-xl font-bold text-[var(--foreground)] num-font" suppressHydrationWarning>
                   {stats.tournamentsCount}
                 </p>
                 <p className="text-sm sm:text-base text-[var(--muted-foreground)] font-medium truncate mt-0.5">
@@ -1260,14 +1260,14 @@ export default function ProfilePage() {
               <button
                 type="button"
                 onClick={() => router.push('/grounds')}
-                className="bg-muted/50 hover:bg-[var(--muted)] border border-[var(--border)] hover:border-emerald-500/50 p-3 rounded-xl transition-all text-left group active:scale-98 cursor-pointer w-full h-full"
+                className="bg-muted/50 hover:bg-[var(--muted)] border border-[var(--border)] hover:border-emerald-500/50 p-2.5 rounded-lg transition-all text-left group active:scale-98 cursor-pointer w-full h-full"
                 title={t('profile_manage_grounds', 'Manage Grounds & Venues')}
               >
                 <div className="flex items-center justify-between text-[var(--muted-foreground)] mb-1">
                   <MapPin className="w-4 h-4 text-emerald-500" />
                   <ChevronRight className="w-3.5 h-3.5 opacity-40 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
                 </div>
-                <p className="text-xl sm:text-2xl font-bold text-[var(--foreground)] num-font" suppressHydrationWarning>
+                <p className="text-lg sm:text-xl font-bold text-[var(--foreground)] num-font" suppressHydrationWarning>
                   {stats.groundsCount}
                 </p>
                 <p className="text-sm sm:text-base text-[var(--muted-foreground)] font-medium truncate mt-0.5">
@@ -1279,13 +1279,13 @@ export default function ProfilePage() {
               {/* Pending Sync Card */}
               <RevealItem>
               <div
-                className="bg-muted/50 border border-[var(--border)] p-3 rounded-xl text-left w-full h-full"
+                className="bg-muted/50 border border-[var(--border)] p-2.5 rounded-lg text-left w-full h-full"
                 title={t('profile_pending_title', 'Pending local mutations awaiting background upload')}
               >
                 <div className="flex items-center justify-between text-[var(--muted-foreground)] mb-1">
                   <Cloud className="w-4 h-4 text-emerald-500" />
                 </div>
-                <p className="text-xl sm:text-2xl font-bold text-[var(--foreground)] num-font" suppressHydrationWarning>
+                <p className="text-lg sm:text-xl font-bold text-[var(--foreground)] num-font" suppressHydrationWarning>
                   {stats.pendingSyncCount}
                 </p>
                 <p className="text-sm sm:text-base text-[var(--muted-foreground)] font-medium truncate mt-0.5">
@@ -1297,10 +1297,10 @@ export default function ProfilePage() {
           </div>
 
           {/* 2. Automatic Cloud Backup & Cross-Device Sync Card */}
-          <div className="bg-[var(--card)] rounded-2xl border border-[var(--border)] p-4 sm:p-5 shadow-elev1 space-y-4">
+          <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-3 sm:p-4 shadow-elev1 space-y-3">
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
                   <Cloud className="w-5 h-5 text-emerald-600 dark:text-emerald-400 stroke-[1.75]" />
                 </div>
                 <div className="min-w-0">
@@ -1371,7 +1371,7 @@ export default function ProfilePage() {
 
             {/* Failed sync operations (F12-1: a failed sync is never silent) */}
             {user && syncSnapshot && syncSnapshot.failedCount > 0 && (
-              <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 flex items-start gap-3">
+              <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-2.5 flex items-start gap-3">
                 <AlertCircle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
                 <div className="min-w-0 flex-1">
                   <p className="text-base font-semibold text-red-600 dark:text-red-400">
@@ -1397,7 +1397,7 @@ export default function ProfilePage() {
                 whose outbox insert failed is recorded in
                 app_metadata so it is never silent. */}
             {queueFailure && (
-              <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 flex items-start gap-3">
+              <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-2.5 flex items-start gap-3">
                 <AlertCircle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
                 <div className="min-w-0 flex-1">
                   <p className="text-base font-semibold text-amber-600 dark:text-amber-400">
@@ -1440,7 +1440,7 @@ export default function ProfilePage() {
             </div>
 
             {/* Auto-sync features explanation */}
-            <div className="bg-muted/30 rounded-xl p-3 border border-[var(--border)] text-caption text-[var(--muted-foreground)] space-y-2">
+            <div className="bg-muted/30 rounded-lg p-2.5 border border-[var(--border)] text-caption text-[var(--muted-foreground)] space-y-2">
               <p className="font-medium text-[var(--foreground)] text-base flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
                 <span>{t('profile_autosync_title', 'Zero-Friction Cross-Device Synchronization')}</span>
@@ -1482,8 +1482,8 @@ export default function ProfilePage() {
           />
 
           {/* 4. Danger Zone (Collapsible Disclosure) */}
-          <details className="group border border-red-500/25 bg-red-500/5 dark:bg-red-950/20 rounded-2xl overflow-hidden transition-colors shadow-elev1">
-            <summary className="w-full flex items-center justify-between p-3.5 sm:p-4 text-left cursor-pointer select-none group-hover:opacity-90">
+          <details className="group border border-red-500/25 bg-red-500/5 dark:bg-red-950/20 rounded-xl overflow-hidden transition-colors shadow-elev1">
+            <summary className="w-full flex items-center justify-between px-3 py-2.5 min-h-[44px] text-left cursor-pointer select-none group-hover:opacity-90">
               <div className="flex items-center gap-3 min-w-0">
                 <ShieldAlert className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0 stroke-[1.75]" />
                 <span className="font-bold text-base text-red-600 dark:text-red-400">
@@ -1493,7 +1493,7 @@ export default function ProfilePage() {
               <ChevronDown className="w-5 h-5 text-red-600 dark:text-red-400 transition-transform group-open:rotate-180 shrink-0" />
             </summary>
 
-            <div className="p-4 pt-1 space-y-3 text-caption text-[var(--muted-foreground)] border-t border-red-500/20">
+            <div className="p-3 pt-1 space-y-2 text-caption text-[var(--muted-foreground)] border-t border-red-500/20">
               <p className="font-medium text-[var(--foreground)] text-base">
                 {t('danger_zone_details', 'This will permanently delete all local matches, squads, tournaments, and pending sync queue items stored in IndexedDB.')}
               </p>

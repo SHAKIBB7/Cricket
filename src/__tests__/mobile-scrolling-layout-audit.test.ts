@@ -127,7 +127,7 @@ describe('Enterprise Mobile Scrolling, Viewport Overflow & Action Accessibility 
       const profileContent = fs.readFileSync(profilePath, 'utf-8');
 
       // Page container
-      expect(profileContent).toContain('pb-10 pb-safe');
+      expect(profileContent).toContain('pb-6 pb-safe'); // compact 2026-12-14
 
       // Edit profile modal has mobile viewport and overscroll containment.
       // Phase 2D: the shell (centering container, dvh bound) moved to the
@@ -143,7 +143,7 @@ describe('Enterprise Mobile Scrolling, Viewport Overflow & Action Accessibility 
       expect(unifiedModalContent).toContain('flex items-center justify-center');
       expect(unifiedModalContent).toContain('max-h-[calc(100dvh-2rem)]');
       expect(unifiedModalContent).toContain('overflow-y-auto');
-      expect(editModalContent).toContain('flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4 pr-1');
+      expect(editModalContent).toContain('flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-3 pr-1');
     });
   });
 

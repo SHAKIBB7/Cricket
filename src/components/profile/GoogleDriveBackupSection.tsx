@@ -243,7 +243,7 @@ export function GoogleDriveBackupSection({
   return (
     <div
       data-testid="google-drive-backup-section"
-      className="bg-[var(--card)] rounded-2xl border border-[var(--border)] p-4 sm:p-5 shadow-elev1 space-y-4"
+      className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-3 sm:p-4 shadow-elev1 space-y-3"
     >
       <ConfirmationDialog
         open={!!backupToDelete}
@@ -296,7 +296,7 @@ export function GoogleDriveBackupSection({
       {errorNotice && (
         <div
           data-testid="drive-error-notice"
-          className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-caption text-red-600 dark:text-red-400 flex items-start gap-2"
+          className="p-2.5 rounded-lg bg-red-500/10 border border-red-500/30 text-caption text-red-600 dark:text-red-400 flex items-start gap-2"
         >
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           <div className="flex-1 text-base leading-relaxed">{errorNotice}</div>
@@ -362,7 +362,7 @@ export function GoogleDriveBackupSection({
               <div
                 key={file.id}
                 data-testid={`backup-item-${file.id}`}
-                className="p-3 rounded-xl bg-muted/40 border border-[var(--border)] flex items-center justify-between gap-3 transition-colors hover:bg-muted/60"
+                className="p-2.5 rounded-lg bg-muted/40 border border-[var(--border)] flex items-center justify-between gap-3 transition-colors hover:bg-muted/60"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
@@ -424,7 +424,7 @@ export function GoogleDriveBackupSection({
           </div>
         </div>
       ) : (
-        <div className="bg-muted/20 rounded-xl p-3 border border-[var(--border)] text-caption text-[var(--muted-foreground)] space-y-1">
+        <div className="bg-muted/20 rounded-lg p-2.5 border border-[var(--border)] text-caption text-[var(--muted-foreground)] space-y-1">
           <p className="font-medium text-[var(--foreground)] text-base flex items-center gap-1.5">
             <ShieldCheck className="w-4 h-4 text-blue-500 shrink-0" />
             <span>{t('gd_recovery_title', 'Disaster Recovery & Independent Snapshot Archive')}</span>
@@ -441,7 +441,7 @@ export function GoogleDriveBackupSection({
           data-testid="restore-confirmation-modal"
           className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
         >
-          <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl max-w-md w-full p-5 shadow-elev3 space-y-4">
+          <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl max-w-md w-full p-4 shadow-elev3 space-y-3">
             <div className="flex items-center justify-between pb-3 border-b border-[var(--border)]">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-lg bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center">
