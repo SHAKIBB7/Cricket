@@ -406,6 +406,7 @@ export const enDictionary: Record<string, string> = {
   newm_away_suffix: 'away',
   newm_away_team: 'AWAY TEAM',
   newm_cancel: 'Cancel',
+  newm_clear_ground: 'Clear',
   newm_change: 'Change',
   newm_chasing: '(Chasing)',
   newm_chasing_team: 'Chasing Team (Batting)',

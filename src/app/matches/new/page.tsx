@@ -910,33 +910,58 @@ export default function NewMatchPage() {
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
                         {isEditingGroundName ? (
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-col gap-2 w-full">
+                            <label htmlFor="ground-name-edit" className="text-caption font-bold text-[var(--muted-foreground)]">
+                              {tr('newm_ground_name', 'Ground Name')}
+                            </label>
                             <input
+                              id="ground-name-edit"
                               type="text"
                               value={editedGroundName}
                               onChange={(e) => setEditedGroundName(e.target.value)}
-                              className="input-field text-body-small py-1 px-2.5 font-bold shadow-inset focus:shadow-elev1"
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') handleConfirmGround();
+                                if (e.key === 'Escape') {
+                                  setIsEditingGroundName(false);
+                                  setEditedGroundName(selectedGround.name);
+                                }
+                              }}
+                              className="input-field w-full min-h-[44px] px-3.5 text-base font-bold shadow-inset focus:shadow-elev1"
                               placeholder={tr('newm_ground_name', 'Ground Name')}
-                              aria-label={tr('newm_ground_name', 'Ground Name')}
+                              autoComplete="off"
                               autoFocus
                             />
-                            <button
-                              type="button"
-                              onClick={handleConfirmGround}
-                              className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-sm font-bold shrink-0 shadow-2xs"
-                            >
-                              {tr('newm_save', 'Save')}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setIsEditingGroundName(false);
-                                setEditedGroundName(selectedGround.name);
-                              }}
-                              className="px-2 py-1 text-[var(--muted-foreground)] text-sm"
-                            >
-                              {tr('newm_cancel', 'Cancel')}
-                            </button>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={handleConfirmGround}
+                                className="min-h-[44px] px-4 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-sm font-bold shrink-0 shadow-2xs"
+                              >
+                                {tr('newm_save', 'Save')}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setIsEditingGroundName(false);
+                                  setEditedGroundName(selectedGround.name);
+                                }}
+                                className="min-h-[44px] px-3 rounded-lg text-[var(--muted-foreground)] hover:bg-[var(--muted)] text-sm font-bold"
+                              >
+                                {tr('newm_cancel', 'Cancel')}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setIsEditingGroundName(false);
+                                  setSelectedGround(null);
+                                  setVenue('');
+                                  setSmartDetectionResult(null);
+                                }}
+                                className="min-h-[44px] px-2 ml-auto rounded-lg text-red-500 hover:text-red-600 hover:bg-red-500/10 text-sm font-bold"
+                              >
+                                {tr('newm_clear_ground', 'Clear')}
+                              </button>
+                            </div>
                           </div>
                         ) : (
                           <div>
@@ -976,32 +1001,32 @@ export default function NewMatchPage() {
                         )}
                       </div>
 
-                      <div className="flex items-center gap-1 shrink-0">
-                        {!isEditingGroundName && (
+                      {!isEditingGroundName && (
+                        <div className="flex items-center gap-1 shrink-0">
                           <button
                             type="button"
                             onClick={() => {
                               setEditedGroundName(selectedGround.name);
                               setIsEditingGroundName(true);
                             }}
-                            className="text-caption text-emerald-600 dark:text-emerald-400 hover:underline px-1 py-0.5 font-bold"
+                            className="min-h-[44px] px-2 rounded-lg text-sm text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 font-bold"
                             title={tr('newm_edit_ground_name', 'Edit ground name')}
                           >
                             {tr('teams_edit', 'Edit')}
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedGround(null);
-                            setVenue('');
-                            setSmartDetectionResult(null);
-                          }}
-                          className="text-caption text-red-500 hover:text-red-600 hover:underline px-1 py-0.5 font-bold"
-                        >
-                          {tr('history_clear_filter', 'Clear')}
-                        </button>
-                      </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedGround(null);
+                              setVenue('');
+                              setSmartDetectionResult(null);
+                            }}
+                            className="min-h-[44px] px-2 rounded-lg text-sm text-red-500 hover:text-red-600 hover:bg-red-500/10 font-bold"
+                          >
+                            {tr('newm_clear_ground', 'Clear')}
+                          </button>
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)] pt-1.5 border-t border-emerald-500/20">
@@ -1016,7 +1041,7 @@ export default function NewMatchPage() {
                         <button
                           type="button"
                           onClick={handleConfirmGround}
-                          className="px-2.5 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs shadow-2xs transition-colors"
+                          className="min-h-[44px] px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow-2xs transition-colors"
                         >
                           {tr('newm_confirm_ground', 'Confirm Ground')}
                         </button>

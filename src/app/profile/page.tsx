@@ -699,7 +699,7 @@ export default function ProfilePage() {
                     <div className="min-w-0 flex-1">
                       {isEditingName ? (
                         <form onSubmit={handleSaveDisplayName} className="space-y-2">
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-col gap-2">
                             <input
                               type="text"
                               value={nameInput}
@@ -714,30 +714,34 @@ export default function ProfilePage() {
                               autoComplete="name"
                               aria-invalid={nameError ? true : undefined}
                               aria-describedby={nameError ? 'profile-name-error' : undefined}
-                              className="bg-[var(--card)] border border-[var(--input-border)] focus:border-emerald-500 px-2.5 py-1 min-h-[44px] rounded-lg text-body-small outline-none w-full text-[var(--foreground)] shadow-inset focus:shadow-elev1 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+                              className="bg-[var(--card)] border border-[var(--input-border)] focus:border-emerald-500 px-3.5 min-h-[44px] rounded-lg text-base outline-none w-full text-[var(--foreground)] shadow-inset focus:shadow-elev1 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
                               autoFocus
                             />
-                            <button
-                              type="submit"
-                              disabled={isSavingName}
-                              className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold p-1.5 rounded-lg flex items-center justify-center text-caption disabled:opacity-50"
-                              title={t('save', 'Save')}
-                            >
-                              {isSavingName ? (
-                                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                              ) : (
-                                <Check className="w-3.5 h-3.5" />
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={handleCancelEditName}
-                              disabled={isSavingName}
-                              className="bg-[var(--muted)] hover:bg-[var(--border)] text-[var(--foreground)] p-1.5 rounded-lg flex items-center justify-center text-caption"
-                              title={t('cancel', 'Cancel')}
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="submit"
+                                disabled={isSavingName}
+                                className="min-h-[44px] px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg flex items-center justify-center gap-2 text-sm disabled:opacity-50"
+                                title={t('save', 'Save')}
+                              >
+                                {isSavingName ? (
+                                  <RefreshCw className="w-4 h-4 animate-spin" />
+                                ) : (
+                                  <Check className="w-4 h-4" />
+                                )}
+                                <span>{t('save', 'Save')}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={handleCancelEditName}
+                                disabled={isSavingName}
+                                className="min-h-[44px] px-3 bg-[var(--muted)] hover:bg-[var(--border)] text-[var(--foreground)] font-bold rounded-lg flex items-center justify-center gap-2 text-sm"
+                                title={t('cancel', 'Cancel')}
+                              >
+                                <X className="w-4 h-4" />
+                                <span>{t('cancel', 'Cancel')}</span>
+                              </button>
+                            </div>
                           </div>
                           {nameError && (
                             <p id="profile-name-error" role="alert" className="text-sm text-red-500 font-medium flex items-center gap-2">

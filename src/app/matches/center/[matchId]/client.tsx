@@ -1146,29 +1146,37 @@ export default function MatchCenterPage() {
                 )}
               </div>
               {isEditingVenue ? (
-                <div className="flex items-center gap-1 mt-1">
+                <div className="flex flex-col gap-2 mt-1 w-full">
                   <input
                     type="text"
                     value={editedVenue}
                     onChange={(e) => setEditedVenue(e.target.value)}
-                    className="input-field text-caption py-1 px-2 text-[var(--foreground)] shadow-inset focus:shadow-elev1"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleSaveVenue();
+                      if (e.key === 'Escape') setIsEditingVenue(false);
+                    }}
+                    className="input-field w-full min-h-[44px] px-3.5 text-base text-[var(--foreground)] shadow-inset focus:shadow-elev1"
                     placeholder={t('center_enter_ground', 'Enter ground name')}
+                    aria-label={t('center_enter_ground', 'Enter ground name')}
+                    autoComplete="off"
                     autoFocus
                   />
-                  <button
-                    type="button"
-                    onClick={handleSaveVenue}
-                    className="px-2 py-1 rounded bg-emerald-600 text-white font-bold text-caption shadow-xs"
-                  >
-                    {t('newm_save', 'Save')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsEditingVenue(false)}
-                    className="px-1.5 py-1 text-caption text-[var(--muted-foreground)]"
-                  >
-                    {t('newm_cancel', 'Cancel')}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleSaveVenue}
+                      className="min-h-[44px] px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-xs"
+                    >
+                      {t('newm_save', 'Save')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingVenue(false)}
+                      className="min-h-[44px] px-3 rounded-lg text-sm font-bold text-[var(--muted-foreground)] hover:bg-[var(--muted)]"
+                    >
+                      {t('newm_cancel', 'Cancel')}
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <p className="font-bold mt-1 text-body-small leading-snug break-words">{match.venue || 'Venue not set'}</p>

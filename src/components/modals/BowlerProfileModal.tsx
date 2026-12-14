@@ -407,8 +407,8 @@ function BowlerProfileModalContent({
      <h2 className="font-extrabold tracking-tight truncate text-h3 max-w-none">{name}</h2>
    )
  ) : (
-   <div className="flex flex-col gap-1 w-full max-w-xs sm:max-w-sm mt-0.5" onClick={(e) => e.stopPropagation()}>
-     <div className="flex items-center gap-1.5">
+   <div className="flex flex-col gap-2 w-full mt-0.5" onClick={(e) => e.stopPropagation()}>
+     <div className="flex flex-col gap-2 w-full">
        <input
          type="text"
          value={editNameValue}
@@ -423,13 +423,14 @@ function BowlerProfileModalContent({
          placeholder={t('modal_bowler_name_placeholder', 'Bowler name')}
          autoFocus
          maxLength={50}
-         className="bg-slate-800/90 border border-blue-500/70 focus:border-blue-400 rounded-lg px-2.5 py-1 text-sm font-bold text-white outline-none ring-1 ring-blue-500/30 flex-1 min-w-0 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+         className="bg-slate-800/90 border border-blue-500/70 focus:border-blue-400 rounded-lg px-3.5 min-h-[44px] text-base font-bold text-white outline-none ring-1 ring-blue-500/30 w-full focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
        />
+       <div className="flex items-center gap-2">
        <button
          type="button"
          onClick={handleSaveRename}
          disabled={isSaving}
-         className="bg-blue-600 hover:bg-blue-500 active:scale-95 text-white font-bold px-2.5 py-1 rounded-lg text-xs flex items-center gap-1 shadow-sm shrink-0 transition-transform cursor-pointer"
+         className="bg-blue-600 hover:bg-blue-500 active:scale-95 text-white font-bold min-h-[44px] px-4 rounded-lg text-sm flex items-center gap-1.5 shadow-sm shrink-0 transition-transform cursor-pointer"
          title={t('modal_save_bowler_name', 'Save bowler name')}
        >
          <Check className="w-3.5 h-3.5" />
@@ -439,12 +440,13 @@ function BowlerProfileModalContent({
          type="button"
          onClick={handleCancelRename}
          disabled={isSaving}
-         className="bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-300 font-bold px-2 py-1 rounded-lg text-xs flex items-center gap-1 shrink-0 transition-transform cursor-pointer"
+         className="bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-300 font-bold min-h-[44px] px-3 rounded-lg text-sm flex items-center gap-1.5 shrink-0 transition-transform cursor-pointer"
          title={t('cancel', 'Cancel')}
        >
          <X className="w-3.5 h-3.5" />
          <span>{t('cancel', 'Cancel')}</span>
        </button>
+       </div>
      </div>
      {validationError && (
        <span className="text-sm font-semibold text-rose-400">

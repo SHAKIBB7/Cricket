@@ -406,6 +406,7 @@ export const bnDictionary: Record<string, string> = {
   newm_away_suffix: 'দূরে',
   newm_away_team: 'AWAY TEAM',
   newm_cancel: 'বাতিল',
+  newm_clear_ground: 'মুছুন',
   newm_change: 'পরিবর্তন',
   newm_chasing: '(চেজ করছে)',
   newm_chasing_team: 'চেজিং দল (ব্যাটিং)',
