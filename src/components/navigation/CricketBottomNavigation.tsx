@@ -24,6 +24,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { motion, useReducedMotion } from 'framer-motion';
 import { HapticFeedbackService } from '@/infrastructure/haptics/HapticFeedbackService';
+import { useKeyboardOpen } from '@/hooks/useKeyboardOpen';
 import { signalTabNavigation } from '@/lib/navigation-direction';
 import {
   CricketHomeIcon,
@@ -43,6 +44,9 @@ const PILL_SPRING = { type: 'spring', stiffness: 380, damping: 28 } as const;
 
 export function CricketBottomNavigation({ pathname, language = 'en', t }: CricketBottomNavigationProps) {
   const shouldReduceMotion = useReducedMotion();
+  // Keyboard open: slide the nav away instead of letting it ride up
+  // above the keyboard (resizes-content viewport, TAIMUR 2026-12-15).
+  const keyboardOpen = useKeyboardOpen();
   const safePath = pathname || '';
 
   let router: { push: (url: string) => void };
@@ -164,9 +168,16 @@ export function CricketBottomNavigation({ pathname, language = 'en', t }: Cricke
   return (
     <nav
       aria-label={t('nav_cricket_navigation', 'Cricket Navigation')}
-      className="md:hidden fixed bottom-[max(0.35rem,calc(env(safe-area-inset-bottom,0px)*0.65+0.125rem))] left-0 right-0 z-40 pointer-events-none flex justify-center px-2.5 sm:px-4"
+      aria-hidden={keyboardOpen || undefined}
+      className={`md:hidden fixed bottom-[max(0.35rem,calc(env(safe-area-inset-bottom,0px)*0.65+0.125rem))] left-0 right-0 z-40 pointer-events-none flex justify-center px-2.5 sm:px-4 transition-[transform,opacity,visibility] duration-300 ease-out motion-reduce:transition-none ${
+        keyboardOpen ? 'translate-y-[140%] opacity-0 invisible' : 'translate-y-0 opacity-100 visible'
+      }`}
     >
-      <div className="liquid-glass-nav pointer-events-auto relative w-full max-w-[430px] sm:max-w-[460px] rounded-[30px] sm:rounded-[32px] p-1.5 sm:p-2 transition-[background-color,border-color] duration-200 overflow-hidden">
+      <div
+        className={`liquid-glass-nav relative w-full max-w-[430px] sm:max-w-[460px] rounded-[30px] sm:rounded-[32px] p-1.5 sm:p-2 transition-[background-color,border-color] duration-200 overflow-hidden ${
+          keyboardOpen ? 'pointer-events-none' : 'pointer-events-auto'
+        }`}
+      >
         {/* Liquid glass top specular reflection sheen */}
         <div
           className="absolute top-0 inset-x-3 h-[42%] rounded-t-[28px] sm:rounded-t-[30px] bg-gradient-to-b from-white/60 via-white/15 to-transparent dark:from-white/14 dark:via-white/3 dark:to-transparent pointer-events-none"
