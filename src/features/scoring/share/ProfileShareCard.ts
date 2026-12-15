@@ -782,10 +782,22 @@ export function buildBowlerCardLayout(input: BowlerCardInput): ProfileCardLayout
           glow: token === '4' ? 'rgba(52,211,153,0.8)' : token === '6' ? 'rgba(45,212,191,0.85)' : token === 'W' ? 'rgba(248,113,113,0.8)' : undefined,
         });
       });
-      // Total
-      const totalText = ov.runs === 0 && !ov.isOngoing ? 'MAIDEN' : `${ov.runs} runs`;
-      text(ctx, CONTENT_X + CONTENT_W - estTextWidth('= ', 27, 700) - estTextWidth(totalText, 27, 900) - 6, firstLineCy, '=', `700 27px ${FONT}`, C.muted, 'left', undefined, 'middle');
-      text(ctx, CONTENT_X + CONTENT_W, firstLineCy, totalText, `900 27px ${FONT}`, ov.runs === 0 && !ov.isOngoing ? '#34d399' : C.foreground, 'right', undefined, 'middle');
+      // Total — fixed column (TAIMUR, 2026-12-15): the '=' sits
+      // at one x for every row, the number is right-aligned in a
+      // fixed-width slot (tabular column), and 'runs' starts at
+      // one x — single- and double-digit totals align vertically
+      // instead of the whole "= N runs" string shifting left as
+      // the digit count grows.
+      const EQ_X = CONTENT_X + CONTENT_W - 156;
+      const NUM_RIGHT_X = CONTENT_X + CONTENT_W - 88;
+      const RUNS_X = CONTENT_X + CONTENT_W - 76;
+      text(ctx, EQ_X, firstLineCy, '=', `700 27px ${FONT}`, C.muted, 'left', undefined, 'middle');
+      if (ov.runs === 0 && !ov.isOngoing) {
+        text(ctx, CONTENT_X + CONTENT_W, firstLineCy, 'MAIDEN', `900 27px ${FONT}`, '#34d399', 'right', undefined, 'middle');
+      } else {
+        text(ctx, NUM_RIGHT_X, firstLineCy, String(ov.runs), `900 27px ${FONT}`, C.foreground, 'right', undefined, 'middle');
+        text(ctx, RUNS_X, firstLineCy, 'runs', `900 27px ${FONT}`, C.foreground, 'left', undefined, 'middle');
+      }
       // Wicket rows
       let wy = ry + 22 + Math.max(1, Math.ceil(ov.log.length / perRowMax)) * 60;
       for (const w of ov.wickets) {

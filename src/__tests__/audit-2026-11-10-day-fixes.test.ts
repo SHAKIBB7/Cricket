@@ -145,7 +145,8 @@ describe('profile share card — audit fixes', () => {
     };
     const texts = textOps(buildBowlerCardLayout(input)).map((o) => o.text);
     expect(texts.filter((t) => t === 'MAIDEN')).toHaveLength(1);
-    expect(texts).toContain('0 runs');
+    expect(texts).toContain('0');
+    expect(texts).toContain('runs');
   });
 
   it('a long dismissal status is truncated inside the card edge', () => {

@@ -141,7 +141,8 @@ describe('buildBowlerCardLayout', () => {
   it('renders overs as equation rows with totals and MAIDEN', () => {
     expect(all.some((t) => t.startsWith('OVER-BY-OVER DELIVERIES (3)'))).toBe(true);
     expect(all).toContain('=');
-    expect(all).toContain('10 runs');
+    expect(all).toContain('10');
+    expect(all).toContain('runs');
     expect(all).toContain('MAIDEN');
     expect(all).toContain('LIVE');
     // Econ stated once, in the identity line (refine 2026-12-15)
@@ -351,8 +352,29 @@ describe('bowler share card refine (TAIMUR, 2026-12-15)', () => {
     expect(glow).toEqual(['4', '4', '4', '4', '6', '6', '6', 'W']);
   });
 
+  it('over totals share one fixed column: = / number / runs x identical per row', () => {
+    const textOps = romel.ops.filter(
+      (o): o is Extract<CardOp, { kind: 'text' }> => o.kind === 'text'
+    );
+    const eqs = textOps.filter((o) => o.text === '=');
+    expect(eqs).toHaveLength(4);
+    expect(new Set(eqs.map((o) => o.x)).size).toBe(1);
+    // Number right-aligned in its fixed slot, whatever the digits
+    for (const n of ['5', '8', '16', '17']) {
+      const op = textOps.find((o) => o.text === n && o.font.includes('27px'));
+      expect(op, n).toBeTruthy();
+      expect(op!.align).toBe('right');
+      expect(op!.x).toBe(eqs[0]!.x + 68);
+    }
+    const runsLabels = textOps.filter((o) => o.text === 'runs');
+    expect(runsLabels).toHaveLength(4);
+    expect(new Set(runsLabels.map((o) => o.x)).size).toBe(1);
+    expect(runsLabels[0]!.x).toBe(eqs[0]!.x + 80);
+    expect(runsLabels[0]!.align).toBe('left');
+  });
+
   it('no content loss: every figure from the old strips survives', () => {
-    for (const t of ['MAIDENS', 'BALLS', 'RUNS', 'DOT BALLS', 'DOT %', 'WIDES', 'NO BALLS', '33%', '5 runs', '16 runs', 'GAZI', 'W1']) {
+    for (const t of ['MAIDENS', 'BALLS', 'RUNS', 'DOT BALLS', 'DOT %', 'WIDES', 'NO BALLS', '33%', '5', '16', 'runs', 'GAZI', 'W1']) {
       expect(all).toContain(t);
     }
   });
