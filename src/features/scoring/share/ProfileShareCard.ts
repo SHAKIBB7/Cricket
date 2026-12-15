@@ -33,12 +33,19 @@ const C = {
 };
 
 export type CardOp =
-  | { kind: 'panel'; x: number; y: number; w: number; h: number; fill: string; border?: string; radius: number; gradient?: [string, string] }
+  | { kind: 'panel'; x: number; y: number; w: number; h: number; fill: string; border?: string; radius: number; gradient?: [string, string]; glow?: string }
   | { kind: 'text'; x: number; y: number; text: string; font: string; color: string; align: CanvasTextAlign; baseline?: CanvasTextBaseline; tracking?: number }
-  | { kind: 'circle'; cx: number; cy: number; r: number; fill: string; border: string; text: string; textColor: string; font: string }
+  | { kind: 'circle'; cx: number; cy: number; r: number; fill: string; border: string; text: string; textColor: string; font: string; glow?: string }
   | { kind: 'bar'; x: number; y: number; w: number; h: number; segments: { w: number; color: string }[] }
   | { kind: 'line'; x1: number; y1: number; x2: number; y2: number; color: string }
-  | { kind: 'image'; src: string; x: number; y: number; w: number; h: number; radius?: number; fit: 'cover' | 'contain'; opacity?: number; anchor?: 'center' | 'top' };
+  | { kind: 'image'; src: string; x: number; y: number; w: number; h: number; radius?: number; fit: 'cover' | 'contain'; opacity?: number; anchor?: 'center' | 'top' }
+  // Design-2 vector graphics (TAIMUR, 2026-12-15): sparkline /
+  // wave polylines, gauge arcs and the bat-ball brand mark are
+  // drawn, never raster assets — the card keeps exactly its two
+  // existing illustrations.
+  | { kind: 'polyline'; points: { x: number; y: number }[]; color: string; width: number; fillUnder?: string; opacity?: number }
+  | { kind: 'arc'; cx: number; cy: number; r: number; start: number; end: number; color: string; width: number }
+  | { kind: 'batBall'; x: number; y: number; size: number };
 
 export interface ProfileCardLayout {
   width: number;
@@ -88,8 +95,8 @@ function text(ctx: Ctx, x: number, y: number, value: string, font: string, color
   ctx.ops.push({ kind: 'text', x, y, text: value, font, color, align, baseline, tracking });
 }
 
-function panel(ctx: Ctx, x: number, y: number, w: number, h: number, fill: string, radius = 24, border?: string, gradient?: [string, string]) {
-  ctx.ops.push({ kind: 'panel', x, y, w, h, fill, border, radius, gradient });
+function panel(ctx: Ctx, x: number, y: number, w: number, h: number, fill: string, radius = 24, border?: string, gradient?: [string, string], glow?: string) {
+  ctx.ops.push({ kind: 'panel', x, y, w, h, fill, border, radius, gradient, glow });
 }
 
 function hline(ctx: Ctx, x1: number, x2: number, y: number, color = C.hairline) {
@@ -97,8 +104,9 @@ function hline(ctx: Ctx, x1: number, x2: number, y: number, color = C.hairline) 
 }
 
 /** Brand + optional match-context header; advances ctx.y. */
-function cardHeader(ctx: Ctx, context: string | undefined) {
-  text(ctx, CONTENT_X, 108, 'CRICKET SCORER PRO', `800 27px ${FONT}`, C.muted, 'left', 3);
+function cardHeader(ctx: Ctx, context: string | undefined, brandIcon = false) {
+  if (brandIcon) ctx.ops.push({ kind: 'batBall', x: CONTENT_X, y: 78, size: 38 });
+  text(ctx, CONTENT_X + (brandIcon ? 52 : 0), 108, 'CRICKET SCORER PRO', `800 27px ${FONT}`, C.muted, 'left', 3);
   if (context) {
     let shown = context;
     if (estTextWidth(shown, 25, 600) > 470 && shown.includes(' • ')) {
@@ -120,6 +128,15 @@ function identity(
     dotColor?: string;
     meta: { text: string; color: string; bold?: boolean }[];
     chip?: string;
+    /** Design-2 hero score box (batsman card): big runs + RUNS
+     *  pill + balls line. Not-out is stated once, in the status
+     *  pill beside the name — never repeated in the hero. */
+    hero?: { runsText: string; ballsText: string };
+    /** Render meta[1] (status) as a pill instead of plain text. */
+    statusPill?: boolean;
+    /** Crease marker chip beside the position chip (design 2:
+     *  the meta row is hand + status pill only). */
+    creaseChip?: { text: string; color: string };
   }
 ) {
   const top = ctx.y + 30;
@@ -148,15 +165,26 @@ function identity(
     ctx.ops.push({ kind: 'circle', cx: CONTENT_X + 108, cy: top + 108, r: 13, fill: opts.dotColor, border: C.background, text: '', textColor: '#fff', font: `900 1px ${FONT}` });
   }
   const nameX = CONTENT_X + 142;
-  const shownName = truncateToWidth(opts.name.toUpperCase(), 56, 800, CONTENT_X + CONTENT_W - nameX);
+  const heroW = opts.hero ? 308 : 0;
+  const nameEdge = CONTENT_X + CONTENT_W - (opts.hero ? heroW + 24 : 0);
+  const shownName = truncateToWidth(opts.name.toUpperCase(), 56, 800, nameEdge - nameX);
   text(ctx, nameX, top + 52, shownName, `800 56px ${FONT}`, C.foreground);
   // Position chip beside the name (the modal shows #{position}).
   if (opts.chip) {
     const chipX = nameX + estTextWidth(shownName, 56, 800) + 16;
     const chipW = estTextWidth(opts.chip, 24, 800) + 24;
-    if (chipX + chipW <= CONTENT_X + CONTENT_W) {
+    if (chipX + chipW <= nameEdge) {
       panel(ctx, chipX, top + 16, chipW, 40, C.panelSoft, 10, C.hairline);
       text(ctx, chipX + chipW / 2, top + 37, opts.chip, `800 24px ${FONT}`, '#cbd5e1', 'center', undefined, 'middle');
+    }
+  }
+  if (opts.creaseChip) {
+    const chipW0 = opts.chip ? estTextWidth(opts.chip, 24, 800) + 24 : 0;
+    const cx0 = nameX + estTextWidth(shownName, 56, 800) + 16 + (chipW0 ? chipW0 + 10 : 0);
+    const cw = estTextWidth(opts.creaseChip.text, 22, 800) + 28;
+    if (cx0 + cw <= nameEdge) {
+      panel(ctx, cx0, top + 16, cw, 40, 'rgba(16,185,129,0.14)', 10, 'rgba(52,211,153,0.5)');
+      text(ctx, cx0 + cw / 2, top + 37, opts.creaseChip.text, `800 22px ${FONT}`, opts.creaseChip.color, 'center', undefined, 'middle');
     }
   }
   // Meta segments flow — budgeted: a segment that would cross the
@@ -164,9 +192,28 @@ function identity(
   // a long dismissal text ran ~75px past the panel edge).
   let mx = nameX;
   const metaY = top + 96;
-  const metaEdge = CONTENT_X + CONTENT_W;
+  const metaEdge = nameEdge;
+  let statusLine: { text: string; color: string } | undefined;
   for (let i = 0; i < opts.meta.length; i++) {
     const seg = opts.meta[i]!;
+    if (opts.hero && i === 1 && !opts.statusPill && estTextWidth(seg.text, 25, 800) > 280) {
+      // Long dismissal text gets its own full-width line under
+      // the identity row instead of squeezing beside the hero.
+      statusLine = { text: seg.text, color: seg.color };
+      continue;
+    }
+    if (opts.statusPill && i === 1) {
+      // Status pill (design 2): dot + label in a tinted capsule.
+      const label = truncateToWidth(seg.text, 24, 800, Math.max(60, metaEdge - mx - 64));
+      const pillW = estTextWidth(label, 24, 800) + 52;
+      if (mx + pillW <= metaEdge + 8) {
+        panel(ctx, mx + 6, metaY - 27, pillW, 40, 'rgba(16,185,129,0.14)', 12, 'rgba(52,211,153,0.55)');
+        ctx.ops.push({ kind: 'circle', cx: mx + 28, cy: metaY - 7, r: 6, fill: seg.color, border: seg.color, text: '', textColor: '#fff', font: `900 1px ${FONT}` });
+        text(ctx, mx + 44, metaY - 7, label, `800 24px ${FONT}`, seg.color, 'left', undefined, 'middle');
+        mx += pillW + 22;
+        continue;
+      }
+    }
     if (i > 0) {
       text(ctx, mx + 6, metaY, '•', `600 25px ${FONT}`, C.muted);
       mx += estTextWidth('•', 25, 600) + 22;
@@ -180,7 +227,24 @@ function identity(
     text(ctx, mx, metaY, seg.text, `${weight} 25px ${FONT}`, seg.color);
     mx += w + 10;
   }
+  if (opts.hero) {
+    const hx = CONTENT_X + CONTENT_W - heroW;
+    panel(ctx, hx, top, heroW, 118, 'rgba(13,84,74,0.35)', 24, '#2dd4bf', ['#0b3b3a', '#0a2e35'], 'rgba(45,212,191,0.45)');
+    text(ctx, hx + 28, top + 68, opts.hero.runsText, `900 62px ${FONT}`, '#ffffff');
+    const runsW = estTextWidth(opts.hero.runsText, 62, 900);
+    const pillX = hx + 28 + runsW + 14;
+    const pillW = estTextWidth('RUNS', 20, 800) + 26;
+    if (pillX + pillW <= hx + heroW - 16) {
+      panel(ctx, pillX, top + 26, pillW, 40, 'rgba(148,163,184,0.18)', 10, C.hairline);
+      text(ctx, pillX + pillW / 2, top + 47, 'RUNS', `800 20px ${FONT}`, '#cbd5e1', 'center', undefined, 'middle');
+    }
+    text(ctx, hx + 28, top + 102, opts.hero.ballsText, `700 25px ${FONT}`, '#a7f3d0', 'left', 1);
+  }
   ctx.y = top + 118;
+  if (statusLine) {
+    text(ctx, CONTENT_X, ctx.y + 38, truncateToWidth(statusLine.text, 26, 700, CONTENT_W), `700 26px ${FONT}`, statusLine.color);
+    ctx.y += 52;
+  }
 }
 
 interface StripCell {
@@ -270,12 +334,12 @@ export interface BatsmanCardInput {
 
 export function buildBatsmanCardLayout(input: BatsmanCardInput): ProfileCardLayout {
   const ctx: Ctx = { ops: [], y: 0 };
-  cardHeader(ctx, input.context);
+  cardHeader(ctx, input.context, true);
   const meta: { text: string; color: string; bold?: boolean }[] = [
     { text: input.hand, color: '#cbd5e1' },
     { text: input.status, color: input.statusColor, bold: true },
   ];
-  if (input.crease) meta.push({ text: input.crease.text, color: input.crease.color, bold: true });
+  // Crease marker rides as a chip beside the name (design 2).
   identity(ctx, {
     name: input.name,
     image: input.avatarImage,
@@ -285,13 +349,32 @@ export function buildBatsmanCardLayout(input: BatsmanCardInput): ProfileCardLayo
     dotColor: input.crease ? '#34d399' : undefined,
     meta,
     chip: input.position ? `#${input.position}` : undefined,
+    statusPill: /not out|yet to bat/i.test(input.status),
+    creaseChip: input.crease,
+    hero: {
+      runsText: `${input.runs}${/not out|retired hurt/i.test(input.status) && input.balls > 0 ? '*' : ''}`,
+      ballsText: `${input.balls} BALLS`,
+    },
   });
 
   // Batting intent banner — only with evidence (audit 2026-11-10:
   // a yet-to-bat player has no intent and no shot control).
   if (input.balls > 0) {
   const bTop = ctx.y + 26;
-  panel(ctx, CONTENT_X, bTop, CONTENT_W, 138, input.intentGradient[0], 24, undefined, input.intentGradient);
+  panel(ctx, CONTENT_X, bTop, CONTENT_W, 138, input.intentGradient[0], 24, 'rgba(251,146,60,0.65)', input.intentGradient);
+  // Subtle wave-line graphics sweeping behind the illustration
+  // (design 2) — drawn polylines, clipped by the banner budget.
+  for (let wv = 0; wv < 7; wv++) {
+    const pts: { x: number; y: number }[] = [];
+    for (let i = 0; i <= 24; i++) {
+      const fx = i / 24;
+      pts.push({
+        x: CONTENT_X + CONTENT_W * 0.52 + fx * CONTENT_W * 0.46,
+        y: bTop + 128 - fx * fx * 108 + wv * 7 - Math.sin(fx * Math.PI) * 10,
+      });
+    }
+    ctx.ops.push({ kind: 'polyline', points: pts, color: 'rgba(255,237,213,0.35)', width: 1.4, opacity: 0.5 });
+  }
   // The modal banner carries the batting-intent illustration on
   // its right (TAIMUR, 2026-12-06: missing from the PNG). The
   // description budget below stays clear of its box.
@@ -302,17 +385,85 @@ export function buildBatsmanCardLayout(input: BatsmanCardInput): ProfileCardLayo
   ctx.y = bTop + 138;
   }
 
-  // Primary stats strip
-  statStrip(ctx, [
-    { label: 'RUNS', value: String(input.runs), sub: '', frac: 0.9 },
-    { label: 'BALLS FACED', value: String(input.balls), sub: '', frac: 1.1 },
-    { label: 'STRIKE RATE', value: input.strikeRate, sub: '', frac: 1.3 },
-    { label: '4S', value: String(input.fours), sub: `${input.fours * 4} runs`, frac: 0.75 },
-    { label: '6S', value: String(input.sixes), sub: `${input.sixes * 6} runs`, frac: 0.75 },
-  ]);
+  // Primary stat cards (design 2): balls + sparkline, strike
+  // rate + gauge, boundaries combined. Runs live in the hero box.
+  {
+    const cTop = ctx.y + 26;
+    const cH = 150;
+    const gap = 20;
+    const cardW = (PANEL_W - gap * 2) / 3;
+    const card = (i: number) => {
+      const x = PANEL_X + i * (cardW + gap);
+      panel(ctx, x, cTop, cardW, cH, '#182236', 24, C.border);
+      return x;
+    };
+    // Balls faced + cumulative-runs sparkline
+    const bx = card(0);
+    text(ctx, bx + 28, cTop + 44, 'BALLS FACED', `700 22px ${FONT}`, C.muted, 'left', 1);
+    text(ctx, bx + 28, cTop + 104, String(input.balls), `900 52px ${FONT}`, C.foreground);
+    {
+      const sx = bx + cardW - 132;
+      const sy = cTop + 52;
+      const sw = 104;
+      const sh = 52;
+      const tokenRuns = input.ballLog.map((t) => {
+        const n = parseInt(t, 10);
+        return Number.isFinite(n) ? n : 0;
+      });
+      const cum: number[] = [];
+      tokenRuns.reduce((a, b) => { const v = a + b; cum.push(v); return v; }, 0);
+      const series = cum.length >= 2 ? cum : [0, Math.max(1, input.runs)];
+      const maxV = Math.max(1, ...series);
+      const pts = series.map((v, i) => ({
+        x: sx + (sw * i) / Math.max(1, series.length - 1),
+        y: sy + sh - (sh * v) / maxV,
+      }));
+      ctx.ops.push({ kind: 'polyline', points: pts, color: '#2dd4bf', width: 3.5, fillUnder: 'rgba(45,212,191,0.18)' });
+      // trend arrow
+      text(ctx, bx + cardW - 28, cTop + cH - 18, '↗', `900 26px ${FONT}`, '#34d399', 'right');
+      ctx.ops.push({ kind: 'line', x1: bx + 28, y1: cTop + cH - 24, x2: bx + cardW - 64, y2: cTop + cH - 24, color: C.hairline });
+    }
+    // Strike rate + gauge
+    const gx = card(1);
+    text(ctx, gx + 28, cTop + 44, 'STRIKE RATE', `700 22px ${FONT}`, C.muted, 'left', 1);
+    text(ctx, gx + 28, cTop + 104, input.strikeRate, `900 52px ${FONT}`, C.foreground);
+    {
+      const sr = parseFloat(input.strikeRate) || 0;
+      const frac = Math.max(0, Math.min(1, sr / 300));
+      const cxg = gx + cardW - 76;
+      const cyg = cTop + 104;
+      const r = 46;
+      ctx.ops.push({ kind: 'arc', cx: cxg, cy: cyg, r, start: Math.PI, end: Math.PI * 2, color: '#334155', width: 11 });
+      if (frac > 0) {
+        ctx.ops.push({ kind: 'arc', cx: cxg, cy: cyg, r, start: Math.PI, end: Math.PI + Math.PI * frac, color: '#38bdf8', width: 11 });
+      }
+      const ang = Math.PI + Math.PI * frac;
+      ctx.ops.push({ kind: 'line', x1: cxg, y1: cyg, x2: cxg + Math.cos(ang) * (r - 14), y2: cyg + Math.sin(ang) * (r - 14), color: '#e2e8f0' });
+      ctx.ops.push({ kind: 'circle', cx: cxg, cy: cyg, r: 6, fill: '#e2e8f0', border: '#e2e8f0', text: '', textColor: '#fff', font: `900 1px ${FONT}` });
+      text(ctx, gx + cardW - 28, cTop + cH - 18, '↗', `900 26px ${FONT}`, '#fb923c', 'right');
+      ctx.ops.push({ kind: 'line', x1: gx + 28, y1: cTop + cH - 24, x2: gx + cardW - 64, y2: cTop + cH - 24, color: C.hairline });
+    }
+    // Boundaries combined card
+    const fx2 = card(2);
+    const half = cardW / 2;
+    ctx.ops.push({ kind: 'line', x1: fx2 + half, y1: cTop + 24, x2: fx2 + half, y2: cTop + cH - 24, color: C.hairline });
+    text(ctx, fx2 + half / 2, cTop + 44, '4s', `700 24px ${FONT}`, C.muted, 'center');
+    text(ctx, fx2 + half + half / 2, cTop + 44, '6s', `700 24px ${FONT}`, C.muted, 'center');
+    text(ctx, fx2 + half / 2, cTop + 104, String(input.fours), `900 52px ${FONT}`, C.foreground, 'center');
+    text(ctx, fx2 + half + half / 2, cTop + 104, String(input.sixes), `900 52px ${FONT}`, C.foreground, 'center');
+    text(ctx, fx2 + half / 2, cTop + 136, `${input.fours * 4} runs`, `500 22px ${FONT}`, C.muted, 'center');
+    text(ctx, fx2 + half + half / 2, cTop + 136, `${input.sixes * 6} runs`, `500 22px ${FONT}`, C.muted, 'center');
+    ctx.y = cTop + cH;
+  }
 
   // Run production
-  sectionTitle(ctx, 'RUN PRODUCTION SOURCES', { text: `${input.runs} Total Runs`, color: C.muted, font: `600 24px ${FONT}` });
+  sectionTitle(ctx, 'RUN PRODUCTION SOURCES');
+  {
+    const pillText = `${input.runs} Total Runs`;
+    const pillW = estTextWidth(pillText, 23, 600) + 36;
+    panel(ctx, CONTENT_X + CONTENT_W - pillW, ctx.y - 30, pillW, 42, C.panelSoft, 12, C.hairline);
+    text(ctx, CONTENT_X + CONTENT_W - pillW / 2, ctx.y - 9, pillText, `600 23px ${FONT}`, '#cbd5e1', 'center', undefined, 'middle');
+  }
   const barY = ctx.y + 16;
   const bPct = Math.max(0, Math.min(100, input.boundaryPct));
   ctx.ops.push({
@@ -322,14 +473,14 @@ export function buildBatsmanCardLayout(input: BatsmanCardInput): ProfileCardLayo
     w: PANEL_W,
     h: 26,
     segments: [
-      { w: (PANEL_W * bPct) / 100, color: '#10b981' },
+      { w: (PANEL_W * bPct) / 100, color: '#14b8a6' },
       { w: PANEL_W - (PANEL_W * bPct) / 100, color: '#2563eb' },
     ],
   });
   const legY = barY + 58;
   ctx.ops.push({ kind: 'circle', cx: CONTENT_X + 10, cy: legY - 8, r: 8, fill: '#10b981', border: '#10b981', text: '', textColor: '#fff', font: `900 1px ${FONT}` });
-  text(ctx, CONTENT_X + 30, legY, `Boundaries ${input.boundaryRuns}r (${Math.round(input.boundaryPct)}%)`, `600 24px ${FONT}`, '#cbd5e1');
-  const runningText = `Running ${input.runningRuns}r (${Math.round(input.runningPct)}%)`;
+  text(ctx, CONTENT_X + 30, legY, `Boundaries: ${input.boundaryRuns}r (${Math.round(input.boundaryPct)}%)`, `600 24px ${FONT}`, '#cbd5e1');
+  const runningText = `Running: ${input.runningRuns}r (${Math.round(input.runningPct)}%)`;
   ctx.ops.push({ kind: 'circle', cx: CONTENT_X + CONTENT_W - estTextWidth(runningText, 24, 600) - 28, cy: legY - 8, r: 8, fill: '#2563eb', border: '#2563eb', text: '', textColor: '#fff', font: `900 1px ${FONT}` });
   text(ctx, CONTENT_X + CONTENT_W, legY, runningText, `600 24px ${FONT}`, '#cbd5e1', 'right');
   ctx.y = legY;
@@ -337,12 +488,25 @@ export function buildBatsmanCardLayout(input: BatsmanCardInput): ProfileCardLayo
   // Dot ball & shot control strip — same evidence gate as the banner.
   if (input.balls > 0) {
   sectionTitle(ctx, 'DOT BALL & SHOT CONTROL');
-  statStrip(ctx, [
-    { label: 'DOT BALLS', value: String(input.dotBalls), sub: `${input.dotPct}% of balls` },
-    { label: 'SCORING BALLS', value: String(input.scoringBalls), sub: `${input.scoringPct}% score rate` },
-    { label: 'SHOT CONTROL', value: `${input.shotControl}%`, sub: 'non-dot ratio' },
-    { label: 'MAX DOT STREAK', value: String(input.maxDotStreak), sub: 'balls in a row' },
-  ]);
+  {
+    const cells = [
+      { label: 'DOT BALLS', value: String(input.dotBalls), sub: `${input.dotPct}% of balls` },
+      { label: 'SCORING BALLS', value: String(input.scoringBalls), sub: `${input.scoringPct}% score rate` },
+      { label: 'SHOT CONTROL', value: `${input.shotControl}%`, sub: 'non-dot ratio' },
+      { label: 'MAX DOT STREAK', value: String(input.maxDotStreak), sub: 'balls in a row' },
+    ];
+    const dTop2 = ctx.y + 22;
+    const gap = 18;
+    const cw = (PANEL_W - gap * 3) / 4;
+    cells.forEach((cell, i) => {
+      const x = PANEL_X + i * (cw + gap);
+      panel(ctx, x, dTop2, cw, 148, '#182236', 24, C.border);
+      text(ctx, x + cw / 2, dTop2 + 44, cell.label, `700 20px ${FONT}`, C.muted, 'center');
+      text(ctx, x + cw / 2, dTop2 + 100, cell.value, `900 48px ${FONT}`, C.foreground, 'center');
+      text(ctx, x + cw / 2, dTop2 + 132, cell.sub, `500 21px ${FONT}`, C.muted, 'center');
+    });
+    ctx.y = dTop2 + 148;
+  }
   }
 
   // Encounter vs bowlers
@@ -377,7 +541,7 @@ export function buildBatsmanCardLayout(input: BatsmanCardInput): ProfileCardLayo
       text(ctx, (colX[1] + colX[2]) / 2, ry, String(row.runs), `900 27px ${FONT}`, '#34d399', 'center');
       text(ctx, (colX[2] + colX[3]) / 2, ry, String(row.balls), `600 26px ${FONT}`, '#cbd5e1', 'center');
       text(ctx, (colX[3] + colX[4]) / 2, ry, row.econ, `600 26px ${FONT}`, '#e2e8f0', 'center');
-      text(ctx, colX[5] - 24, ry, row.sr, `800 26px ${FONT}`, '#e2e8f0', 'right');
+      text(ctx, colX[5] - 24, ry, row.sr, `800 26px ${FONT}`, '#2dd4bf', 'right');
       if (i < input.encounters.length - 1) {
         hline(ctx, PANEL_X + 24, PANEL_X + PANEL_W - 24, tTop + headH + rowH * (i + 1), 'rgba(51,65,85,0.55)');
       }
@@ -409,6 +573,7 @@ export function buildBatsmanCardLayout(input: BatsmanCardInput): ProfileCardLayo
         text: token === '0' ? '0' : token,
         textColor: colors.text,
         font: `${token.length > 2 ? '700 16px' : '700 21px'} ${FONT}`,
+        glow: token === '4' ? 'rgba(52,211,153,0.8)' : token === '6' ? 'rgba(45,212,191,0.85)' : undefined,
       });
     });
     ctx.y = dTop + h;
@@ -462,7 +627,7 @@ export interface BowlerCardInput {
 
 export function buildBowlerCardLayout(input: BowlerCardInput): ProfileCardLayout {
   const ctx: Ctx = { ops: [], y: 0 };
-  cardHeader(ctx, input.context);
+  cardHeader(ctx, input.context, true);
   const meta: { text: string; color: string; bold?: boolean }[] = [
     { text: `${input.oversText} Overs`, color: '#cbd5e1' },
     { text: `Econ ${input.econText}`, color: input.econColor, bold: true },
@@ -667,6 +832,11 @@ export async function generateProfileCardImage(layout: ProfileCardLayout): Promi
 
   for (const op of layout.ops) {
     if (op.kind === 'panel') {
+      ctx.save();
+      if (op.glow) {
+        ctx.shadowColor = op.glow;
+        ctx.shadowBlur = 26;
+      }
       rounded(op.x, op.y, op.w, op.h, op.radius);
       if (op.gradient) {
         const g = ctx.createLinearGradient(op.x, op.y, op.x + op.w, op.y);
@@ -682,6 +852,7 @@ export async function generateProfileCardImage(layout: ProfileCardLayout): Promi
         ctx.lineWidth = 2;
         ctx.stroke();
       }
+      ctx.restore();
     } else if (op.kind === 'text') {
       ctx.font = op.font;
       ctx.fillStyle = op.color;
@@ -697,10 +868,18 @@ export async function generateProfileCardImage(layout: ProfileCardLayout): Promi
       }
       ctx.fillText(op.text, op.x, op.y);
     } else if (op.kind === 'circle') {
+      ctx.save();
+      if (op.glow) {
+        ctx.shadowColor = op.glow;
+        ctx.shadowBlur = 18;
+      }
       ctx.beginPath();
       ctx.arc(op.cx, op.cy, op.r, 0, Math.PI * 2);
       ctx.fillStyle = op.fill;
       ctx.fill();
+      ctx.restore();
+      ctx.beginPath();
+      ctx.arc(op.cx, op.cy, op.r, 0, Math.PI * 2);
       ctx.strokeStyle = op.border;
       ctx.lineWidth = 2;
       ctx.stroke();
@@ -735,6 +914,66 @@ export async function generateProfileCardImage(layout: ProfileCardLayout): Promi
       ctx.strokeStyle = op.color;
       ctx.lineWidth = 1.5;
       ctx.stroke();
+    } else if (op.kind === 'polyline') {
+      if (op.points.length >= 2) {
+        ctx.save();
+        if (op.opacity !== undefined) ctx.globalAlpha = op.opacity;
+        if (op.fillUnder) {
+          const baseY = Math.max(...op.points.map((pt) => pt.y)) + 6;
+          ctx.beginPath();
+          ctx.moveTo(op.points[0]!.x, baseY);
+          for (const pt of op.points) ctx.lineTo(pt.x, pt.y);
+          ctx.lineTo(op.points[op.points.length - 1]!.x, baseY);
+          ctx.closePath();
+          ctx.fillStyle = op.fillUnder;
+          ctx.fill();
+        }
+        ctx.beginPath();
+        ctx.moveTo(op.points[0]!.x, op.points[0]!.y);
+        for (const pt of op.points.slice(1)) ctx.lineTo(pt.x, pt.y);
+        ctx.strokeStyle = op.color;
+        ctx.lineWidth = op.width;
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else if (op.kind === 'arc') {
+      ctx.beginPath();
+      ctx.arc(op.cx, op.cy, op.r, op.start, op.end);
+      ctx.strokeStyle = op.color;
+      ctx.lineWidth = op.width;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    } else if (op.kind === 'batBall') {
+      // Vector bat + ball brand mark (design 2 header).
+      ctx.save();
+      ctx.translate(op.x + op.size / 2, op.y + op.size / 2);
+      const u = op.size / 38;
+      ctx.rotate(-0.7);
+      ctx.fillStyle = '#d6a35c';
+      rounded(-4 * u, -17 * u, 9 * u, 30 * u, 4 * u);
+      ctx.fill();
+      ctx.fillStyle = '#8a5a2b';
+      rounded(-2.5 * u, 10 * u, 6 * u, 9 * u, 3 * u);
+      ctx.fill();
+      ctx.restore();
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(op.x + 9, op.y + 9, 8, 0, Math.PI * 2);
+      ctx.fillStyle = '#e11d48';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(op.x + 9, op.y + 9, 5.5, 0.6, 2.4);
+      ctx.stroke();
+      // tiny bar-chart ticks under the bat, as in the reference
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(op.x + 20, op.y + 28, 4, 8);
+      ctx.fillRect(op.x + 26, op.y + 24, 4, 12);
+      ctx.fillRect(op.x + 32, op.y + 20, 4, 16);
+      ctx.restore();
     } else if (op.kind === 'image') {
       const img = loadedImages.get(op.src);
       if (img) {

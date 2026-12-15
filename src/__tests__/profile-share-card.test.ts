@@ -98,7 +98,7 @@ describe('buildBatsmanCardLayout', () => {
     expect(all).toContain('STRIKE RATE');
     expect(all).toContain('283.3');
     expect(all).toContain('RUN PRODUCTION SOURCES');
-    expect(all).toContain('Boundaries 14r (82%)');
+    expect(all).toContain('Boundaries: 14r (82%)');
     expect(all).toContain('DOT BALL & SHOT CONTROL');
     expect(all).toContain('MAX DOT STREAK');
   });
@@ -112,8 +112,9 @@ describe('buildBatsmanCardLayout', () => {
 
   it('includes one circle per delivery faced', () => {
     expect(all.some((t) => t.startsWith('DELIVERIES FACED (6)'))).toBe(true);
-    // 6 ball circles + striker dot + 2 legend dots
-    expect(circles(layout.ops).length).toBe(6 + 3);
+    // 6 ball circles + striker dot + 2 legend dots + status-pill
+    // dot + gauge hub (design 2)
+    expect(circles(layout.ops).length).toBe(6 + 5);
   });
 
   it('omits empty sections', () => {
@@ -206,5 +207,81 @@ describe('profile card illustrations (TAIMUR, 2026-12-06)', () => {
 
   it('bowler card stays imageless in this scope (TAIMUR chose batsman-only)', () => {
     expect(images(buildBowlerCardLayout(bowlerInput).ops)).toHaveLength(0);
+  });
+});
+
+describe('batting share card design 2 (TAIMUR, 2026-12-15)', () => {
+  const layout = buildBatsmanCardLayout({
+    ...batsmanInput,
+    name: 'TAIMUR',
+    position: 1,
+    intent: 'Finisher',
+    intentDescription: 'High-velocity boundary hitting with elevated strike rate',
+    intentGradient: ['#92400e', '#b45309'],
+    runs: 155,
+    balls: 65,
+    strikeRate: '238.5',
+    fours: 15,
+    sixes: 11,
+    ballLog: ['0', '4', '6', '1'],
+  });
+  const all = texts(layout.ops);
+
+  it('hero score box carries runs* + RUNS pill + balls, not-out stated once', () => {
+    expect(all).toContain('155*');
+    expect(all).toContain('RUNS');
+    expect(all).toContain('65 BALLS');
+    expect(all.filter((t) => /not out/i.test(t))).toHaveLength(1);
+    expect(all).toContain('Not Out*');
+  });
+
+  it('dismissed batsman hero has no asterisk and no not-out text', () => {
+    const out = buildBatsmanCardLayout({
+      ...batsmanInput,
+      status: 'c Roman b RAFIQ',
+      statusColor: '#f87171',
+      crease: undefined,
+      runs: 42,
+      balls: 30,
+    });
+    const t = texts(out.ops);
+    expect(t).toContain('42');
+    expect(t).not.toContain('42*');
+    expect(t.filter((x) => /not out/i.test(x))).toHaveLength(0);
+  });
+
+  it('draws bat-ball mark, sparkline, gauge and wave lines as vector ops', () => {
+    expect(layout.ops.some((o) => o.kind === 'batBall')).toBe(true);
+    const lines = layout.ops.filter((o) => o.kind === 'polyline');
+    // 7 banner wave lines + 1 sparkline
+    expect(lines.length).toBe(8);
+    expect(layout.ops.filter((o) => o.kind === 'arc').length).toBe(2);
+  });
+
+  it('stat cards and dot cards are separate panels with boundary glow chips', () => {
+    expect(all).toContain('BALLS FACED');
+    expect(all).toContain('4s');
+    expect(all).toContain('60 runs');
+    expect(all).toContain('66 runs');
+    expect(all).toContain('155 Total Runs');
+    const glow = layout.ops.filter(
+      (o): o is Extract<CardOp, { kind: 'circle' }> => o.kind === 'circle' && !!o.glow
+    );
+    expect(glow.map((g) => g.text).sort()).toEqual(['4', '6']);
+    // Encounter SR is green (design 2)
+    const sr = layout.ops.find(
+      (o): o is Extract<CardOp, { kind: 'text' }> => o.kind === 'text' && o.text === '275.0'
+    );
+    expect(sr?.color).toBe('#2dd4bf');
+  });
+
+  it('keeps exactly the two existing raster images', () => {
+    const imgs = layout.ops.filter((o) => o.kind === 'image');
+    expect(imgs).toHaveLength(1); // intent only; avatar not seeded here
+    const withAvatar = buildBatsmanCardLayout({
+      ...batsmanInput,
+      avatarImage: '/assets/illustrations/strike_batsman.png',
+    });
+    expect(withAvatar.ops.filter((o) => o.kind === 'image')).toHaveLength(2);
   });
 });

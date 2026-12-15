@@ -164,7 +164,10 @@ describe('profile share card — audit fixes', () => {
     }
     const status = textOps(layout).find((o) => o.text.includes('Rakibul'));
     expect(status).toBeDefined();
-    expect(status!.text.endsWith('…')).toBe(true);
+    // Design 2 (2026-12-15): a long dismissal gets its own
+    // full-width line under the identity row, so it now fits
+    // whole instead of ellipsizing beside the hero box.
+    expect(status!.text).toBe('c Mohammad Rakibul Hasan b Naeem Islam');
   });
 
   it('a yet-to-bat player gets no intent banner and no dot strip', () => {
