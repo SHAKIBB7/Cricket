@@ -144,8 +144,9 @@ describe('buildBowlerCardLayout', () => {
     expect(all).toContain('10 runs');
     expect(all).toContain('MAIDEN');
     expect(all).toContain('LIVE');
-    // Econ in the section header
-    expect(all).toContain('6.00');
+    // Econ stated once, in the identity line (refine 2026-12-15)
+    expect(all).toContain('Econ 6.00');
+    expect(all.filter((t) => t.includes('6.00'))).toHaveLength(1);
   });
 
   it('includes wickets taken and per-over wicket rows', () => {
@@ -283,5 +284,76 @@ describe('batting share card design 2 (TAIMUR, 2026-12-15)', () => {
       avatarImage: '/assets/illustrations/strike_batsman.png',
     });
     expect(withAvatar.ops.filter((o) => o.kind === 'image')).toHaveLength(2);
+  });
+});
+
+describe('bowler share card refine (TAIMUR, 2026-12-15)', () => {
+  const romel = buildBowlerCardLayout({
+    name: 'ROMEL',
+    context: 'নরসিংদী vs গাজীপুর • 2nd Innings',
+    oversText: '4.0',
+    econText: '11.50',
+    econColor: '#f87171',
+    isCurrentlyBowling: false,
+    ballsBowled: 24,
+    maidens: 0,
+    runs: 46,
+    wickets: 1,
+    dotBalls: 8,
+    dotPct: '33',
+    wides: 0,
+    noBalls: 0,
+    overs: [
+      { label: 'Over 1', isOngoing: false, log: ['0', '0', '0', '4', '1', '0'], runs: 5, wickets: [] },
+      { label: 'Over 3', isOngoing: false, log: ['1', '1', '0', '4', '1', '1'], runs: 8, wickets: [] },
+      { label: 'Over 15', isOngoing: false, log: ['6', '6', '4', '0', '0', 'W'], runs: 16, wickets: [{ player: 'GAZI', detail: '3-159, 15.0 ov' }] },
+      { label: 'Over 18', isOngoing: false, log: ['4', '6', '1', '2', '2', '2'], runs: 17, wickets: [] },
+    ],
+    wicketsTaken: [{ player: 'GAZI', detail: '3-159 (15.0 ov)' }],
+  });
+  const all = texts(romel.ops);
+
+  it('hero box carries wickets + WICKET pill + overs, econ stated once', () => {
+    expect(all).toContain('WICKET');
+    expect(all).toContain('4.0 OVERS');
+    // Econ value appears exactly once (identity line); the
+    // economy card is gauge-only and the over-by-over header
+    // no longer repeats it.
+    expect(all.filter((t) => t.includes('11.50'))).toHaveLength(1);
+    expect(all).toContain('Econ 11.50');
+    expect(all).toContain('ECONOMY');
+    expect(all).toContain('CONTROL & EXTRAS');
+  });
+
+  it('plural wickets pill and gauge/sparkline vector ops', () => {
+    const multi = buildBowlerCardLayout({ ...bowlerInput, wickets: 3 });
+    expect(texts(multi.ops)).toContain('WICKETS');
+    expect(romel.ops.filter((o) => o.kind === 'arc')).toHaveLength(2);
+    expect(romel.ops.filter((o) => o.kind === 'polyline')).toHaveLength(1);
+  });
+
+  it('over rows share fixed columns: divider x and chip grid identical per row', () => {
+    const dividers = romel.ops.filter(
+      (o): o is Extract<CardOp, { kind: 'line' }> => o.kind === 'line' && o.x1 === o.x2 && o.y2 - o.y1 === 28
+    );
+    expect(dividers).toHaveLength(4);
+    expect(new Set(dividers.map((d) => d.x1)).size).toBe(1);
+    const chips = romel.ops.filter(
+      (o): o is Extract<CardOp, { kind: 'circle' }> => o.kind === 'circle' && o.r === 24
+    );
+    expect(chips).toHaveLength(24);
+    // First chip of each over starts at the same x; step is 58.
+    const firstXs = [0, 6, 12, 18].map((i) => chips[i]!.cx);
+    expect(new Set(firstXs).size).toBe(1);
+    expect(chips[1]!.cx - chips[0]!.cx).toBe(58);
+    // Boundary/wicket glow like batting design 2
+    const glow = chips.filter((c) => c.glow).map((c) => c.text).sort();
+    expect(glow).toEqual(['4', '4', '4', '4', '6', '6', '6', 'W']);
+  });
+
+  it('no content loss: every figure from the old strips survives', () => {
+    for (const t of ['MAIDENS', 'BALLS', 'RUNS', 'DOT BALLS', 'DOT %', 'WIDES', 'NO BALLS', '33%', '5 runs', '16 runs', 'GAZI', 'W1']) {
+      expect(all).toContain(t);
+    }
   });
 });
