@@ -118,6 +118,7 @@ export function CompactDropdown<T = string | number>({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   // Scroll detection refs to prevent accidental selection during touch dragging
   const isScrollingListRef = useRef(false);
@@ -245,25 +246,45 @@ export function CompactDropdown<T = string | number>({
     }
   }, [isOpen, isSearchEnabled, allowCustomInput]);
 
+  // Bug Hunt 8 W5: closing a select-only dropdown returns
+  // focus to its trigger (the search input unmounts with the
+  // panel and focus was lost to <body>).
+  const closeDropdown = (restoreFocus = false) => {
+    setIsOpen(false);
+    setSearchQuery('');
+    setFilterQuery('');
+    setHighlightedIndex(-1);
+    if (restoreFocus && !allowCustomInput) {
+      requestAnimationFrame(() => triggerRef.current?.focus());
+    }
+  };
+
   const toggleDropdown = (e?: React.MouseEvent) => {
     if (e) {
       e.stopPropagation();
     }
     if (disabled) return;
-    if (!isOpen) {
+    // Bug Hunt 8 T13: in the no-match state isOpen is true but
+    // the panel is hidden — the chevron's first tap used to
+    // "close" the invisible panel (dead tap). Treat it as open:
+    // clear the filter so the full list shows.
+    if (!isOpen || !panelVisible) {
       setIsOpen(true);
       setSearchQuery('');
       setFilterQuery('');
-      // Highlight currently selected option
+      // Highlight currently selected option (skip disabled)
       const currentIdx = normalizedOptions.findIndex(
-        (o) => String(o.value).toLowerCase() === String(value).toLowerCase()
+        (o) =>
+          !o.disabled &&
+          String(o.value).toLowerCase() === String(value).toLowerCase()
       );
-      setHighlightedIndex(currentIdx >= 0 ? currentIdx : 0);
+      setHighlightedIndex(
+        currentIdx >= 0
+          ? currentIdx
+          : normalizedOptions.findIndex((o) => !o.disabled),
+      );
     } else {
-      setIsOpen(false);
-      setSearchQuery('');
-      setFilterQuery('');
-      setHighlightedIndex(-1);
+      closeDropdown();
     }
   };
 
@@ -321,15 +342,15 @@ export function CompactDropdown<T = string | number>({
       return;
     }
     if (option.disabled) return;
-    onChange(option.value);
+    // Bug Hunt 8 T5: onInputChange FIRST, onChange last — a
+    // parent that clears the input on select (tournament team
+    // picker) must win; the old order refilled the cleared box.
     if (onInputChange) {
       onInputChange(option.label);
     }
+    onChange(option.value);
     if (autoCloseOnSelect) {
-      setIsOpen(false);
-      setSearchQuery('');
-      setFilterQuery('');
-      setHighlightedIndex(-1);
+      closeDropdown(true);
     }
   };
 
@@ -373,23 +394,33 @@ export function CompactDropdown<T = string | number>({
     switch (e.key) {
       case 'Escape':
         e.preventDefault();
-        setIsOpen(false);
-        setSearchQuery('');
-        setFilterQuery('');
-        setHighlightedIndex(-1);
+        closeDropdown(true);
         break;
-      case 'ArrowDown':
+      case 'ArrowDown': {
         e.preventDefault();
-        setHighlightedIndex((prev) =>
-          prev < filteredOptions.length - 1 ? prev + 1 : 0
-        );
+        // Bug Hunt 8 T13: keyboard highlight skips disabled.
+        setHighlightedIndex((prev) => {
+          for (let step = 1; step <= filteredOptions.length; step++) {
+            const idx = (prev + step) % filteredOptions.length;
+            if (!filteredOptions[idx]?.disabled) return idx;
+          }
+          return prev;
+        });
         break;
-      case 'ArrowUp':
+      }
+      case 'ArrowUp': {
         e.preventDefault();
-        setHighlightedIndex((prev) =>
-          prev > 0 ? prev - 1 : filteredOptions.length - 1
-        );
+        setHighlightedIndex((prev) => {
+          for (let step = 1; step <= filteredOptions.length; step++) {
+            const idx =
+              ((prev - step) % filteredOptions.length + filteredOptions.length) %
+              filteredOptions.length;
+            if (!filteredOptions[idx]?.disabled) return idx;
+          }
+          return prev;
+        });
         break;
+      }
       case 'Enter':
         e.preventDefault();
         if (highlightedIndex >= 0 && highlightedIndex < filteredOptions.length) {
@@ -492,6 +523,7 @@ export function CompactDropdown<T = string | number>({
           />
         ) : (
           <button
+            ref={triggerRef}
             id={id}
             type="button"
             role="combobox"
@@ -583,7 +615,7 @@ export function CompactDropdown<T = string | number>({
                   value={searchQuery}
                   onChange={(e) => {
                     setSearchQuery(e.target.value);
-                    setHighlightedIndex(0);
+                    setHighlightedIndex(-1);
                   }}
                   placeholder={searchPlaceholder}
                   aria-label={searchPlaceholder}
@@ -655,7 +687,7 @@ export function CompactDropdown<T = string | number>({
                         if (allowCustomInput) e.preventDefault();
                       }}
                       onClick={(e) => handleSelect(option, e)}
-                      onMouseEnter={() => setHighlightedIndex(index)}
+                      onMouseEnter={() => { if (!option.disabled) setHighlightedIndex(index); }}
                       className={`w-full px-3.5 py-2.5 text-left flex items-center justify-between gap-2.5 transition-colors cursor-pointer min-h-[40px] ${
                         option.disabled
                           ? 'opacity-40 cursor-not-allowed bg-muted/20'

@@ -692,7 +692,7 @@ export default function TournamentDetailPage() {
  <input
  type="datetime-local"
  aria-label={t('tc_fixture_schedule', 'Date, time & venue')}
- value={fixture.scheduledAt ? new Date(new Date(fixture.scheduledAt).getTime() - new Date(fixture.scheduledAt).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ''}
+ value={fixture.scheduledAt && Number.isFinite(Date.parse(fixture.scheduledAt)) ? new Date(new Date(fixture.scheduledAt).getTime() - new Date(fixture.scheduledAt).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ''}
  onChange={(e) =>
  handleFixtureSchedule(fixture.id, {
  scheduledAt: e.target.value ? new Date(e.target.value).toISOString() : undefined,

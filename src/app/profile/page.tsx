@@ -590,7 +590,13 @@ export default function ProfilePage() {
 
   const activeDisplayName = profile?.displayName || user?.displayName || 'Guest Scorer';
   const activeEmail = profile?.email || user?.email || 'offline@cricscorerpro.local';
-  const activePhoto = profile?.photoURL || user?.photoURL;
+  // Bug Hunt 8 H10: broken custom photo falls back to the
+  // Google photo, then to the generic icon.
+  const [failedPhotoSrcs, setFailedPhotoSrcs] = useState<string[]>([]);
+  const activePhoto =
+    [profile?.photoURL, user?.photoURL].find(
+      (u): u is string => !!u && !failedPhotoSrcs.includes(u),
+    ) ?? null;
   const isGoogleUser = user?.providerData?.some((p) => p.providerId === 'google.com');
 
   if (showSkeleton) {
@@ -679,6 +685,11 @@ export default function ProfilePage() {
                             alt={activeDisplayName}
                             className="object-cover w-full h-full"
                             referrerPolicy="no-referrer"
+                            onError={() =>
+                              setFailedPhotoSrcs((prev) =>
+                                prev.includes(activePhoto) ? prev : [...prev, activePhoto],
+                              )
+                            }
                           />
                         ) : (
                           <UserIcon className="w-8 h-8 text-[var(--foreground)] stroke-[1.75]" />
@@ -821,7 +832,7 @@ export default function ProfilePage() {
                   <button
                     type="button"
                     onClick={() => setShowEditModal(true)}
-                    className="flex-1 bg-emerald-600/10 hover:bg-emerald-600 text-emerald-700 dark:text-emerald-400 hover:text-white border border-emerald-500/25 py-2 px-3 min-h-[44px] rounded-lg font-semibold text-caption flex items-center justify-center gap-2 transition-all active:scale-98"
+                    className="flex-1 bg-emerald-600/10 hover:bg-emerald-600 text-emerald-700 dark:text-emerald-400 hover:text-white border border-emerald-500/25 py-2 px-3 min-h-[44px] rounded-lg font-semibold text-caption flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
                   >
                     <Edit2 className="w-3.5 h-3.5" />
                     <span>{t('edit_profile', 'Edit Profile & Avatar')}</span>
@@ -831,7 +842,7 @@ export default function ProfilePage() {
                     type="button"
                     onClick={handleSignOut}
                     disabled={isAuthLoading}
-                    className="bg-[var(--muted)] hover:bg-red-500/15 hover:text-red-500 text-[var(--muted-foreground)] border border-[var(--border)] py-2 px-3 min-h-[44px] rounded-lg font-semibold text-caption flex items-center justify-center gap-2 transition-all active:scale-98"
+                    className="bg-[var(--muted)] hover:bg-red-500/15 hover:text-red-500 text-[var(--muted-foreground)] border border-[var(--border)] py-2 px-3 min-h-[44px] rounded-lg font-semibold text-caption flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
                     title={t('sign_out', 'Sign Out')}
                   >
                     <LogOut className="w-3.5 h-3.5" />
@@ -912,7 +923,7 @@ export default function ProfilePage() {
                   <button
                     onClick={handleGoogleSignIn}
                     disabled={isAuthLoading || !isOnline}
-                    className="w-full font-semibold bg-white hover:bg-slate-50 text-slate-900 border border-[var(--border)] py-2 px-3 min-h-[44px] rounded-lg text-body-small flex items-center justify-center gap-2 shadow-elev2 transition-transform active:scale-98"
+                    className="w-full font-semibold bg-white hover:bg-slate-50 text-slate-900 border border-[var(--border)] py-2 px-3 min-h-[44px] rounded-lg text-body-small flex items-center justify-center gap-2 shadow-elev2 transition-transform active:scale-[0.98]"
                   >
                     <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                       <path fill={GOOGLE_BRAND.blue} d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
@@ -1197,7 +1208,7 @@ export default function ProfilePage() {
               <button
                 type="button"
                 onClick={() => router.push('/matches/history')}
-                className="bg-muted/50 hover:bg-[var(--muted)] border border-[var(--border)] hover:border-emerald-500/50 p-2 rounded-lg transition-all text-left group min-h-[64px] active:scale-98 cursor-pointer w-full h-full flex flex-col"
+                className="bg-muted/50 hover:bg-[var(--muted)] border border-[var(--border)] hover:border-emerald-500/50 p-2 rounded-lg transition-all text-left group min-h-[64px] active:scale-[0.98] cursor-pointer w-full h-full flex flex-col"
                 title={t('profile_view_history', 'View Match History')}
               >
                 <div className="flex items-center gap-1 text-[var(--muted-foreground)]">
@@ -1218,7 +1229,7 @@ export default function ProfilePage() {
               <button
                 type="button"
                 onClick={() => router.push('/teams')}
-                className="bg-muted/50 hover:bg-[var(--muted)] border border-[var(--border)] hover:border-blue-500/50 p-2 rounded-lg transition-all text-left group min-h-[64px] active:scale-98 cursor-pointer w-full h-full flex flex-col"
+                className="bg-muted/50 hover:bg-[var(--muted)] border border-[var(--border)] hover:border-blue-500/50 p-2 rounded-lg transition-all text-left group min-h-[64px] active:scale-[0.98] cursor-pointer w-full h-full flex flex-col"
                 title={t('profile_manage_teams', 'Manage Squads & Teams')}
               >
                 <div className="flex items-center gap-1 text-[var(--muted-foreground)]">
@@ -1239,7 +1250,7 @@ export default function ProfilePage() {
               <button
                 type="button"
                 onClick={() => router.push('/tournaments')}
-                className="bg-muted/50 hover:bg-[var(--muted)] border border-[var(--border)] hover:border-amber-500/50 p-2 rounded-lg transition-all text-left group min-h-[64px] active:scale-98 cursor-pointer w-full h-full flex flex-col"
+                className="bg-muted/50 hover:bg-[var(--muted)] border border-[var(--border)] hover:border-amber-500/50 p-2 rounded-lg transition-all text-left group min-h-[64px] active:scale-[0.98] cursor-pointer w-full h-full flex flex-col"
                 title={t('profile_view_tournaments', 'View Tournaments')}
               >
                 <div className="flex items-center gap-1 text-[var(--muted-foreground)]">
@@ -1260,7 +1271,7 @@ export default function ProfilePage() {
               <button
                 type="button"
                 onClick={() => router.push('/grounds')}
-                className="bg-muted/50 hover:bg-[var(--muted)] border border-[var(--border)] hover:border-emerald-500/50 p-2 rounded-lg transition-all text-left group min-h-[64px] active:scale-98 cursor-pointer w-full h-full flex flex-col"
+                className="bg-muted/50 hover:bg-[var(--muted)] border border-[var(--border)] hover:border-emerald-500/50 p-2 rounded-lg transition-all text-left group min-h-[64px] active:scale-[0.98] cursor-pointer w-full h-full flex flex-col"
                 title={t('profile_manage_grounds', 'Manage Grounds & Venues')}
               >
                 <div className="flex items-center gap-1 text-[var(--muted-foreground)]">
@@ -1386,6 +1397,31 @@ export default function ProfilePage() {
                 <button
                   onClick={() => { void loadSyncEngine().then((SyncEngine) => SyncEngine.retryFailed()).catch(() => {}); }}
                   className="shrink-0 inline-flex items-center gap-2 px-3 min-h-[36px] rounded-full text-caption font-semibold bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/30"
+                >
+                  <RefreshCw className="w-3 h-3" />
+                  <span>{t('newm_retry', 'Retry')}</span>
+                </button>
+              </div>
+            )}
+
+            {/* Bug Hunt 8 S4: held/parked ops get a reachable
+                manual retry — previously the Retry button was
+                gated on failedCount, which held ops never raise,
+                so a permission park was a dead end. */}
+            {user && syncSnapshot && syncSnapshot.failedCount === 0 && syncSnapshot.heldCount > 0 && (
+              <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-2.5 flex items-start gap-3">
+                <AlertCircle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-base font-semibold text-amber-600 dark:text-amber-400">
+                    {syncSnapshot.heldCount} {t('profile_held_items', 'item(s) waiting for another sign-in')}
+                  </p>
+                  <p className="text-sm text-[var(--muted-foreground)] leading-relaxed break-words mt-0.5">
+                    {t('sync_held_note', 'These belong to a different account used on this device, or could not be accepted under this sign-in. They stay safe on this device and sync when that account is signed in.')}
+                  </p>
+                </div>
+                <button
+                  onClick={() => { void loadSyncEngine().then((SyncEngine) => SyncEngine.retryFailed()).catch(() => {}); }}
+                  className="shrink-0 inline-flex items-center gap-2 px-3 min-h-[36px] rounded-full text-caption font-semibold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30"
                 >
                   <RefreshCw className="w-3 h-3" />
                   <span>{t('newm_retry', 'Retry')}</span>

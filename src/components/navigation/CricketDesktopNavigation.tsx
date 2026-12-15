@@ -133,8 +133,8 @@ export function CricketDesktopNavigation({
                     size={28}
                     className={`transition-transform duration-200 ease-out ${
                       isActive
-                        ? 'w-7 h-7 lg:w-7.5 lg:h-7.5 scale-105'
-                        : 'w-6.5 h-6.5 lg:w-7 lg:h-7 group-hover:scale-105'
+                        ? 'w-7 h-7 lg:w-[30px] lg:h-[30px] scale-105'
+                        : 'w-[26px] h-[26px] lg:w-7 lg:h-7 group-hover:scale-105'
                     }`}
                   />
                 </div>

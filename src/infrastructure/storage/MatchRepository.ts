@@ -319,7 +319,8 @@ export class MatchRepository {
   }
 
   static async countMatches(): Promise<number> {
-    return db.matches.count();
+    // Bug Hunt 8 S6: Home counts are account-scoped.
+    return (await filterToLocalOwner(await db.matches.toArray())).length;
   }
 
   /**

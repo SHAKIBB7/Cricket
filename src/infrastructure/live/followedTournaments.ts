@@ -104,7 +104,10 @@ export function setTournamentFollowed(
 export interface FollowedTournamentsState {
   followed: FollowedTournament[];
   isFollowing: (id: string) => boolean;
-  toggleFollow: (entry: FollowedTournament) => void;
+  /** Bug Hunt 8 T12: 'cap' when the follow was refused at the
+   * limit, so the UI can tell the user instead of silently
+   * doing nothing. */
+  toggleFollow: (entry: FollowedTournament) => 'followed' | 'unfollowed' | 'cap';
 }
 
 /**
@@ -137,11 +140,15 @@ export function useFollowedTournaments(): FollowedTournamentsState {
     };
   }, []);
 
-  const toggleFollow = (entry: FollowedTournament): void => {
+  const toggleFollow = (
+    entry: FollowedTournament,
+  ): 'followed' | 'unfollowed' | 'cap' => {
     const nowFollowed = !followedRef.current.some((t) => t.id === entry.id);
     const effective = setTournamentFollowed(entry, nowFollowed);
     followedRef.current = effective;
     setFollowed(effective);
+    if (!nowFollowed) return 'unfollowed';
+    return effective.some((t) => t.id === entry.id) ? 'followed' : 'cap';
   };
 
   return {

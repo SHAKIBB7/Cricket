@@ -128,6 +128,11 @@ export interface WinPredictorInput {
    * omitted it is derived as 10 − wicketsLeft, the standard
    * 11-a-side reading. */
   wicketsLost?: number;
+  /** Bug Hunt 8 W3: the side's wickets limit (players − 1, or
+   * 2 in a Super Over). Wickets lost are scaled into the
+   * 10-wicket resource-table frame — 1 down in a Super Over is
+   * half the wickets gone, not one-tenth. Omitted = 10. */
+  maxWickets?: number;
 }
 
 /** Chase sd coefficient (2026-12-08 calibration — see the
@@ -144,10 +149,26 @@ const CHASE_SD_COEFF = 0.28;
  * .5 fraction as notation, so raw decimal overs must never be
  * passed (the audit M1 trap). */
 function resourcePct(balls: number, wicketsLost: number): number {
-  return DlsEngine.getResourcePercentage(
-    DlsEngine.ballsToOversNotation(Math.max(0, Math.floor(balls))),
-    Math.max(0, Math.min(10, Math.floor(wicketsLost))),
+  const wkts = Math.max(0, Math.min(10, wicketsLost));
+  const lo = Math.floor(wkts);
+  const hi = Math.min(10, lo + 1);
+  const notation = DlsEngine.ballsToOversNotation(
+    Math.max(0, Math.floor(balls)),
   );
+  const loPct = DlsEngine.getResourcePercentage(notation, lo);
+  if (hi === lo || wkts === lo) return loPct;
+  // Fractional wickets (scaled small-side states) interpolate.
+  const hiPct = DlsEngine.getResourcePercentage(notation, hi);
+  return loPct + (hiPct - loPct) * (wkts - lo);
+}
+
+/** Scale wickets lost into the 10-wicket resource frame. */
+function scaledWicketsLost(wicketsLost: number, maxWickets?: number): number {
+  const max =
+    maxWickets != null && Number.isFinite(maxWickets) && maxWickets > 0
+      ? maxWickets
+      : 10;
+  return Math.max(0, Math.min(10, (wicketsLost * 10) / max));
 }
 
 /** The resource table's frame: 50 overs. Live estimates are not
@@ -243,7 +264,10 @@ export function predictChaseWinPct(input: WinPredictorInput): number | null {
 
   const resourceAtStart = resourcePct(totalBalls, 0);
   if (resourceAtStart <= 0) return null;
-  const resourceRemaining = resourcePct(ballsLeft, wicketsLost);
+  const resourceRemaining = resourcePct(
+    ballsLeft,
+    scaledWicketsLost(wicketsLost, input.maxWickets),
+  );
 
   const expectedAdditional =
     (anchorTotal * resourceRemaining) / resourceAtStart;
@@ -452,7 +476,7 @@ export function projectInnings1FinalTotal(
   if (resourceAtStart <= 0) return null;
   return (
     s.runs +
-    (s.parFull * resourcePct(s.ballsLeft, s.wicketsLost)) / resourceAtStart
+    (s.parFull * resourcePct(s.ballsLeft, scaledWicketsLost(s.wicketsLost, s.maxWickets))) / resourceAtStart
   );
 }
 
@@ -478,6 +502,7 @@ export function predictInnings1WinPct(
       totalOvers: input.totalOvers,
       target: s.runs + 1,
       wicketsLost: 0,
+      maxWickets: s.maxWickets,
     });
     return chaseAtStart == null ? null : 100 - chaseAtStart;
   }
@@ -491,7 +516,7 @@ export function predictInnings1WinPct(
   const resourceAtStart = resourcePct(s.totalBalls, 0);
   if (resourceAtStart <= 0) return null;
   const expectedAdditional =
-    (s.parFull * resourcePct(s.ballsLeft, s.wicketsLost)) / resourceAtStart;
+    (s.parFull * resourcePct(s.ballsLeft, scaledWicketsLost(s.wicketsLost, s.maxWickets))) / resourceAtStart;
   const projected = s.runs + expectedAdditional;
   const sdRemaining = Math.max(6, INNINGS1_SD_COEFF * expectedAdditional);
   const sdOpponent = OPPONENT_SD_FRACTION * s.parFull;

@@ -141,7 +141,32 @@ export function AppToastHost() {
       if (!normalized?.message) return;
       const id = nextId++;
       const item: ToastItem = { id, ...normalized };
-      setToasts((prev) => [...prev.slice(-(MAX_VISIBLE - 1)), item]);
+      // Bug Hunt 8 W4: evicted toasts must fire onDismiss and
+      // clear their timers/listeners — slicing them away left
+      // the callback (and its window listener) hanging forever.
+      const current = toastsRef.current.filter((t) => !t.leaving);
+      const evicted = current.slice(0, Math.max(0, current.length - (MAX_VISIBLE - 1)));
+      for (const old of evicted) {
+        const timer = timers.get(old.id);
+        if (timer) window.clearTimeout(timer);
+        timers.delete(old.id);
+        dismissing.add(old.id);
+        window.dispatchEvent(
+          new CustomEvent<{ key: string }>(TOAST_DISMISS_EVENT, {
+            detail: { key: old.key },
+          }),
+        );
+      }
+      // Keep the ref synchronous so rapid-fire toasts in one
+      // tick still evict (and dismiss) correctly.
+      const next = [
+        ...toastsRef.current
+          .filter((t) => !evicted.some((e) => e.id === t.id))
+          .slice(-(MAX_VISIBLE - 1)),
+        item,
+      ];
+      toastsRef.current = next;
+      setToasts(next);
       timers.set(id, window.setTimeout(() => dismiss(id), item.durationMs));
     };
     window.addEventListener(TOAST_EVENT, handler);

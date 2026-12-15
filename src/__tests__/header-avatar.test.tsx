@@ -94,9 +94,9 @@ describe('Header avatar — Google photo in profile button', () => {
 
   it('ProfileAvatar error fallback is wired (onError -> generic icon, no broken glyph)', () => {
     const src = read('src/components/common/ProfileAvatar.tsx');
-    expect(src).toContain('setFailedSrc(src)');
+    expect(src).toContain('setFailedSrcs((prev) => [...prev, src])'); // Bug Hunt 8 H10 chain
     expect(src).toContain('onPhotoError?.()');
-    expect(src).toContain('failedSrc === src');
+    expect(src).toContain('!failedSrcs.includes(u)'); // Bug Hunt 8 H10
     // Blank/whitespace photoURL treated as no photo.
     const html = renderToStaticMarkup(
       <ProfileAvatar photoURL="   " fallback={<span>fallback-icon</span>} />,

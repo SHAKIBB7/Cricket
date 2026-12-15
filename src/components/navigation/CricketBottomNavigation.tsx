@@ -216,7 +216,7 @@ export function CricketBottomNavigation({ pathname, language = 'en', t }: Cricke
 
                   {/* Icon disc — selected larger, unselected smaller */}
                   <div
-                    className={`relative z-10 w-9 h-9 sm:w-9.5 sm:h-9.5 flex items-center justify-center shrink-0 transition-[transform,background-color] duration-200 ease-[cubic-bezier(0.34,1.4,0.64,1)] motion-reduce:transition-none ${
+                    className={`relative z-10 w-9 h-9 sm:w-[38px] sm:h-[38px] flex items-center justify-center shrink-0 transition-[transform,background-color] duration-200 ease-[cubic-bezier(0.34,1.4,0.64,1)] motion-reduce:transition-none ${
                       isEffectivelyActive
                         ? 'scale-[1.18]'
                         : 'scale-90 rounded-full bg-slate-100/80 dark:bg-slate-800/70 group-hover:bg-white/80 dark:group-hover:bg-slate-700/70 shadow-[inset_0_1px_1px_rgba(255,255,255,0.6)] dark:shadow-[inset_0_1px_1px_rgba(255,255,255,0.08)]'
@@ -225,7 +225,7 @@ export function CricketBottomNavigation({ pathname, language = 'en', t }: Cricke
                     <Icon
                       isActive={isEffectivelyActive}
                       size={28}
-                      className={isEffectivelyActive ? 'w-7 h-7 sm:w-7.5 sm:h-7.5' : 'w-6.5 h-6.5 sm:w-7 sm:h-7'}
+                      className={isEffectivelyActive ? 'w-7 h-7 sm:w-[30px] sm:h-[30px]' : 'w-[26px] h-[26px] sm:w-7 sm:h-7'}
                     />
                   </div>
 

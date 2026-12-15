@@ -256,6 +256,17 @@ function scoreSuffix(f: BallFacts, ctx: CommentaryBallContext, bn: boolean): str
   return team ? ` ${team} ${ctx.teamRuns}/${ctx.teamWickets}` : ` Score ${ctx.teamRuns}/${ctx.teamWickets}`;
 }
 
+/** Bug Hunt 8 W7: team landmark suffix for balls whose line is
+ * led by something else (wide / no-ball / wicket). */
+function teamLandmarkSuffix(ctx: CommentaryBallContext, ms: Milestones): { en: string; bn: string } {
+  if (!ms.team) return { en: '', bn: '' };
+  const team = ctx.teamName ?? 'The batting side';
+  return {
+    en: ` ${team} pass ${ms.team} — now ${ctx.teamRuns}/${ctx.teamWickets}.`,
+    bn: ` ${ctx.teamName ?? 'ব্যাটিং দল'}-এর ${toBnDigits(ms.team)} পূর্ণ হলো — এখন ${toBnDigits(ctx.teamRuns)}/${toBnDigits(ctx.teamWickets)}।`,
+  };
+}
+
 function wicketLine(f: BallFacts, ctx: CommentaryBallContext, ms: Milestones): { en: string; bn: string } {
   const { striker, bowler, dismissed, fielder } = f;
   let en: string;
@@ -311,10 +322,21 @@ function wicketLine(f: BallFacts, ctx: CommentaryBallContext, ms: Milestones): {
   }
   // A batter can cross a milestone on the very ball that gets him
   // out (completed runs before a run out) — credit it in the line.
+  // Bug Hunt 8 W7: the milestone is the STRIKER's (ctx.strikerRuns);
+  // on a non-striker run-out it must not be attributed to the
+  // dismissed batter.
   if (ms.batter) {
-    en += ` He had just brought up his ${ms.batter === 100 ? 'hundred' : 'fifty'}.`;
-    bn += ` এই বলেই পূর্ণ করেছিলেন নিজের ${ms.batter === 100 ? 'সেঞ্চুরি' : 'ফিফটি'}।`;
+    if (dismissed === striker) {
+      en += ` He had just brought up his ${ms.batter === 100 ? 'hundred' : 'fifty'}.`;
+      bn += ` এই বলেই পূর্ণ করেছিলেন নিজের ${ms.batter === 100 ? 'সেঞ্চুরি' : 'ফিফটি'}।`;
+    } else {
+      en += ` ${striker} had just brought up his ${ms.batter === 100 ? 'hundred' : 'fifty'}.`;
+      bn += ` এই বলেই ${striker} পূর্ণ করেছিলেন নিজের ${ms.batter === 100 ? 'সেঞ্চুরি' : 'ফিফটি'}।`;
+    }
   }
+  const teamSuffix = teamLandmarkSuffix(ctx, ms);
+  en += teamSuffix.en;
+  bn += teamSuffix.bn;
   // Bowler tallies (run outs / retired-out are not the bowler's).
   const bowlerCredited =
     f.dismissalType !== 'Run Out' && f.dismissalType !== 'Retired Out' && f.dismissalType !== 'Retire Out';
@@ -349,16 +371,17 @@ function ballLine(
 
   if (f.isWide) {
     const total = Math.max(1, f.totalGained);
+    const teamSuffix = teamLandmarkSuffix(ctx, ms);
     return {
       kind: 'wide',
       en:
-        total > 1
+        (total > 1
           ? `Wide from ${bowler} — and they run ${total - 1} more, ${total} runs added in all.`
-          : `Wide called — ${bowler} strays, one run to the total.`,
+          : `Wide called — ${bowler} strays, one run to the total.`) + teamSuffix.en,
       bn:
-        total > 1
+        (total > 1
           ? `${bowler}-এর ওয়াইড — আরও ${toBnDigits(total - 1)} রান দৌড়ে, মোট ${toBnDigits(total)} রান যোগ হলো।`
-          : `ওয়াইড বল — ${bowler}-এর বল লাইনের বাইরে, ১ রান যোগ হলো।`,
+          : `ওয়াইড বল — ${bowler}-এর বল লাইনের বাইরে, ১ রান যোগ হলো।`) + teamSuffix.bn,
     };
   }
 
@@ -376,6 +399,9 @@ function ballLine(
       en += ` And that brings up ${ms.batter === 100 ? 'a HUNDRED' : 'FIFTY'} for ${striker} — ${ctx.strikerRuns} off ${ctx.strikerBalls} balls!`;
       bn += ` আর এতেই ${striker}-এর ${ms.batter === 100 ? 'সেঞ্চুরি' : 'ফিফটি'} পূর্ণ — ${toBnDigits(ctx.strikerBalls)} বলে ${toBnDigits(ctx.strikerRuns)} রান!`;
     }
+    const teamSuffix = teamLandmarkSuffix(ctx, ms);
+    en += teamSuffix.en;
+    bn += teamSuffix.bn;
     return { kind: 'noball', en, bn };
   }
 
@@ -434,7 +460,7 @@ function ballLine(
           },
           {
             en: `Cracked away — FOUR for ${striker}${zoneEn ? `, ${zoneEn}` : ''}! ${bowler} pays for the width.`,
-            bn: `দারুণ শট! ${zoneBn ? `${zoneBn} দিয়ে ` : ''}FOUR মারলেন ${striker} — ${bowler}-এর বল পেল শাস্তি।`,
+            bn: `দারুণ শট! ${zoneBn ? `${zoneBn} ` : ''}FOUR মারলেন ${striker} — ${bowler}-এর বল পেল শাস্তি।`,
           },
           {
             en: `Boundary! ${striker} puts ${bowler} away${zoneEn ? ` ${zoneEn}` : ''} — four runs.`,
@@ -453,7 +479,7 @@ function ballLine(
         [
           {
             en: `SIX! ${striker} launches ${bowler}${zoneEn ? ` ${zoneEn}` : ''} — maximum!`,
-            bn: `SIX! ${bowler}-এর বলে${zoneBn ? ` ${zoneBn} দিয়ে` : ''} বিশাল ছক্কা ${striker}-এর!`,
+            bn: `SIX! ${bowler}-এর বলে${zoneBn ? ` ${zoneBn}` : ''} বিশাল ছক্কা ${striker}-এর!`,
           },
           {
             en: `Huge! ${striker} goes big off ${bowler}${zoneEn ? `, ${zoneEn}` : ''} — all the way!`,

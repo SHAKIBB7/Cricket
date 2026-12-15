@@ -252,7 +252,13 @@ html[lang="bn"] [class*="tracking-"],
 html[lang="bn"] .btn-primary,
 html[lang="bn"] .btn-secondary,
 html[lang="bn"] .btn-ghost,
-html[lang="bn"] .btn-danger {
+html[lang="bn"] .btn-danger,
+html[lang="bn"] .text-caption,
+html[lang="bn"] .text-label,
+html[lang="bn"] .text-section-title,
+html[lang="bn"] .text-team-name,
+html[lang="bn"] .segmented-item,
+html[lang="bn"] .segmented-item-active {
   letter-spacing: normal;
 }
 

@@ -653,7 +653,13 @@ function TournamentCentre({
           <button
             type="button"
             aria-pressed={following}
-            onClick={() => toggleFollow({ id: snapshot.tournamentId, name: snapshot.name })}
+            onClick={() => {
+              if (toggleFollow({ id: snapshot.tournamentId, name: snapshot.name }) === 'cap') {
+                void import('@/components/common/AppToast').then(({ showAppToast }) =>
+                  showAppToast(t('tc_follow_cap', 'Follow limit reached (20 tournaments). Unfollow one to follow another.')),
+                );
+              }
+            }}
             className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-bold transition-transform active:scale-95 ${
               following
                 ? 'border border-white bg-white text-emerald-800'

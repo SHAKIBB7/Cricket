@@ -215,13 +215,26 @@ export default function NewMatchPage() {
     return list;
   }, [nearbyCandidates, smartDetectionResult]);
 
+  // Bug Hunt 8 T8: live refs + generation so venue text typed
+  // DURING detection is honoured (the callback closure held the
+  // pre-detection venue) and a double-tap race resolves
+  // latest-wins instead of whichever promise lands last.
+  const venueRef = useRef(venue);
+  venueRef.current = venue;
+  const selectedGroundRef = useRef(selectedGround);
+  selectedGroundRef.current = selectedGround;
+  const gpsGenerationRef = useRef(0);
+
   const handleDetectGps = useCallback(async () => {
+    const generation = ++gpsGenerationRef.current;
+    const isLatest = () => gpsGenerationRef.current === generation;
     setGpsStatus('detecting');
     setGpsError(null);
     setUnappliedDetectedGround(null);
 
     try {
       const result = await AutoGpsLocationService.getCurrentPosition();
+      if (!isLatest()) return;
       setGpsResult(result);
       setGpsStatus('acquired');
 
@@ -234,6 +247,7 @@ export default function NewMatchPage() {
           result.longitude,
           result.accuracy
         );
+        if (!isLatest()) return;
         setSmartDetectionResult(smartRes);
 
         setNearbyCandidates(
@@ -255,32 +269,35 @@ export default function NewMatchPage() {
         );
 
         // Guard against silently replacing an explicitly entered or confirmed venue
+        const currentVenue = venueRef.current;
+        const currentGround = selectedGroundRef.current;
         const hasExplicitVenue = Boolean(
-          selectedGround?.isUserConfirmed ||
-          selectedGround?.isUserDefined ||
-          selectedGround?.namingSource === 'MANUAL' ||
-          (venue.trim() &&
-            venue.trim().toLowerCase() !== 'unnamed ground' &&
-            venue.trim().toLowerCase() !== smartRes.ground.name.trim().toLowerCase())
+          currentGround?.isUserConfirmed ||
+          currentGround?.isUserDefined ||
+          currentGround?.namingSource === 'MANUAL' ||
+          (currentVenue.trim() &&
+            currentVenue.trim().toLowerCase() !== 'unnamed ground' &&
+            currentVenue.trim().toLowerCase() !== smartRes.ground.name.trim().toLowerCase())
         );
 
         if (!hasExplicitVenue) {
           setSelectedGround(smartRes.ground);
           setVenue(smartRes.ground.name);
           setEditedGroundName(smartRes.ground.name);
-        } else if (smartRes.ground.name.trim().toLowerCase() !== venue.trim().toLowerCase()) {
+        } else if (smartRes.ground.name.trim().toLowerCase() !== currentVenue.trim().toLowerCase()) {
           setUnappliedDetectedGround(smartRes.ground);
         }
       } catch (err) {
         console.warn('Smart ground detection note:', err);
       } finally {
-        setIsDetectingGrounds(false);
+        if (isLatest()) setIsDetectingGrounds(false);
       }
     } catch (err: any) {
+      if (!isLatest()) return;
       setGpsStatus('error');
       setGpsError(err.message || 'Unable to retrieve your current location.');
     }
-  }, [selectedGround, venue]);
+  }, []);
 
   const handleDetectGpsRef = useRef(handleDetectGps);
   handleDetectGpsRef.current = handleDetectGps;
@@ -920,7 +937,11 @@ export default function NewMatchPage() {
                               value={editedGroundName}
                               onChange={(e) => setEditedGroundName(e.target.value)}
                               onKeyDown={(e) => {
-                                if (e.key === 'Enter') handleConfirmGround();
+                                if (e.key === 'Enter') {
+                                  // Bug Hunt 8 T14: never submit the form.
+                                  e.preventDefault();
+                                  handleConfirmGround();
+                                }
                                 if (e.key === 'Escape') {
                                   setIsEditingGroundName(false);
                                   setEditedGroundName(selectedGround.name);

@@ -122,6 +122,11 @@ export function OversSelector({
               if (val === '') return; // keep last valid value while clearing
               onChange(clamp(Number(val)));
             }}
+            onKeyDown={(e) => {
+              // Bug Hunt 8 T14: Enter in the overs box must not
+              // submit the surrounding form.
+              if (e.key === 'Enter') e.preventDefault();
+            }}
             aria-label={t('overs_custom', 'Custom')}
             className="w-14 min-h-[44px] bg-transparent text-center font-black text-body-small focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
           />

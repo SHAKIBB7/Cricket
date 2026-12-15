@@ -286,34 +286,37 @@ export function buildTournamentSnapshot(
   nowMs: number,
   savedTeams: SavedTeam[] = [],
 ): LiveTournamentDocument {
-  const fixtures: LiveTournamentFixture[] = tournament.fixtures
+  const fixtures: LiveTournamentFixture[] = (tournament.fixtures ?? [])
     .slice(0, MAX_FIXTURES)
     .map((f) => {
     const completed =
       !!f.winner || f.isTie || f.resultType === 'TIE' || f.resultType === 'NO_RESULT';
+    // Bug Hunt 8 T9: every nested string is length-capped so a
+    // pathological record cannot push the snapshot past the
+    // Firestore 1 MiB document limit.
     const out: LiveTournamentFixture = {
-      id: f.id,
-      round: f.round,
-      stage: f.stage,
-      homeTeam: f.homeTeam,
+      id: String(f.id ?? '').slice(0, 120),
+      round: typeof f.round === 'number' && Number.isFinite(f.round) ? f.round : 0,
+      stage: String(f.stage ?? '').slice(0, 40),
+      homeTeam: capName(String(f.homeTeam ?? '')),
       status: completed ? 'completed' : 'scheduled',
     };
-    if (f.awayTeam) out.awayTeam = f.awayTeam;
-    if (f.scheduledAt) out.scheduledAt = f.scheduledAt;
-    if (f.venue) out.venue = f.venue;
-    if (f.winner) out.winner = f.winner;
-    if (f.resultText) out.resultText = f.resultText;
+    if (f.awayTeam) out.awayTeam = capName(f.awayTeam);
+    if (f.scheduledAt) out.scheduledAt = String(f.scheduledAt).slice(0, 40);
+    if (f.venue) out.venue = String(f.venue).slice(0, 120);
+    if (f.winner) out.winner = capName(f.winner);
+    if (f.resultText) out.resultText = String(f.resultText).slice(0, 200);
     else if (f.isTie || f.resultType === 'TIE') out.resultText = 'Match tied';
     else if (f.resultType === 'NO_RESULT') out.resultText = 'No result';
-    else if (f.winner) out.resultText = `${f.winner} won`;
-    if (f.matchId) out.matchId = f.matchId;
+    else if (f.winner) out.resultText = `${capName(f.winner)} won`;
+    if (f.matchId) out.matchId = String(f.matchId).slice(0, 120);
     return out;
   });
 
   const standings = TournamentEngine.standings(tournament, matches)
     .slice(0, MAX_TEAMS)
     .map((s) => ({
-    team: s.team,
+    team: capName(String(s.team ?? '')),
     played: s.played,
     wins: s.wins,
     losses: s.losses,
@@ -332,28 +335,33 @@ export function buildTournamentSnapshot(
     schemaVersion: 1,
     tournamentId: tournament.id,
     ownerUid,
-    name: tournament.name.slice(0, MAX_TOURNAMENT_NAME_CHARS),
-    format: tournament.format.slice(0, MAX_FORMAT_CHARS),
+    // Bug Hunt 8 T9: legacy records may lack format/name —
+    // never crash, and never publish an empty name (rules
+    // require length >= 1).
+    name:
+      String(tournament.name ?? '').trim().slice(0, MAX_TOURNAMENT_NAME_CHARS) ||
+      'Tournament',
+    format: String(tournament.format ?? 'league').slice(0, MAX_FORMAT_CHARS) || 'league',
     matchOvers: Math.min(100, Math.max(1, tournament.matchOvers || 1)),
-    teams: tournament.teams.slice(0, MAX_TEAMS),
+    teams: (tournament.teams ?? []).slice(0, MAX_TEAMS).map((t) => capName(String(t ?? ''))),
     fixtures,
     standings,
     leaders: {
       batting: battingLeaders.slice(0, TOP_LEADERS).map((b) => ({
-        name: b.name,
-        team: b.team,
+        name: capName(String(b.name ?? '')),
+        team: capName(String(b.team ?? '')),
         value: b.runs,
         detail: `HS ${b.highScore} · SR ${b.strikeRate.toFixed(1)}`,
       })),
       bowling: bowlingLeaders.slice(0, TOP_LEADERS).map((b) => ({
-        name: b.name,
-        team: b.team,
+        name: capName(String(b.name ?? '')),
+        team: capName(String(b.team ?? '')),
         value: b.wickets,
         detail: `Best ${b.bestFigures} · Econ ${b.economy.toFixed(2)}`,
       })),
       mvp: mvpLeaders.slice(0, TOP_LEADERS).map((m) => ({
-        name: m.name,
-        team: m.team,
+        name: capName(String(m.name ?? '')),
+        team: capName(String(m.team ?? '')),
         value: m.awards,
         detail: `${m.awards} ${m.awards === 1 ? 'award' : 'awards'}`,
       })),
@@ -389,6 +397,19 @@ interface PendingPublish {
 
 const pending = new Map<string, PendingPublish>();
 
+/** Bug Hunt 8 T3: per-tournament publish intent, surviving the
+ * pending-entry lifecycle. OFF→ON during an in-flight write:
+ * the stale write's success handler must not delete the newer
+ * ON snapshot. Only when the LATEST intent is OFF may a stale
+ * write delete again. */
+const publishIntent = new Map<string, { generation: number; on: boolean }>();
+let intentSeq = 0;
+function noteIntent(id: string, on: boolean): number {
+  const generation = ++intentSeq;
+  publishIntent.set(id, { generation, on });
+  return generation;
+}
+
 async function writeSnapshot(entry: PendingPublish): Promise<void> {
   const snapshot = buildTournamentSnapshot(
     entry.tournament,
@@ -415,8 +436,18 @@ function schedule(entry: PendingPublish, delayMs: number): void {
         }
         // Unpublish raced this in-flight write and its delete
         // landed first: delete again so the public page the
-        // owner just switched off does not resurrect.
-        if (entry.cancelled || entry.generation !== generationAtWrite) {
+        // owner just switched off does not resurrect. But if a
+        // NEWER publish (OFF→ON) owns the document now, this
+        // stale handler must not delete its snapshot (T3).
+        const intent = publishIntent.get(entry.tournament.id);
+        const newerPublishOwns =
+          intent !== undefined &&
+          intent.on &&
+          intent.generation !== generationAtWrite;
+        if (
+          !newerPublishOwns &&
+          (entry.cancelled || entry.generation !== generationAtWrite)
+        ) {
           await deleteDoc(
             doc(firestore, LIVE_TOURNAMENTS_COLLECTION, entry.tournament.id),
           ).catch(() => undefined);
@@ -463,6 +494,7 @@ export function publishTournament(
     existing.savedTeams = savedTeams;
     existing.ownerUid = ownerUid;
     existing.cancelled = false;
+    existing.generation = noteIntent(tournament.id, true);
     if (!existing.timer) schedule(existing, PUBLISH_THROTTLE_MS);
     return;
   }
@@ -474,7 +506,7 @@ export function publishTournament(
     timer: null,
     retryDelayMs: RETRY_BASE_MS,
     cancelled: false,
-    generation: 0,
+    generation: noteIntent(tournament.id, true),
   };
   pending.set(tournament.id, entry);
   schedule(entry, 0);
@@ -483,6 +515,7 @@ export function publishTournament(
 /** Remove the public snapshot (switch OFF). Cancels any queued
  * publish first so a trailing write cannot resurrect it. */
 export async function unpublishTournament(tournamentId: string): Promise<void> {
+  noteIntent(tournamentId, false);
   const existing = pending.get(tournamentId);
   if (existing) {
     existing.cancelled = true;
@@ -496,6 +529,7 @@ export async function unpublishTournament(tournamentId: string): Promise<void> {
 
 /** Test hook: drop all queued publishes/timers. */
 export function __resetTournamentPublishForTests(): void {
+  publishIntent.clear();
   for (const entry of pending.values()) {
     entry.cancelled = true;
     if (entry.timer) clearTimeout(entry.timer);

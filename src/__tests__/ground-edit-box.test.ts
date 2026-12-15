@@ -38,7 +38,7 @@ describe('ground edit box — New Match', () => {
   });
 
   it('Enter saves, Escape cancels', () => {
-    expect(newMatch).toContain("if (e.key === 'Enter') handleConfirmGround();");
+    expect(newMatch).toContain("handleConfirmGround();"); // Bug Hunt 8 T14 preventDefault first
     expect(newMatch).toContain("if (e.key === 'Escape')");
   });
 

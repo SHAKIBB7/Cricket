@@ -270,9 +270,13 @@ export function PublicTournamentsList() {
               following={isFollowing(snapshot.tournamentId)}
               language={language}
               t={t}
-              onToggleFollow={() =>
-                toggleFollow({ id: snapshot.tournamentId, name: snapshot.name })
-              }
+              onToggleFollow={() => {
+                if (toggleFollow({ id: snapshot.tournamentId, name: snapshot.name }) === 'cap') {
+                  void import('@/components/common/AppToast').then(({ showAppToast }) =>
+                    showAppToast(t('tc_follow_cap', 'Follow limit reached (20 tournaments). Unfollow one to follow another.')),
+                  );
+                }
+              }}
             />
           ))}
         </div>

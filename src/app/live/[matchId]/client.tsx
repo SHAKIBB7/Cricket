@@ -518,7 +518,7 @@ function ChartLegend({ doc }: { doc: LiveMatchDocument }) {
       {series.map((s, si) => (
         <span key={s.inningsNumber} className="flex items-center gap-2 text-sm font-bold text-[var(--foreground)]">
           <span
-            className="h-2.5 w-2.5 roundedNone-sm"
+            className="h-2.5 w-2.5 rounded-sm"
             style={{ background: CHART_COLORS[si % CHART_COLORS.length] }}
           />
           {s.team} — {s.points.length > 0 ? s.points[s.points.length - 1].cumulative : 0}
@@ -617,11 +617,11 @@ function RatesSection({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
       <SheetLabel>{t('live_crr_rrr', 'CRR vs RRR')}</SheetLabel>
       <div className="mb-1.5 flex flex-wrap gap-x-4 gap-y-1">
         <span className="flex items-center gap-2 text-sm font-bold text-[var(--foreground)]">
-          <span className="h-2.5 w-2.5 roundedNone-sm bg-brand-600" />
+          <span className="h-2.5 w-2.5 rounded-sm bg-brand-600" />
           CRR
         </span>
         <span className="flex items-center gap-2 text-sm font-bold text-[var(--foreground)]">
-          <span className="h-2.5 w-2.5 roundedNone-sm bg-live-amber" />
+          <span className="h-2.5 w-2.5 rounded-sm bg-live-amber" />
           RRR
         </span>
       </div>
@@ -1534,7 +1534,7 @@ export default function LiveMatchPage() {
                       key={inn.inningsNumber}
                       type="button"
                       onClick={() => setScIndex(i)}
-                      className={`flex-1 roundedNone-lg border-[1.5px] px-2 py-2.5 text-center text-md font-bold transition-all active:scale-95 ${
+                      className={`flex-1 rounded-lg border-[1.5px] px-2 py-2.5 text-center text-md font-bold transition-all active:scale-95 ${
                         i === selSc
                           ? 'border-brand-700 bg-brand-700 text-white'
                           : 'border-slate-300 bg-transparent text-slate-600 dark:border-slate-600 dark:text-slate-300'
@@ -1545,7 +1545,7 @@ export default function LiveMatchPage() {
                     </button>
                   ))}
                   {doc.innings.length === 1 && (
-                    <span className="flex-1 roundedNone-lg border-[1.5px] border-slate-300 px-2 py-2.5 text-center text-md font-bold text-slate-600 dark:border-slate-600 dark:text-slate-300">
+                    <span className="flex-1 rounded-lg border-[1.5px] border-slate-300 px-2 py-2.5 text-center text-md font-bold text-slate-600 dark:border-slate-600 dark:text-slate-300">
                       {oppTeam}{' '}
                       <span className="font-semibold opacity-75">
                         {t('live_yet_to_bat', 'Yet to bat')}
@@ -1796,7 +1796,7 @@ export default function LiveMatchPage() {
             {doc.tournamentName && (
               <Link
                 href={`/live/tournament/${encodeURIComponent(doc.tournamentName)}`}
-                className="mt-1 flex items-center gap-2 roundedNone-xl border border-brand-700/40 px-3 py-2.5 text-md font-extrabold text-brand-700 transition-all active:scale-[0.99] dark:text-emerald-400"
+                className="mt-1 flex items-center gap-2 rounded-xl border border-brand-700/40 px-3 py-2.5 text-md font-extrabold text-brand-700 transition-all active:scale-[0.99] dark:text-emerald-400"
               >
                 <span className="min-w-0 flex-1 truncate">
                   {t('live_tournament_hub', 'Tournament hub')} · {doc.tournamentName}
@@ -2041,7 +2041,7 @@ export default function LiveMatchPage() {
                   <p className="text-[31px] font-extrabold leading-[1.05] text-brand-400">
                     {heroInn ? (
                       <>
-                        <MotionNumber value={heroInn.runs} />-<WicketFlashNumber testId="live-score-wickets" value={heroInn.wickets} />
+                        <MotionNumber value={heroInn.runs} />-<WicketFlashNumber key={`${matchId}-${heroInn.inningsNumber}`} testId="live-score-wickets" value={heroInn.wickets} />
                       </>
                     ) : (
                       '—'

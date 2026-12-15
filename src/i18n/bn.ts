@@ -1392,6 +1392,8 @@ export const bnDictionary: Record<string, string> = {
   tc_bye: 'বাই',
   tc_follow: 'ফলো করুন',
   tc_following: 'ফলো করছেন',
+  tc_follow_cap: 'ফলো সীমা পূর্ণ (২০টি টুর্নামেন্ট)। আরেকটি ফলো করতে একটি আনফলো করুন।',
+  profile_held_items: 'টি আইটেম অন্য sign-in-এর অপেক্ষায় আছে',
   tc_unfollow: 'আনফলো',
   tc_followed_tournaments: 'ফলো করা টুর্নামেন্ট',
   tc_next_match: 'পরের খেলা',

@@ -578,6 +578,7 @@ function replayDetail(
           // the true wickets lost (ctx.target is non-null here).
           target: ctx.target,
           wicketsLost: teamWickets,
+          maxWickets: ctx.maxWickets,
         });
         if (pct != null) winSeries.push(pct);
       } else {
@@ -1221,6 +1222,7 @@ export function buildLiveSnapshot(
           // Phase 3: resource-model anchor + true wickets lost.
           target: target ?? undefined,
           wicketsLost: currentInn.totalWickets,
+          maxWickets: maxWicketsFor(scorecard),
         });
       } else if (currentInn.inningsNumber === 1) {
         winPct = predictInnings1WinPct({

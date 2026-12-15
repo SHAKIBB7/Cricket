@@ -94,6 +94,10 @@ export function ToolsAndAccountsPanel({
   const userDisplayName = user?.displayName || (user?.email ? user.email.split('@')[0] : null);
   // Same photo precedence as header/profile hero (TAIMUR 2026-12-14).
   const userPhotoURL = authCtx?.profile?.photoURL || user?.photoURL || null;
+  const userFallbackPhotoURL =
+    authCtx?.profile?.photoURL && user?.photoURL && authCtx.profile.photoURL !== user.photoURL
+      ? user.photoURL
+      : null;
 
   // Update relative timestamp periodically
   useEffect(() => {
@@ -148,7 +152,7 @@ export function ToolsAndAccountsPanel({
   return (
     <section
       aria-label={tr('nav_tools_aria', 'Tools and Accounts')}
-      className="bg-[var(--card)] rounded-3xl lg:roundedNone-3xl border border-[var(--border)] shadow-elev1 p-3 lg:p-3.5 xl:p-4 space-y-2 lg:space-y-2.5 relative overflow-hidden select-none transition-colors duration-200"
+      className="bg-[var(--card)] rounded-3xl lg:rounded-3xl border border-[var(--border)] shadow-elev1 p-3 lg:p-3.5 xl:p-4 space-y-2 lg:space-y-2.5 relative overflow-hidden select-none transition-colors duration-200"
     >
       {/* Decorative Watermark (Cricket batsman & slogan, subtle, non-intrusive) */}
       <svg
@@ -180,7 +184,7 @@ export function ToolsAndAccountsPanel({
       <header className="flex items-center gap-2.5 lg:gap-3 pb-1 relative z-10">
         {/* Cricket Shield Emblem */}
         <div
-          className="w-10 h-10 lg:w-11 lg:h-11 rounded-[14px] lg:roundedNone-2xl bg-mint dark:bg-emerald-950/60 border border-emerald-500/20 flex items-center justify-center shrink-0 shadow-xs"
+          className="w-10 h-10 lg:w-11 lg:h-11 rounded-[14px] lg:rounded-2xl bg-mint dark:bg-emerald-950/60 border border-emerald-500/20 flex items-center justify-center shrink-0 shadow-xs"
           aria-hidden="true"
         >
           <svg width="22" height="24" viewBox="0 0 24 26" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -228,7 +232,7 @@ export function ToolsAndAccountsPanel({
             type="button"
             data-testid="desktop-update-apply"
             onClick={() => syncCtx.applyUpdate()}
-            className="w-full flex items-center justify-between gap-2 p-2.5 lg:p-3 roundedNone-2xl lg:rounded-[18px] bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/30 text-emerald-700 dark:text-emerald-400 transition-all duration-200 active:scale-[0.99] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
+            className="w-full flex items-center justify-between gap-2 p-2.5 lg:p-3 rounded-2xl lg:rounded-[18px] bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/30 text-emerald-700 dark:text-emerald-400 transition-all duration-200 active:scale-[0.99] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
           >
             <span className="flex items-center gap-2 text-md lg:text-lg font-bold">
               <ArrowUpCircle className="w-4 h-4 text-emerald-500 shrink-0" />
@@ -253,7 +257,7 @@ export function ToolsAndAccountsPanel({
           role="menuitem"
           aria-current={isAnalyticsActive ? 'page' : undefined}
           aria-label={analyticsLabel}
-          className={`group flex items-center justify-between p-2 lg:p-2.5 roundedNone-2xl lg:rounded-[18px] transition-all duration-200 ease-out active:scale-[0.99] motion-reduce:transform-none border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 dark:focus-visible:ring-emerald-400/40 focus-visible:ring-offset-1 ${
+          className={`group flex items-center justify-between p-2 lg:p-2.5 rounded-2xl lg:rounded-[18px] transition-all duration-200 ease-out active:scale-[0.99] motion-reduce:transform-none border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 dark:focus-visible:ring-emerald-400/40 focus-visible:ring-offset-1 ${
             isAnalyticsActive
               ? 'bg-mint dark:bg-emerald-950/40 border-emerald-500/25 shadow-xs'
               : 'bg-slate-50/70 hover:bg-slate-100/90 dark:bg-slate-800/40 dark:hover:bg-slate-800/80 border-[var(--border)]'
@@ -262,7 +266,7 @@ export function ToolsAndAccountsPanel({
           <div className="flex items-center gap-2.5 lg:gap-3 min-w-0 flex-1">
             {/* 40-44px Mint Squircle Analytics Icon */}
             <div
-              className="w-10 h-10 lg:w-11 lg:h-11 rounded-[14px] lg:roundedNone-2xl bg-mint dark:bg-emerald-950/70 border border-emerald-500/20 text-brand-600 dark:text-emerald-400 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 motion-reduce:transform-none transition-transform duration-200"
+              className="w-10 h-10 lg:w-11 lg:h-11 rounded-[14px] lg:rounded-2xl bg-mint dark:bg-emerald-950/70 border border-emerald-500/20 text-brand-600 dark:text-emerald-400 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 motion-reduce:transform-none transition-transform duration-200"
               aria-hidden="true"
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -301,7 +305,7 @@ export function ToolsAndAccountsPanel({
           role="menuitem"
           aria-current={isProfileActive ? 'page' : undefined}
           aria-label={profileLabel}
-          className={`group flex items-center justify-between p-2 lg:p-2.5 roundedNone-2xl lg:rounded-[18px] transition-all duration-200 ease-out active:scale-[0.99] motion-reduce:transform-none border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 dark:focus-visible:ring-blue-400/40 focus-visible:ring-offset-1 ${
+          className={`group flex items-center justify-between p-2 lg:p-2.5 rounded-2xl lg:rounded-[18px] transition-all duration-200 ease-out active:scale-[0.99] motion-reduce:transform-none border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 dark:focus-visible:ring-blue-400/40 focus-visible:ring-offset-1 ${
             isProfileActive
               ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-500/25 shadow-xs'
               : 'bg-slate-50/70 hover:bg-slate-100/90 dark:bg-slate-800/40 dark:hover:bg-slate-800/80 border-[var(--border)]'
@@ -312,10 +316,11 @@ export function ToolsAndAccountsPanel({
                 available, else the soft blue User & Cog icon */}
             <ProfileAvatar
               photoURL={userPhotoURL}
+              fallbackPhotoURL={userFallbackPhotoURL}
               imgClassName="w-10 h-10 lg:w-11 lg:h-11 rounded-[14px] lg:rounded-2xl object-cover shrink-0 header-avatar-photo group-hover:scale-105 motion-reduce:transform-none transition-transform duration-200"
               fallback={
                 <div
-                  className="w-10 h-10 lg:w-11 lg:h-11 rounded-[14px] lg:roundedNone-2xl bg-blue-50 dark:bg-blue-950/70 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 motion-reduce:transform-none transition-transform duration-200"
+                  className="w-10 h-10 lg:w-11 lg:h-11 rounded-[14px] lg:rounded-2xl bg-blue-50 dark:bg-blue-950/70 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 motion-reduce:transform-none transition-transform duration-200"
                   aria-hidden="true"
                 >
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -357,12 +362,12 @@ export function ToolsAndAccountsPanel({
           href="/profile#sync"
           role="menuitem"
           aria-label={cloudSyncLabel}
-          className="group flex items-center justify-between p-2 lg:p-2.5 roundedNone-2xl lg:rounded-[18px] bg-slate-50/70 hover:bg-slate-100/90 dark:bg-slate-800/40 dark:hover:bg-slate-800/80 border border-[var(--border)] transition-all duration-200 ease-out active:scale-[0.99] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500/40 dark:focus-visible:ring-purple-400/40 focus-visible:ring-offset-1"
+          className="group flex items-center justify-between p-2 lg:p-2.5 rounded-2xl lg:rounded-[18px] bg-slate-50/70 hover:bg-slate-100/90 dark:bg-slate-800/40 dark:hover:bg-slate-800/80 border border-[var(--border)] transition-all duration-200 ease-out active:scale-[0.99] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500/40 dark:focus-visible:ring-purple-400/40 focus-visible:ring-offset-1"
         >
           <div className="flex items-center gap-2.5 lg:gap-3 min-w-0 flex-1">
             {/* 40-44px Soft Purple Squircle Cloud Sync Icon */}
             <div
-              className="w-10 h-10 lg:w-11 lg:h-11 rounded-[14px] lg:roundedNone-2xl bg-violet-50 dark:bg-purple-950/70 border border-purple-500/20 text-violet-600 dark:text-purple-400 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 motion-reduce:transform-none transition-transform duration-200"
+              className="w-10 h-10 lg:w-11 lg:h-11 rounded-[14px] lg:rounded-2xl bg-violet-50 dark:bg-purple-950/70 border border-purple-500/20 text-violet-600 dark:text-purple-400 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 motion-reduce:transform-none transition-transform duration-200"
               aria-hidden="true"
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -443,12 +448,12 @@ export function ToolsAndAccountsPanel({
               toggleTheme?.();
             }
           }}
-          className="group flex items-center justify-between p-2 lg:p-2.5 roundedNone-2xl lg:rounded-[18px] bg-slate-50/70 hover:bg-slate-100/90 dark:bg-slate-800/40 dark:hover:bg-slate-800/80 border border-[var(--border)] transition-all duration-200 ease-out active:scale-[0.99] motion-reduce:transform-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/40 dark:focus-visible:ring-amber-400/40 focus-visible:ring-offset-1"
+          className="group flex items-center justify-between p-2 lg:p-2.5 rounded-2xl lg:rounded-[18px] bg-slate-50/70 hover:bg-slate-100/90 dark:bg-slate-800/40 dark:hover:bg-slate-800/80 border border-[var(--border)] transition-all duration-200 ease-out active:scale-[0.99] motion-reduce:transform-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/40 dark:focus-visible:ring-amber-400/40 focus-visible:ring-offset-1"
         >
           <div className="flex items-center gap-2.5 lg:gap-3 min-w-0 flex-1">
             {/* 40-44px Soft Amber Squircle Dual Sun & Moon Icon */}
             <div
-              className="w-10 h-10 lg:w-11 lg:h-11 rounded-[14px] lg:roundedNone-2xl bg-yellow-50 dark:bg-amber-950/70 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 motion-reduce:transform-none transition-transform duration-200"
+              className="w-10 h-10 lg:w-11 lg:h-11 rounded-[14px] lg:rounded-2xl bg-yellow-50 dark:bg-amber-950/70 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 motion-reduce:transform-none transition-transform duration-200"
               aria-hidden="true"
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

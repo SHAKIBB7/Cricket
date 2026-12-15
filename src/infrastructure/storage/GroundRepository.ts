@@ -1,5 +1,5 @@
 import { db } from '../database/dexie-db';
-import { filterToLocalOwner } from '../auth/localOwnerScope';
+import { filterToLocalOwner, resolveLocalOwnerUid } from '../auth/localOwnerScope';
 import { CricketGround, MatchScorecard, LocationSource, NamingSource } from '@/domain/cricket/types';
 import { queueMutationSafely } from '../sync/queueMutationSafely';
 import { SmartGroundDetectionService } from '../maps/SmartGroundDetectionService';
@@ -7,6 +7,7 @@ import { MatchRepository } from './MatchRepository';
 
 export interface GroundInput {
   id?: string;
+  userId?: string;
   name: string;
   latitude: number;
   longitude: number;
@@ -68,7 +69,9 @@ export class GroundRepository {
    * Never merges grounds solely because they share a common name.
    */
   static async findExistingDuplicate(input: GroundInput): Promise<CricketGround | undefined> {
-    const allGrounds = await db.grounds.toArray();
+    // Bug Hunt 8 S1: duplicate search is account-scoped — a
+    // ground belonging to another sign-in is never merged into.
+    const allGrounds = await filterToLocalOwner(await db.grounds.toArray());
 
     // 1. Google Place ID match
     if (input.googlePlaceId && input.googlePlaceId.trim()) {
@@ -235,6 +238,7 @@ export class GroundRepository {
 
         const updated: CricketGround = {
           ...existing,
+          userId: existing.userId || input.userId || (await resolveLocalOwnerUid()) || undefined,
           name: effectiveName,
           latitude: input.latitude,
           longitude: input.longitude,
@@ -364,6 +368,10 @@ export class GroundRepository {
     );
     const newGround: CricketGround = {
       id,
+      // Bug Hunt 8 S1: stamp the creating account so the ground
+      // is scoped to it (guest-created grounds stay unstamped
+      // and claimable on sign-in, as before).
+      userId: input.userId || (await resolveLocalOwnerUid()) || undefined,
       name: input.name.trim(),
       latitude: input.latitude,
       longitude: input.longitude,
@@ -470,7 +478,8 @@ export class GroundRepository {
    */
   static async getGroundStats(groundId: string): Promise<GroundStats> {
     const ground = await this.getGround(groundId);
-    const allMatches = await db.matches.toArray();
+    // Bug Hunt 8 S6: stats count only this account's matches.
+    const allMatches = await filterToLocalOwner(await db.matches.toArray());
 
     const normalizedGroundName = ground ? ground.name.trim().toLowerCase() : '';
 

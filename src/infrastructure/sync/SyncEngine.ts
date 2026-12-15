@@ -346,6 +346,8 @@ export class SyncEngine {
   private static retryTimer: any = null;
   private static retryAttempt = 0;
   private static isSyncing = false;
+  /** Bug Hunt 8 S7: a sync trigger that arrived mid-sync. */
+  private static syncRequestedWhileSyncing = false;
   /** Bug Hunt 7 (2026-12-08): attempt generation for the syncNow
    * watchdog — a late-settling attempt must never clear a newer
    * attempt's latch. */
@@ -512,6 +514,30 @@ export class SyncEngine {
   }
 
   /**
+   * Bug Hunt 8 S1 refinement: an op is held for a session when
+   * its payload owner is another account — EXCEPT a shared
+   * match the session legitimately co-scores (listed in
+   * scorerUids or holding the active claim): that push is the
+   * multi-scorer feature working as designed, and the executor
+   * preserves the owner's uid.
+   */
+  private static isHeldForSession(op: SyncQueueRecord, uid: string): boolean {
+    const owner = this.opOwnerUid(op);
+    if (!owner || owner === uid) return false;
+    const payload = op.payload as
+      | { scorerUids?: unknown; activeScorerUid?: unknown }
+      | null;
+    if (
+      Array.isArray(payload?.scorerUids) &&
+      payload.scorerUids.includes(uid)
+    ) {
+      return false;
+    }
+    if (payload?.activeScorerUid === uid) return false;
+    return true;
+  }
+
+  /**
    * Permission-denied park (2026-12-15): a parked op whose last
    * failure was Firestore permission-denied and whose payload
    * carries NO owner uid (team/tournament/ground/delete ops —
@@ -542,7 +568,7 @@ export class SyncEngine {
   private static async notifyListeners(): Promise<void> {
     if (this.listeners.size === 0) return;
     try {
-      const pendingCount = await db.sync_queue.where('status').equals('PENDING').count();
+      const pendingOpsAll = await db.sync_queue.where('status').equals('PENDING').toArray();
       const failedOps = await db.sync_queue.where('status').equals('FAILED').sortBy('createdAt');
       // Foreign-owner partition (2026-12-08): a parked FAILED op
       // whose owner is a DIFFERENT signed-in user than the
@@ -570,7 +596,23 @@ export class SyncEngine {
           })
         : failedOps;
       const foreignFailedCount = failedOps.length - ownFailedOps.length;
-      const heldCount = (await this.countHeldOps()) + foreignFailedCount;
+      // Bug Hunt 8 S7: pendingCount is THIS account's actionable
+      // work only. Held rows (foreign owner payload-first,
+      // draft-tournament and non-Firebase sharing holds) count
+      // as held, never double-counted as pending — a held-only
+      // queue must not report PENDING forever.
+      const isHeldPending = (op: SyncQueueRecord): boolean => {
+        if (currentUid && this.isHeldForSession(op, currentUid)) return true;
+        if (op.operationType === 'UPSERT_TOURNAMENT') {
+          const teams = (op.payload as Tournament | undefined)?.teams;
+          if (!Array.isArray(teams) || teams.length < 2) return true;
+        }
+        if (op.operationType === 'UPSERT_MATCH_SHARING' && !currentUid) return true;
+        return false;
+      };
+      const heldPendingCount = pendingOpsAll.filter(isHeldPending).length;
+      const pendingCount = pendingOpsAll.length - heldPendingCount;
+      const heldCount = heldPendingCount + foreignFailedCount;
       const snapshot = this.getSnapshot(pendingCount, ownFailedOps.length, ownFailedOps[0]?.errorMessage ?? null, heldCount);
       for (const listener of this.listeners) {
         try {
@@ -608,11 +650,8 @@ export class SyncEngine {
     }
     if (!uid) return 0;
     try {
-      return await db.sync_queue
-        .where('status')
-        .equals('PENDING')
-        .and((r) => !!r.userId && r.userId !== uid)
-        .count();
+      const rows = await db.sync_queue.where('status').equals('PENDING').toArray();
+      return rows.filter((r) => this.isHeldForSession(r, uid)).length;
     } catch {
       return 0;
     }
@@ -653,6 +692,7 @@ export class SyncEngine {
    * Debounces synchronization requests to prevent thrashing during fast user inputs.
    */
   static scheduleSync(delay = 1500): void {
+    if (this.isSyncing) this.syncRequestedWhileSyncing = true;
     if (this.debounceTimer) clearTimeout(this.debounceTimer);
     this.debounceTimer = setTimeout(() => {
       this.syncNow();
@@ -765,6 +805,25 @@ export class SyncEngine {
     try {
       resolvedEntityId = entityId || payload?.id || (payload?.matchId as string);
       const provenance = await this.opProvenance();
+      // Bug Hunt 8 S1: the new op's owner (payload truth first).
+      // Coalesce / opposite-cancel / stale-FAILED cancellation
+      // below only ever touch same-owner or guest rows — one
+      // account queueing work must never destroy another
+      // account's held ops on a shared device.
+      const newOwner: string | null =
+        typeof payload?.userId === 'string' && payload.userId
+          ? payload.userId
+          : provenance.userId;
+      const sameOwnerOrGuest = (r: SyncQueueRecord): boolean => {
+        const owner = this.opOwnerUid(r);
+        return !owner || !newOwner || owner === newOwner;
+      };
+      // Bug Hunt 8 S5: deletes carry their intent time so a
+      // revived stale delete can stand down against a newer
+      // remote record instead of deleting it.
+      if (operationType.startsWith('DELETE_') && payload && typeof payload === 'object' && !payload.deletedAt) {
+        payload = { ...payload, deletedAt: new Date().toISOString() };
+      }
 
       await db.transaction('rw', db.sync_queue, async () => {
         // Bug Hunt 6 BH6-09: opposite-op cancellation. A DELETE
@@ -784,12 +843,34 @@ export class SyncEngine {
               .and(
                 (r) =>
                   (r.status === 'PENDING' || r.status === 'FAILED') &&
-                  oppositeTypes.includes(r.operationType),
+                  oppositeTypes.includes(r.operationType) &&
+                  sameOwnerOrGuest(r),
               )
               .toArray();
             for (const victim of victims) {
               await db.sync_queue.delete(victim.clientOpId);
             }
+          }
+        }
+
+        // Bug Hunt 8 S2: a newer same-type op supersedes a parked
+        // FAILED row for the same entity. Without this the stale
+        // FAILED row auto-revived AFTER the newer op drained and
+        // overwrote it (sharing re-adding a removed scorer,
+        // tournament erasing a recorded result).
+        if (resolvedEntityId) {
+          const staleFailed = await db.sync_queue
+            .where('entityId')
+            .equals(resolvedEntityId)
+            .and(
+              (r) =>
+                r.status === 'FAILED' &&
+                r.operationType === operationType &&
+                sameOwnerOrGuest(r),
+            )
+            .toArray();
+          for (const stale of staleFailed) {
+            await db.sync_queue.delete(stale.clientOpId);
           }
         }
 
@@ -805,7 +886,12 @@ export class SyncEngine {
           const existing = await db.sync_queue
             .where('status')
             .equals('PENDING')
-            .and((r) => r.operationType === operationType && r.entityId === resolvedEntityId)
+            .and(
+              (r) =>
+                r.operationType === operationType &&
+                r.entityId === resolvedEntityId &&
+                sameOwnerOrGuest(r),
+            )
             .first();
 
           if (existing) {
@@ -1077,6 +1163,10 @@ export class SyncEngine {
    */
   static async syncNow(): Promise<void> {
     if (this.isSyncing || typeof navigator === 'undefined' || !navigator.onLine) {
+      // Bug Hunt 8 S7: remember the lost trigger; the running
+      // attempt's finally reschedules instead of waiting for
+      // the heartbeat.
+      if (this.isSyncing) this.syncRequestedWhileSyncing = true;
       this.notifyListeners();
       return;
     }
@@ -1145,7 +1235,16 @@ export class SyncEngine {
         // drain when their owner signs in. Guest ops (userId
         // null) and legacy ops without provenance execute as
         // before.
-        if (op.userId && op.userId !== session.uid) {
+        // Bug Hunt 8 S1: payload owner is the truth (a guest-
+        // provenance op carrying another account's record is
+        // held, never executed/re-stamped under this session).
+        const gateOwner = this.opOwnerUid(op);
+        if (this.isHeldForSession(op, session.uid)) {
+          // Correct stale provenance to the payload owner so
+          // every surface agrees whose op this is.
+          if (gateOwner && op.userId !== gateOwner) {
+            await db.sync_queue.update(op.clientOpId, { userId: gateOwner });
+          }
           continue;
         }
 
@@ -1253,6 +1352,10 @@ export class SyncEngine {
             lastAttemptAt: new Date().toISOString(),
             errorMessage: opErr?.message || 'Remote persistence error',
             errorCode,
+            // Bug Hunt 8 S4: remember which sign-in was denied.
+            ...(errorCode === 'permission-denied'
+              ? { parkedUnderUid: session.uid }
+              : {}),
             ...(exhausted ? { status: 'FAILED' as const } : {}),
           });
 
@@ -1310,6 +1413,12 @@ export class SyncEngine {
       clearTimeout(watchdog);
       if (this.syncAttemptSeq === attempt) this.isSyncing = false;
       await this.notifyListeners();
+      // Bug Hunt 8 S7: work queued (or a trigger received) while
+      // this attempt ran drains now, not at the heartbeat.
+      if (this.syncRequestedWhileSyncing && this.syncAttemptSeq === attempt) {
+        this.syncRequestedWhileSyncing = false;
+        this.scheduleSync(300);
+      }
     }
   }
 
@@ -1321,7 +1430,22 @@ export class SyncEngine {
    */
   static async retryFailed(): Promise<void> {
     try {
-      const failed = await db.sync_queue.where('status').equals('FAILED').toArray();
+      const allFailed = await db.sync_queue.where('status').equals('FAILED').toArray();
+      // Bug Hunt 8 S6/S4: manual retry is scoped to the current
+      // account (+ guest rows + permission parks, whose owner is
+      // unprovable and which this button exists to revive). It
+      // must never reset another account's parked ops.
+      let currentUid: string | null = null;
+      try {
+        currentUid = auth?.currentUser?.uid ?? null;
+      } catch {
+        currentUid = null;
+      }
+      const failed = allFailed.filter((op) => {
+        if (this.isPermissionDeniedPark(op)) return true;
+        const owner = this.opOwnerUid(op);
+        return !owner || !currentUid || owner === currentUid;
+      });
       for (const op of failed) {
         await db.sync_queue.update(op.clientOpId, {
           status: 'PENDING',
@@ -1427,12 +1551,36 @@ export class SyncEngine {
         if (op.userId && currentUid && op.userId !== currentUid) {
           continue;
         }
+        // Bug Hunt 8 S2 (revival side): a newer same-type
+        // PENDING op for this entity supersedes the parked row.
+        if (op.entityId) {
+          const newerSameType = await db.sync_queue
+            .where('entityId')
+            .equals(op.entityId)
+            .and(
+              (r) =>
+                r.clientOpId !== op.clientOpId &&
+                r.status === 'PENDING' &&
+                r.operationType === op.operationType &&
+                r.createdAt > op.createdAt,
+            )
+            .first();
+          if (newerSameType) {
+            await db.sync_queue.delete(op.clientOpId);
+            continue;
+          }
+        }
         // Permission-denied park (2026-12-15): never auto-revive
         // an unprovable-ownership denial into another deny cycle
         // under this session — it stays parked calm (held lane)
         // until the manual retry or the owning sign-in.
+        // Bug Hunt 8 S4: a DIFFERENT sign-in than the one that
+        // was denied may be the owner — revive once for it.
+        // Legacy parks without the stamp stay manual-retry only.
         if (this.isPermissionDeniedPark(op)) {
-          continue;
+          if (!op.parkedUnderUid || op.parkedUnderUid === currentUid) {
+            continue;
+          }
         }
         // Only ops the engine itself parked are eligible: the
         // parking path always stamps lastAttemptAt, so a FAILED
@@ -1868,6 +2016,25 @@ export class SyncEngine {
   /**
    * Executes an individual mutation against the backend database with authenticated user ownership.
    */
+  /** Bug Hunt 8 S5: true when a delete must stand down — the
+   * remote record was updated AFTER the delete was queued
+   * (deletedAt), so executing would erase newer work. Legacy
+   * delete payloads without deletedAt keep the old behaviour. */
+  private static async deleteSupersededByRemote(
+    op: SyncQueueRecord,
+    collectionName: string,
+    id: string,
+  ): Promise<boolean> {
+    const deletedAt = (op.payload as { deletedAt?: unknown } | null)?.deletedAt;
+    if (typeof deletedAt !== 'string' || !deletedAt) return false;
+    try {
+      const { firestore } = await import('../auth/firebase');
+      return await this.remoteDocIsNewer(firestore, [collectionName, id], deletedAt);
+    } catch {
+      return false;
+    }
+  }
+
   private static async executeRemoteOperation(op: SyncQueueRecord, session: AuthenticatedSession): Promise<void> {
     const supaClient = getSupabaseClient(session.token);
     const userId = session.uid;
@@ -2465,7 +2632,7 @@ export class SyncEngine {
 
       case 'DELETE_MATCH': {
         const id = op.payload?.id || op.entityId;
-        if (id) {
+        if (id && !(await this.deleteSupersededByRemote(op, 'matches', id))) {
           if (!isPlaceholderOrEmpty(process.env.NEXT_PUBLIC_SUPABASE_URL)) {
             try {
               let query = supaClient.from('matches').delete().eq('id', id);
@@ -2543,7 +2710,7 @@ export class SyncEngine {
         if (!isPlaceholderOrEmpty(process.env.NEXT_PUBLIC_SUPABASE_URL)) {
           const { error } = await supaClient.from('teams').upsert({
             id: team.id,
-            user_id: userId || team.userId,
+            user_id: team.userId || userId,
             name: team.name,
             captain: team.captain || '',
             manager: team.manager || '',
@@ -2584,7 +2751,7 @@ export class SyncEngine {
             ) {
               await setDoc(doc(firestore, 'teams', team.id), stripUndefinedForFirestore({
                 id: team.id,
-                userId: session.uid,
+                userId: team.userId || session.uid,
                 name: team.name,
                 captain: team.captain || '',
                 manager: team.manager || '',
@@ -2603,7 +2770,7 @@ export class SyncEngine {
 
       case 'DELETE_TEAM': {
         const id = op.payload?.id || op.entityId;
-        if (id) {
+        if (id && !(await this.deleteSupersededByRemote(op, 'teams', id))) {
           if (!isPlaceholderOrEmpty(process.env.NEXT_PUBLIC_SUPABASE_URL)) {
             let query = supaClient.from('teams').delete().eq('id', id);
             if (userId) query = query.eq('user_id', userId);
@@ -2649,7 +2816,7 @@ export class SyncEngine {
         if (!isPlaceholderOrEmpty(process.env.NEXT_PUBLIC_SUPABASE_URL)) {
           const { error } = await supaClient.from('tournaments').upsert({
             id: tourney.id,
-            user_id: userId || tourney.userId,
+            user_id: tourney.userId || userId,
             name: tourney.name,
             format: tourney.format,
             tournament_data: tourney,
@@ -2681,7 +2848,7 @@ export class SyncEngine {
             ) {
               await setDoc(doc(firestore, 'tournaments', tourney.id), stripUndefinedForFirestore({
                 id: tourney.id,
-                userId: session.uid,
+                userId: tourney.userId || session.uid,
                 name: tourney.name,
                 format: tourney.format,
                 teams: tourney.teams || [],
@@ -2703,7 +2870,7 @@ export class SyncEngine {
 
       case 'DELETE_TOURNAMENT': {
         const id = op.payload?.id || op.entityId;
-        if (id) {
+        if (id && !(await this.deleteSupersededByRemote(op, 'tournaments', id))) {
           if (!isPlaceholderOrEmpty(process.env.NEXT_PUBLIC_SUPABASE_URL)) {
             let query = supaClient.from('tournaments').delete().eq('id', id);
             if (userId) query = query.eq('user_id', userId);
@@ -2743,7 +2910,7 @@ export class SyncEngine {
           try {
             const { error } = await supaClient.from('grounds').upsert({
               id: ground.id,
-              user_id: userId,
+              user_id: ground.userId || userId,
               name: ground.name,
               latitude: ground.latitude,
               longitude: ground.longitude,
@@ -2774,7 +2941,7 @@ export class SyncEngine {
             ) {
               await setDoc(doc(firestore, 'grounds', ground.id), stripUndefinedForFirestore({
               id: ground.id,
-              userId: session.uid,
+              userId: ground.userId || session.uid,
               name: ground.name,
               latitude: ground.latitude,
               longitude: ground.longitude,
@@ -2807,7 +2974,7 @@ export class SyncEngine {
 
       case 'DELETE_GROUND': {
         const id = op.payload?.id || op.entityId;
-        if (id) {
+        if (id && !(await this.deleteSupersededByRemote(op, 'grounds', id))) {
           if (!isPlaceholderOrEmpty(process.env.NEXT_PUBLIC_SUPABASE_URL)) {
             try {
               let query = supaClient.from('grounds').delete().eq('id', id);
@@ -4452,6 +4619,13 @@ export class SyncEngine {
    * SyncConflictsSection renders.
    */
   static async listConflicts(): Promise<SyncConflictItem[]> {
+    // Bug Hunt 8 S6: conflicts are account-scoped (+ guest).
+    let scopeUid: string | null = null;
+    try {
+      scopeUid = auth?.currentUser?.uid ?? null;
+    } catch {
+      scopeUid = null;
+    }
     const entityTypes: SyncConflictEntityType[] = [
       'match',
       'team',
@@ -4469,6 +4643,14 @@ export class SyncEngine {
         branches = [];
       }
       for (const branch of branches) {
+        if (
+          scopeUid &&
+          typeof branch?.userId === 'string' &&
+          branch.userId &&
+          branch.userId !== scopeUid
+        ) {
+          continue;
+        }
         const primaryId =
           typeof branch?.id === 'string'
             ? this.primaryIdFromBranchId(branch.id)
@@ -4512,6 +4694,20 @@ export class SyncEngine {
     try {
       const branch = await table.get(branchId);
       if (!branch) return false;
+      // Bug Hunt 8 S6: never resolve another account's branch.
+      try {
+        const scopeUid = auth?.currentUser?.uid ?? null;
+        if (
+          scopeUid &&
+          typeof branch?.userId === 'string' &&
+          branch.userId &&
+          branch.userId !== scopeUid
+        ) {
+          return false;
+        }
+      } catch {
+        /* auth unavailable: legacy behaviour */
+      }
 
       if (choice === 'keep-remote') {
         await table.delete(branchId);

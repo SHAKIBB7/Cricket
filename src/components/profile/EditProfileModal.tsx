@@ -51,6 +51,8 @@ export function EditProfileModal({
 
   const [nameInput, setNameInput] = useState(currentDisplayName);
   const [selectedPhoto, setSelectedPhoto] = useState<string | null>(currentPhotoURL);
+  // Bug Hunt 8 H10: broken preview falls back to the icon.
+  const [previewFailed, setPreviewFailed] = useState(false);
   const [isCompressing, setIsCompressing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -61,6 +63,7 @@ export function EditProfileModal({
     if (isOpen) {
       setNameInput(currentDisplayName);
       setSelectedPhoto(currentPhotoURL);
+      setPreviewFailed(false);
       setErrorMessage(null);
     }
   }, [isOpen, currentDisplayName, currentPhotoURL]);
@@ -245,12 +248,13 @@ export function EditProfileModal({
               <div className="w-20 h-20 sm:w-22 sm:h-22 rounded-full bg-[var(--muted)] flex items-center justify-center overflow-hidden border-2 border-emerald-500/40 shadow-sm">
                 {isCompressing ? (
                   <RefreshCw className="w-7 h-7 text-emerald-500 animate-spin" />
-                ) : selectedPhoto ? (
+                ) : selectedPhoto && !previewFailed ? (
                   <img
                     src={selectedPhoto}
                     alt="Profile Avatar Preview"
                     className="object-cover w-full h-full"
                     referrerPolicy="no-referrer"
+                    onError={() => setPreviewFailed(true)}
                   />
                 ) : (
                   <UserIcon className="w-9 h-9 text-slate-400 stroke-[1.5]" />
@@ -325,7 +329,7 @@ export function EditProfileModal({
                   <button
                     key={preset.id}
                     type="button"
-                    onClick={() => handleSelectPreset(preset.url)}
+                    onClick={() => { setPreviewFailed(false); handleSelectPreset(preset.url); }}
                     className={`relative p-1.5 rounded-xl border flex flex-col items-center justify-center transition-all aspect-square active:scale-95 ${
                       isSelected
                         ? 'border-emerald-500 bg-emerald-500/15 ring-2 ring-emerald-500/30'
@@ -337,6 +341,7 @@ export function EditProfileModal({
                       src={preset.url}
                       alt={preset.name}
                       className="w-8 h-8 object-contain pointer-events-none"
+                      onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }}
                     />
                     {isSelected && (
                       <div className="absolute top-0.5 right-0.5 bg-[var(--primary)] text-[var(--primary-foreground)] rounded-full p-0.5 shadow-xs">

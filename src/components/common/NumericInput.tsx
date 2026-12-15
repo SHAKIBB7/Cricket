@@ -81,8 +81,14 @@ export function NumericInput({
     // Strip unintended leading zeros (e.g. "020" -> "20", "01" -> "1")
     const normalized = normalizeNumericString(rawVal, allowZero);
 
-    // If max is specified and value exceeds max, optionally clamp or allow typing up to max digits
-    setDisplayValue(normalized);
+    // Bug Hunt 8 T15: display matches the clamped value the
+    // parent holds — typing 999 with max 90 showed 999 while
+    // the parent (and format pill) said 90 until blur.
+    const display =
+      max !== undefined && normalized !== '' && Number(normalized) > max
+        ? String(max)
+        : normalized;
+    setDisplayValue(display);
 
     if (normalized === '') {
       onChange('');

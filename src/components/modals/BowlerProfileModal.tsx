@@ -195,7 +195,7 @@ function BowlerProfileModalContent({
        context: matchContext,
        oversText: oversString(ballsBowled),
        econText: er.toFixed(2),
-       econColor: er <= 6 ? '#34d399' : er <= 9 ? '#fbbf24' : '#f87171',
+       econColor: er < 8 ? '#34d399' : er < 12 ? '#fbbf24' : '#f87171',
        isCurrentlyBowling,
        ballsBowled,
        maidens,

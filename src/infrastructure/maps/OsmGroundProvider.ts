@@ -76,6 +76,40 @@ async function fetchWithTimeout(
   }
 }
 
+/**
+ * Bug Hunt 8 T7: the timeout must cover the BODY read too —
+ * clearing the timer when headers arrived let a stalled
+ * res.json() hang detection forever. The abort signal stays
+ * armed until the JSON settles; a body that never settles
+ * rejects via the race even if the fetch impl ignores abort.
+ */
+async function fetchJsonWithTimeout(
+  fetchFn: OsmFetchFn,
+  url: string,
+  init: RequestInit,
+  timeoutMs: number
+): Promise<{ ok: boolean; json: unknown }> {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      controller?.abort();
+      reject(new Error('OSM request timed out'));
+    }, timeoutMs);
+  });
+  try {
+    const res = await Promise.race([
+      fetchFn(url, { ...init, signal: controller?.signal }),
+      timeout,
+    ]);
+    if (!res.ok) return { ok: false, json: undefined };
+    const json = await Promise.race([res.json(), timeout]);
+    return { ok: true, json };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 /** Stadium-specific clauses first so dense areas cannot crowd stadiums out. */
 export function buildOverpassQuery(lat: number, lng: number, radiusMeters: number): string {
   const around = `around:${radiusMeters},${lat},${lng}`;
@@ -156,12 +190,19 @@ export function parseNominatimSearch(json: unknown): RawPlaceCandidate[] {
 export function parseNominatimLocality(json: unknown): string | undefined {
   const address = (json as { address?: Record<string, string> })?.address;
   if (!address) return undefined;
+  // Bug Hunt 8 W6: most-specific locality first, incl. the
+  // hamlet/municipality/city_district/quarter levels Nominatim
+  // returns for Bangladeshi addresses.
   const pick =
-    address.city ||
-    address.town ||
-    address.village ||
-    address.suburb ||
+    address.quarter ||
     address.neighbourhood ||
+    address.suburb ||
+    address.hamlet ||
+    address.village ||
+    address.city_district ||
+    address.town ||
+    address.municipality ||
+    address.city ||
     address.county ||
     address.state_district ||
     address.state;
@@ -178,7 +219,7 @@ async function overpassNearby(
   const query = buildOverpassQuery(lat, lng, radiusMeters);
   for (let i = 0; i < OVERPASS_ENDPOINTS.length; i++) {
     try {
-      const res = await fetchWithTimeout(
+      const res = await fetchJsonWithTimeout(
         fetchFn,
         OVERPASS_ENDPOINTS[i],
         {
@@ -189,8 +230,7 @@ async function overpassNearby(
         i === 0 ? OVERPASS_TIMEOUT_MS : OVERPASS_MIRROR_TIMEOUT_MS
       );
       if (!res.ok) continue;
-      const json = await res.json();
-      return { candidates: parseOverpassElements(json), responded: true };
+      return { candidates: parseOverpassElements(res.json), responded: true };
     } catch {
       // timeout / network / bad JSON -> try mirror, then give up quietly
     }
@@ -217,14 +257,14 @@ async function nominatimSearch(
     addressdetails: '0',
   });
   try {
-    const res = await fetchWithTimeout(
+    const res = await fetchJsonWithTimeout(
       fetchFn,
       `${NOMINATIM_BASE}/search?${params.toString()}`,
       { headers: { 'Accept-Language': 'en' } },
       NOMINATIM_TIMEOUT_MS
     );
     if (!res.ok) return { candidates: [], responded: false };
-    return { candidates: parseNominatimSearch(await res.json()), responded: true };
+    return { candidates: parseNominatimSearch(res.json), responded: true };
   } catch {
     return { candidates: [], responded: false };
   }
@@ -264,18 +304,26 @@ export async function fetchOsmNearbyCandidates(
 
   let candidates = dedupe([...overpass.candidates, ...stadiumSearch.candidates]);
   let responded = overpass.responded || stadiumSearch.responded;
+  // Bug Hunt 8 T6: track completeness — an EMPTY result from a
+  // partial failure (Overpass down, Nominatim empty) must not
+  // be cached for 10 minutes, hiding a stadium that appears
+  // when the provider recovers.
+  let complete = overpass.responded && stadiumSearch.responded;
 
   if (candidates.length === 0) {
     for (const term of ['school', 'playground']) {
       const extra = await nominatimSearch(fetchFn, term, lat, lng, radiusMeters);
       responded = responded || extra.responded;
+      complete = complete && extra.responded;
       candidates = dedupe([...candidates, ...extra.candidates]);
       if (candidates.length > 0) break;
     }
   }
 
   const result: OsmNearbyResult = { candidates, responded };
-  if (responded) nearbyCache.set(key, { at: Date.now(), result });
+  if (responded && (candidates.length > 0 || complete)) {
+    nearbyCache.set(key, { at: Date.now(), result });
+  }
   return result;
 }
 
@@ -293,14 +341,14 @@ export async function fetchOsmLocality(
     addressdetails: '1',
   });
   try {
-    const res = await fetchWithTimeout(
+    const res = await fetchJsonWithTimeout(
       fetchFn,
       `${NOMINATIM_BASE}/reverse?${params.toString()}`,
       { headers: { 'Accept-Language': 'en' } },
       NOMINATIM_TIMEOUT_MS
     );
     if (!res.ok) return undefined;
-    return parseNominatimLocality(await res.json());
+    return parseNominatimLocality(res.json);
   } catch {
     return undefined;
   }

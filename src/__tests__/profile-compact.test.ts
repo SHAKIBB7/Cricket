@@ -125,7 +125,7 @@ describe('Quick Navigation tile order (TAIMUR 2026-12-14)', () => {
       expect(countIdx).toBeGreaterThan(labelIdx);
     }
     expect(page).toContain('num-font leading-tight mt-auto pt-1');
-    expect(page).toContain('min-h-[64px] active:scale-98 cursor-pointer w-full h-full flex flex-col');
+    expect(page).toContain('min-h-[64px] active:scale-[0.98] cursor-pointer w-full h-full flex flex-col');
   });
 
   it('card titles wrap instead of truncating beside status pills', () => {

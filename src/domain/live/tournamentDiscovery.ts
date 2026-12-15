@@ -31,28 +31,121 @@ export const DISCOVERY_LIMIT = 50;
  * gets arrays and numbers it can trust; identity fields are
  * the caller's to validate.
  */
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === 'object' && !Array.isArray(v);
+const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+const num = (v: unknown): number =>
+  typeof v === 'number' && Number.isFinite(v) ? v : 0;
+const optStr = (v: unknown): string | undefined =>
+  typeof v === 'string' && v ? v : undefined;
+
+/**
+ * Bug Hunt 8 T1: deep-normalize nested elements. Rules validate
+ * only the top level, so a forged doc could carry fixtures:
+ * [null], standings with string netRunRate, squads without
+ * players — each crashed Discovery/Centre/Home consumers that
+ * dereference them. Every nested element is rebuilt with
+ * trusted types; non-object elements are dropped.
+ */
 export function normalizeLiveTournament(
   doc: LiveTournamentDocument,
   nowMs: number,
 ): LiveTournamentDocument {
   const leaders = (doc.leaders ?? {}) as Partial<LiveTournamentDocument['leaders']>;
+  const normLeader = (l: unknown) =>
+    isRecord(l)
+      ? { name: str(l.name), team: str(l.team), value: num(l.value), detail: str(l.detail) }
+      : null;
+  const normLeaders = (arr: unknown) =>
+    (Array.isArray(arr) ? arr : [])
+      .map(normLeader)
+      .filter((l): l is NonNullable<typeof l> => l !== null && l.name.length > 0);
+  const normPlayer = (p: unknown) => {
+    if (!isRecord(p) || !str(p.name)) return null;
+    const bat = isRecord(p.batting)
+      ? {
+          innings: num(p.batting.innings), runs: num(p.batting.runs),
+          highScore: num(p.batting.highScore), average: num(p.batting.average),
+          strikeRate: num(p.batting.strikeRate), fifties: num(p.batting.fifties),
+          hundreds: num(p.batting.hundreds), fours: num(p.batting.fours),
+          sixes: num(p.batting.sixes),
+        }
+      : undefined;
+    const bowl = isRecord(p.bowling)
+      ? {
+          innings: num(p.bowling.innings), wickets: num(p.bowling.wickets),
+          bestFigures: str(p.bowling.bestFigures), economy: num(p.bowling.economy),
+          average: num(p.bowling.average),
+        }
+      : undefined;
+    return {
+      name: str(p.name),
+      playerId: optStr(p.playerId),
+      captain: p.captain === true ? true : undefined,
+      matches: num(p.matches),
+      batting: bat,
+      bowling: bowl,
+      momAwards: typeof p.momAwards === 'number' && Number.isFinite(p.momAwards) ? p.momAwards : undefined,
+    };
+  };
   return {
     ...doc,
+    name: str(doc.name),
+    ownerUid: str(doc.ownerUid),
+    champion: optStr(doc.champion),
     format: typeof doc.format === 'string' ? doc.format : '',
     matchOvers:
       typeof doc.matchOvers === 'number' && Number.isFinite(doc.matchOvers)
         ? doc.matchOvers
         : 0,
     teams: Array.isArray(doc.teams) ? doc.teams.filter((t) => typeof t === 'string') : [],
-    fixtures: Array.isArray(doc.fixtures) ? doc.fixtures : [],
-    standings: Array.isArray(doc.standings) ? doc.standings : [],
+    fixtures: (Array.isArray(doc.fixtures) ? doc.fixtures : [])
+      .filter(isRecord)
+      .map((f) => ({
+        id: str(f.id),
+        round: num(f.round),
+        stage: str(f.stage),
+        homeTeam: str(f.homeTeam),
+        awayTeam: optStr(f.awayTeam),
+        scheduledAt: optStr(f.scheduledAt),
+        venue: optStr(f.venue),
+        status: f.status === 'completed' ? ('completed' as const) : ('scheduled' as const),
+        winner: optStr(f.winner),
+        resultText: optStr(f.resultText),
+        matchId: optStr(f.matchId),
+      })),
+    standings: (Array.isArray(doc.standings) ? doc.standings : [])
+      .filter(isRecord)
+      .map((s) => ({
+        team: str(s.team),
+        played: num(s.played),
+        wins: num(s.wins),
+        losses: num(s.losses),
+        ties: num(s.ties),
+        points: num(s.points),
+        netRunRate: num(s.netRunRate),
+      })),
     leaders: {
-      batting: Array.isArray(leaders.batting) ? leaders.batting : [],
-      bowling: Array.isArray(leaders.bowling) ? leaders.bowling : [],
-      mvp: Array.isArray(leaders.mvp) ? leaders.mvp : [],
+      batting: normLeaders(leaders.batting),
+      bowling: normLeaders(leaders.bowling),
+      mvp: normLeaders(leaders.mvp),
     },
-    squads: Array.isArray(doc.squads) ? doc.squads : undefined,
-    updatedAtMs: Math.min(doc.updatedAtMs ?? 0, nowMs),
+    squads: Array.isArray(doc.squads)
+      ? doc.squads.filter(isRecord).map((sq) => ({
+          team: str(sq.team),
+          captain: optStr(sq.captain),
+          manager: optStr(sq.manager),
+          players: (Array.isArray(sq.players) ? sq.players : [])
+            .map(normPlayer)
+            .filter((p): p is NonNullable<typeof p> => p !== null),
+        }))
+      : undefined,
+    updatedAtMs: Math.min(
+      typeof doc.updatedAtMs === 'number' && Number.isFinite(doc.updatedAtMs)
+        ? doc.updatedAtMs
+        : 0,
+      nowMs,
+    ),
   };
 }
 

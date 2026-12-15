@@ -96,7 +96,7 @@ export function SyncConflictsSection({ onRestoreComplete, onNotify }: SyncConfli
           type="button"
           onClick={() => void load()}
           data-testid="sync-conflicts-retry"
-          className="bg-[var(--muted)] hover:bg-[var(--border)] text-[var(--foreground)] border border-[var(--border)] font-semibold py-1.5 px-3 rounded-lg text-caption active:scale-98 transition-all"
+          className="bg-[var(--muted)] hover:bg-[var(--border)] text-[var(--foreground)] border border-[var(--border)] font-semibold py-1.5 px-3 rounded-lg text-caption active:scale-[0.98] transition-all"
         >
           {t('sync_conflicts_retry', 'Retry')}
         </button>
@@ -244,7 +244,7 @@ export function SyncConflictsSection({ onRestoreComplete, onNotify }: SyncConfli
                 disabled={resolving}
                 onClick={() => setPending({ item, choice: 'keep-local' })}
                 data-testid={`sync-conflict-keep-local-${item.primaryId}`}
-                className="bg-success hover:bg-success/90 text-white font-bold py-1.5 px-3 rounded-lg text-caption shadow-elev2 disabled:opacity-50 active:scale-98 transition-all"
+                className="bg-success hover:bg-success/90 text-white font-bold py-1.5 px-3 rounded-lg text-caption shadow-elev2 disabled:opacity-50 active:scale-[0.98] transition-all"
               >
                 {t('sync_conflict_keep_local', 'Keep my version')}
               </button>
@@ -253,7 +253,7 @@ export function SyncConflictsSection({ onRestoreComplete, onNotify }: SyncConfli
                 disabled={resolving}
                 onClick={() => setPending({ item, choice: 'keep-remote' })}
                 data-testid={`sync-conflict-keep-remote-${item.primaryId}`}
-                className="bg-[var(--muted)] hover:bg-[var(--border)] text-[var(--foreground)] border border-[var(--border)] font-semibold py-1.5 px-3 rounded-lg text-caption disabled:opacity-50 active:scale-98 transition-all"
+                className="bg-[var(--muted)] hover:bg-[var(--border)] text-[var(--foreground)] border border-[var(--border)] font-semibold py-1.5 px-3 rounded-lg text-caption disabled:opacity-50 active:scale-[0.98] transition-all"
               >
                 {t('sync_conflict_keep_remote', 'Keep cloud version')}
               </button>

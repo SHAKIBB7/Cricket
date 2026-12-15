@@ -1392,6 +1392,8 @@ export const enDictionary: Record<string, string> = {
   tc_bye: 'BYE',
   tc_follow: 'Follow',
   tc_following: 'Following',
+  tc_follow_cap: 'Follow limit reached (20 tournaments). Unfollow one to follow another.',
+  profile_held_items: 'item(s) waiting for another sign-in',
   tc_unfollow: 'Unfollow',
   tc_followed_tournaments: 'Followed Tournaments',
   tc_next_match: 'Next match',

@@ -62,7 +62,16 @@ export function estTextWidth(text: string, fontSize: number, weight = 600): numb
     else if (ch === '•') units += 0.32;
     else if (ch === '★') units += 0.72;
     else if (ch >= '0' && ch <= '9') units += 0.60;
-    else if (ch >= 'A' && ch <= 'Z') units += 0.69;
+    // Bug Hunt 8 H8: wide caps measured honestly — M/W at the
+    // flat 0.69 underestimated and the hero box overlapped.
+    else if (ch === 'W') units += 1.02;
+    else if (ch === 'M') units += 0.92;
+    else if (ch === 'I') units += 0.34;
+    else if (ch === 'J') units += 0.5;
+    else if (ch >= 'A' && ch <= 'Z') units += 0.72;
+    else if (ch === 'w') units += 0.86;
+    else if (ch === 'm') units += 0.94;
+    else if (ch === 'i' || ch === 'l') units += 0.28;
     else if (ch === '=') units += 0.58;
     else if (ch === '%') units += 0.85;
     else units += 0.54;
@@ -168,7 +177,18 @@ function identity(
   const nameX = CONTENT_X + 142;
   const heroW = opts.hero ? 308 : 0;
   const nameEdge = CONTENT_X + CONTENT_W - (opts.hero ? heroW + 24 : 0);
-  const shownName = truncateToWidth(opts.name.toUpperCase(), 56, 800, nameEdge - nameX);
+  // Bug Hunt 8 H1: reserve the position + crease chips in the
+  // name budget — the name used to consume the full width and
+  // the crease chip was silently dropped for normal names.
+  const chipReserve =
+    (opts.chip ? estTextWidth(opts.chip, 24, 800) + 24 + 16 : 0) +
+    (opts.creaseChip ? estTextWidth(opts.creaseChip.text, 22, 800) + 28 + 10 : 0);
+  const shownName = truncateToWidth(
+    opts.name.toUpperCase(),
+    56,
+    800,
+    Math.max(120, nameEdge - nameX - chipReserve),
+  );
   text(ctx, nameX, top + 52, shownName, `800 56px ${FONT}`, C.foreground);
   // Position chip beside the name (the modal shows #{position}).
   if (opts.chip) {
@@ -205,8 +225,15 @@ function identity(
     }
     if (opts.statusPill && i === 1) {
       // Status pill (design 2): dot + label in a tinted capsule.
-      const label = truncateToWidth(seg.text, 24, 800, Math.max(60, metaEdge - mx - 64));
+      // Bug Hunt 8 H2: never ellipsize the status — if the full
+      // label cannot fit beside the hand, it wraps to its own
+      // full-width line under the identity row instead.
+      const label = seg.text;
       const pillW = estTextWidth(label, 24, 800) + 52;
+      if (mx + pillW > metaEdge + 8) {
+        statusLine = { text: seg.text, color: seg.color };
+        continue;
+      }
       if (mx + pillW <= metaEdge + 8) {
         panel(ctx, mx + 6, metaY - 27, pillW, 40, 'rgba(16,185,129,0.14)', 12, 'rgba(52,211,153,0.55)');
         ctx.ops.push({ kind: 'circle', cx: mx + 28, cy: metaY - 7, r: 6, fill: seg.color, border: seg.color, text: '', textColor: '#fff', font: `900 1px ${FONT}` });
@@ -302,6 +329,23 @@ export interface BatsmanCardInput {
   ballLog: string[];
 }
 
+/** Runs a delivery token added to the team total (H9):
+ * 'Nb4' 5, 'Nb+2' 3, 'Wd+2' 3, 'Wd' 1, '2+W' 2, 'B2'/'LB1'
+ * face value, 'W'/'0' 0, plain digits face value. */
+export function ballTokenRuns(token: string): number {
+  const t = token.trim();
+  if (!t) return 0;
+  const plus = t.split('+');
+  if (plus.length > 1) {
+    return plus.reduce((sum, part) => sum + ballTokenRuns(part), 0);
+  }
+  if (/^Nb\d+$/.test(t)) return 1 + parseInt(t.slice(2), 10);
+  if (/^Wd\d+$/.test(t)) return parseInt(t.slice(2), 10);
+  if (t === 'Nb' || t === 'Wd') return 1;
+  const n = parseInt(t.replace(/^(?:LB|B)/, ''), 10);
+  return Number.isFinite(n) ? n : 0;
+}
+
 export function buildBatsmanCardLayout(input: BatsmanCardInput): ProfileCardLayout {
   const ctx: Ctx = { ops: [], y: 0 };
   cardHeader(ctx, input.context, true);
@@ -319,7 +363,7 @@ export function buildBatsmanCardLayout(input: BatsmanCardInput): ProfileCardLayo
     dotColor: input.crease ? '#34d399' : undefined,
     meta,
     chip: input.position ? `#${input.position}` : undefined,
-    statusPill: /not out|yet to bat/i.test(input.status),
+    statusPill: /not out|yet to bat|retired hurt/i.test(input.status),
     creaseChip: input.crease,
     hero: {
       bigText: `${input.runs}${/not out|retired hurt/i.test(input.status) && input.balls > 0 ? '*' : ''}`,
@@ -341,7 +385,14 @@ export function buildBatsmanCardLayout(input: BatsmanCardInput): ProfileCardLayo
       const fx = i / 24;
       pts.push({
         x: CONTENT_X + CONTENT_W * 0.52 + fx * CONTENT_W * 0.46,
-        y: bTop + 128 - fx * fx * 108 + wv * 7 - Math.sin(fx * Math.PI) * 10,
+        // Bug Hunt 8 H4: wave lines stay inside the banner.
+        y: Math.max(
+          bTop + 10,
+          Math.min(
+            bTop + 128,
+            bTop + 118 - fx * fx * 92 + wv * 4 - Math.sin(fx * Math.PI) * 8,
+          ),
+        ),
       });
     }
     ctx.ops.push({ kind: 'polyline', points: pts, color: 'rgba(255,237,213,0.35)', width: 1.4, opacity: 0.5 });
@@ -377,21 +428,24 @@ export function buildBatsmanCardLayout(input: BatsmanCardInput): ProfileCardLayo
       const sy = cTop + 52;
       const sw = 104;
       const sh = 52;
-      const tokenRuns = input.ballLog.map((t) => {
-        const n = parseInt(t, 10);
-        return Number.isFinite(n) ? n : 0;
-      });
-      const cum: number[] = [];
+      // Bug Hunt 8 H9: parse compound tokens (Nb4 = 5 incl. the
+      // penalty, Wd+2 = 3, 2+W = 2, byes) — parseInt read Nb4
+      // as 0. Origin point included so the line starts at 0.
+      const tokenRuns = input.ballLog.map(ballTokenRuns);
+      const cum: number[] = [0];
       tokenRuns.reduce((a, b) => { const v = a + b; cum.push(v); return v; }, 0);
-      const series = cum.length >= 2 ? cum : [0, Math.max(1, input.runs)];
+      // Bug Hunt 8 H5: zero runs = flat line, never rising.
+      const series = cum.length >= 2 ? cum : [0, 0];
       const maxV = Math.max(1, ...series);
       const pts = series.map((v, i) => ({
         x: sx + (sw * i) / Math.max(1, series.length - 1),
         y: sy + sh - (sh * v) / maxV,
       }));
       ctx.ops.push({ kind: 'polyline', points: pts, color: '#2dd4bf', width: 3.5, fillUnder: 'rgba(45,212,191,0.18)' });
-      // trend arrow
-      text(ctx, bx + cardW - 28, cTop + cH - 18, '↗', `900 26px ${FONT}`, '#34d399', 'right');
+      // trend arrow (H5: not at zero)
+      if (input.runs > 0) {
+        text(ctx, bx + cardW - 28, cTop + cH - 18, '↗', `900 26px ${FONT}`, '#34d399', 'right');
+      }
       ctx.ops.push({ kind: 'line', x1: bx + 28, y1: cTop + cH - 24, x2: bx + cardW - 64, y2: cTop + cH - 24, color: C.hairline });
     }
     // Strike rate + gauge
@@ -411,7 +465,9 @@ export function buildBatsmanCardLayout(input: BatsmanCardInput): ProfileCardLayo
       const ang = Math.PI + Math.PI * frac;
       ctx.ops.push({ kind: 'line', x1: cxg, y1: cyg, x2: cxg + Math.cos(ang) * (r - 14), y2: cyg + Math.sin(ang) * (r - 14), color: '#e2e8f0' });
       ctx.ops.push({ kind: 'circle', cx: cxg, cy: cyg, r: 6, fill: '#e2e8f0', border: '#e2e8f0', text: '', textColor: '#fff', font: `900 1px ${FONT}` });
-      text(ctx, gx + cardW - 28, cTop + cH - 18, '↗', `900 26px ${FONT}`, '#fb923c', 'right');
+      if (sr > 0) {
+        text(ctx, gx + cardW - 28, cTop + cH - 18, '↗', `900 26px ${FONT}`, '#fb923c', 'right');
+      }
       ctx.ops.push({ kind: 'line', x1: gx + 28, y1: cTop + cH - 24, x2: gx + cardW - 64, y2: cTop + cH - 24, color: C.hairline });
     }
     // Boundaries combined card
@@ -443,10 +499,15 @@ export function buildBatsmanCardLayout(input: BatsmanCardInput): ProfileCardLayo
     y: barY,
     w: PANEL_W,
     h: 26,
-    segments: [
-      { w: (PANEL_W * bPct) / 100, color: '#14b8a6' },
-      { w: PANEL_W - (PANEL_W * bPct) / 100, color: '#2563eb' },
-    ],
+    // Bug Hunt 8 H5: at 0 runs the bar is empty track, not a
+    // 100% blue "running" bar.
+    segments:
+      input.runs <= 0
+        ? [{ w: PANEL_W, color: '#334155' }]
+        : [
+            { w: (PANEL_W * bPct) / 100, color: '#14b8a6' },
+            { w: PANEL_W - (PANEL_W * bPct) / 100, color: '#2563eb' },
+          ],
   });
   const legY = barY + 58;
   ctx.ops.push({ kind: 'circle', cx: CONTENT_X + 10, cy: legY - 8, r: 8, fill: '#10b981', border: '#10b981', text: '', textColor: '#fff', font: `900 1px ${FONT}` });
@@ -681,7 +742,15 @@ export function buildBowlerCardLayout(input: BowlerCardInput): ProfileCardLayout
       });
       ctx.ops.push({ kind: 'circle', cx: cxg, cy: cyg, r: 8, fill: '#e2e8f0', border: '#0f172a', text: '', textColor: '#fff', font: `900 1px ${FONT}` });
       // Value centred inside the dial, under the hub.
-      text(ctx, cxg, cyg + 30, input.econText, `900 34px ${FONT}`, input.econColor, 'center');
+      // Bug Hunt 8 H5/H7: 0 balls is not a perfect 0.00 econ
+      // (show —, muted), and the number colour follows the
+      // dial zones (green <8, amber <12, red ≥12).
+      if (input.ballsBowled <= 0) {
+        text(ctx, cxg, cyg + 30, '—', `900 34px ${FONT}`, C.muted, 'center');
+      } else {
+        const zoneColor = econ < 8 ? '#34d399' : econ < 12 ? '#fbbf24' : '#f87171';
+        text(ctx, cxg, cyg + 30, input.econText, `900 34px ${FONT}`, zoneColor, 'center');
+      }
     }
     // Runs conceded + cumulative-per-over sparkline
     const rx = card(1);
@@ -692,9 +761,11 @@ export function buildBowlerCardLayout(input: BowlerCardInput): ProfileCardLayout
       const sy = cTop + 52;
       const sw = 104;
       const sh = 52;
-      const cum: number[] = [];
+      // Origin included; zero runs stays flat (H5/H9). Per-over
+      // runs use the same definition as the row totals/card.
+      const cum: number[] = [0];
       input.overs.reduce((a, ov) => { const v = a + ov.runs; cum.push(v); return v; }, 0);
-      const series = cum.length >= 2 ? cum : [0, Math.max(1, input.runs)];
+      const series = cum.length >= 2 ? cum : [0, 0];
       const maxV = Math.max(1, ...series);
       const pts = series.map((v, i) => ({
         x: sx + (sw * i) / Math.max(1, series.length - 1),
@@ -756,7 +827,7 @@ export function buildBowlerCardLayout(input: BowlerCardInput): ProfileCardLayout
     // so the divider never moves between rows.
     const CIRCLE_R = 24;
     const CIRCLE_STEP = 58;
-    const LABEL_COL_W = 196;
+    const LABEL_COL_W = 228;
     const DIVIDER_X = CONTENT_X + LABEL_COL_W;
     const CIRCLES_X0 = DIVIDER_X + 26;
     const TOTAL_RESERVE = 196;

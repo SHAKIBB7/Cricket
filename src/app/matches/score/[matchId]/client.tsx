@@ -2496,6 +2496,7 @@ export default function LiveScoringPage() {
                     /
                   </span>
                   <WicketFlashNumber
+                    key={`${matchId}-${inn.inningsNumber}`}
                     testId="main-score-wickets"
                     value={inn.totalWickets}
                     className="font-black text-3xl sm:text-4xl tracking-tight [font-variant-numeric:tabular-nums]"
@@ -2946,6 +2947,7 @@ export default function LiveScoringPage() {
                   /
                 </span>
                 <WicketFlashNumber
+                  key={`${matchId}-${inn.inningsNumber}`}
                   testId="main-score-wickets"
                   value={inn.totalWickets}
                   className="font-black text-4xl sm:text-5xl lg:text-6xl tracking-tight [font-variant-numeric:tabular-nums]"

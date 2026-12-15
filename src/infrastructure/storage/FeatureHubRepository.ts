@@ -1,5 +1,5 @@
 import { db, SavedTeam, UserProfileRecord } from '../database/dexie-db';
-import { filterToLocalOwner } from '../auth/localOwnerScope';
+import { filterToLocalOwner, resolveLocalOwnerUid } from '../auth/localOwnerScope';
 import { Tournament } from '@/domain/tournament/types';
 import { normalizeTournamentFormat } from '@/domain/tournament/shared';
 import { canonicalStringify, fnv1aChecksum } from '../sync/eventChunks';
@@ -13,7 +13,8 @@ export class FeatureHubRepository {
   }
 
   static async countTeams(): Promise<number> {
-    return db.teams.count();
+    // Bug Hunt 8 S6: Home counts are account-scoped.
+    return (await filterToLocalOwner(await db.teams.toArray())).length;
   }
 
   /**
@@ -91,7 +92,7 @@ export class FeatureHubRepository {
   }
 
   static async countTournaments(): Promise<number> {
-    return db.tournaments.count();
+    return (await filterToLocalOwner(await db.tournaments.toArray())).length;
   }
 
   static async getTournament(id: string): Promise<Tournament | undefined> {
@@ -100,9 +101,36 @@ export class FeatureHubRepository {
   }
 
   static async saveTournament(tournament: Tournament): Promise<void> {
+    // Bug Hunt 8 S3: every save is a new version — stamp it so
+    // LWW / stale-op guards can tell edits apart (a frozen
+    // updatedAt let a revived stale op overwrite a result).
+    tournament.updatedAt = new Date().toISOString();
+    tournament.syncStatus = 'PENDING';
     await db.tournaments.put(tournament);
     // P3-M4 + D3-1: record a failed queue write durably (see saveTeam).
     await queueMutationSafely('UPSERT_TOURNAMENT', tournament, tournament.id);
+    // Bug Hunt 8 T2: a public tournament republishes after
+    // EVERY save path (match completion, super-over linkage,
+    // summary auto-link) — not only from the tournament screen.
+    if (tournament.publicPage) {
+      void (async () => {
+        try {
+          const ownerUid = tournament.userId || (await resolveLocalOwnerUid());
+          if (!ownerUid) return;
+          const [{ publishTournament }, { MatchRepository }] = await Promise.all([
+            import('../live/TournamentPublishService'),
+            import('./MatchRepository'),
+          ]);
+          const [matches, savedTeams] = await Promise.all([
+            MatchRepository.getAllMatches(),
+            FeatureHubRepository.loadTeams(),
+          ]);
+          publishTournament(tournament, matches, ownerUid, savedTeams);
+        } catch {
+          /* publish is best-effort; screen load self-heals */
+        }
+      })();
+    }
   }
 
   static async deleteTournament(id: string): Promise<void> {

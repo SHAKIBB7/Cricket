@@ -65,8 +65,10 @@ describe('Wicket colour + fall flash', () => {
 
   it('uses the same red flash digit in the Live broadcast hero', () => {
     const live = read('src/app/live/[matchId]/client.tsx');
+    // Bug Hunt 8 H6: keyed by match+innings so an undo across
+    // the innings break remounts instead of flashing.
     expect(live).toContain(
-      '<WicketFlashNumber testId="live-score-wickets" value={heroInn.wickets} />',
+      '<WicketFlashNumber key={`${matchId}-${heroInn.inningsNumber}`} testId="live-score-wickets" value={heroInn.wickets} />',
     );
   });
 });

@@ -24,21 +24,28 @@ import { useLanguage } from '@/context/LanguageContext';
  */
 export function ProfileAvatar({
   photoURL,
+  fallbackPhotoURL,
   alt = '',
   imgClassName = 'w-full h-full object-cover shrink-0',
   fallback,
   onPhotoError,
 }: {
   photoURL?: string | null;
+  /** Bug Hunt 8 H10: tried when the custom photo fails to
+   * load (broken custom → Google photo → generic icon). */
+  fallbackPhotoURL?: string | null;
   alt?: string;
   imgClassName?: string;
   fallback: React.ReactNode;
   onPhotoError?: () => void;
 }) {
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const src = photoURL?.trim() ? photoURL : null;
+  const [failedSrcs, setFailedSrcs] = useState<string[]>([]);
+  const candidates = [photoURL, fallbackPhotoURL].filter(
+    (u): u is string => !!u?.trim(),
+  );
+  const src = candidates.find((u) => !failedSrcs.includes(u)) ?? null;
 
-  if (!src || failedSrc === src) {
+  if (!src) {
     return <>{fallback}</>;
   }
 
@@ -55,8 +62,11 @@ export function ProfileAvatar({
       decoding="async"
       referrerPolicy="no-referrer"
       onError={() => {
-        setFailedSrc(src);
-        onPhotoError?.();
+        setFailedSrcs((prev) => [...prev, src]);
+        // Only report when every candidate has failed.
+        if (candidates.every((u) => u === src || failedSrcs.includes(u))) {
+          onPhotoError?.();
+        }
       }}
       className={imgClassName}
       data-testid="profile-avatar-photo"
@@ -92,6 +102,10 @@ export function HeaderProfileButton() {
   const photoURL = profile?.photoURL || user?.photoURL || null;
   const displayName = profile?.displayName || user?.displayName || null;
   const showPhoto = Boolean(photoURL?.trim()) && failedSrc !== photoURL;
+  const fallbackPhotoURL =
+    profile?.photoURL && user?.photoURL && profile.photoURL !== user.photoURL
+      ? user.photoURL
+      : null;
 
   const baseLabel = t('nav_profile_sync_label', 'Profile and Sync');
   const label = displayName ? `${baseLabel}: ${displayName}` : baseLabel;
@@ -114,6 +128,7 @@ export function HeaderProfileButton() {
         >
           <ProfileAvatar
             photoURL={photoURL}
+            fallbackPhotoURL={fallbackPhotoURL}
             onPhotoError={() => setFailedSrc(photoURL)}
             fallback={null}
           />

@@ -683,7 +683,15 @@ export async function loadCareerPlayers(): Promise<CareerPlayer[]> {
     MatchRepository.getArchiveFingerprint(),
     FeatureHubRepository.getTeamsFingerprint(),
   ]);
-  const fingerprint = `m${matchFp.count}@${matchFp.maxUpdatedAt}#${matchFp.contentHash}|t${teamsFp.count}@${teamsFp.maxUpdatedAt}#${teamsFp.contentHash}`;
+  // Bug Hunt 8 S6: the cache key carries the account scope —
+  // the archive fingerprint alone is identical across accounts
+  // on a shared device and served the previous account's
+  // careers after a switch.
+  const { resolveLocalOwnerUid } = await import(
+    '@/infrastructure/auth/localOwnerScope'
+  );
+  const scopeUid = (await resolveLocalOwnerUid()) ?? 'guest';
+  const fingerprint = `u:${scopeUid}|m${matchFp.count}@${matchFp.maxUpdatedAt}#${matchFp.contentHash}|t${teamsFp.count}@${teamsFp.maxUpdatedAt}#${teamsFp.contentHash}`;
   if (careerCache && careerCache.fingerprint === fingerprint) {
     return careerCache.players;
   }

@@ -78,6 +78,11 @@ export interface SyncQueueRecord {
    * (the engine falls back to the error message text there).
    */
   errorCode?: string;
+  /** Bug Hunt 8 S4: uid whose session parked this op with a
+   * permission denial. A later DIFFERENT sign-in may be the
+   * owning account, so auto-revive is allowed then; the same
+   * uid would only deny again. */
+  parkedUnderUid?: string;
 }
 
 export interface AppMetadataRecord {
