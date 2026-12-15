@@ -61,6 +61,70 @@ export class AutoGpsLocationService {
   }
 
   /**
+   * Remembered-grant flag (2026-12-15, automatic Auto-GPS): some
+   * browsers (notably iOS Safari/PWA) cannot report the geolocation
+   * permission state — the Permissions API query is missing or
+   * throws, so checkPermission() falls back to 'prompt' even after
+   * the user granted location. We remember a successful fix (the
+   * user pressed Auto-GPS and it worked) so later New Match opens
+   * can auto-detect without a prompt. The flag is only a hint:
+   * an explicit 'prompt'/'denied' from a working Permissions API
+   * always wins, and a permission-denied fix clears it.
+   */
+  private static readonly GRANTED_FLAG_KEY = 'csp_gps_granted_v1';
+
+  static rememberGranted(): void {
+    try {
+      globalThis.localStorage.setItem(this.GRANTED_FLAG_KEY, '1');
+    } catch {
+      // Storage unavailable — auto-detect simply stays manual.
+    }
+  }
+
+  static forgetGranted(): void {
+    try {
+      globalThis.localStorage.removeItem(this.GRANTED_FLAG_KEY);
+    } catch {
+      // Ignore.
+    }
+  }
+
+  static hasRememberedGrant(): boolean {
+    try {
+      return globalThis.localStorage.getItem(this.GRANTED_FLAG_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Whether opening a page may auto-run detection with NO
+   * permission prompt: permission already granted, or the
+   * Permissions API cannot answer and a previous fix succeeded
+   * on this device. Explicit prompt/denied/unsupported → false;
+   * the manual Auto-GPS button remains the prompt path.
+   */
+  static async shouldAutoDetect(): Promise<boolean> {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      return false;
+    }
+    try {
+      if ('permissions' in navigator && typeof navigator.permissions?.query === 'function') {
+        const permissionStatus = await navigator.permissions.query({
+          name: 'geolocation' as PermissionName,
+        });
+        if (permissionStatus.state === 'granted') return true;
+        if (permissionStatus.state === 'denied') this.forgetGranted();
+        return false;
+      }
+    } catch {
+      // Permissions API cannot answer (iOS Safari/PWA) — fall
+      // through to the remembered-grant hint below.
+    }
+    return this.hasRememberedGrant();
+  }
+
+  /**
    * Captures the current device coordinates via a one-shot Geolocation query.
    * Never initiates continuous background tracking.
    */

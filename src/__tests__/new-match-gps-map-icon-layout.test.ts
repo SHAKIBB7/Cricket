@@ -60,7 +60,7 @@ describe('New Match Screen — GPS & Google Maps Icon Layout Suite', () => {
 
   describe('4. Functional Integrity & Event Handlers', () => {
     it('preserves GPS detection click handler and loading spinner', () => {
-      expect(content).toContain('onClick={handleDetectGps}');
+      expect(content).toContain('onClick={() => handleDetectGps()}');
       expect(content).toContain('disabled={gpsStatus === \'detecting\'}');
       expect(content).toContain('Crosshair className={`w-4 h-4 ${gpsStatus === \'detecting\' ? \'animate-spin\' : \'\'}`');
     });

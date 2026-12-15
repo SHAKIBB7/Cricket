@@ -225,7 +225,13 @@ export default function NewMatchPage() {
   selectedGroundRef.current = selectedGround;
   const gpsGenerationRef = useRef(0);
 
-  const handleDetectGps = useCallback(async () => {
+  // Automatic Auto-GPS (2026-12-15, TAIMUR-approved): the mount
+  // effect auto-runs this with { auto: true } when permission is
+  // already granted — silent on failure, result discarded if the
+  // user typed/edited a venue meanwhile. Button presses pass the
+  // click event, so only an explicit auto flag counts.
+  const handleDetectGps = useCallback(async (options?: { auto?: boolean }) => {
+    const auto = options?.auto === true;
     const generation = ++gpsGenerationRef.current;
     const isLatest = () => gpsGenerationRef.current === generation;
     setGpsStatus('detecting');
@@ -234,6 +240,7 @@ export default function NewMatchPage() {
 
     try {
       const result = await AutoGpsLocationService.getCurrentPosition();
+      AutoGpsLocationService.rememberGranted();
       if (!isLatest()) return;
       setGpsResult(result);
       setGpsStatus('acquired');
@@ -248,6 +255,23 @@ export default function NewMatchPage() {
           result.accuracy
         );
         if (!isLatest()) return;
+
+        // Guard against silently replacing an explicitly entered or confirmed venue
+        const currentVenue = venueRef.current;
+        const currentGround = selectedGroundRef.current;
+        const hasExplicitVenue = Boolean(
+          currentGround?.isUserConfirmed ||
+          currentGround?.isUserDefined ||
+          currentGround?.namingSource === 'MANUAL' ||
+          (currentVenue.trim() &&
+            currentVenue.trim().toLowerCase() !== 'unnamed ground' &&
+            currentVenue.trim().toLowerCase() !== smartRes.ground.name.trim().toLowerCase())
+        );
+
+        // Auto path: user typed/edited during detection — discard
+        // the result entirely, no suggestion banner either.
+        if (auto && hasExplicitVenue) return;
+
         setSmartDetectionResult(smartRes);
 
         setNearbyCandidates(
@@ -268,18 +292,6 @@ export default function NewMatchPage() {
           }))
         );
 
-        // Guard against silently replacing an explicitly entered or confirmed venue
-        const currentVenue = venueRef.current;
-        const currentGround = selectedGroundRef.current;
-        const hasExplicitVenue = Boolean(
-          currentGround?.isUserConfirmed ||
-          currentGround?.isUserDefined ||
-          currentGround?.namingSource === 'MANUAL' ||
-          (currentVenue.trim() &&
-            currentVenue.trim().toLowerCase() !== 'unnamed ground' &&
-            currentVenue.trim().toLowerCase() !== smartRes.ground.name.trim().toLowerCase())
-        );
-
         if (!hasExplicitVenue) {
           setSelectedGround(smartRes.ground);
           setVenue(smartRes.ground.name);
@@ -293,7 +305,17 @@ export default function NewMatchPage() {
         if (isLatest()) setIsDetectingGrounds(false);
       }
     } catch (err: any) {
+      if (err?.code === 'PERMISSION_DENIED') {
+        AutoGpsLocationService.forgetGranted();
+      }
       if (!isLatest()) return;
+      // Auto path fails silently — no amber error unless the user
+      // pressed the Auto-GPS button themselves.
+      if (auto) {
+        setGpsStatus('idle');
+        setGpsError(null);
+        return;
+      }
       setGpsStatus('error');
       setGpsError(err.message || 'Unable to retrieve your current location.');
     }
@@ -475,16 +497,21 @@ export default function NewMatchPage() {
         // Storage unavailable — skip healing on this mount.
       }
 
-      // Proactively check location permissions and auto-detect if
-      // already granted — F4: deferred past the page transition so
-      // the GPS cascade's state updates do not rebuild the form
-      // mid-slide. The manual Auto-GPS button is unaffected.
+      // Automatic Auto-GPS (2026-12-15): auto-detect on open when
+      // permission is already granted (or a previous fix succeeded
+      // on a browser that cannot report permission state, e.g.
+      // iOS PWA) — never prompts on load; prompt/denied leaves the
+      // manual button as the only path. F4: deferred past the page
+      // transition so state updates do not rebuild the form
+      // mid-slide. Once per mount; skipped if a venue/ground is
+      // already set (groundId/rematch prefill, early typing).
       gpsTimer = window.setTimeout(() => {
-        AutoGpsLocationService.checkPermission().then((perm) => {
-          if (perm === 'granted') {
-            handleDetectGpsRef.current();
+        if (venueRef.current.trim() || selectedGroundRef.current) return;
+        AutoGpsLocationService.shouldAutoDetect().then((should) => {
+          if (should && !venueRef.current.trim() && !selectedGroundRef.current) {
+            handleDetectGpsRef.current({ auto: true });
           }
-        });
+        }).catch(() => {});
       }, 500);
     }
 
@@ -872,7 +899,7 @@ export default function NewMatchPage() {
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
-                      onClick={handleDetectGps}
+                      onClick={() => handleDetectGps()}
                       disabled={gpsStatus === 'detecting'}
                       className="text-caption font-bold text-emerald-700 dark:text-emerald-400 hover:underline flex items-center gap-1 disabled:opacity-50 whitespace-nowrap"
                       title={tr('newm_auto_gps_title', 'Auto-detect current ground using GPS')}
@@ -1137,7 +1164,7 @@ export default function NewMatchPage() {
                     />
                     <button
                       type="button"
-                      onClick={handleDetectGps}
+                      onClick={() => handleDetectGps()}
                       disabled={gpsStatus === 'detecting'}
                       className="btn-primary py-2.5 px-3.5 shrink-0 text-caption min-h-[42px] flex items-center justify-center gap-1.5 whitespace-nowrap"
                       title={tr('newm_auto_gps_title', 'Auto-detect current ground via GPS')}
@@ -1174,7 +1201,7 @@ export default function NewMatchPage() {
                     </div>
                     <button
                       type="button"
-                      onClick={handleDetectGps}
+                      onClick={() => handleDetectGps()}
                       className="text-sm font-bold text-amber-700 dark:text-amber-300 underline shrink-0"
                     >
                       {tr('newm_retry', 'Retry')}
@@ -1201,7 +1228,7 @@ export default function NewMatchPage() {
                     </div>
                     <button
                       type="button"
-                      onClick={handleDetectGps}
+                      onClick={() => handleDetectGps()}
                       className="font-bold underline shrink-0"
                     >
                       {tr('newm_retry', 'Retry')}
