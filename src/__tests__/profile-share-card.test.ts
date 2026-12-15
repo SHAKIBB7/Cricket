@@ -145,8 +145,9 @@ describe('buildBowlerCardLayout', () => {
     expect(all).toContain('runs');
     expect(all).toContain('MAIDEN');
     expect(all).toContain('LIVE');
-    // Econ stated once, in the identity line (refine 2026-12-15)
-    expect(all).toContain('Econ 6.00');
+    // Econ value once, inside the speedometer dial (2026-12-15)
+    expect(all).toContain('6.00');
+    expect(all).not.toContain('Econ 6.00');
     expect(all.filter((t) => t.includes('6.00'))).toHaveLength(1);
   });
 
@@ -317,11 +318,11 @@ describe('bowler share card refine (TAIMUR, 2026-12-15)', () => {
   it('hero box carries wickets + WICKET pill + overs, econ stated once', () => {
     expect(all).toContain('WICKET');
     expect(all).toContain('4.0 OVERS');
-    // Econ value appears exactly once (identity line); the
-    // economy card is gauge-only and the over-by-over header
-    // no longer repeats it.
+    // Econ value appears exactly once — inside the dial; the
+    // identity line and over-by-over header never repeat it.
     expect(all.filter((t) => t.includes('11.50'))).toHaveLength(1);
-    expect(all).toContain('Econ 11.50');
+    expect(all).toContain('11.50');
+    expect(all).not.toContain('Econ 11.50');
     expect(all).toContain('ECONOMY');
     expect(all).toContain('CONTROL & EXTRAS');
   });
@@ -329,8 +330,46 @@ describe('bowler share card refine (TAIMUR, 2026-12-15)', () => {
   it('plural wickets pill and gauge/sparkline vector ops', () => {
     const multi = buildBowlerCardLayout({ ...bowlerInput, wickets: 3 });
     expect(texts(multi.ops)).toContain('WICKETS');
-    expect(romel.ops.filter((o) => o.kind === 'arc')).toHaveLength(2);
+    expect(romel.ops.filter((o) => o.kind === 'arc')).toHaveLength(3);
     expect(romel.ops.filter((o) => o.kind === 'polyline')).toHaveLength(1);
+  });
+
+  it('economy speedometer: zoned dial, needle in amber at 11.50, value centred inside', () => {
+    const arcs = romel.ops.filter(
+      (o): o is Extract<CardOp, { kind: 'arc' }> => o.kind === 'arc'
+    );
+    expect(arcs.map((a) => a.color)).toEqual(['#34d399', '#fbbf24', '#f87171']);
+    expect(new Set(arcs.map((a) => a.cx)).size).toBe(1);
+    expect(new Set(arcs.map((a) => a.cy)).size).toBe(1);
+    const cx = arcs[0]!.cx;
+    const cy = arcs[0]!.cy;
+    // Value centred inside the dial, under the hub
+    const value = romel.ops.find(
+      (o): o is Extract<CardOp, { kind: 'text' }> => o.kind === 'text' && o.text === '11.50'
+    );
+    expect(value!.x).toBe(cx);
+    expect(value!.align).toBe('center');
+    expect(value!.y).toBeGreaterThan(cy);
+    expect(value!.y).toBeLessThan(cy + arcs[0]!.r);
+    // Needle from hub toward 11.50/20 of the semicircle (amber
+    // zone, so not red); endpoint on the dial radius
+    const needle = romel.ops.find(
+      (o): o is Extract<CardOp, { kind: 'line' }> => o.kind === 'line' && o.width === 5
+    );
+    expect(needle).toBeTruthy();
+    expect(needle!.x1).toBe(cx);
+    expect(needle!.y1).toBe(cy);
+    const ang = Math.PI + Math.PI * (11.5 / 20);
+    expect(needle!.x2).toBeCloseTo(cx + Math.cos(ang) * (arcs[0]!.r - 16), 5);
+    expect(needle!.y2).toBeCloseTo(cy + Math.sin(ang) * (arcs[0]!.r - 16), 5);
+    expect(needle!.color).not.toBe('#f87171');
+    // Expensive economy: needle lands in the red zone, red needle
+    const pricey = buildBowlerCardLayout({ ...bowlerInput, econText: '16.00' });
+    const redNeedle = pricey.ops.find(
+      (o): o is Extract<CardOp, { kind: 'line' }> => o.kind === 'line' && o.width === 5
+    );
+    expect(redNeedle!.color).toBe('#f87171');
+    expect(texts(pricey.ops).filter((t) => t.includes('16.00'))).toHaveLength(1);
   });
 
   it('over rows share fixed columns: divider x and chip grid identical per row', () => {

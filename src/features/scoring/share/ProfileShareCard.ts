@@ -37,7 +37,7 @@ export type CardOp =
   | { kind: 'text'; x: number; y: number; text: string; font: string; color: string; align: CanvasTextAlign; baseline?: CanvasTextBaseline; tracking?: number }
   | { kind: 'circle'; cx: number; cy: number; r: number; fill: string; border: string; text: string; textColor: string; font: string; glow?: string }
   | { kind: 'bar'; x: number; y: number; w: number; h: number; segments: { w: number; color: string }[] }
-  | { kind: 'line'; x1: number; y1: number; x2: number; y2: number; color: string }
+  | { kind: 'line'; x1: number; y1: number; x2: number; y2: number; color: string; width?: number }
   | { kind: 'image'; src: string; x: number; y: number; w: number; h: number; radius?: number; fit: 'cover' | 'contain'; opacity?: number; anchor?: 'center' | 'top' }
   // Design-2 vector graphics (TAIMUR, 2026-12-15): sparkline /
   // wave polylines, gauge arcs and the bat-ball brand mark are
@@ -599,10 +599,11 @@ export interface BowlerCardInput {
 export function buildBowlerCardLayout(input: BowlerCardInput): ProfileCardLayout {
   const ctx: Ctx = { ops: [], y: 0 };
   cardHeader(ctx, input.context, true);
-  // Econ is stated ONCE, in the identity line (the not-out rule
-  // from the batting card); overs live in the hero sub-line.
+  // Econ value lives ONCE, inside the speedometer dial below
+  // (TAIMUR, 2026-12-15) — the identity line carries no second
+  // copy of the number; overs live in the hero sub-line.
   const meta: { text: string; color: string; bold?: boolean }[] = [
-    { text: `Econ ${input.econText}`, color: input.econColor, bold: true },
+    { text: 'Bowler', color: C.muted },
   ];
   if (input.isCurrentlyBowling) meta.push({ text: 'CURRENT BOWLER', color: C.blue, bold: true });
   identity(ctx, {
@@ -633,26 +634,54 @@ export function buildBowlerCardLayout(input: BowlerCardInput): ProfileCardLayout
       panel(ctx, x, cTop, cardW, cH, '#182236', 24, C.border);
       return x;
     };
-    // Economy gauge (full scale = 20 rpo). The econ VALUE is
-    // stated once, in the identity line — this card is the
-    // gauge only, never a second copy of the number.
+    // Economy speedometer (TAIMUR, 2026-12-15): zoned dial
+    // green (0-8) -> amber (8-12) -> red (12-20 rpo), needle
+    // pointing at the rate, and the econ VALUE centred inside
+    // the dial — its only appearance on the card.
     const ex = card(0);
-    text(ctx, ex + 28, cTop + 44, 'ECONOMY', `700 22px ${FONT}`, C.muted, 'left', 1);
-    text(ctx, ex + 28, cTop + 104, 'per over', `600 24px ${FONT}`, '#cbd5e1');
+    text(ctx, ex + 28, cTop + 38, 'ECONOMY', `700 22px ${FONT}`, C.muted, 'left', 1);
+    text(ctx, ex + cardW - 28, cTop + 38, 'per over', `600 20px ${FONT}`, C.muted, 'right');
     {
       const econ = parseFloat(input.econText) || 0;
       const frac = Math.max(0, Math.min(1, econ / 20));
-      const cxg = ex + cardW - 84;
-      const cyg = cTop + 104;
-      const r = 52;
-      ctx.ops.push({ kind: 'arc', cx: cxg, cy: cyg, r, start: Math.PI, end: Math.PI * 2, color: '#334155', width: 11 });
-      if (frac > 0) {
-        ctx.ops.push({ kind: 'arc', cx: cxg, cy: cyg, r, start: Math.PI, end: Math.PI + Math.PI * frac, color: input.econColor, width: 11 });
+      const cxg = ex + cardW / 2;
+      const cyg = cTop + 112;
+      const r = 70;
+      const zones: [number, number, string][] = [
+        [0, 0.4, '#34d399'],
+        [0.4, 0.6, '#fbbf24'],
+        [0.6, 1, '#f87171'],
+      ];
+      for (const [z0, z1, color] of zones) {
+        ctx.ops.push({
+          kind: 'arc', cx: cxg, cy: cyg, r,
+          start: Math.PI + Math.PI * z0 + 0.012,
+          end: Math.PI + Math.PI * z1 - 0.012,
+          color, width: 15,
+        });
       }
+      // Tick marks at 0/5/10/15/20 rpo, just inside the zones.
+      for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+        const a = Math.PI + Math.PI * t;
+        ctx.ops.push({
+          kind: 'line',
+          x1: cxg + Math.cos(a) * (r - 13), y1: cyg + Math.sin(a) * (r - 13),
+          x2: cxg + Math.cos(a) * (r - 22), y2: cyg + Math.sin(a) * (r - 22),
+          color: '#94a3b8', width: 2.5,
+        });
+      }
+      text(ctx, cxg - r - 2, cyg + 24, '0', `600 17px ${FONT}`, C.muted, 'center');
+      text(ctx, cxg + r + 2, cyg + 24, '20', `600 17px ${FONT}`, C.muted, 'center');
+      // Needle (kata) to the rate; red when in the red zone.
       const ang = Math.PI + Math.PI * frac;
-      ctx.ops.push({ kind: 'line', x1: cxg, y1: cyg, x2: cxg + Math.cos(ang) * (r - 14), y2: cyg + Math.sin(ang) * (r - 14), color: '#e2e8f0' });
-      ctx.ops.push({ kind: 'circle', cx: cxg, cy: cyg, r: 6, fill: '#e2e8f0', border: '#e2e8f0', text: '', textColor: '#fff', font: `900 1px ${FONT}` });
-      ctx.ops.push({ kind: 'line', x1: ex + 28, y1: cTop + cH - 24, x2: ex + cardW - 64, y2: cTop + cH - 24, color: C.hairline });
+      ctx.ops.push({
+        kind: 'line', x1: cxg, y1: cyg,
+        x2: cxg + Math.cos(ang) * (r - 16), y2: cyg + Math.sin(ang) * (r - 16),
+        color: frac >= 0.6 ? '#f87171' : '#e2e8f0', width: 5,
+      });
+      ctx.ops.push({ kind: 'circle', cx: cxg, cy: cyg, r: 8, fill: '#e2e8f0', border: '#0f172a', text: '', textColor: '#fff', font: `900 1px ${FONT}` });
+      // Value centred inside the dial, under the hub.
+      text(ctx, cxg, cyg + 30, input.econText, `900 34px ${FONT}`, input.econColor, 'center');
     }
     // Runs conceded + cumulative-per-over sparkline
     const rx = card(1);
@@ -712,8 +741,8 @@ export function buildBowlerCardLayout(input: BowlerCardInput): ProfileCardLayout
 
   // Over-by-over equation rows
   if (input.overs.length > 0) {
-    // Same section-title rhythm as batting; econ is stated once
-    // in the identity line, so the right side carries the
+    // Same section-title rhythm as batting; econ value lives
+    // inside the dial, so the right side carries the
     // chronological note instead of repeating it.
     sectionTitle(ctx, `OVER-BY-OVER DELIVERIES (${input.overs.length})`, { text: 'Chronological', color: C.muted, font: `500 23px ${FONT}` });
 
@@ -975,7 +1004,8 @@ export async function generateProfileCardImage(layout: ProfileCardLayout): Promi
       ctx.moveTo(op.x1, op.y1);
       ctx.lineTo(op.x2, op.y2);
       ctx.strokeStyle = op.color;
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = op.width ?? 1.5;
+      ctx.lineCap = 'round';
       ctx.stroke();
     } else if (op.kind === 'polyline') {
       if (op.points.length >= 2) {
