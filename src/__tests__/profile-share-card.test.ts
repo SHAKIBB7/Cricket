@@ -330,45 +330,75 @@ describe('bowler share card refine (TAIMUR, 2026-12-15)', () => {
   it('plural wickets pill and gauge/sparkline vector ops', () => {
     const multi = buildBowlerCardLayout({ ...bowlerInput, wickets: 3 });
     expect(texts(multi.ops)).toContain('WICKETS');
-    expect(romel.ops.filter((o) => o.kind === 'arc')).toHaveLength(3);
+    expect(romel.ops.filter((o) => o.kind === 'arc')).toHaveLength(2);
     expect(romel.ops.filter((o) => o.kind === 'polyline')).toHaveLength(1);
   });
 
-  it('economy speedometer: zoned dial, needle in amber at 11.50, value centred inside', () => {
+  it('economy meter B minimal luxury: thin track, gradient progress, dot marker, value centred', () => {
     const arcs = romel.ops.filter(
       (o): o is Extract<CardOp, { kind: 'arc' }> => o.kind === 'arc'
     );
-    expect(arcs.map((a) => a.color)).toEqual(['#34d399', '#fbbf24', '#f87171']);
-    expect(new Set(arcs.map((a) => a.cx)).size).toBe(1);
-    expect(new Set(arcs.map((a) => a.cy)).size).toBe(1);
-    const cx = arcs[0]!.cx;
-    const cy = arcs[0]!.cy;
-    // Value centred inside the dial, under the hub
+    // Track + progress only — no zoned segments, no needle.
+    expect(arcs).toHaveLength(2);
+    const [track, progress] = arcs;
+    expect(track!.color).toBe('rgba(148,175,214,0.16)');
+    expect(track!.width).toBe(5);
+    expect(track!.start).toBe(Math.PI);
+    expect(track!.end).toBe(Math.PI * 2);
+    expect(progress!.width).toBe(5);
+    expect(progress!.gradient).toEqual(['#10b981', '#f5b544', '#fb7185']);
+    expect(progress!.start).toBe(Math.PI);
+    expect(progress!.end).toBeCloseTo(Math.PI + Math.PI * (11.5 / 20), 10);
+    expect(progress!.cx).toBe(track!.cx);
+    expect(progress!.cy).toBe(track!.cy);
+    expect(progress!.r).toBe(track!.r);
+    const cx = track!.cx;
+    const cy = track!.cy;
+    // No needle line from a hub
+    expect(
+      romel.ops.some(
+        (o) => o.kind === 'line' && o.x1 === cx && o.y1 === cy
+      )
+    ).toBe(false);
+    // Dot marker on the arc at 11.50/20: halo r11 + white dot
+    // r6 with rose ring 3, same centre
+    const ang = Math.PI + Math.PI * (11.5 / 20);
+    const dx = cx + Math.cos(ang) * track!.r;
+    const dy = cy + Math.sin(ang) * track!.r;
+    const halo = romel.ops.find(
+      (o): o is Extract<CardOp, { kind: 'circle' }> => o.kind === 'circle' && o.r === 11
+    );
+    const dot = romel.ops.find(
+      (o): o is Extract<CardOp, { kind: 'circle' }> => o.kind === 'circle' && o.r === 6
+    );
+    expect(halo!.cx).toBeCloseTo(dx, 10);
+    expect(halo!.cy).toBeCloseTo(dy, 10);
+    expect(dot!.cx).toBeCloseTo(dx, 10);
+    expect(dot!.cy).toBeCloseTo(dy, 10);
+    expect(dot!.fill).toBe('#ffffff');
+    expect(dot!.border).toBe('#fb7185');
+    expect(dot!.borderWidth).toBe(3);
+    // Value 44px centred inside, RUNS / OVER below, 0/20 only
     const value = romel.ops.find(
       (o): o is Extract<CardOp, { kind: 'text' }> => o.kind === 'text' && o.text === '11.50'
     );
     expect(value!.x).toBe(cx);
     expect(value!.align).toBe('center');
-    expect(value!.y).toBeGreaterThan(cy);
-    expect(value!.y).toBeLessThan(cy + arcs[0]!.r);
-    // Needle from hub toward 11.50/20 of the semicircle (amber
-    // zone, so not red); endpoint on the dial radius
-    const needle = romel.ops.find(
-      (o): o is Extract<CardOp, { kind: 'line' }> => o.kind === 'line' && o.width === 5
+    expect(value!.font).toContain('44px');
+    expect(all).toContain('RUNS / OVER');
+    // End labels only: 0 and 20 at the track ends, no 5/10/15
+    // tick labels in the meter card row
+    const meterLabels = romel.ops.filter(
+      (o): o is Extract<CardOp, { kind: 'text' }> =>
+        o.kind === 'text' && Math.abs(o.y - (cy + 6)) < 1 && o.x < cx + track!.r + 30
     );
-    expect(needle).toBeTruthy();
-    expect(needle!.x1).toBe(cx);
-    expect(needle!.y1).toBe(cy);
-    const ang = Math.PI + Math.PI * (11.5 / 20);
-    expect(needle!.x2).toBeCloseTo(cx + Math.cos(ang) * (arcs[0]!.r - 16), 5);
-    expect(needle!.y2).toBeCloseTo(cy + Math.sin(ang) * (arcs[0]!.r - 16), 5);
-    expect(needle!.color).not.toBe('#f87171');
-    // Expensive economy: needle lands in the red zone, red needle
+    expect(meterLabels.map((o) => o.text).sort()).toEqual(['0', '20']);
+    // Expensive economy: progress reaches 16/20, value once
     const pricey = buildBowlerCardLayout({ ...bowlerInput, econText: '16.00' });
-    const redNeedle = pricey.ops.find(
-      (o): o is Extract<CardOp, { kind: 'line' }> => o.kind === 'line' && o.width === 5
+    const priceyArcs = pricey.ops.filter(
+      (o): o is Extract<CardOp, { kind: 'arc' }> => o.kind === 'arc'
     );
-    expect(redNeedle!.color).toBe('#f87171');
+    expect(priceyArcs[1]!.end).toBeCloseTo(Math.PI + Math.PI * 0.8, 10);
     expect(texts(pricey.ops).filter((t) => t.includes('16.00'))).toHaveLength(1);
   });
 

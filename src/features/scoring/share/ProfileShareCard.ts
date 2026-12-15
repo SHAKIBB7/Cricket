@@ -35,7 +35,7 @@ const C = {
 export type CardOp =
   | { kind: 'panel'; x: number; y: number; w: number; h: number; fill: string; border?: string; radius: number; gradient?: [string, string]; glow?: string }
   | { kind: 'text'; x: number; y: number; text: string; font: string; color: string; align: CanvasTextAlign; baseline?: CanvasTextBaseline; tracking?: number }
-  | { kind: 'circle'; cx: number; cy: number; r: number; fill: string; border: string; text: string; textColor: string; font: string; glow?: string }
+  | { kind: 'circle'; cx: number; cy: number; r: number; fill: string; border: string; text: string; textColor: string; font: string; glow?: string; borderWidth?: number }
   | { kind: 'bar'; x: number; y: number; w: number; h: number; segments: { w: number; color: string }[] }
   | { kind: 'line'; x1: number; y1: number; x2: number; y2: number; color: string; width?: number }
   | { kind: 'image'; src: string; x: number; y: number; w: number; h: number; radius?: number; fit: 'cover' | 'contain'; opacity?: number; anchor?: 'center' | 'top' }
@@ -44,7 +44,7 @@ export type CardOp =
   // drawn, never raster assets — the card keeps exactly its two
   // existing illustrations.
   | { kind: 'polyline'; points: { x: number; y: number }[]; color: string; width: number; fillUnder?: string; opacity?: number }
-  | { kind: 'arc'; cx: number; cy: number; r: number; start: number; end: number; color: string; width: number }
+  | { kind: 'arc'; cx: number; cy: number; r: number; start: number; end: number; color: string; width: number; gradient?: [string, string, string]; glow?: string }
   | { kind: 'batBall'; x: number; y: number; size: number };
 
 export interface ProfileCardLayout {
@@ -695,10 +695,11 @@ export function buildBowlerCardLayout(input: BowlerCardInput): ProfileCardLayout
       panel(ctx, x, cTop, cardW, cH, '#182236', 24, C.border);
       return x;
     };
-    // Economy speedometer (TAIMUR, 2026-12-15): zoned dial
-    // green (0-8) -> amber (8-12) -> red (12-20 rpo), needle
-    // pointing at the rate, and the econ VALUE centred inside
-    // the dial — its only appearance on the card.
+    // Economy meter B "minimal luxury" (TAIMUR's pick,
+    // 2026-12-15): one thin track, gradient progress arc to
+    // the rate, dot marker instead of a needle, big value
+    // centred inside — its only appearance on the card.
+    // Mockup: proactivity/economy-meter-premium-2026-12-15.
     const ex = card(0);
     text(ctx, ex + 28, cTop + 38, 'ECONOMY', `700 22px ${FONT}`, C.muted, 'left', 1);
     text(ctx, ex + cardW - 28, cTop + 38, 'per over', `600 20px ${FONT}`, C.muted, 'right');
@@ -707,50 +708,46 @@ export function buildBowlerCardLayout(input: BowlerCardInput): ProfileCardLayout
       const frac = Math.max(0, Math.min(1, econ / 20));
       const cxg = ex + cardW / 2;
       const cyg = cTop + 112;
-      const r = 70;
-      const zones: [number, number, string][] = [
-        [0, 0.4, '#34d399'],
-        [0.4, 0.6, '#fbbf24'],
-        [0.6, 1, '#f87171'],
-      ];
-      for (const [z0, z1, color] of zones) {
+      const r = 78;
+      // Thin track (stroke 5), full 0-20 semicircle.
+      ctx.ops.push({
+        kind: 'arc', cx: cxg, cy: cyg, r,
+        start: Math.PI, end: Math.PI * 2,
+        color: 'rgba(148,175,214,0.16)', width: 5,
+      });
+      // Gradient progress arc to the value, soft glow.
+      if (frac > 0 && input.ballsBowled > 0) {
         ctx.ops.push({
           kind: 'arc', cx: cxg, cy: cyg, r,
-          start: Math.PI + Math.PI * z0 + 0.012,
-          end: Math.PI + Math.PI * z1 - 0.012,
-          color, width: 15,
+          start: Math.PI, end: Math.PI + Math.PI * frac,
+          color: '#f5b544', width: 5,
+          gradient: ['#10b981', '#f5b544', '#fb7185'],
+          glow: 'rgba(251,113,133,0.45)',
         });
       }
-      // Tick marks at 0/5/10/15/20 rpo, just inside the zones.
-      for (const t of [0, 0.25, 0.5, 0.75, 1]) {
-        const a = Math.PI + Math.PI * t;
-        ctx.ops.push({
-          kind: 'line',
-          x1: cxg + Math.cos(a) * (r - 13), y1: cyg + Math.sin(a) * (r - 13),
-          x2: cxg + Math.cos(a) * (r - 22), y2: cyg + Math.sin(a) * (r - 22),
-          color: '#94a3b8', width: 2.5,
-        });
+      // Only the 0 / 20 end labels, inside the track ends.
+      text(ctx, cxg - r - 16, cyg + 6, '0', `600 17px ${FONT}`, C.muted, 'center');
+      text(ctx, cxg + r + 16, cyg + 6, '20', `600 17px ${FONT}`, C.muted, 'center');
+      // Dot marker on the arc at the rate: halo + white dot
+      // with rose ring (mockup r11 halo / r6 dot, ring 3).
+      if (input.ballsBowled > 0) {
+        const ang = Math.PI + Math.PI * frac;
+        const dx = cxg + Math.cos(ang) * r;
+        const dy = cyg + Math.sin(ang) * r;
+        ctx.ops.push({ kind: 'circle', cx: dx, cy: dy, r: 11, fill: 'rgba(251,113,133,0.22)', border: 'rgba(251,113,133,0.22)', text: '', textColor: '#fff', font: `900 1px ${FONT}` });
+        ctx.ops.push({ kind: 'circle', cx: dx, cy: dy, r: 6, fill: '#ffffff', border: '#fb7185', borderWidth: 3, text: '', textColor: '#fff', font: `900 1px ${FONT}` });
       }
-      text(ctx, cxg - r - 2, cyg + 24, '0', `600 17px ${FONT}`, C.muted, 'center');
-      text(ctx, cxg + r + 2, cyg + 24, '20', `600 17px ${FONT}`, C.muted, 'center');
-      // Needle (kata) to the rate; red when in the red zone.
-      const ang = Math.PI + Math.PI * frac;
-      ctx.ops.push({
-        kind: 'line', x1: cxg, y1: cyg,
-        x2: cxg + Math.cos(ang) * (r - 16), y2: cyg + Math.sin(ang) * (r - 16),
-        color: frac >= 0.6 ? '#f87171' : '#e2e8f0', width: 5,
-      });
-      ctx.ops.push({ kind: 'circle', cx: cxg, cy: cyg, r: 8, fill: '#e2e8f0', border: '#0f172a', text: '', textColor: '#fff', font: `900 1px ${FONT}` });
-      // Value centred inside the dial, under the hub.
+      // Value 44px centred inside, RUNS / OVER below it.
       // Bug Hunt 8 H5/H7: 0 balls is not a perfect 0.00 econ
       // (show —, muted), and the number colour follows the
-      // dial zones (green <8, amber <12, red ≥12).
+      // zones (green <8, amber <12, red ≥12).
       if (input.ballsBowled <= 0) {
-        text(ctx, cxg, cyg + 30, '—', `900 34px ${FONT}`, C.muted, 'center');
+        text(ctx, cxg, cyg + 2, '—', `800 44px ${FONT}`, C.muted, 'center');
       } else {
         const zoneColor = econ < 8 ? '#34d399' : econ < 12 ? '#fbbf24' : '#f87171';
-        text(ctx, cxg, cyg + 30, input.econText, `900 34px ${FONT}`, zoneColor, 'center');
+        text(ctx, cxg, cyg + 2, input.econText, `800 44px ${FONT}`, zoneColor, 'center');
       }
+      text(ctx, cxg, cyg + 26, 'RUNS / OVER', `600 15px ${FONT}`, C.muted, 'center', 2);
     }
     // Runs conceded + cumulative-per-over sparkline
     const rx = card(1);
@@ -1044,7 +1041,7 @@ export async function generateProfileCardImage(layout: ProfileCardLayout): Promi
       ctx.beginPath();
       ctx.arc(op.cx, op.cy, op.r, 0, Math.PI * 2);
       ctx.strokeStyle = op.border;
-      ctx.lineWidth = 2;
+      ctx.lineWidth = op.borderWidth ?? 2;
       ctx.stroke();
       if (op.text) {
         const anyCtx2 = ctx as unknown as { letterSpacing?: string };
@@ -1103,12 +1100,26 @@ export async function generateProfileCardImage(layout: ProfileCardLayout): Promi
         ctx.restore();
       }
     } else if (op.kind === 'arc') {
+      ctx.save();
+      if (op.glow) {
+        ctx.shadowColor = op.glow;
+        ctx.shadowBlur = 12;
+      }
       ctx.beginPath();
       ctx.arc(op.cx, op.cy, op.r, op.start, op.end);
-      ctx.strokeStyle = op.color;
+      if (op.gradient) {
+        const grad = ctx.createLinearGradient(op.cx - op.r, op.cy, op.cx + op.r, op.cy);
+        grad.addColorStop(0, op.gradient[0]);
+        grad.addColorStop(0.55, op.gradient[1]);
+        grad.addColorStop(1, op.gradient[2]);
+        ctx.strokeStyle = grad;
+      } else {
+        ctx.strokeStyle = op.color;
+      }
       ctx.lineWidth = op.width;
       ctx.lineCap = 'round';
       ctx.stroke();
+      ctx.restore();
     } else if (op.kind === 'batBall') {
       // Vector bat + ball brand mark (design 2 header).
       ctx.save();
