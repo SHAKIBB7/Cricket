@@ -129,6 +129,10 @@ function failedOp(partial: Partial<SyncQueueRecord> & Pick<SyncQueueRecord, 'cli
 
 const matchPayload = (id: string, extra: Record<string, unknown> = {}) => ({
   id,
+  // Real match payloads carry their owner's uid; without it a
+  // permission-denied park is (2026-12-15) held calm instead of
+  // auto-revived — see sync-permission-denied-park.test.ts.
+  userId: 'user_y1',
   teamA: 'Y1 Tigers',
   teamB: 'Y1 Lions',
   tossWinner: 'Y1 Tigers',
@@ -229,7 +233,7 @@ describe('Wave Y1 #7 — FAILED op auto-revive', () => {
     await db.sync_queue.put(
       failedOp({
         clientOpId: 'op_foreign',
-        payload: matchPayload('match_foreign'),
+        payload: matchPayload('match_foreign', { userId: 'someone_else' }),
         userId: 'someone_else',
       }),
     );

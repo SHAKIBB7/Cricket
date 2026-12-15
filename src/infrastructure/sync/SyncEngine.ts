@@ -498,9 +498,45 @@ export class SyncEngine {
    * can be proven and the op is treated as the session's own.
    */
   private static opOwnerUid(op: SyncQueueRecord): string | null {
-    if (op.userId) return op.userId;
+    // Permission-denied park (2026-12-15): the payload owner is
+    // the ownership truth the Firestore rules enforce, so it
+    // outranks the enqueue provenance stamp. Preferring the
+    // stamp meant a foreign match misstamped with the session
+    // uid (enqueued/coalesced under another sign-in) was never
+    // reclassified to the held lane — it burned its attempts
+    // and parked red. Same truth autoReviveFailedOps already
+    // corrects stamps from.
     const payloadUserId = (op.payload as { userId?: unknown } | null)?.userId;
-    return typeof payloadUserId === 'string' && payloadUserId ? payloadUserId : null;
+    if (typeof payloadUserId === 'string' && payloadUserId) return payloadUserId;
+    return op.userId ?? null;
+  }
+
+  /**
+   * Permission-denied park (2026-12-15): a parked op whose last
+   * failure was Firestore permission-denied and whose payload
+   * carries NO owner uid (team/tournament/ground/delete ops —
+   * the executor stamps the session uid, so a document created
+   * under another sign-in denies by immutable-ownership rules,
+   * yet ownership can never be proven from the op). Retrying
+   * under this session deterministically denies again, so such
+   * ops park CALM in the held lane: not counted as this
+   * account's failure, not auto-revived into another red cycle,
+   * never deleted, and still revivable by the manual retry
+   * (e.g. after signing in with the owning account). A denial
+   * whose payload owner IS known stays a genuine failure when
+   * that owner is the session user.
+   */
+  private static isPermissionDeniedPark(op: SyncQueueRecord): boolean {
+    const payloadUserId = (op.payload as { userId?: unknown } | null)?.userId;
+    if (typeof payloadUserId === 'string' && payloadUserId) return false;
+    if (op.errorCode === 'permission-denied') return true;
+    // Ops parked by older builds carry no errorCode; the
+    // Firestore message text is the only marker they have.
+    return (
+      !op.errorCode &&
+      typeof op.errorMessage === 'string' &&
+      op.errorMessage.includes('Missing or insufficient permissions')
+    );
   }
 
   private static async notifyListeners(): Promise<void> {
@@ -526,6 +562,9 @@ export class SyncEngine {
       }
       const ownFailedOps = currentUid
         ? failedOps.filter((op) => {
+            // Permission-denied park (2026-12-15): unprovable-
+            // ownership denials count as held, not failed.
+            if (this.isPermissionDeniedPark(op)) return false;
             const owner = this.opOwnerUid(op);
             return owner === null || owner === currentUid;
           })
@@ -1184,6 +1223,7 @@ export class SyncEngine {
               await db.sync_queue.update(op.clientOpId, {
                 userId: ownerUid,
                 errorMessage: undefined,
+                errorCode: undefined,
               });
               continue;
             }
@@ -1204,14 +1244,31 @@ export class SyncEngine {
 
           op.retryCount++;
           const exhausted = op.retryCount >= MAX_SYNC_OP_ATTEMPTS;
+          const errorCode =
+            typeof (opErr as { code?: unknown })?.code === 'string'
+              ? ((opErr as { code: string }).code as string)
+              : undefined;
           await db.sync_queue.update(op.clientOpId, {
             retryCount: op.retryCount,
             lastAttemptAt: new Date().toISOString(),
             errorMessage: opErr?.message || 'Remote persistence error',
+            errorCode,
             ...(exhausted ? { status: 'FAILED' as const } : {}),
           });
 
           if (exhausted) {
+            // Permission-denied park (2026-12-15): an unprovable-
+            // ownership denial parks calm in the held lane — it
+            // must not paint the whole sync state red.
+            if (
+              this.isPermissionDeniedPark({
+                ...op,
+                errorCode,
+                errorMessage: opErr?.message,
+              })
+            ) {
+              continue;
+            }
             // A permanently failing operation must not block the queue
             // forever (F12-1): park it as FAILED — the record is kept
             // with its error, surfaced in the UI, and revivable via
@@ -1270,6 +1327,7 @@ export class SyncEngine {
           status: 'PENDING',
           retryCount: 0,
           errorMessage: undefined,
+          errorCode: undefined,
           // Wave Y1: a manual retry also resets the automatic
           // revival budget — the user has (presumably) fixed the
           // cause, so the op deserves a fresh window.
@@ -1369,6 +1427,13 @@ export class SyncEngine {
         if (op.userId && currentUid && op.userId !== currentUid) {
           continue;
         }
+        // Permission-denied park (2026-12-15): never auto-revive
+        // an unprovable-ownership denial into another deny cycle
+        // under this session — it stays parked calm (held lane)
+        // until the manual retry or the owning sign-in.
+        if (this.isPermissionDeniedPark(op)) {
+          continue;
+        }
         // Only ops the engine itself parked are eligible: the
         // parking path always stamps lastAttemptAt, so a FAILED
         // row without one was not produced by the retry
@@ -1394,6 +1459,7 @@ export class SyncEngine {
           status: 'PENDING',
           retryCount: 0,
           errorMessage: undefined,
+          errorCode: undefined,
           autoReviveAts: [...recentRevivals, new Date(now).toISOString()],
         });
         revived++;

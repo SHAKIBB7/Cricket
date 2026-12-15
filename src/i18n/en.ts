@@ -185,7 +185,7 @@ export const enDictionary: Record<string, string> = {
   sync_disconnected: 'Disconnected',
   sync_pending_outbox: 'Pending Outbox:',
   sync_waiting_owner: 'Waiting for another sign-in:',
-  sync_held_note: 'These belong to a different account used on this device. They stay safe on this device and sync automatically when that account is signed in.',
+  sync_held_note: 'These belong to a different account used on this device, or could not be accepted under this sign-in. They stay safe on this device and sync when that account is signed in.',
   sync_operation_one: 'operation',
   sync_operations: 'operations',
   sync_last_acknowledged: 'Last Acknowledged:',

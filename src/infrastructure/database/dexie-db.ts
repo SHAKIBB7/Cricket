@@ -70,6 +70,14 @@ export interface SyncQueueRecord {
    * "never auto-revived"). Manual retryFailed() clears it.
    */
   autoReviveAts?: string[];
+  /**
+   * Permission-denied park (2026-12-15): machine-readable code of
+   * the last execution failure (e.g. Firestore
+   * 'permission-denied'), stamped beside errorMessage. Optional
+   * and unindexed; absent on ops queued/parked by older builds
+   * (the engine falls back to the error message text there).
+   */
+  errorCode?: string;
 }
 
 export interface AppMetadataRecord {

@@ -480,7 +480,7 @@ export function SyncIndicator({ variant = 'full' }: SyncIndicatorProps) {
                       </span>
                     </div>
                     <p className="text-caption text-[var(--muted-foreground)]">
-                      {t('sync_held_note', 'These belong to a different account used on this device. They stay safe on this device and sync automatically when that account is signed in.')}
+                      {t('sync_held_note', 'These belong to a different account used on this device, or could not be accepted under this sign-in. They stay safe on this device and sync when that account is signed in.')}
                     </p>
                   </div>
                 )}
