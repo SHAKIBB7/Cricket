@@ -147,7 +147,10 @@ export default function RootLayout({
         {/* Anti-FOUC & Zero-Restyle Theme Script */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem('theme');if(t===null||t==='dark'){document.documentElement.classList.add('dark');}}catch(e){document.documentElement.classList.add('dark');}})();`,
+            // E: BN lang pre-paint — a Bengali user's first paint
+            // must already carry lang="bn" (screen readers, font
+            // shaping), not flip after LanguageContext mounts.
+            __html: `(function(){try{var t=localStorage.getItem('theme');if(t===null||t==='dark'){document.documentElement.classList.add('dark');}if(localStorage.getItem('preferred_language')==='bn'){document.documentElement.lang='bn';}}catch(e){document.documentElement.classList.add('dark');}})();`,
           }}
         />
         {/* Inlined Critical CSS for instant LCP rendering */}

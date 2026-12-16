@@ -146,10 +146,40 @@ export class AutoGpsLocationService {
     return new Promise<GpsLocationResult>((resolve, reject) => {
       navigator.geolocation.getCurrentPosition(
         (position) => {
-          const lat = Number(position.coords.latitude.toFixed(6));
-          const lng = Number(position.coords.longitude.toFixed(6));
-          const accuracy = Math.round(position.coords.accuracy || 0);
-          const timestamp = new Date(position.timestamp || Date.now()).toISOString();
+          // E: validate the fix before it poisons ground
+          // matching — non-finite/out-of-range coords reject,
+          // bad accuracy reads as low accuracy (never false
+          // precision), a future/invalid timestamp clamps to now.
+          const rawLat = position.coords?.latitude;
+          const rawLng = position.coords?.longitude;
+          if (
+            !Number.isFinite(rawLat) ||
+            !Number.isFinite(rawLng) ||
+            Math.abs(rawLat) > 90 ||
+            Math.abs(rawLng) > 180
+          ) {
+            reject(
+              new GpsLocationServiceError(
+                'POSITION_UNAVAILABLE',
+                'GPS returned an invalid position. You can retry or pick a ground on the map.',
+              ),
+            );
+            return;
+          }
+          const lat = Number(rawLat.toFixed(6));
+          const lng = Number(rawLng.toFixed(6));
+          const rawAccuracy = position.coords?.accuracy;
+          const accuracy =
+            Number.isFinite(rawAccuracy) && rawAccuracy >= 0
+              ? Math.round(rawAccuracy)
+              : Number.MAX_SAFE_INTEGER;
+          const now = Date.now();
+          const rawTs = position.timestamp;
+          const tsMs =
+            Number.isFinite(rawTs) && rawTs > 0 && rawTs <= now
+              ? rawTs
+              : now;
+          const timestamp = new Date(tsMs).toISOString();
           const isLowAccuracy = accuracy > this.LOW_ACCURACY_THRESHOLD_METERS;
 
           resolve({
@@ -194,6 +224,7 @@ export class AutoGpsLocationService {
    * Calculates the great-circle distance between two geographic coordinates in meters using the Haversine formula.
    */
   static calculateDistanceMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+    if (![lat1, lon1, lat2, lon2].every(Number.isFinite)) return Number.MAX_SAFE_INTEGER;
     const R = 6371e3; // Earth radius in meters
     const phi1 = (lat1 * Math.PI) / 180;
     const phi2 = (lat2 * Math.PI) / 180;
@@ -212,6 +243,7 @@ export class AutoGpsLocationService {
    * Formats a distance in meters into human-readable text (e.g. "85m" or "1.2 km").
    */
   static formatDistance(meters: number): string {
+    if (!Number.isFinite(meters) || meters < 0) return '—';
     if (meters < 1000) {
       return `${Math.round(meters)}m`;
     }

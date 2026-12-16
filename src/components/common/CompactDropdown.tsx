@@ -354,6 +354,15 @@ export function CompactDropdown<T = string | number>({
     }
   };
 
+  // E: keep the keyboard-highlighted option visible in a long
+  // list (block:'nearest' is a no-op when already visible, so
+  // mouse hover does not jump the list).
+  useEffect(() => {
+    if (!panelVisible || highlightedIndex < 0) return;
+    const el = document.getElementById(`${id}-option-${highlightedIndex}`);
+    el?.scrollIntoView?.({ block: 'nearest' });
+  }, [panelVisible, highlightedIndex, id]);
+
   // Keyboard navigation — WAI-ARIA combobox pattern.
   // Custom-input mode: Space/Enter type/confirm, never hijacked to
   // open; ArrowDown opens; Enter selects the highlighted match or
@@ -371,7 +380,7 @@ export function CompactDropdown<T = string | number>({
           const currentIdx = normalizedOptions.findIndex(
             (o) => String(o.value).toLowerCase() === String(value).toLowerCase()
           );
-          setHighlightedIndex(currentIdx >= 0 ? currentIdx : 0);
+          setHighlightedIndex(currentIdx >= 0 ? currentIdx : normalizedOptions.length > 0 ? 0 : -1);
         } else if (e.key === 'Enter') {
           // Confirm the typed value; never submit the form by surprise.
           e.preventDefault();
@@ -386,7 +395,7 @@ export function CompactDropdown<T = string | number>({
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         setIsOpen(true);
-        setHighlightedIndex(0);
+        setHighlightedIndex(filteredOptions.length > 0 ? 0 : -1);
       }
       return;
     }
@@ -399,6 +408,8 @@ export function CompactDropdown<T = string | number>({
       case 'ArrowDown': {
         e.preventDefault();
         // Bug Hunt 8 T13: keyboard highlight skips disabled.
+        if (filteredOptions.length === 0) break;
+        if (filteredOptions.length === 0) break;
         setHighlightedIndex((prev) => {
           for (let step = 1; step <= filteredOptions.length; step++) {
             const idx = (prev + step) % filteredOptions.length;
@@ -530,6 +541,11 @@ export function CompactDropdown<T = string | number>({
             aria-expanded={isOpen}
             aria-haspopup="listbox"
             aria-controls={`${id}-menu`}
+            aria-activedescendant={
+              panelVisible && highlightedIndex >= 0
+                ? `${id}-option-${highlightedIndex}`
+                : undefined
+            }
             disabled={disabled}
             onClick={toggleDropdown}
             className="flex-1 min-w-0 flex items-center gap-2 text-left bg-transparent border-0 p-0 m-0 focus:outline-none rounded cursor-pointer"
@@ -565,6 +581,7 @@ export function CompactDropdown<T = string | number>({
           {/* Clean Dropdown Chevron Trigger Button */}
           <button
             type="button"
+            tabIndex={-1}
             disabled={disabled}
             onClick={toggleDropdown}
             aria-label={isOpen ? 'Close menu' : 'Open options menu'}
@@ -680,6 +697,7 @@ export function CompactDropdown<T = string | number>({
                       key={String(option.value) + index}
                       id={`${id}-option-${index}`}
                       type="button"
+                      tabIndex={-1}
                       role="option"
                       aria-selected={isSelected}
                       disabled={option.disabled}

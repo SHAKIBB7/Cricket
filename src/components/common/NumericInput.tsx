@@ -22,8 +22,16 @@ export interface NumericInputProps extends Omit<React.InputHTMLAttributes<HTMLIn
  */
 export function normalizeNumericString(raw: string, allowZero = true): string {
   if (raw === '') return '';
-  // Keep only digits
-  const cleaned = raw.replace(/[^\d]/g, '');
+  // E: Bengali (০-৯) and Arabic-Indic digits type as digits —
+  // the old strip deleted them, so a BN keyboard could not enter
+  // a number at all. Convert to ASCII first; display stays ASCII.
+  const ascii = raw.replace(/[০-৯٠-٩]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    const digit = code >= 0x09e6 ? code - 0x09e6 : code - 0x0660;
+    return String(digit);
+  });
+  // Keep only digits, capped so Number() can never be Infinity.
+  const cleaned = ascii.replace(/[^\d]/g, '').slice(0, 15);
   if (cleaned === '') return '';
 
   // If allowZero is false and the entire input is "0", or multiple zeros:
@@ -94,8 +102,10 @@ export function NumericInput({
       onChange('');
     } else {
       const num = Number(normalized);
-      if (!isNaN(num)) {
-        onChange(num);
+      if (Number.isFinite(num)) {
+        // E: emit the same max-clamped value the display shows
+        // (min still clamps only on blur, for natural typing).
+        onChange(max !== undefined ? Math.min(num, max) : num);
       }
     }
   };

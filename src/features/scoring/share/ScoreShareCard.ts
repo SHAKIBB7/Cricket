@@ -18,6 +18,7 @@
 import type { MatchScorecard } from '@/domain/cricket/types';
 import { cleanPlayerName } from '@/domain/cricket/formatters';
 import { downloadBlob } from '@/lib/download';
+import { truncateToWidth } from './textMeasure';
 
 export const SHARE_CARD_WIDTH = 1200;
 export const SHARE_CARD_HEIGHT = 630;
@@ -69,9 +70,19 @@ export interface ShareCardLayout {
 const FONT = 'Inter, system-ui, -apple-system, sans-serif';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-function truncate(text: string, maxChars: number): string {
-  return text.length > maxChars ? `${text.slice(0, Math.max(0, maxChars - 1))}…` : text;
+/**
+ * E: width-based truncation. Char counts overflowed the panel
+ * for wide glyphs (W/M caps, Bengali) — 46 chars at 66px is far
+ * wider than the 1016px content box. Budgets are the content
+ * width at each line's font size/weight; grapheme-safe via
+ * textMeasure's truncateToWidth.
+ */
+const CONTENT_W = SHARE_CARD_WIDTH - 92 * 2;
+function truncateW(text: string, fontSize: number, weight: number, maxWidth = CONTENT_W): string {
+  return truncateToWidth(String(text ?? ''), fontSize, weight, maxWidth);
 }
+const finite = (v: unknown): number =>
+  typeof v === 'number' && Number.isFinite(v) ? v : 0;
 
 function formatDate(iso?: string): string | null {
   if (!iso) return null;
@@ -95,9 +106,13 @@ function topScorers(scorecard: MatchScorecard, limit: number): Performer[] {
   const all: { name: string; runs: number; balls: number }[] = [];
   for (const inn of [scorecard.firstInnings, scorecard.secondInnings]) {
     if (!inn) continue;
-    for (const p of inn.players) {
-      if (p.runs > 0 || p.balls > 0) {
-        all.push({ name: cleanPlayerName(p.name), runs: p.runs, balls: p.balls });
+    // E: legacy/forged innings may lack the players array.
+    for (const p of Array.isArray(inn.players) ? inn.players : []) {
+      if (!p || typeof p !== 'object') continue;
+      const runs = finite(p.runs);
+      const balls = finite(p.balls);
+      if (runs > 0 || balls > 0) {
+        all.push({ name: cleanPlayerName(String(p.name ?? '')), runs, balls });
       }
     }
   }
@@ -114,8 +129,8 @@ function momLine(scorecard: MatchScorecard): string | null {
   if (!name) return null;
   const parts: string[] = [];
   if (stats) {
-    if (stats.balls > 0) parts.push(`${stats.runs} (${stats.balls}b)`);
-    if (stats.ballsBowled > 0) parts.push(`${stats.wickets}/${stats.bowlingRuns}`);
+    if (finite(stats.balls) > 0) parts.push(`${finite(stats.runs)} (${finite(stats.balls)}b)`);
+    if (finite(stats.ballsBowled) > 0) parts.push(`${finite(stats.wickets)}/${finite(stats.bowlingRuns)}`);
   }
   return `Player of the Match: ${cleanPlayerName(name)}${parts.length ? ` — ${parts.join(' • ')}` : ''}`;
 }
@@ -151,13 +166,15 @@ export function buildShareCardLayout(
   });
 
   // Title + meta.
-  const title = truncate(`${scorecard.teamA} vs ${scorecard.teamB}`, 46);
+  const rawTitle = `${scorecard.teamA} vs ${scorecard.teamB}`;
+  const titleSize = titleFontSize(rawTitle);
+  const title = truncateW(rawTitle, titleSize, 900);
   lines.push({
     kind: 'title',
     text: title,
     x: left,
     y: 192,
-    font: `900 ${titleFontSize(title)}px ${FONT}`,
+    font: `900 ${titleSize}px ${FONT}`,
     color: C.foreground,
     align: 'left',
   });
@@ -168,7 +185,7 @@ export function buildShareCardLayout(
   ].filter(Boolean) as string[];
   lines.push({
     kind: 'meta',
-    text: truncate(metaParts.join('  •  '), 72),
+    text: truncateW(metaParts.join('  •  '), 25, 500),
     x: left,
     y: 234,
     font: `500 25px ${FONT}`,
@@ -198,7 +215,7 @@ export function buildShareCardLayout(
   for (const inn of innings) {
     lines.push({
       kind: 'inningsTeam',
-      text: truncate(inn.team, 30),
+      text: truncateW(inn.team, 38, 700, 650),
       x: left,
       y,
       font: `700 38px ${FONT}`,
@@ -221,9 +238,10 @@ export function buildShareCardLayout(
   if (completed) {
     lines.push({
       kind: 'result',
-      text: truncate(
+      text: truncateW(
         scorecard.result || (scorecard.winner ? `${scorecard.winner} won` : 'Match completed'),
-        74
+        36,
+        800
       ),
       x: left,
       y: y + 8,
@@ -243,7 +261,7 @@ export function buildShareCardLayout(
     }
     lines.push({
       kind: 'result',
-      text: liveText,
+      text: truncateW(liveText, 34, 700),
       x: left,
       y: y + 8,
       font: `700 34px ${FONT}`,
@@ -275,7 +293,7 @@ export function buildShareCardLayout(
   if (soLine) {
     lines.push({
       kind: 'superOver',
-      text: truncate(soLine, 78),
+      text: truncateW(soLine, 27, 600),
       x: left,
       y,
       font: `600 27px ${FONT}`,
@@ -290,9 +308,10 @@ export function buildShareCardLayout(
   if (scorers.length > 0) {
     lines.push({
       kind: 'performers',
-      text: truncate(
+      text: truncateW(
         `Top scorers: ${scorers.map((s) => `${s.name} ${s.detail}`).join('  •  ')}`,
-        84
+        27,
+        500
       ),
       x: left,
       y: y + 6,
@@ -309,13 +328,58 @@ export function buildShareCardLayout(
     if (mom) {
       lines.push({
         kind: 'mom',
-        text: truncate(mom, 80),
+        text: truncateW(mom, 30, 700),
         x: left,
         y: y + 6,
         font: `700 30px ${FONT}`,
         color: C.amber,
         align: 'left',
       });
+    }
+  }
+
+  // E: footer reserve. With super-over + performers + MoM all
+  // present the flow used to run past the footer baseline
+  // (578) and overlap it. Content must end by 556; drop the
+  // lowest-priority lines (performers, then super over) until
+  // it fits — result and MoM always stay.
+  const CONTENT_MAX_Y = SHARE_CARD_HEIGHT - 74;
+  // First compress the gaps below the result line (min 34px
+  // baseline spacing) — the normal completed card keeps every
+  // section; dropping is only for the super-over stack.
+  {
+    const tail = lines.filter((l) =>
+      ['superOver', 'performers', 'mom'].includes(l.kind),
+    );
+    let maxY = Math.max(...lines.map((l) => l.y));
+    if (maxY > CONTENT_MAX_Y && tail.length > 0) {
+      const resultLine = lines.find((l) => l.kind === 'result');
+      let prevY = resultLine ? resultLine.y : tail[0].y - 42;
+      for (const l of tail) {
+        const gap = l.y - prevY;
+        const excess = maxY - CONTENT_MAX_Y;
+        const cut = Math.min(Math.max(0, gap - 34), excess);
+        if (cut > 0) {
+          for (const other of tail) {
+            if (other.y >= l.y) other.y -= cut;
+          }
+          maxY -= cut;
+        }
+        prevY = l.y;
+        if (maxY <= CONTENT_MAX_Y) break;
+      }
+    }
+  }
+  const dropKinds: ShareCardTextLine['kind'][] = ['performers', 'superOver'];
+  for (const kind of dropKinds) {
+    const maxY = Math.max(...lines.map((l) => l.y));
+    if (maxY <= CONTENT_MAX_Y) break;
+    const idx = lines.findIndex((l) => l.kind === kind);
+    if (idx === -1) continue;
+    const [dropped] = lines.splice(idx, 1);
+    const step = kind === 'performers' ? 44 : 42;
+    for (const l of lines) {
+      if (l.y > dropped.y) l.y -= step;
     }
   }
 

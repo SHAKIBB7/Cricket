@@ -1,12 +1,12 @@
 /**
  * Cricket Scorer Pro — Enterprise Service Worker
- * Version: 2.3.75 (keep in step with CACHE_VERSION below)
+ * Version: 2.3.76 (keep in step with CACHE_VERSION below)
  *
  * Provides offline-first application shell caching, resilient runtime caching,
  * atomic cache migrations, safe update lifecycle, and background sync triggers.
  */
 
-const CACHE_VERSION = 'v2.3.75';
+const CACHE_VERSION = 'v2.3.76';
 const SHELL_CACHE = `cric-scorer-shell-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `cric-scorer-runtime-${CACHE_VERSION}`;
 const STATIC_ASSET_CACHE = `cric-scorer-static-${CACHE_VERSION}`;
@@ -44,13 +44,40 @@ async function safeCachePut(cache, request, response) {
  * Housekeeping only — callers invoke it WITHOUT awaiting so it
  * never delays a response. Never rejects.
  */
+// F: essential warmed documents are exempt from trim eviction.
+// OfflineSetupService warms these route documents first, so
+// they are the OLDEST runtime entries — plain FIFO trim evicted
+// exactly the offline routes the warm existed to protect.
+const ESSENTIAL_WARMED_PATHS = new Set([
+  '/',
+  '/offline',
+  '/matches/new',
+  '/matches/opening-players',
+  '/matches/history',
+  '/grounds',
+  '/tournaments',
+  '/teams',
+  '/players',
+  '/profile',
+  '/manifest.json',
+]);
+
 async function trimCache(cacheName, maxEntries) {
   try {
     const cache = await caches.open(cacheName);
     const keys = await cache.keys();
-    const excess = keys.length - maxEntries;
-    for (let i = 0; i < excess; i++) {
-      await cache.delete(keys[i]);
+    let excess = keys.length - maxEntries;
+    for (const key of keys) {
+      if (excess <= 0) break;
+      let pathname = '';
+      try {
+        pathname = new URL(key.url).pathname;
+      } catch {
+        pathname = '';
+      }
+      if (ESSENTIAL_WARMED_PATHS.has(pathname)) continue;
+      await cache.delete(key);
+      excess -= 1;
     }
   } catch {
     // Ignore: trimming must never break request handling.
@@ -333,7 +360,8 @@ async function handleCacheFirst(request, cacheName) {
     const networkResponse = await fetch(request);
     if (networkResponse.ok) {
       const cache = await caches.open(cacheName);
-      safeCachePut(cache, request, networkResponse.clone());
+      // F: await the put so trim sees (and bounds) the new entry.
+      await safeCachePut(cache, request, networkResponse.clone());
       trimCache(cacheName, cacheLimitFor(cacheName));
     }
     return networkResponse;
@@ -350,9 +378,9 @@ async function handleStaleWhileRevalidate(request, cacheName) {
   const cachedResponse = await cache.match(request);
 
   const fetchPromise = fetch(request)
-    .then((networkResponse) => {
+    .then(async (networkResponse) => {
       if (networkResponse.ok) {
-        safeCachePut(cache, request, networkResponse.clone());
+        await safeCachePut(cache, request, networkResponse.clone());
         trimCache(cacheName, cacheLimitFor(cacheName));
       }
       return networkResponse;
@@ -373,7 +401,8 @@ async function handleNetworkFirst(request, cacheName) {
       // a quota rejection here must never reach the catch below
       // and mask a successful fetch as a 503 "offline".
       const cache = await caches.open(cacheName);
-      safeCachePut(cache, request, networkResponse.clone());
+      // F: await the put so trim sees (and bounds) the new entry.
+      await safeCachePut(cache, request, networkResponse.clone());
       trimCache(cacheName, cacheLimitFor(cacheName));
     }
     return networkResponse;

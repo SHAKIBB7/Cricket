@@ -296,8 +296,8 @@ export default function MatchCenterPage() {
     }
   };
 
-  const handleRenamePlayer = async (playerId: string, newName: string) => {
-    if (!match) return;
+  const handleRenamePlayer = async (playerId: string, newName: string): Promise<boolean> => {
+    if (!match) return false;
     // C-4 (bug hunt 2026-11-12): both awaits were unguarded — if the
     // save rejected after the in-memory rename, the failure was
     // invisible (no toast, unhandled rejection). Local state is
@@ -310,14 +310,14 @@ export default function MatchCenterPage() {
       res = engine.renamePlayer(playerId, newName);
       if (!res.success) {
         showAppToast(res.error || 'Failed to rename player.');
-        return;
+        return false;
       }
       updated = engine.toScorecard();
       await MatchRepository.saveMatchWithEvents(updated, engine.events, 0);
     } catch (err: any) {
       console.error('[MatchCenter] Failed to rename player:', err);
       showAppToast(err?.message || t('center_err_rename_save_failed', 'Failed to save the new name.'), { variant: 'error' });
-      return;
+      return false;
     }
     setMatch(updated);
     setToastMessage(`Player name updated to ${res.newName || newName}`);
@@ -335,6 +335,7 @@ export default function MatchCenterPage() {
         bowler: { ...selectedBowler.bowler, name: res.newName || newName },
       });
     }
+    return true;
   };
 
   const mom = useMemo(() => {

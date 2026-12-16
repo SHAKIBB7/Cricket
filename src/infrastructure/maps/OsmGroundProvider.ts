@@ -124,6 +124,21 @@ export function buildOverpassQuery(lat: number, lng: number, radiusMeters: numbe
   ].join('');
 }
 
+// E: per-element guards — one malformed element (non-string
+// name, NaN/out-of-range coords) must skip, never kill the batch
+// or install a 0,0 candidate.
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === 'object' && !Array.isArray(v);
+const strField = (v: unknown, max: number): string =>
+  typeof v === 'string' ? v.trim().slice(0, max) : '';
+const coordsInRange = (lat: unknown, lng: unknown): boolean =>
+  typeof lat === 'number' &&
+  typeof lng === 'number' &&
+  Number.isFinite(lat) &&
+  Number.isFinite(lng) &&
+  Math.abs(lat) <= 90 &&
+  Math.abs(lng) <= 180;
+
 function osmTypes(tags: Record<string, string>): string[] {
   const types: string[] = [];
   if (tags.leisure) types.push(`osm:leisure=${tags.leisure}`);
@@ -140,21 +155,31 @@ export function parseOverpassElements(json: unknown): RawPlaceCandidate[] {
   const elements = (json as { elements?: unknown[] })?.elements;
   if (!Array.isArray(elements)) return [];
   const out: RawPlaceCandidate[] = [];
-  for (const el of elements as Array<Record<string, any>>) {
-    const tags: Record<string, string> = el?.tags ?? {};
-    const name = (tags['name:en'] || tags.name || '').trim();
+  for (const el of elements) {
+    if (!isRecord(el)) continue;
+    const rawTags = isRecord(el.tags) ? el.tags : {};
+    const tags: Record<string, string> = {};
+    for (const [k, v] of Object.entries(rawTags)) {
+      if (typeof v === 'string') tags[k] = v.slice(0, 200);
+    }
+    const name = strField(tags['name:en'] || tags.name, 120);
     if (!name) continue;
-    const lat = el.center?.lat ?? el.lat;
-    const lng = el.center?.lon ?? el.lon;
-    if (typeof lat !== 'number' || typeof lng !== 'number') continue;
+    const center = isRecord(el.center) ? el.center : {};
+    const lat = center.lat ?? el.lat;
+    const lng = center.lon ?? el.lon;
+    if (!coordsInRange(lat, lng)) continue;
     out.push({
       name,
-      latitude: lat,
-      longitude: lng,
-      address: tags['addr:full'] || tags['addr:street'] || undefined,
+      latitude: lat as number,
+      longitude: lng as number,
+      address: strField(tags['addr:full'] || tags['addr:street'], 300) || undefined,
       types: osmTypes(tags),
       provider: 'OSM',
-      osmId: `${el.type}/${el.id}`,
+      osmId:
+        (typeof el.type === 'string' || typeof el.type === 'number') &&
+        (typeof el.id === 'string' || typeof el.id === 'number')
+          ? `${el.type}/${el.id}`
+          : undefined,
     });
   }
   return out;
@@ -163,11 +188,20 @@ export function parseOverpassElements(json: unknown): RawPlaceCandidate[] {
 export function parseNominatimSearch(json: unknown): RawPlaceCandidate[] {
   if (!Array.isArray(json)) return [];
   const out: RawPlaceCandidate[] = [];
-  for (const item of json as Array<Record<string, any>>) {
-    const name = typeof item?.name === 'string' ? item.name.trim() : '';
-    const lat = Number(item?.lat);
-    const lng = Number(item?.lon);
-    if (!name || !Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+  for (const item of json) {
+    if (!isRecord(item)) continue;
+    const name = strField(item.name, 120);
+    // E: Number('') is 0 — an empty coord string must not become
+    // a candidate at 0,0.
+    const lat =
+      typeof item.lat === 'string' && item.lat.trim() !== ''
+        ? Number(item.lat)
+        : NaN;
+    const lng =
+      typeof item.lon === 'string' && item.lon.trim() !== ''
+        ? Number(item.lon)
+        : NaN;
+    if (!name || !coordsInRange(lat, lng)) continue;
     const tags: Record<string, string> = {};
     // Nominatim class/type e.g. leisure/pitch, amenity/school
     if (item.class === 'leisure' && item.type) tags.leisure = String(item.type);
@@ -177,10 +211,14 @@ export function parseNominatimSearch(json: unknown): RawPlaceCandidate[] {
       name,
       latitude: lat,
       longitude: lng,
-      address: typeof item.display_name === 'string' ? item.display_name : undefined,
+      address: strField(item.display_name, 300) || undefined,
       types: osmTypes(tags),
       provider: 'OSM',
-      osmId: item.osm_type && item.osm_id ? `${item.osm_type}/${item.osm_id}` : undefined,
+      osmId:
+        (typeof item.osm_type === 'string' || typeof item.osm_type === 'number') &&
+        (typeof item.osm_id === 'string' || typeof item.osm_id === 'number')
+          ? `${item.osm_type}/${item.osm_id}`
+          : undefined,
     });
   }
   return out;
@@ -188,8 +226,12 @@ export function parseNominatimSearch(json: unknown): RawPlaceCandidate[] {
 
 /** Locality from a Nominatim reverse response (English names requested). */
 export function parseNominatimLocality(json: unknown): string | undefined {
-  const address = (json as { address?: Record<string, string> })?.address;
-  if (!address) return undefined;
+  const rawAddress = (json as { address?: unknown })?.address;
+  if (!isRecord(rawAddress)) return undefined;
+  const address: Record<string, string> = {};
+  for (const [k, v] of Object.entries(rawAddress)) {
+    if (typeof v === 'string') address[k] = v.slice(0, 120);
+  }
   // Bug Hunt 8 W6: most-specific locality first, incl. the
   // hamlet/municipality/city_district/quarter levels Nominatim
   // returns for Bangladeshi addresses.

@@ -25,8 +25,8 @@ export class ServiceWorkerManager {
    * static file and cannot import this constant, so bump both
    * places together when the SW cache version changes.
    */
-  private static readonly FALLBACK_RUNTIME_CACHE = 'cric-scorer-runtime-v2.3.75';
-  private static readonly FALLBACK_SHELL_CACHE = 'cric-scorer-shell-v2.3.75';
+  private static readonly FALLBACK_RUNTIME_CACHE = 'cric-scorer-runtime-v2.3.76';
+  private static readonly FALLBACK_SHELL_CACHE = 'cric-scorer-shell-v2.3.76';
 
   /**
    * Phase 5.2b (performance trims): chunk families kept OUT of the
@@ -82,6 +82,7 @@ export class ServiceWorkerManager {
   private static isUpdateAvailable = false;
   private static listeners: Set<SWStateListener> = new Set();
   private static hasInitialized = false;
+  private static updateCheckInstalled = false;
 
   static init(): void {
     if (typeof window === 'undefined' || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
@@ -172,6 +173,23 @@ export class ServiceWorkerManager {
           }
         });
       });
+
+      // F: proactive update checks. A long-lived PWA session
+      // (scorer keeps the app open all day) never re-checked
+      // for a new SW after registration. Check when the app
+      // returns to the foreground and hourly; applying stays
+      // user-confirmed via the existing update flow — never
+      // auto-apply mid-scoring.
+      if (!this.updateCheckInstalled) {
+        this.updateCheckInstalled = true;
+        const checkForUpdate = () => {
+          this.registration?.update().catch(() => undefined);
+        };
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') checkForUpdate();
+        });
+        setInterval(checkForUpdate, 60 * 60 * 1000);
+      }
 
       // Listen for messages from Service Worker
       navigator.serviceWorker.addEventListener('message', (event) => {

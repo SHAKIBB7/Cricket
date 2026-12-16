@@ -15,6 +15,9 @@
  */
 import { downloadBlob } from '@/lib/download';
 import { SHARE_CARD_COLORS } from './ScoreShareCard';
+import { estTextWidth, truncateToWidth } from './textMeasure';
+
+export { estTextWidth, truncateToWidth } from './textMeasure';
 
 export const PROFILE_CARD_WIDTH = 1080;
 
@@ -54,39 +57,30 @@ export interface ProfileCardLayout {
   ops: CardOp[];
 }
 
-/** Rough text width for layout flow (Inter-like averages). */
-export function estTextWidth(text: string, fontSize: number, weight = 600): number {
-  let units = 0;
-  for (const ch of text) {
-    if (ch === ' ') units += 0.3;
-    else if (ch === '•') units += 0.32;
-    else if (ch === '★') units += 0.72;
-    else if (ch >= '0' && ch <= '9') units += 0.60;
-    // Bug Hunt 8 H8: wide caps measured honestly — M/W at the
-    // flat 0.69 underestimated and the hero box overlapped.
-    else if (ch === 'W') units += 1.02;
-    else if (ch === 'M') units += 0.92;
-    else if (ch === 'I') units += 0.34;
-    else if (ch === 'J') units += 0.5;
-    else if (ch >= 'A' && ch <= 'Z') units += 0.72;
-    else if (ch === 'w') units += 0.86;
-    else if (ch === 'm') units += 0.94;
-    else if (ch === 'i' || ch === 'l') units += 0.28;
-    else if (ch === '=') units += 0.58;
-    else if (ch === '%') units += 0.85;
-    else units += 0.54;
-  }
-  const weightFactor = weight >= 800 ? 1.06 : weight >= 700 ? 1.03 : 1;
-  return units * fontSize * weightFactor;
-}
-
-export function truncateToWidth(text: string, fontSize: number, weight: number, maxWidth: number): string {
-  if (estTextWidth(text, fontSize, weight) <= maxWidth) return text;
-  let out = text;
-  while (out.length > 1 && estTextWidth(`${out}…`, fontSize, weight) > maxWidth) {
-    out = [...out].slice(0, -1).join('');
-  }
-  return `${out.trimEnd()}…`;
+/**
+ * E: NaN/Infinity sanitize for card inputs. A forged or legacy
+ * record with NaN stats rendered literal "NaN" text and NaN
+ * geometry (bars, polylines) on the shared image. Deep-walk a
+ * clone: non-finite numbers -> 0, standalone NaN/Infinity
+ * strings -> '0'. Design values (colours, gradients) untouched.
+ */
+export function sanitizeCardInput<T>(input: T): T {
+  const walk = (value: unknown): unknown => {
+    if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+    if (typeof value === 'string') {
+      return /^(NaN|-?Infinity)$/.test(value.trim()) ? '0' : value;
+    }
+    if (Array.isArray(value)) return value.map(walk);
+    if (value && typeof value === 'object') {
+      const out: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+        out[k] = walk(v);
+      }
+      return out;
+    }
+    return value;
+  };
+  return walk(input) as T;
 }
 
 const MARGIN = 36;
@@ -346,7 +340,10 @@ export function ballTokenRuns(token: string): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-export function buildBatsmanCardLayout(input: BatsmanCardInput): ProfileCardLayout {
+export function buildBatsmanCardLayout(rawInput: BatsmanCardInput): ProfileCardLayout {
+  const input = sanitizeCardInput(rawInput);
+  if (!Array.isArray(input.encounters)) input.encounters = [];
+  if (!Array.isArray(input.ballLog)) input.ballLog = [];
   const ctx: Ctx = { ops: [], y: 0 };
   cardHeader(ctx, input.context, true);
   const meta: { text: string; color: string; bold?: boolean }[] = [
@@ -657,7 +654,14 @@ export interface BowlerCardInput {
   wicketsTaken: { player: string; detail: string }[];
 }
 
-export function buildBowlerCardLayout(input: BowlerCardInput): ProfileCardLayout {
+export function buildBowlerCardLayout(rawInput: BowlerCardInput): ProfileCardLayout {
+  const input = sanitizeCardInput(rawInput);
+  if (!Array.isArray(input.overs)) input.overs = [];
+  if (!Array.isArray(input.wicketsTaken)) input.wicketsTaken = [];
+  for (const ov of input.overs) {
+    if (!Array.isArray(ov.log)) ov.log = [];
+    if (!Array.isArray(ov.wickets)) ov.wickets = [];
+  }
   const ctx: Ctx = { ops: [], y: 0 };
   cardHeader(ctx, input.context, true);
   // Econ value lives ONCE, inside the speedometer dial below
@@ -899,8 +903,14 @@ export function buildBowlerCardLayout(input: BowlerCardInput): ProfileCardLayout
       let wy = ry + 22 + Math.max(1, Math.ceil(ov.log.length / perRowMax)) * 60;
       for (const w of ov.wickets) {
         ctx.ops.push({ kind: 'circle', cx: CIRCLES_X + 12, cy: wy + 12, r: 11, fill: '#dc2626', border: '#f87171', text: 'W', textColor: '#ffffff', font: `900 13px ${FONT}` });
-        text(ctx, CIRCLES_X + 32, wy + 21, truncateToWidth(w.player, 23, 700, 380), `700 23px ${FONT}`, C.foreground);
-        text(ctx, CIRCLES_X + 32 + estTextWidth(truncateToWidth(w.player, 23, 700, 380), 23, 700) + 24, wy + 21, `(${w.detail})`, `500 22px ${FONT}`, C.muted);
+        const shownPlayer = truncateToWidth(w.player, 23, 700, 380);
+        text(ctx, CIRCLES_X + 32, wy + 21, shownPlayer, `700 23px ${FONT}`, C.foreground);
+        // E: detail gets only the width the player left over.
+        const detailX = CIRCLES_X + 32 + estTextWidth(shownPlayer, 23, 700) + 24;
+        const detailBudget = Math.max(0, CONTENT_X + CONTENT_W - detailX);
+        if (detailBudget > 30) {
+          text(ctx, detailX, wy + 21, truncateToWidth(`(${w.detail})`, 22, 500, detailBudget), `500 22px ${FONT}`, C.muted);
+        }
         wy += 38;
       }
       ry += rowH;
@@ -924,8 +934,15 @@ export function buildBowlerCardLayout(input: BowlerCardInput): ProfileCardLayout
       const tagW = 72;
       panel(ctx, CONTENT_X, cy - 18, tagW, 36, 'rgba(220,38,38,0.18)', 9, 'rgba(248,113,113,0.4)');
       text(ctx, CONTENT_X + tagW / 2, cy, tag, `800 21px ${FONT}`, '#fca5a5', 'center', undefined, 'middle');
-      text(ctx, CONTENT_X + tagW + 22, cy, truncateToWidth(w.player, 26, 700, 480), `700 26px ${FONT}`, C.foreground, 'left', undefined, 'middle');
-      text(ctx, CONTENT_X + CONTENT_W, cy, w.detail, `600 25px ${FONT}`, '#cbd5e1', 'right', undefined, 'middle');
+      // E: detail truncated to a reserved budget; player gets
+      // what remains — neither crosses the content box.
+      const shownDetail = truncateToWidth(w.detail, 25, 600, 320);
+      const playerBudget = Math.max(
+        80,
+        CONTENT_W - tagW - 22 - estTextWidth(shownDetail, 25, 600) - 24,
+      );
+      text(ctx, CONTENT_X + tagW + 22, cy, truncateToWidth(w.player, 26, 700, playerBudget), `700 26px ${FONT}`, C.foreground, 'left', undefined, 'middle');
+      text(ctx, CONTENT_X + CONTENT_W, cy, shownDetail, `600 25px ${FONT}`, '#cbd5e1', 'right', undefined, 'middle');
       if (i < input.wicketsTaken.length - 1) {
         hline(ctx, PANEL_X + 24, PANEL_X + PANEL_W - 24, wTop + 8 + rowH * (i + 1), 'rgba(51,65,85,0.55)');
       }

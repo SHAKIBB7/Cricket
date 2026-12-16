@@ -147,8 +147,15 @@ function BowlerProfileModalContent({
    }
    setIsSaving(true);
    try {
-     if (onRenamePlayer) {
-       await onRenamePlayer(bowler.id, trimmed);
+     // E: a handler returning false (or no handler at all) is a
+     // FAILED rename — stay in edit mode with an error instead
+     // of showing the new name as if it saved.
+     const result = onRenamePlayer
+       ? await onRenamePlayer(bowler.id, trimmed)
+       : false;
+     if (result === false) {
+       setValidationError('Failed to rename player. Please try again.');
+       return;
      }
      setCurrentName(trimmed);
      setIsEditing(false);
@@ -417,8 +424,8 @@ function BowlerProfileModalContent({
            if (validationError) setValidationError(null);
          }}
          onKeyDown={(e) => {
-           if (e.key === 'Enter') handleSaveRename();
-           if (e.key === 'Escape') handleCancelRename();
+           if (e.key === 'Enter') { e.stopPropagation(); handleSaveRename(); }
+           if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); handleCancelRename(); }
          }}
          placeholder={t('modal_bowler_name_placeholder', 'Bowler name')}
          autoFocus

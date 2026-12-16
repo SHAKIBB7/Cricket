@@ -28,6 +28,14 @@ type OfflineSetupListener = (state: OfflineSetupState) => void;
 
 
 
+/**
+ * F: the setup version this build warms for. One of the seven
+ * version carriers — bumped every release. A stored setup from
+ * an older version does NOT count as ready: the new SW purged
+ * the old caches, so routes/chunks must be re-warmed.
+ */
+export const OFFLINE_SETUP_VERSION = 'v2.3.76';
+
 export class OfflineSetupService {
   private static state: OfflineSetupState = {
     status: 'idle',
@@ -79,7 +87,7 @@ export class OfflineSetupService {
 
       // In production, check if Service Worker is already controlling
       const swState = ServiceWorkerManager.getState();
-      if (prevSetup?.complete && swState.isOfflineReady) {
+      if (prevSetup?.complete && prevSetup.version === OFFLINE_SETUP_VERSION && swState.isOfflineReady) {
         this.updateState({
           status: 'complete',
           progress: 100,
@@ -133,7 +141,7 @@ export class OfflineSetupService {
       // Record setup success in durable IndexedDB metadata
       await StorageManagerService.setMetadata('offline_setup_complete', {
         complete: true,
-        version: 'v2.3.75',
+        version: OFFLINE_SETUP_VERSION,
         timestamp: new Date().toISOString(),
       });
 

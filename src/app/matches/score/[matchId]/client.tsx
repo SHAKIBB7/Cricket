@@ -2093,12 +2093,12 @@ export default function LiveScoringPage() {
     }
   };
 
-  const handleRenamePlayer = async (playerId: string, newName: string) => {
-    if (!engine) return;
+  const handleRenamePlayer = async (playerId: string, newName: string): Promise<boolean> => {
+    if (!engine) return false;
     const res = engine.renamePlayer(playerId, newName);
     if (!res.success) {
       setToastMessage(res.error || 'Failed to rename player.');
-      return;
+      return false;
     }
     lastSavedEventIndexRef.current = 0;
     const cloned = engine.clone();
@@ -2135,6 +2135,7 @@ export default function LiveScoringPage() {
         }
       }
     }
+    return true;
   };
 
   // Batting Intent for Striker
