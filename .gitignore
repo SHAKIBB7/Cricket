@@ -73,3 +73,11 @@ skills-lock.json
 test-results/
 playwright-report/
 playwright/.cache/
+
+# Signing / Firebase native config (Production Readiness 2026-12-16)
+android/app/google-services.json
+**/google-services.json
+*.keystore
+*.jks
+key.properties
+firestore-debug.log

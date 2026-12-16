@@ -17,6 +17,9 @@
  * happens inside the click handler only.
  */
 import React, { useEffect } from 'react';
+import { reportError } from '@/lib/errorReporter';
+import { attemptChunkRecovery } from '@/lib/chunk-recovery';
+import { captureClientError } from '@/infrastructure/monitoring/sentryClient';
 
 export default function AppError({
   error,
@@ -26,7 +29,12 @@ export default function AppError({
   reset: () => void;
 }) {
   useEffect(() => {
-    console.error('[AppError] Render error caught by boundary:', error);
+    // D/F: capture locally + Sentry (env-gated), and a
+    // chunk-skew error self-heals via the capped reload instead
+    // of stranding the user on this screen.
+    reportError(error, 'app-error-boundary');
+    captureClientError(error, 'app-error-boundary');
+    attemptChunkRecovery(error);
   }, [error]);
 
   return (

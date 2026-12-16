@@ -397,6 +397,82 @@ interface PendingPublish {
 
 const pending = new Map<string, PendingPublish>();
 
+/**
+ * Production Readiness 2026-12-16 (C): persistent pending-delete
+ * queue, mirroring LivePublishService. An unpublish whose
+ * deleteDoc failed (offline, signed out, app closed) used to
+ * leave the public tournament doc up forever with no retry —
+ * the owner switched it OFF and it stayed public. The intent is
+ * queued in localStorage BEFORE the delete attempt, removed on
+ * success, cancelled by a re-publish, and drained on
+ * publish/unpublish/online. It survives the local database wipe
+ * (which unpublishes tournaments first — see LocalDatabaseWipe).
+ */
+const PENDING_DELETES_KEY = 'csp:liveTournamentPendingDeletes';
+let onlineHookInstalled = false;
+
+function readPendingTournamentDeletes(): string[] {
+  try {
+    const raw = window.localStorage.getItem(PENDING_DELETES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed)
+      ? parsed.filter((id): id is string => typeof id === 'string' && id !== '')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function writePendingTournamentDeletes(list: string[]): void {
+  try {
+    if (list.length === 0) window.localStorage.removeItem(PENDING_DELETES_KEY);
+    else window.localStorage.setItem(PENDING_DELETES_KEY, JSON.stringify(list));
+  } catch {
+    // Storage unavailable: delete falls back to best-effort.
+  }
+}
+
+function queuePendingTournamentDelete(tournamentId: string): void {
+  if (typeof window === 'undefined') return;
+  const list = readPendingTournamentDeletes();
+  if (!list.includes(tournamentId)) {
+    writePendingTournamentDeletes([...list, tournamentId]);
+  }
+}
+
+function cancelPendingTournamentDelete(tournamentId: string): void {
+  if (typeof window === 'undefined') return;
+  const list = readPendingTournamentDeletes();
+  if (list.includes(tournamentId)) {
+    writePendingTournamentDeletes(list.filter((id) => id !== tournamentId));
+  }
+}
+
+export function drainPendingTournamentDeletes(): void {
+  if (typeof window === 'undefined' || !checkFirebaseConfigured()) return;
+  if (!onlineHookInstalled) {
+    onlineHookInstalled = true;
+    window.addEventListener('online', () => drainPendingTournamentDeletes());
+  }
+  for (const tournamentId of readPendingTournamentDeletes()) {
+    // A newer ON intent owns the document; never delete it.
+    const intent = publishIntent.get(tournamentId);
+    if (intent?.on) {
+      cancelPendingTournamentDelete(tournamentId);
+      continue;
+    }
+    void (async () => {
+      try {
+        await deleteDoc(doc(firestore, LIVE_TOURNAMENTS_COLLECTION, tournamentId));
+        cancelPendingTournamentDelete(tournamentId);
+      } catch {
+        // Still failing: stays queued for the next drain trigger.
+      }
+    })();
+  }
+}
+
 /** Bug Hunt 8 T3: per-tournament publish intent, surviving the
  * pending-entry lifecycle. OFF→ON during an in-flight write:
  * the stale write's success handler must not delete the newer
@@ -450,7 +526,10 @@ function schedule(entry: PendingPublish, delayMs: number): void {
         ) {
           await deleteDoc(
             doc(firestore, LIVE_TOURNAMENTS_COLLECTION, entry.tournament.id),
-          ).catch(() => undefined);
+          ).catch(() => {
+            // C: resurrection guard must not be best-effort.
+            queuePendingTournamentDelete(entry.tournament.id);
+          });
         }
       })
       .catch((err: unknown) => {
@@ -487,6 +566,8 @@ export function publishTournament(
   savedTeams: SavedTeam[] = [],
 ): void {
   if (!ownerUid || !checkFirebaseConfigured()) return;
+  cancelPendingTournamentDelete(tournament.id);
+  drainPendingTournamentDeletes();
   const existing = pending.get(tournament.id);
   if (existing) {
     existing.tournament = tournament;
@@ -523,8 +604,16 @@ export async function unpublishTournament(tournamentId: string): Promise<void> {
     if (existing.timer) clearTimeout(existing.timer);
     pending.delete(tournamentId);
   }
+  queuePendingTournamentDelete(tournamentId);
   if (!checkFirebaseConfigured()) return;
-  await deleteDoc(doc(firestore, LIVE_TOURNAMENTS_COLLECTION, tournamentId));
+  try {
+    await deleteDoc(doc(firestore, LIVE_TOURNAMENTS_COLLECTION, tournamentId));
+    cancelPendingTournamentDelete(tournamentId);
+  } catch (err) {
+    // Queued above: the next publish/unpublish/online drains it.
+    throw err;
+  }
+  drainPendingTournamentDeletes();
 }
 
 /** Test hook: drop all queued publishes/timers. */

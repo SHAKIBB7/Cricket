@@ -10,6 +10,9 @@
  * the click handler only — no window reads during render.
  */
 import React, { useEffect } from 'react';
+import { reportError } from '@/lib/errorReporter';
+import { attemptChunkRecovery } from '@/lib/chunk-recovery';
+import { captureClientError } from '@/infrastructure/monitoring/sentryClient';
 
 export default function GlobalError({
   error,
@@ -18,7 +21,12 @@ export default function GlobalError({
   reset: () => void;
 }) {
   useEffect(() => {
-    console.error('[GlobalError] Root render error caught:', error);
+    // D/F: capture locally + Sentry (env-gated), and a
+    // chunk-skew error self-heals via the capped reload instead
+    // of stranding the user on this screen.
+    reportError(error, 'global-error-boundary');
+    captureClientError(error, 'global-error-boundary');
+    attemptChunkRecovery(error);
   }, [error]);
 
   return (

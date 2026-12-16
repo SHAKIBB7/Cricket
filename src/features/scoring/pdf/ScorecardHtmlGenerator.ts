@@ -21,6 +21,43 @@ import { SmartGroundDetectionService } from '@/infrastructure/maps/SmartGroundDe
 import { getBengaliFontDataUri } from './bengaliFont';
 import { superOverMomOption } from './superOverMom';
 
+const HTML_NUMERIC_KEYS = new Set([
+  'runs', 'balls', 'fours', 'sixes', 'wickets', 'ballsBowled',
+  'totalRuns', 'totalWickets', 'totalBalls', 'margin', 'totalOvers',
+  'targetScore', 'maidens', 'currentInnings', 'strikerIdx',
+  'nonStrikerIdx', 'oversCompleted', 'wideRuns', 'nbRuns', 'byeRuns',
+  'lbRuns', 'penaltyRuns', 'score', 'wicket', 'bowlingRuns',
+  'totalPoints', 'version',
+]);
+const HTML_STRING_KEYS = new Set([
+  'teamA', 'teamB', 'team', 'bowlingTeam', 'name', 'result', 'winner',
+  'venue', 'oversString', 'dismissalText', 'dismissal', 'dismissalInfo',
+  'fielderName', 'dismissalType', 'status', 'resultType', 'marginType',
+  'tossWinner', 'tossDecision', 'over', 'role',
+]);
+
+function sanitizeScorecardForHtml(match: MatchScorecard): MatchScorecard {
+  const walk = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(walk);
+    if (value && typeof value === 'object') {
+      const out: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+        if (HTML_NUMERIC_KEYS.has(k)) {
+          out[k] =
+            typeof v === 'number' && Number.isFinite(v) ? v : 0;
+        } else if (HTML_STRING_KEYS.has(k)) {
+          out[k] = typeof v === 'string' ? v : v == null ? v : String(v);
+        } else {
+          out[k] = walk(v);
+        }
+      }
+      return out;
+    }
+    return value;
+  };
+  return walk(match) as MatchScorecard;
+}
+
 export class ScorecardHtmlGenerator {
   /**
    * Generates a self-contained, standalone HTML document for the match report.
@@ -30,8 +67,16 @@ export class ScorecardHtmlGenerator {
     resolvedGroundName?: string | null,
     superOverMatch?: MatchScorecard | null
   ): string {
-    const teamA = (match.teamA || 'Team A').trim();
-    const teamB = (match.teamB || 'Team B').trim();
+    // Production Readiness 2026-12-16 (D): the PDF route accepts
+    // scorecard JSON from the network; numeric fields arriving as
+    // strings were interpolated raw into the Puppeteer page
+    // (HTML injection), and non-string names crashed .trim().
+    // Deep-sanitize a clone: known numeric keys coerce to finite
+    // numbers (else 0), known string keys to strings. The
+    // caller's object is never mutated.
+    match = sanitizeScorecardForHtml(match);
+    const teamA = (typeof match.teamA === 'string' && match.teamA ? match.teamA : 'Team A').trim();
+    const teamB = (typeof match.teamB === 'string' && match.teamB ? match.teamB : 'Team B').trim();
 
     // Batting data filtering
     const getActiveBatters = (inn?: InningsData): Player[] => {
@@ -189,9 +234,9 @@ export class ScorecardHtmlGenerator {
       const rr = currentRunRate(innings.totalRuns, balls);
       return `
         <div class="score-innings-box">
-          <div class="score-team-label">${escapeHtml(innings.team.toUpperCase())}</div>
+          <div class="score-team-label">${escapeHtml(String(innings.team ?? '').toUpperCase())}</div>
           <div class="score-runs-wickets">${innings.totalRuns} / ${innings.totalWickets}</div>
-          <div class="score-overs-rr">${innings.oversString} overs &bull; RR ${rr.toFixed(2)}</div>
+          <div class="score-overs-rr">${escapeHtml(String(innings.oversString ?? ''))} overs &bull; RR ${rr.toFixed(2)}</div>
         </div>
       `;
     };

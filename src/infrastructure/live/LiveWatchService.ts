@@ -19,6 +19,7 @@ import {
   normalizeLiveTournament,
 } from '@/domain/live/tournamentDiscovery';
 import type { LiveMatchDocument, LiveTournamentDocument } from '@/domain/live/types';
+import { normalizeLiveMatch } from '@/domain/live/normalizeLiveMatch';
 
 const COLLECTION = 'live_matches';
 
@@ -44,10 +45,10 @@ export function subscribeLiveMatches(
       // list and defeat every staleness age-out (now - future < 0).
       // Clamp to the viewer's clock on the way in.
       const now = Date.now();
-      const docs = snap.docs.map((d) => {
-        const data = d.data() as LiveMatchDocument;
-        return { ...data, updatedAtMs: Math.min(data.updatedAtMs ?? 0, now) };
-      });
+      // C: deep-normalize — rules validate top level only.
+      const docs = snap.docs
+        .map((d) => normalizeLiveMatch(d.data() as LiveMatchDocument, now))
+        .filter((d): d is LiveMatchDocument => d !== null);
       docs.sort((a, b) => (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0));
       onData(docs);
     },
@@ -86,10 +87,10 @@ export function subscribeLiveMatchesByTournament(
       // (D-M1): ordering and staleness must not be defeatable by a
       // forged updatedAtMs.
       const now = Date.now();
-      const docs = snap.docs.map((d) => {
-        const data = d.data() as LiveMatchDocument;
-        return { ...data, updatedAtMs: Math.min(data.updatedAtMs ?? 0, now) };
-      });
+      // C: deep-normalize — rules validate top level only.
+      const docs = snap.docs
+        .map((d) => normalizeLiveMatch(d.data() as LiveMatchDocument, now))
+        .filter((d): d is LiveMatchDocument => d !== null);
       docs.sort((a, b) => (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0));
       onData(docs);
     },
@@ -118,7 +119,7 @@ export function subscribeLiveMatch(
       // ahead of the viewer's clock would otherwise defeat the
       // broadcast page's staleness age-out (now - future < 0).
       const data = snap.data() as LiveMatchDocument;
-      onData({ ...data, updatedAtMs: Math.min(data.updatedAtMs ?? 0, Date.now()) });
+      onData(normalizeLiveMatch(data, Date.now()));
     },
     () => onData(null),
   );

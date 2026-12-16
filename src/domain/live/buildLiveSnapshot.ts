@@ -264,7 +264,7 @@ export function oversTextFromBalls(ballsBowled: number): string {
 
 function batterLine(p: InningsData['players'][number]): LiveBatterLine {
   const line: LiveBatterLine = {
-    name: p.name,
+    name: clampText(p.name, 80),
     runs: p.runs,
     balls: p.balls,
     fours: p.fours,
@@ -276,7 +276,7 @@ function batterLine(p: InningsData['players'][number]): LiveBatterLine {
   // The key is ABSENT otherwise (same Firestore undefined rule as
   // dismissalText below) so id-less records publish byte-identical
   // lines to before.
-  if (p.playerId) line.playerId = p.playerId;
+  if (p.playerId) line.playerId = clampText(p.playerId, 120);
   // 2026-11-30 live-publish fix: a not-out batter has no dismissal
   // text, and the key must be ABSENT — not `undefined`. Firestore
   // rejects any document containing an undefined value (the SDK
@@ -285,13 +285,13 @@ function batterLine(p: InningsData['players'][number]): LiveBatterLine {
   // it left the phone: the scorer saw ON AIR while nothing ever
   // reached live_matches and viewers saw an empty LIVE NOW.
   const dismissalText = p.dismissalText ?? p.dismissal ?? p.dismissalInfo;
-  if (dismissalText) line.dismissalText = dismissalText;
+  if (dismissalText) line.dismissalText = clampText(dismissalText, 200);
   return line;
 }
 
 function bowlerLine(b: InningsData['bowlers'][number]): LiveBowlerLine {
   const line: LiveBowlerLine = {
-    name: b.name,
+    name: clampText(b.name, 80),
     oversText: oversTextFromBalls(b.ballsBowled),
     ballsBowled: b.ballsBowled,
     maidens: b.maidens,
@@ -301,7 +301,7 @@ function bowlerLine(b: InningsData['bowlers'][number]): LiveBowlerLine {
   };
   // Phase 1 (Player ID): stable id when the record carries one
   // (absent otherwise — see batterLine).
-  if (b.playerId) line.playerId = b.playerId;
+  if (b.playerId) line.playerId = clampText(b.playerId, 120);
   return line;
 }
 
@@ -338,8 +338,8 @@ function mergedFeedItems(
     ...views.map((v) => {
       const { text, kind } = cachedBallDerived(v.ev, keys.fingerprintBySeq[v.seq]);
       const item: LiveFeedItem & { seq: number } = {
-        overText: v.overText,
-        text,
+        overText: clampText(v.overText, 20),
+        text: clampText(text, 300),
         kind,
         ts: v.ev.timestamp,
         seq: v.seq,
@@ -350,11 +350,11 @@ function mergedFeedItems(
       // reach the Firestore document.
       const comm = commentaryBySeq?.get(v.seq);
       if (comm) {
-        item.commentaryEn = comm.en;
-        item.commentaryBn = comm.bn;
+        item.commentaryEn = clampText(comm.en, 500);
+        item.commentaryBn = clampText(comm.bn, 500);
         item.commentaryKind = comm.kind;
-        if (comm.overEndEn) item.commentaryOverEndEn = comm.overEndEn;
-        if (comm.overEndBn) item.commentaryOverEndBn = comm.overEndBn;
+        if (comm.overEndEn) item.commentaryOverEndEn = clampText(comm.overEndEn, 500);
+        if (comm.overEndBn) item.commentaryOverEndBn = clampText(comm.overEndBn, 500);
       }
       return item;
     }),
@@ -401,9 +401,18 @@ function inningsDetail(
     feed: mergedFeedItems(views, penalties, replay.commentaryBySeq, ctx.keys).slice(-400),
     overs: overSummaries(views, penalties),
     winPctByOver: replay.winPctByOver,
-    batterOvers: replay.batterOvers,
-    keyMoments: replay.keyMoments,
-    wagon: aggregateWagonByBatter(views.map((v) => ballScoredPayload(v.ev))),
+    batterOvers: replay.batterOvers
+      ? replay.batterOvers.map((b) => ({ ...b, name: clampText(b.name, 80) }))
+      : null,
+    keyMoments: replay.keyMoments
+      ? replay.keyMoments.map((k) => ({ ...k, text: clampText(k.text, 300) }))
+      : null,
+    wagon: (() => {
+      const wagon = aggregateWagonByBatter(views.map((v) => ballScoredPayload(v.ev)));
+      return wagon
+        ? wagon.map((w) => ({ ...w, name: clampText(w.name, 80) }))
+        : null;
+    })(),
   };
 }
 
@@ -891,14 +900,14 @@ function inningsSummary(
     active: boolean,
   ) => {
     const line: LiveInningsSummary['partnerships'][number] = {
-      batter1: p.batter1 ?? '',
-      batter2: p.batter2 ?? '',
+      batter1: clampText(p.batter1 ?? '', 80),
+      batter2: clampText(p.batter2 ?? '', 80),
       runs: p.runs,
       balls: p.balls,
       active,
     };
-    if (p.batter1Id) line.batter1Id = p.batter1Id;
-    if (p.batter2Id) line.batter2Id = p.batter2Id;
+    if (p.batter1Id) line.batter1Id = clampText(p.batter1Id, 120);
+    if (p.batter2Id) line.batter2Id = clampText(p.batter2Id, 120);
     return line;
   };
   const partnerships = (inn.pastPartnerships ?? []).map((p) => partnershipLine(p, false));
@@ -914,8 +923,8 @@ function inningsSummary(
   }
   return {
     inningsNumber: inn.inningsNumber,
-    team: inn.team,
-    bowlingTeam: inn.bowlingTeam,
+    team: clampText(inn.team, 80),
+    bowlingTeam: clampText(inn.bowlingTeam, 80),
     runs: inn.totalRuns,
     wickets: inn.totalWickets,
     oversText: inn.oversString,
@@ -945,8 +954,8 @@ function inningsSummary(
       const line: LiveInningsSummary['fallOfWickets'][number] = {
         score: f.score,
         wicket: f.wicket,
-        overText: f.over,
-        player: f.player,
+        overText: clampText(f.over, 20),
+        player: clampText(f.player, 80),
       };
       const record =
         (f.playerId
@@ -957,11 +966,11 @@ function inningsSummary(
             playerNameKey(pl.name) ===
             playerNameKey(f.player ?? ''),
         );
-      if (record?.playerId) line.playerId = record.playerId;
+      if (record?.playerId) line.playerId = clampText(record.playerId, 120);
       return line;
     }),
     partnerships,
-    yetToBat: getDidNotBatNames(safeInn),
+    yetToBat: getDidNotBatNames(safeInn).slice(0, 30).map((n) => clampText(n, 80)),
     feed: detail.feed,
     overs: detail.overs,
     winPctByOver: detail.winPctByOver,
@@ -1089,7 +1098,7 @@ function overSummaries(views: BallEventView[], penalties: PenaltyEventView[]): L
     // the over's bowler, not every spell within it. A row created
     // only by a penalty award never passes through here, so its
     // bowler stays null (never undefined — Firestore-safe).
-    if (row.bowler === null && p.bowler) row.bowler = p.bowler;
+    if (row.bowler === null && p.bowler) row.bowler = clampText(p.bowler, 80);
   }
   // C-L6: penalties AGAINST the batting side never touch this
   // innings' total (they credit the other innings), so only
@@ -1116,7 +1125,10 @@ function buildSquads(scorecard: MatchScorecard): LiveSquads | null {
   const teamA = teamPlayerNames(scorecard.teamASquad ?? []);
   const teamB = teamPlayerNames(scorecard.teamBSquad ?? []);
   if (teamA.length === 0 || teamB.length === 0) return null;
-  return { teamA, teamB };
+  return {
+    teamA: teamA.slice(0, 30).map((n) => clampText(n, 80)),
+    teamB: teamB.slice(0, 30).map((n) => clampText(n, 80)),
+  };
 }
 
 export function buildLiveSnapshot(
@@ -1239,8 +1251,8 @@ export function buildLiveSnapshot(
     }
 
     current = {
-      battingTeam: currentInn.team,
-      bowlingTeam: currentInn.bowlingTeam,
+      battingTeam: clampText(currentInn.team, 80),
+      bowlingTeam: clampText(currentInn.bowlingTeam, 80),
       runs: currentInn.totalRuns,
       wickets: currentInn.totalWickets,
       oversText: currentInn.oversString,
@@ -1311,7 +1323,7 @@ export function buildLiveSnapshot(
 
   return {
     schemaVersion: 2,
-    matchId: scorecard.id,
+    matchId: clampText(scorecard.id, 120),
     status: completed ? 'completed' : 'live',
     teamA: clampText(scorecard.teamA, 80),
     teamB: clampText(scorecard.teamB, 80),
@@ -1320,7 +1332,11 @@ export function buildLiveSnapshot(
     // Live Pro bug hunt M1: firestore.rules caps pointsTable at 20
     // rows — a larger table would make the rules reject EVERY
     // publish of this match, so cap here at the builder.
-    pointsTable: options.pointsTable ? options.pointsTable.slice(0, 20) : null,
+    pointsTable: options.pointsTable
+      ? options.pointsTable
+          .slice(0, 20)
+          .map((r) => ({ ...r, team: clampText(r.team, 80) }))
+      : null,
     venue: clampOptText(scorecard.venue ?? null, 120),
     formatLabel: clampText(formatLabel, 40),
     tossText: clampOptText(

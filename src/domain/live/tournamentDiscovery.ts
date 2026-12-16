@@ -33,11 +33,12 @@ export const DISCOVERY_LIMIT = 50;
  */
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === 'object' && !Array.isArray(v);
-const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+const str = (v: unknown, max = 300): string =>
+  typeof v === 'string' ? v.slice(0, max) : '';
 const num = (v: unknown): number =>
   typeof v === 'number' && Number.isFinite(v) ? v : 0;
-const optStr = (v: unknown): string | undefined =>
-  typeof v === 'string' && v ? v : undefined;
+const optStr = (v: unknown, max = 300): string | undefined =>
+  typeof v === 'string' && v ? v.slice(0, max) : undefined;
 
 /**
  * Bug Hunt 8 T1: deep-normalize nested elements. Rules validate
@@ -54,10 +55,10 @@ export function normalizeLiveTournament(
   const leaders = (doc.leaders ?? {}) as Partial<LiveTournamentDocument['leaders']>;
   const normLeader = (l: unknown) =>
     isRecord(l)
-      ? { name: str(l.name), team: str(l.team), value: num(l.value), detail: str(l.detail) }
+      ? { name: str(l.name, 80), team: str(l.team, 80), value: num(l.value), detail: str(l.detail, 200) }
       : null;
   const normLeaders = (arr: unknown) =>
-    (Array.isArray(arr) ? arr : [])
+    (Array.isArray(arr) ? arr.slice(0, 10) : [])
       .map(normLeader)
       .filter((l): l is NonNullable<typeof l> => l !== null && l.name.length > 0);
   const normPlayer = (p: unknown) => {
@@ -74,13 +75,13 @@ export function normalizeLiveTournament(
     const bowl = isRecord(p.bowling)
       ? {
           innings: num(p.bowling.innings), wickets: num(p.bowling.wickets),
-          bestFigures: str(p.bowling.bestFigures), economy: num(p.bowling.economy),
+          bestFigures: str(p.bowling.bestFigures, 40), economy: num(p.bowling.economy),
           average: num(p.bowling.average),
         }
       : undefined;
     return {
-      name: str(p.name),
-      playerId: optStr(p.playerId),
+      name: str(p.name, 80),
+      playerId: optStr(p.playerId, 120),
       captain: p.captain === true ? true : undefined,
       matches: num(p.matches),
       batting: bat,
@@ -90,34 +91,39 @@ export function normalizeLiveTournament(
   };
   return {
     ...doc,
-    name: str(doc.name),
-    ownerUid: str(doc.ownerUid),
-    champion: optStr(doc.champion),
-    format: typeof doc.format === 'string' ? doc.format : '',
+    name: str(doc.name, 120),
+    ownerUid: str(doc.ownerUid, 120),
+    champion: optStr(doc.champion, 80),
+    format: typeof doc.format === 'string' ? doc.format.slice(0, 40) : '',
     matchOvers:
       typeof doc.matchOvers === 'number' && Number.isFinite(doc.matchOvers)
-        ? doc.matchOvers
+        ? Math.min(100, Math.max(0, doc.matchOvers))
         : 0,
-    teams: Array.isArray(doc.teams) ? doc.teams.filter((t) => typeof t === 'string') : [],
-    fixtures: (Array.isArray(doc.fixtures) ? doc.fixtures : [])
+    teams: Array.isArray(doc.teams)
+      ? doc.teams
+          .filter((t) => typeof t === 'string')
+          .slice(0, 32)
+          .map((t) => t.slice(0, 80))
+      : [],
+    fixtures: (Array.isArray(doc.fixtures) ? doc.fixtures.slice(0, 200) : [])
       .filter(isRecord)
       .map((f) => ({
-        id: str(f.id),
+        id: str(f.id, 120),
         round: num(f.round),
-        stage: str(f.stage),
-        homeTeam: str(f.homeTeam),
-        awayTeam: optStr(f.awayTeam),
-        scheduledAt: optStr(f.scheduledAt),
-        venue: optStr(f.venue),
+        stage: str(f.stage, 40),
+        homeTeam: str(f.homeTeam, 80),
+        awayTeam: optStr(f.awayTeam, 80),
+        scheduledAt: optStr(f.scheduledAt, 40),
+        venue: optStr(f.venue, 120),
         status: f.status === 'completed' ? ('completed' as const) : ('scheduled' as const),
-        winner: optStr(f.winner),
-        resultText: optStr(f.resultText),
-        matchId: optStr(f.matchId),
+        winner: optStr(f.winner, 80),
+        resultText: optStr(f.resultText, 200),
+        matchId: optStr(f.matchId, 120),
       })),
-    standings: (Array.isArray(doc.standings) ? doc.standings : [])
+    standings: (Array.isArray(doc.standings) ? doc.standings.slice(0, 32) : [])
       .filter(isRecord)
       .map((s) => ({
-        team: str(s.team),
+        team: str(s.team, 80),
         played: num(s.played),
         wins: num(s.wins),
         losses: num(s.losses),
@@ -131,11 +137,11 @@ export function normalizeLiveTournament(
       mvp: normLeaders(leaders.mvp),
     },
     squads: Array.isArray(doc.squads)
-      ? doc.squads.filter(isRecord).map((sq) => ({
-          team: str(sq.team),
-          captain: optStr(sq.captain),
-          manager: optStr(sq.manager),
-          players: (Array.isArray(sq.players) ? sq.players : [])
+      ? doc.squads.filter(isRecord).slice(0, 32).map((sq) => ({
+          team: str(sq.team, 80),
+          captain: optStr(sq.captain, 80),
+          manager: optStr(sq.manager, 80),
+          players: (Array.isArray(sq.players) ? sq.players.slice(0, 30) : [])
             .map(normPlayer)
             .filter((p): p is NonNullable<typeof p> => p !== null),
         }))

@@ -59,3 +59,23 @@ export async function initSentryClient(): Promise<void> {
     // session, like the unconfigured case.
   }
 }
+
+/**
+ * Production Readiness 2026-12-16 (D): capture an error the app
+ * already handled (error boundaries) into Sentry when a DSN is
+ * configured. Inert without a DSN — the dynamic import never
+ * fires — and never throws into the caller.
+ */
+export function captureClientError(error: unknown, source: string): void {
+  if (typeof window === 'undefined') return;
+  if (!process.env.NEXT_PUBLIC_SENTRY_DSN) return;
+  void (async () => {
+    try {
+      await initSentryClient();
+      const Sentry = await import('@sentry/nextjs');
+      Sentry.captureException(error, { tags: { source } });
+    } catch {
+      // Monitoring must never break the app.
+    }
+  })();
+}

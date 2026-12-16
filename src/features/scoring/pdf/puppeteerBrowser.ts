@@ -255,15 +255,35 @@ export async function renderPdfFromHtml(html: string): Promise<Uint8Array> {
   const browser = await getPdfBrowser();
   const page = await browser.newPage();
   try {
+    // Production Readiness 2026-12-16 (D): the HTML is built
+    // from network-supplied scorecard JSON. Even with generator
+    // escaping/coercion, the render page must not execute script
+    // or fetch anything: fonts are data URIs, everything else is
+    // inline. JS off + request interception (data:/about: only)
+    // makes an injection inert and SSRF impossible.
+    await page.setJavaScriptEnabled(false);
+    await page.setRequestInterception(true);
+    page.on('request', (req: { url(): string; continue(): Promise<void>; abort(): Promise<void> }) => {
+      const url = req.url();
+      if (url.startsWith('data:') || url === 'about:blank') {
+        void req.continue().catch(() => undefined);
+      } else {
+        void req.abort().catch(() => undefined);
+      }
+    });
     await page.setContent(html, { waitUntil: 'load' });
     // Guarantee that embedded Noto Sans Bengali font glyphs & ligatures are ready.
     // NOTE: page.evaluateHandle('document.fonts.ready') only returns a handle to
     // the promise — it does NOT wait for it to resolve, so page.pdf() could run
     // before the data-URI fonts loaded and fall back to a non-Bengali font.
     // page.evaluate() with an async callback actually awaits font readiness.
-    await page.evaluate(async () => {
-      await document.fonts.ready;
-    });
+    // CDP evaluate still runs with page JS disabled; keep it
+    // best-effort so a font-wait failure never fails the PDF.
+    await page
+      .evaluate(async () => {
+        await document.fonts.ready;
+      })
+      .catch(() => undefined);
 
     const pdfBuffer = await page.pdf({
       format: 'A4',
