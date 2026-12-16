@@ -31,6 +31,7 @@ import {
   isAllowedOnNoBall,
   isAllowedOnWide,
   isRetiredHurtFallOfWicket,
+  dismissalAllowsCompletedRuns,
 } from '../dismissals';
 import {
  oversString,
@@ -140,6 +141,19 @@ export class EventSourcedMatchEngine {
  // version source. Never derived from events.length (which
  // shrinks on undo) and never decremented.
  private eventVersionCounter = 0;
+ // Production Readiness 2026-12-16 (A8): true while fromEvents
+ // replays a stored log. Live-only law enforcement that did not
+ // exist when a legacy log was recorded (the split-over bowler
+ // restriction) must not refuse history; everything else
+ // (terminal guards, defensive run zeroing) applies in replay too.
+ private isReplaying = false;
+
+ /** A3: terminal matches refuse every scoring mutator. Rename,
+  * historical edit, shot-zone annotation and undo stay legal —
+  * they are corrections, not new play. */
+ private get isTerminal(): boolean {
+  return this.status === 'COMPLETED' || this.status === 'ABANDONED';
+ }
 
   get maxOversPerBowler(): number {
     // Audit fix L8: delegate to the same BowlingLimiter-based
@@ -699,6 +713,12 @@ export class EventSourcedMatchEngine {
 
   try {
    const data = JSON.parse(previous);
+   // A2: capture the LIVE innings before the restore overwrites
+   // them — the un-conclude detection below compares against it.
+   const liveInningsJson = JSON.stringify([
+    this.firstInnings,
+    this.secondInnings ?? null,
+   ]);
    this.currentInningsNumber = data.currentInningsNumber;
    this.targetScore = data.targetScore;
    this.status = data.status;
@@ -712,8 +732,48 @@ export class EventSourcedMatchEngine {
 
    // Prune matching action event so event log stays consistent with scorecard
    const actionIdx = this.findLastActionableEventIndex();
-   if (actionIdx !== -1) {
-    this.events.splice(actionIdx, 1);
+   // Production Readiness 2026-12-16 (A2): undo after completion.
+   // MATCH_COMPLETED is not actionable, so it used to survive the
+   // undo of the winning ball — the restored state said "in
+   // progress" while the log still terminated the match, and any
+   // replay resurrected the completed result. When the snapshot
+   // being restored predates the terminal event (its status is
+   // not terminal), prune the terminal event(s) trailing the
+   // undone action with it. The DLS-conclude snapshot is the one
+   // case where the restored innings are IDENTICAL to the live
+   // ones (conclude changes only status/settings): there undo
+   // un-concludes only and the last ball stays scored.
+   const trailingTerminalIdx =
+    actionIdx !== -1
+     ? this.events.findIndex(
+        (e, i) => i > actionIdx && e.type === 'MATCH_COMPLETED',
+       )
+     : -1;
+   const restoredInningsJson = JSON.stringify([
+    data.firstInnings,
+    data.secondInnings ?? null,
+   ]);
+   if (
+    trailingTerminalIdx !== -1 &&
+    data.status !== 'COMPLETED' &&
+    data.status !== 'ABANDONED' &&
+    restoredInningsJson === liveInningsJson
+   ) {
+    this.events.splice(trailingTerminalIdx, 1);
+   } else {
+    if (actionIdx !== -1) {
+     this.events.splice(actionIdx, 1);
+    }
+    if (
+     trailingTerminalIdx !== -1 &&
+     data.status !== 'COMPLETED' &&
+     data.status !== 'ABANDONED'
+    ) {
+     const idx = this.events.findIndex(
+      (e, i) => i >= actionIdx && e.type === 'MATCH_COMPLETED',
+     );
+     if (idx !== -1) this.events.splice(idx, 1);
+    }
    }
 
    this.emitEvent('UNDO_LAST_ACTION', { timestamp: Date.now() });
@@ -729,7 +789,21 @@ export class EventSourcedMatchEngine {
   return false;
  }
 
- const eventsToReplay = this.events.slice(0, actionIdx);
+ // A2 (fallback twin): a trailing DLS-conclusion terminal event
+ // un-concludes only — replay everything before MATCH_COMPLETED
+ // and keep the last ball. A natural completion has no such
+ // snapshot-less un-complete (the innings is over; the score page
+ // would instantly re-complete it), so undo removes the winning
+ // ball and the terminal event with it, exactly as the snapshot
+ // path does.
+ const trailingTerminal = this.events.findIndex(
+  (e, i) => i > actionIdx && e.type === 'MATCH_COMPLETED',
+ );
+ const eventsToReplay =
+  trailingTerminal !== -1 &&
+  this.events[trailingTerminal].payload?.dlsApplied
+   ? this.events.slice(0, trailingTerminal)
+   : this.events.slice(0, actionIdx);
  if (eventsToReplay.length === 0 || !eventsToReplay.some((e) => e.type === 'MATCH_CREATED')) {
   return false;
  }
@@ -867,9 +941,22 @@ export class EventSourcedMatchEngine {
     }
    }
   }
-  if (replayDiverged) {
+  if (
+   replayDiverged &&
+   !EventSourcedMatchEngine.censusOnlyReopenedTerminal(
+    expectedCounts,
+    replayedCounts,
+    replayed,
+   )
+  ) {
    restoreLog();
    return false;
+  }
+  if (replayDiverged) {
+   // A2: the restored log un-completes the match — prune the
+   // stored terminal event so the log matches the open state.
+   const tIdx = this.events.findIndex((e) => e.type === 'MATCH_COMPLETED');
+   if (tIdx !== -1) this.events.splice(tIdx, 1);
   }
 
   // C-M4 heal (same as editHistoricalBall): copy the replay's
@@ -958,6 +1045,33 @@ export class EventSourcedMatchEngine {
  }
 
  /**
+  * Production Readiness 2026-12-16 (A2): the ONE census
+  * difference a historical edit / edit-undo may legitimately
+  * produce — the edit un-completes the match (e.g. the winning
+  * ball corrected to a dot), so the replayed log has no
+  * MATCH_COMPLETED while the stored log still carries one.
+  * completeMatch re-derives and refuses to re-emit it. The
+  * caller then prunes the stored terminal event so state and
+  * log agree the match is open again. Every other shortfall
+  * remains a divergence and refuses the edit.
+  */
+ private static censusOnlyReopenedTerminal(
+  expectedCounts: Map<string, number>,
+  replayedCounts: Map<string, number>,
+  replayed: EventSourcedMatchEngine,
+ ): boolean {
+  if (replayed.isMatchCompleted || replayed.status === 'COMPLETED') return false;
+  if ((expectedCounts.get('MATCH_COMPLETED') ?? 0) !== 1) return false;
+  if ((replayedCounts.get('MATCH_COMPLETED') ?? 0) !== 0) return false;
+  const types = new Set([...expectedCounts.keys(), ...replayedCounts.keys()]);
+  for (const type of types) {
+   if (type === 'MATCH_COMPLETED') continue;
+   if (expectedCounts.get(type) !== replayedCounts.get(type)) return false;
+  }
+  return true;
+ }
+
+ /**
   * Phase 3.1a: sets the acting signed-in user's uid for
   * actorId stamping (see the actorId field). The score page
   * calls this whenever its auth context resolves or changes;
@@ -1039,6 +1153,9 @@ export class EventSourcedMatchEngine {
   if (!formatted) {
    return { allowed: false, reason: 'Bowler name cannot be empty.' };
   }
+  if (this.isTerminal) {
+   return { allowed: false, reason: 'The match is complete.' };
+  }
   const inn = this.currentInnings;
   const lastBowler =
    inn.lastCompletedOverBowlerIdx >= 0 && inn.lastCompletedOverBowlerIdx < inn.bowlers.length
@@ -1053,12 +1170,61 @@ export class EventSourcedMatchEngine {
   const existing = existingIdx !== -1 ? inn.bowlers[existingIdx] : undefined;
   const ballsBowled = existing ? existing.ballsBowled : 0;
 
-  return BowlingLimiter.validateBowler(
+  // Quota / finisher back-to-back first, so their established
+  // reasons win when several bars apply at once.
+  const limiter = BowlingLimiter.validateBowler(
    formatted,
    ballsBowled,
    this.getMaxBowlerLimit(),
    isBackToBack
   );
+  if (!limiter.allowed) return limiter;
+
+  // Production Readiness 2026-12-16 (A8): split-over restriction.
+  // The back-to-back check above only bars the bowler who
+  // FINISHED the previous over. A bowler who bowled part of the
+  // previous over (injury change) could bowl the next over, and
+  // a replaced bowler could return later in the same over — both
+  // illegal (a bowler may not bowl in consecutive overs, and an
+  // over is completed by the replacement). Live only: replaying
+  // a legacy log recorded under the old rule must reproduce
+  // history, not refuse it.
+  if (!this.isReplaying && existingIdx !== -1) {
+   const stamped = inn.thisOverBowlerIdxs ?? [];
+   if (
+    existingIdx !== inn.currentBowlerIdx &&
+    stamped.includes(existingIdx)
+   ) {
+    return {
+     allowed: false,
+     reason: 'This bowler already bowled in this over and cannot return to it.',
+    };
+   }
+   // Previous completed over = the highest over number in any
+   // bowler's history. Anyone stamped in it is barred from the
+   // current over — except the current bowler mid-over
+   // re-selecting himself (a no-op the UI may issue).
+   let lastCompletedOver = 0;
+   for (const b of inn.bowlers) {
+    for (const oh of b.overHistory ?? []) {
+     if (oh.overNumber > lastCompletedOver) lastCompletedOver = oh.overNumber;
+    }
+   }
+   if (
+    lastCompletedOver > 0 &&
+    (existing?.overHistory ?? []).some(
+     (oh) => oh.overNumber === lastCompletedOver,
+    ) &&
+    !(existingIdx === inn.currentBowlerIdx && inn.totalBalls % 6 !== 0)
+   ) {
+    return {
+     allowed: false,
+     reason: 'This bowler bowled in the previous over and cannot bowl consecutive overs.',
+    };
+   }
+  }
+
+  return limiter;
  }
 
  public canBowlerBowl(bowlerName: string): boolean {
@@ -1071,6 +1237,7 @@ export class EventSourcedMatchEngine {
  ): { success: boolean; reason?: string } {
   const formatted = newBowlerName.trim();
   if (!formatted) return { success: false, reason: 'Bowler name cannot be empty.' };
+  if (this.isTerminal) return { success: false, reason: 'The match is complete.' };
 
   const validation = this.validateBowlerSelection(formatted, bowlerPlayerId);
   if (!validation.allowed) {
@@ -1300,6 +1467,7 @@ export class EventSourcedMatchEngine {
  }
 
  public swapStrike(saveHistory = true): void {
+ if (this.isTerminal) return;
  if (saveHistory) this.saveSnapshot();
  this.swapStrikeInternal();
  this.updatedAt = new Date().toISOString();
@@ -1383,6 +1551,7 @@ export class EventSourcedMatchEngine {
  }
 
  public retirePlayer(isStriker: boolean, type: 'Retire Out' | 'Retire Hurt'): boolean {
+ if (this.isTerminal) return false;
  const inn = this.currentInnings;
  const isRetireOut = type === 'Retire Out';
  if (inn.totalWickets >= this.maxWickets) return false;
@@ -1511,6 +1680,9 @@ export class EventSourcedMatchEngine {
  nameOrId: string,
  isStriker: boolean
  ): { success: boolean; error?: string } {
+ if (this.isTerminal) {
+  return { success: false, error: 'The match is complete.' };
+ }
  const inn = this.currentInnings;
  const resumeIdx = this.findRetiredHurtIndex(inn, nameOrId);
  if (resumeIdx < 0) {
@@ -1543,7 +1715,7 @@ export class EventSourcedMatchEngine {
  }
 
  public awardPenaltyRuns(runs: number, awardedToBattingTeam: boolean, reason: string): void {
- if (this.isInningsOver) return;
+ if (this.isTerminal || this.isInningsOver) return;
  this.saveSnapshot();
  const inn = this.currentInnings;
 
@@ -1588,7 +1760,7 @@ export class EventSourcedMatchEngine {
  * Main Scoring Function — Executes ball delivery rules with total fidelity
  */
  public scoreBall(input: BallInput): 'bowler-limit' | undefined {
-  if (this.isInningsOver || this.currentInnings.isOverComplete) return undefined;
+  if (this.isTerminal || this.isInningsOver || this.currentInnings.isOverComplete) return undefined;
 
   const currentInn = this.currentInnings;
   if (currentInn.currentBowlerIdx >= 0 && currentInn.currentBowlerIdx < currentInn.bowlers.length) {
@@ -1639,6 +1811,28 @@ export class EventSourcedMatchEngine {
  // the boundary (never thrown on), so a bad caller or a hand-edited
  // backup cannot poison the log.
  const shotZone = normalizeShotZone(input.shotZone);
+
+ // Production Readiness 2026-12-16 (A5): runs are a finite
+ // non-negative integer, and on a legal delivery a dismissal
+ // that cannot carry completed runs (Bowled, Caught, LBW,
+ // Stumped, Hit Wicket, Hit the Ball Twice, Timed Out) zeroes
+ // them defensively — the OutModal gate is the first line, this
+ // is the engine's. Extras deliveries keep their runs (wide +
+ // stumped additional runs are real), as do Run Out /
+ // Obstructing / retirements.
+ if (!Number.isFinite(runsScored) || runsScored < 0) runsScored = 0;
+ runsScored = Math.floor(runsScored);
+ if (
+  isWicket &&
+  !isWide &&
+  !isNoBall &&
+  !isByes &&
+  !isLegByes &&
+  dismissalType &&
+  !dismissalAllowsCompletedRuns(dismissalType)
+ ) {
+  runsScored = 0;
+ }
 
  // Normalization: Under MCC Laws 21 & 22, No-Ball supersedes Wide.
  // A delivery cannot be both Wide and No-Ball, preventing duplicate penalties.
@@ -2186,7 +2380,7 @@ export class EventSourcedMatchEngine {
   bowlerPlayerId?: string;
  }
 ): void {
- if (this.currentInningsNumber !== 1) return;
+ if (this.isTerminal || this.currentInningsNumber !== 1) return;
 
  // Bug hunt 3 C3-3: snapshot before mutating (the audit fix L1
  // pattern) so undo() can restore the completed first innings AND
@@ -2280,7 +2474,9 @@ export class EventSourcedMatchEngine {
  // clears it), so naturally completed DLS-target matches are
  // unaffected and keep flowing through the branches below.
  if (
-  this.status === 'COMPLETED' &&
+  // A2 re-derive: dlsParScore is set ONLY by a DLS conclusion,
+  // so its presence IS the terminal record — honour it without
+  // requiring the status stamp completeMatch used to force.
   isDls &&
   typeof this.advancedSettings?.dlsParScore === 'number'
  ) {
@@ -2423,28 +2619,104 @@ export class EventSourcedMatchEngine {
  /**
   * Applies revised DLS target to the match and updates engine state.
   */
- public applyDlsTarget(revisedTarget: number, revisedTotalOvers: number): void {
+ public applyDlsTarget(
+  revisedTarget: number,
+  revisedTotalOvers: number,
+  resources?: {
+   team1ResourcePct: number;
+   team2ResourcePct: number;
+   g50: number;
+  },
+ ): void {
+  if (this.isTerminal) return;
   // Audit fix L1: snapshot before mutating so undo() restores the
   // pre-DLS state AND prunes this event — without it, undo popped an
   // earlier ball's snapshot while DLS_TARGET_APPLIED stayed in the
   // log, silently diverging state from the event stream.
   this.saveSnapshot();
   const originalOvers = this.advancedSettings?.originalTotalOvers || this.totalOvers;
-  this.targetScore = revisedTarget;
+
+  // Production Readiness 2026-12-16 (A4): freeze the resource
+  // percentages at apply time. First application: the caller's
+  // calculation (the modal's, threaded through) or, for direct
+  // callers, a fresh calculation from current state. A FURTHER
+  // interruption (revised overs shrink again while a frozen R2
+  // exists) accumulates: cumulative R2 loses only the resource
+  // between the old and new remaining overs at the CURRENT
+  // wickets, and the target is re-derived from the frozen
+  // percentages — a scratch calculation would revalue the first
+  // interruption at today's wickets and hand back resource the
+  // chase never had.
+  const prev = this.advancedSettings;
+  const hasFrozen =
+   prev?.dlsApplied &&
+   typeof prev.dlsTeam1ResourcePct === 'number' &&
+   typeof prev.dlsTeam2ResourcePct === 'number' &&
+   typeof prev.dlsG50 === 'number';
+  const prevRevisedOvers = prev?.dlsRevisedOvers ?? this.totalOvers;
+  let frozenR1: number;
+  let frozenR2: number;
+  let frozenG50: number;
+  let effectiveTarget = revisedTarget;
+  if (hasFrozen && revisedTotalOvers < prevRevisedOvers) {
+   const bowledDecimal = (this.secondInnings?.totalBalls ?? 0) / 6;
+   const wickets = this.secondInnings?.totalWickets ?? 0;
+   const remBefore = Math.max(0, prevRevisedOvers - bowledDecimal);
+   const remAfter = Math.max(0, revisedTotalOvers - bowledDecimal);
+   const lost = Math.max(
+    0,
+    DlsEngine.resourceRemainingDecimal(remBefore, wickets) -
+     DlsEngine.resourceRemainingDecimal(remAfter, wickets),
+   );
+   frozenR1 = prev.dlsTeam1ResourcePct as number;
+   frozenR2 = Math.max(
+    0.5,
+    Number(((prev.dlsTeam2ResourcePct as number) - lost).toFixed(2)),
+   );
+   frozenG50 = prev.dlsG50 as number;
+   effectiveTarget = DlsEngine.targetFromResources(
+    this.firstInnings?.totalRuns ?? 0,
+    frozenR1,
+    frozenR2,
+    frozenG50,
+   );
+  } else if (
+   resources &&
+   Number.isFinite(resources.team1ResourcePct) &&
+   Number.isFinite(resources.team2ResourcePct) &&
+   Number.isFinite(resources.g50)
+  ) {
+   frozenR1 = resources.team1ResourcePct;
+   frozenR2 = resources.team2ResourcePct;
+   frozenG50 = resources.g50;
+  } else {
+   const calc = this.autoCalculateDlsTarget(revisedTotalOvers);
+   frozenR1 = calc.team1ResourcePct;
+   frozenR2 = calc.team2ResourcePct;
+   frozenG50 = calc.g50;
+  }
+
+  this.targetScore = effectiveTarget;
   this.totalOvers = revisedTotalOvers;
   this.advancedSettings = {
    ...this.advancedSettings,
    originalTotalOvers: originalOvers,
    dlsApplied: true,
-   dlsRevisedTarget: revisedTarget,
+   dlsRevisedTarget: effectiveTarget,
    dlsRevisedOvers: revisedTotalOvers,
+   dlsTeam1ResourcePct: frozenR1,
+   dlsTeam2ResourcePct: frozenR2,
+   dlsG50: frozenG50,
   };
   this.updatedAt = new Date().toISOString();
 
   this.emitEvent('DLS_TARGET_APPLIED', {
    originalOvers,
    revisedTotalOvers,
-   revisedTarget,
+   revisedTarget: effectiveTarget,
+   team1ResourcePct: frozenR1,
+   team2ResourcePct: frozenR2,
+   g50: frozenG50,
   });
  }
 
@@ -2452,17 +2724,16 @@ export class EventSourcedMatchEngine {
   * Resets or disables DLS settings on the match, restoring original overs and base target.
   */
  public resetDls(): void {
+  if (this.isTerminal) return;
   // Audit fix L1: snapshot before mutating (see applyDlsTarget).
   this.saveSnapshot();
   const originalOvers = this.advancedSettings?.originalTotalOvers || this.totalOvers;
   this.totalOvers = originalOvers;
 
-  // In cricket, base target after 1st innings is 1st innings total runs + 1
-  if (this.firstInnings && this.firstInnings.totalRuns > 0) {
-   this.targetScore = this.firstInnings.totalRuns + 1;
-  } else {
-   this.targetScore = 0;
-  }
+  // Production Readiness 2026-12-16 (A6): base target is ALWAYS
+  // first-innings runs + 1 — a 0 all-out first innings still
+  // sets a target of 1, never 0.
+  this.targetScore = (this.firstInnings?.totalRuns ?? 0) + 1;
 
   const effectiveBowlingMode = BowlingLimiter.resolveMode(
    this.totalOvers,
@@ -2482,6 +2753,9 @@ export class EventSourcedMatchEngine {
    dlsRevisedOvers: undefined,
    dlsParScore: undefined,
    dlsAbandonReason: undefined,
+   dlsTeam1ResourcePct: undefined,
+   dlsTeam2ResourcePct: undefined,
+   dlsG50: undefined,
    maxOversPerBowler: effectiveMaxOvers,
   };
   this.updatedAt = new Date().toISOString();
@@ -2517,7 +2791,7 @@ export class EventSourcedMatchEngine {
   const inn2Wickets = this.secondInnings.totalWickets;
   const inn2Bowled = DlsEngine.ballsToOversNotation(this.secondInnings.totalBalls);
 
-  const dls = DlsEngine.calculate({
+  const scratch = DlsEngine.calculate({
    originalOvers,
    team1TotalRuns: inn1Runs,
    team2OversAvailable: this.totalOvers,
@@ -2526,6 +2800,48 @@ export class EventSourcedMatchEngine {
    team2CurrentRuns: inn2Runs,
    matchType,
   });
+
+  // Production Readiness 2026-12-16 (A4): when a DLS target was
+  // APPLIED earlier, its resource percentages were frozen then
+  // (cumulative across interruptions). Concluding from a scratch
+  // calculation revalues the interruption loss at TODAY'S
+  // wickets — wickets lost since the rain would retroactively
+  // shrink the loss and inflate par. Judge from the frozen
+  // resource instead; the scratch result still supplies the
+  // minimum-overs verdict. No prior apply (conclude is the first
+  // DLS act) keeps the single-interruption scratch path.
+  const frozen = this.advancedSettings;
+  const hasFrozen =
+   frozen?.dlsApplied &&
+   typeof frozen.dlsTeam1ResourcePct === 'number' &&
+   typeof frozen.dlsTeam2ResourcePct === 'number' &&
+   typeof frozen.dlsG50 === 'number';
+  const dls = hasFrozen
+   ? {
+      ...scratch,
+      ...(() => {
+       const frozenPar = DlsEngine.parFromFrozenResource({
+        team1Runs: inn1Runs,
+        team1ResourcePct: frozen.dlsTeam1ResourcePct as number,
+        team2ResourcePct: frozen.dlsTeam2ResourcePct as number,
+        g50: frozen.dlsG50 as number,
+        oversRemainingDecimal: Math.max(
+         0,
+         this.totalOvers - this.secondInnings.totalBalls / 6,
+        ),
+        wicketsLost: inn2Wickets,
+       });
+       return {
+        parScore: frozenPar.parScore,
+        // The target in force is the applied one (a manual modal
+        // tweak survives); only fall back to the frozen-derived
+        // target when no applied target is recorded.
+        revisedTarget:
+         this.targetScore > 0 ? this.targetScore : frozenPar.revisedTarget,
+       };
+      })(),
+     }
+   : scratch;
 
   // Bug Hunt 6 BH6-07: a conclusion judges the chase that ACTUALLY
   // happened. DlsEngine.calculate's minimum-overs check falls back
@@ -2639,10 +2955,22 @@ export class EventSourcedMatchEngine {
  * Concludes the match and calculates winner, margin, and Man of the Match
  */
  public completeMatch(): MatchScorecard {
- this.status = 'COMPLETED';
- this.updatedAt = new Date().toISOString();
-
+ // Production Readiness 2026-12-16 (A2): re-derive, never force.
+ // The old body stamped COMPLETED first and calculated second,
+ // so a match that was not actually complete (mid-chase call,
+ // historical edit that un-completed it, replay of a terminal
+ // event against corrected balls) was recorded COMPLETED with
+ // an in-progress outcome. Now the outcome decides: only a
+ // genuinely completed result (or a recorded DLS par / abandon)
+ // earns the terminal status and event.
  const outcome = this.calculateResult();
+ if (!outcome.isCompleted) {
+  return this.toScorecard();
+ }
+ if (this.status !== 'ABANDONED') {
+  this.status = 'COMPLETED';
+ }
+ this.updatedAt = new Date().toISOString();
 
  // Bug hunt C-6: MATCH_COMPLETED must be unique in the log. The
  // DLS conclude flow already emitted it (and set status), after
@@ -2966,6 +3294,8 @@ export class EventSourcedMatchEngine {
   engine.createdAt = new Date(createdEvent.timestamp).toISOString();
  }
 
+ engine.isReplaying = true;
+ try {
  for (const ev of events) {
   if (ev.type === 'MATCH_CREATED') {
    engine.events.push(ev);
@@ -3094,7 +3424,19 @@ export class EventSourcedMatchEngine {
   }
 
   if (ev.type === 'DLS_TARGET_APPLIED') {
-   engine.applyDlsTarget(ev.payload.revisedTarget, ev.payload.revisedTotalOvers);
+   engine.applyDlsTarget(
+    ev.payload.revisedTarget,
+    ev.payload.revisedTotalOvers,
+    typeof ev.payload.team1ResourcePct === 'number' &&
+     typeof ev.payload.team2ResourcePct === 'number' &&
+     typeof ev.payload.g50 === 'number'
+     ? {
+        team1ResourcePct: ev.payload.team1ResourcePct,
+        team2ResourcePct: ev.payload.team2ResourcePct,
+        g50: ev.payload.g50,
+       }
+     : undefined,
+   );
    continue;
   }
 
@@ -3113,6 +3455,9 @@ export class EventSourcedMatchEngine {
 
   engine.events.push(ev);
   engine.eventVersionCounter = Math.max(engine.eventVersionCounter, ev.version || 0);
+ }
+ } finally {
+  engine.isReplaying = false;
  }
 
  return engine;
@@ -3411,10 +3756,23 @@ export class EventSourcedMatchEngine {
     }
    }
   }
-  if (replayDiverged) {
+  if (
+   replayDiverged &&
+   !EventSourcedMatchEngine.censusOnlyReopenedTerminal(
+    expectedCounts,
+    replayedCounts,
+    replayed,
+   )
+  ) {
    targetEvent.payload = originalPayload;
    this.snapshots.pop();
    return false;
+  }
+  if (replayDiverged) {
+   // A2: the edit un-completes the match — prune the stored
+   // terminal event so the log matches the reopened state.
+   const tIdx = this.events.findIndex((e) => e.type === 'MATCH_COMPLETED');
+   if (tIdx !== -1) this.events.splice(tIdx, 1);
   }
 
   // Bug hunt 2026-11-26 C-M4: the replay recomputed every ball's

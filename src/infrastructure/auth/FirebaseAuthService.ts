@@ -566,6 +566,24 @@ export class FirebaseAuthService {
     const { db } = await import('../database/dexie-db');
     const { SyncEngine } = await import('../sync/SyncEngine');
 
+    // Production Readiness 2026-12-16 (B5): never claim a
+    // conflict branch or a LOCAL_ONLY record. Claiming a branch
+    // queued it as a REAL match under the new uid; claiming
+    // LOCAL_ONLY uploaded a record the user deliberately kept
+    // on-device. Claimed records are restamped so the claim is
+    // the newest version in LWW (an unstamped claim lost to the
+    // cloud copy it was meant to replace).
+    const claimable = (r: {
+      id: string;
+      syncStatus?: string;
+      isConflictBranch?: boolean;
+    }): boolean =>
+      r.syncStatus !== 'CONFLICT' &&
+      r.syncStatus !== 'LOCAL_ONLY' &&
+      r.isConflictBranch !== true &&
+      !r.id.includes('_local_conflict_');
+    const claimedAt = new Date().toISOString();
+
     let matchesClaimed = 0;
     let teamsClaimed = 0;
     let tournamentsClaimed = 0;
@@ -576,8 +594,10 @@ export class FirebaseAuthService {
       .filter((m) => !m.userId || m.userId === 'guest')
       .toArray();
     for (const gm of guestMatches) {
+      if (!claimable(gm)) continue;
       gm.userId = uid;
       gm.syncStatus = 'PENDING';
+      gm.updatedAt = claimedAt;
       await db.matches.put(gm);
       // P3-M4 follow-up: a failed queue write is recorded
       // durably instead of leaving the claim silently unsynced.
@@ -593,8 +613,10 @@ export class FirebaseAuthService {
       .filter((t) => !t.userId || t.userId === 'guest')
       .toArray();
     for (const gt of guestTeams) {
+      if (!claimable(gt)) continue;
       gt.userId = uid;
       gt.syncStatus = 'PENDING';
+      gt.updatedAt = claimedAt;
       await db.teams.put(gt);
       const queuedTeam = await SyncEngine.queueMutation('UPSERT_TEAM', gt, gt.id);
       if (!queuedTeam) {
@@ -608,8 +630,10 @@ export class FirebaseAuthService {
       .filter((t) => !t.userId || t.userId === 'guest')
       .toArray();
     for (const gtr of guestTourneys) {
+      if (!claimable(gtr)) continue;
       gtr.userId = uid;
       gtr.syncStatus = 'PENDING';
+      gtr.updatedAt = claimedAt;
       await db.tournaments.put(gtr);
       const queuedTournament = await SyncEngine.queueMutation('UPSERT_TOURNAMENT', gtr, gtr.id);
       if (!queuedTournament) {
@@ -623,8 +647,10 @@ export class FirebaseAuthService {
       .filter((g) => !g.userId || g.userId === 'guest')
       .toArray();
     for (const gg of guestGrounds) {
+      if (!claimable(gg)) continue;
       gg.userId = uid;
       gg.syncStatus = 'PENDING';
+      gg.updatedAt = claimedAt;
       await db.grounds.put(gg);
       const queuedGround = await SyncEngine.queueMutation('UPSERT_GROUND', gg, gg.id);
       if (!queuedGround) {

@@ -137,7 +137,7 @@ describe('Google Drive Backup & Restore Test Suite', () => {
             version: 1,
             timestamp: Date.now(),
             type: 'MATCH_CREATED',
-            data: {},
+            payload: {},
           },
         ],
         teams: [

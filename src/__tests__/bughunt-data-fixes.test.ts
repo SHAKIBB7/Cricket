@@ -259,7 +259,8 @@ describe('D-4/D-7 — pulls never resurrect deliberately deleted records', () =>
 
   it('D-4: pre-clear cloud records are tombstoned, post-clear records restore', async () => {
     const ls = stubLocalStorage();
-    ls.setItem('csp_db_cleared_at', String(Date.parse('2026-06-01T00:00:00.000Z')));
+    // B1: uid-scoped tombstone (session uid u1).
+    ls.setItem('csp_db_cleared_at', JSON.stringify({ at: Date.parse('2026-06-01T00:00:00.000Z'), uid: 'u1' }));
 
     firestoreStore.matches['m_old'] = {
       id: 'm_old', userId: 'u1', updatedAt: T_OLD,

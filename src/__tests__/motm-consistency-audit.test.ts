@@ -514,15 +514,21 @@ describe('Man of the Match Selection Consistency & Audit Verification', () => {
     engine.scoreBall({ runsScored: 1 });
 
     // Over 2: 6 dot balls to finish innings at 22 runs
+    // (fresh bowler — quota is 1 over in a 2-over match)
+    engine.changeBowler('Blue Bowler 2');
     for (let i = 0; i < 6; i++) {
       engine.scoreBall({ runsScored: 0 });
     }
 
     // Start 2nd innings: Blue Sox bat
     engine.startSecondInnings('Blue Batter', 'Blue NonStriker', 'Red Bowler');
-    // Blue Sox restricted to 10 runs
-    for (let i = 0; i < 12; i++) {
+    // Blue Sox restricted to 6 runs
+    for (let i = 0; i < 6; i++) {
       engine.scoreBall({ runsScored: i === 0 ? 6 : 0 });
+    }
+    engine.changeBowler('Red Bowler 2');
+    for (let i = 0; i < 6; i++) {
+      engine.scoreBall({ runsScored: 0 });
     }
 
     // Complete match

@@ -816,7 +816,13 @@ export class SyncEngine {
           : provenance.userId;
       const sameOwnerOrGuest = (r: SyncQueueRecord): boolean => {
         const owner = this.opOwnerUid(r);
-        return !owner || !newOwner || owner === newOwner;
+        // Production Readiness 2026-12-16 (B2): a GUEST op
+        // (newOwner null) matches only guest rows. The old
+        // `!newOwner` arm let guest queueing coalesce into,
+        // opposite-cancel, or stale-FAILED-delete a signed-in
+        // user's held op and overwrite its provenance to guest.
+        // A signed-in op may still claim a guest row (!owner).
+        return !owner || owner === newOwner;
       };
       // Bug Hunt 8 S5: deletes carry their intent time so a
       // revived stale delete can stand down against a newer
@@ -2039,6 +2045,53 @@ export class SyncEngine {
     const supaClient = getSupabaseClient(session.token);
     const userId = session.uid;
 
+    // Production Readiness 2026-12-16 (B4): fail closed when the
+    // op cannot write ANYWHERE. Each case below used to no-op
+    // and be acked as synced: an unknown operation type, a
+    // delete/upsert with no id, a sharing op with no id or no
+    // Firebase, and a session whose authoritative backend is
+    // unconfigured (Firebase session with Firebase unconfigured
+    // acked on the Supabase mirror alone; Supabase session with
+    // a placeholder URL wrote nothing at all). Throwing parks
+    // the op visibly instead of losing the write silently.
+    // Deliberate stand-downs inside the cases (LWW-stale,
+    // delete-superseded, sharing already reflected, BH6-36
+    // non-owner drop) still return normally.
+    const KNOWN_OPS: readonly string[] = [
+      'UPSERT_MATCH', 'UPSERT_MATCH_SHARING', 'DELETE_MATCH',
+      'UPSERT_TEAM', 'DELETE_TEAM',
+      'UPSERT_TOURNAMENT', 'DELETE_TOURNAMENT',
+      'UPSERT_GROUND', 'DELETE_GROUND',
+    ];
+    if (!KNOWN_OPS.includes(op.operationType)) {
+      throw new Error(`SyncEngine: unknown operation type ${String(op.operationType)}`);
+    }
+    const opEntityId =
+      (op.payload as { id?: unknown } | null)?.id || op.entityId;
+    if (typeof opEntityId !== 'string' || opEntityId === '') {
+      throw new Error(
+        `SyncEngine: ${op.operationType} op ${op.clientOpId} carries no entity id`,
+      );
+    }
+    const supabaseConfigured = !isPlaceholderOrEmpty(
+      process.env.NEXT_PUBLIC_SUPABASE_URL,
+    );
+    if (op.operationType === 'UPSERT_MATCH_SHARING') {
+      if (!checkFirebaseConfigured()) {
+        throw new Error(
+          'SyncEngine: sharing op cannot execute — Firebase is not configured',
+        );
+      }
+    } else if (session.provider === 'firebase' && !checkFirebaseConfigured()) {
+      throw new Error(
+        'SyncEngine: Firebase session but Firebase is not configured — refusing to ack on the mirror alone',
+      );
+    } else if (session.provider === 'supabase' && !supabaseConfigured) {
+      throw new Error(
+        'SyncEngine: Supabase session but Supabase URL is not configured',
+      );
+    }
+
     switch (op.operationType) {
       case 'UPSERT_MATCH': {
         const scorecard: MatchScorecard = op.payload;
@@ -2998,6 +3051,13 @@ export class SyncEngine {
         }
         break;
       }
+
+      default:
+        // B4: unreachable behind the KNOWN_OPS precheck; kept so
+        // a future op type cannot silently ack.
+        throw new Error(
+          `SyncEngine: unhandled operation type ${String(op.operationType)}`,
+        );
     }
   }
 
@@ -3025,7 +3085,11 @@ export class SyncEngine {
         .count();
       return count > 0;
     } catch {
-      return false;
+      // B7 fail-closed: if the queue cannot be read, assume
+      // unsynced local work exists — the pull then branches
+      // instead of overwriting. The old `false` let a Dexie
+      // hiccup silently clobber local edits.
+      return true;
     }
   }
 
@@ -3156,18 +3220,46 @@ export class SyncEngine {
    */
   private static readonly DB_CLEARED_TOMBSTONE_MAX_AGE_MS = 365 * 24 * 60 * 60 * 1000;
 
-  private static readDbClearedAtMs(): number | null {
+  /**
+   * Production Readiness 2026-12-16 (B1): the tombstone is
+   * uid-scoped. It is stamped as JSON { at, uid } by
+   * LocalDatabaseWipe; it applies ONLY to that account's pull.
+   * The old global numeric marker meant user A clearing the
+   * database suppressed — and cloud-DELETED — user B's records
+   * when B signed in on the same device. A legacy numeric
+   * marker cannot prove ownership, so it still suppresses
+   * restore (the clear was deliberate) but never queues a
+   * cloud delete (canDelete false).
+   */
+  private static readDbClearedTombstone(
+    uid: string | null | undefined,
+  ): { ms: number; canDelete: boolean } | null {
     try {
       if (typeof localStorage === 'undefined') return null;
       const raw = localStorage.getItem(this.DB_CLEARED_AT_KEY);
       if (!raw) return null;
-      const ms = Number(raw);
+      let ms: number;
+      let canDelete = false;
+      if (raw.trimStart().startsWith('{')) {
+        const parsed = JSON.parse(raw) as { at?: unknown; uid?: unknown };
+        ms = typeof parsed.at === 'number' ? parsed.at : NaN;
+        const stampedUid =
+          typeof parsed.uid === 'string' && parsed.uid ? parsed.uid : null;
+        if (!uid || stampedUid !== uid) return null;
+        canDelete = true;
+      } else {
+        ms = Number(raw);
+      }
       if (!Number.isFinite(ms) || ms <= 0) return null;
       if (Date.now() - ms > this.DB_CLEARED_TOMBSTONE_MAX_AGE_MS) return null;
-      return ms;
+      return { ms, canDelete };
     } catch {
       return null;
     }
+  }
+
+  private static readDbClearedAtMs(uid?: string | null): number | null {
+    return this.readDbClearedTombstone(uid)?.ms ?? null;
   }
 
   /**
@@ -3191,7 +3283,9 @@ export class SyncEngine {
         .count();
       return count > 0;
     } catch {
-      return false;
+      // B7 fail-closed: an unreadable queue must not resurrect
+      // a record whose DELETE may be sitting in it.
+      return true;
     }
   }
 
@@ -3217,17 +3311,26 @@ export class SyncEngine {
     entityId: string;
     remoteUpdatedAt?: string | null;
     clearedAtMs: number | null;
+    /**
+     * B1: false when the tombstone may not delete this record —
+     * a legacy unscoped marker, or a SHARED match (deleting it
+     * would tombstone it for the owner and every scorer).
+     * Suppression (not restoring locally) still applies.
+     */
+    allowTombstoneDelete?: boolean;
   }): Promise<boolean> {
     if (await this.hasPendingDelete(args.entityId)) return true;
     if (args.clearedAtMs == null) return false;
     const parsed = args.remoteUpdatedAt ? Date.parse(args.remoteUpdatedAt) : NaN;
     const remoteMs = Number.isFinite(parsed) ? parsed : 0;
     if (remoteMs > args.clearedAtMs) return false;
-    await this.queueMutation(
-      args.deleteOperationType,
-      { id: args.entityId },
-      args.entityId
-    );
+    if (args.allowTombstoneDelete !== false) {
+      await this.queueMutation(
+        args.deleteOperationType,
+        { id: args.entityId },
+        args.entityId
+      );
+    }
     return true;
   }
 
@@ -3381,6 +3484,34 @@ export class SyncEngine {
    * copy is left exactly as it was, so validation can never
    * cause data loss. Returns true when the record may proceed.
    */
+  /**
+   * Production Readiness 2026-12-16 (B6): the container id (the
+   * Firestore document id / Supabase row id the query actually
+   * addressed) must equal the embedded record id. A mismatch is
+   * a forged or corrupted document that would install under an
+   * id its container never vouched for — quarantine it.
+   */
+  private static pulledIdMatches(
+    containerId: unknown,
+    embeddedId: unknown,
+    tag: string,
+  ): boolean {
+    if (
+      typeof containerId === 'string' &&
+      containerId !== '' &&
+      containerId === embeddedId
+    ) {
+      return true;
+    }
+    reportError(
+      new Error(
+        `Pulled record quarantined (id-mismatch: container ${String(containerId)} vs embedded ${String(embeddedId)})`,
+      ),
+      `SyncEngine.pull.validation.${tag}`,
+    );
+    return false;
+  }
+
   private static acceptPulledRecord(
     kind: PulledRecordKind,
     record: unknown,
@@ -3507,7 +3638,13 @@ export class SyncEngine {
         return null;
       }
       return {
-        stampMs: v.stampMs,
+        // B8: repair a poisoned future cursor on read — a forged
+        // or clock-skewed record stamp must not push the window
+        // bound past every real record until reconciliation.
+        stampMs: Math.min(
+          v.stampMs,
+          Date.now() + this.PULL_CURSOR_OVERLAP_MS,
+        ),
         fullPullAtMs: typeof v.fullPullAtMs === 'number' ? v.fullPullAtMs : 0,
         cyclesSinceFull: typeof v.cyclesSinceFull === 'number' ? v.cyclesSinceFull : 0,
       };
@@ -3529,7 +3666,11 @@ export class SyncEngine {
         key: `${this.PULL_CURSOR_KEY_PREFIX}${scope}`,
         value: {
           uid,
-          stampMs: Math.max(prev?.stampMs ?? 0, maxStampMs),
+          // B8: clamp the advance to now + overlap (see read).
+          stampMs: Math.min(
+            Math.max(prev?.stampMs ?? 0, maxStampMs),
+            now + this.PULL_CURSOR_OVERLAP_MS,
+          ),
           atMs: now,
           fullPullAtMs: wasFullPull ? now : (prev?.fullPullAtMs ?? now),
           cyclesSinceFull: wasFullPull ? 0 : (prev?.cyclesSinceFull ?? 0) + 1,
@@ -3553,7 +3694,11 @@ export class SyncEngine {
   private static async pullRemoteChanges(session: AuthenticatedSession): Promise<void> {
     try {
       // D-4: snapshot the Clear Database tombstone once per pull.
-      const clearedAtMs = this.readDbClearedAtMs();
+      // B1: scoped to THIS session's uid; canDelete false for a
+      // legacy unscoped marker.
+      const tombstone = this.readDbClearedTombstone(session.uid);
+      const clearedAtMs = tombstone?.ms ?? null;
+      const tombstoneCanDelete = tombstone?.canDelete ?? false;
       // 1. Pull matches from Cloud Firestore (for Firebase-authenticated sessions)
       if (session.provider === 'firebase' && checkFirebaseConfigured()) {
         try {
@@ -3597,6 +3742,7 @@ export class SyncEngine {
             );
             if (docStampMs > fsMatchMaxStampMs) fsMatchMaxStampMs = docStampMs;
             if (!remoteScorecard?.id) continue;
+            if (!this.pulledIdMatches(docSnap.id, remoteScorecard.id, 'firestore-match-id')) continue;
             // Phase B2: quarantine a malformed / foreign /
             // oversized scorecard before anything is installed.
             // Checked BEFORE the userId stamp below, so a
@@ -3650,6 +3796,10 @@ export class SyncEngine {
                 entityId: remoteScorecard.id,
                 remoteUpdatedAt: data.updatedAt || remoteScorecard.updatedAt || remoteScorecard.createdAt,
                 clearedAtMs,
+                // B1: never tombstone-delete a shared match.
+                allowTombstoneDelete:
+                  tombstoneCanDelete &&
+                  !(remoteScorecard.scorerUids && remoteScorecard.scorerUids.length > 0),
               })) continue;
               // New match from cloud -> restore into local database
               remoteScorecard.syncStatus = 'SYNCED';
@@ -3795,6 +3945,7 @@ export class SyncEngine {
             if (!data?.userId || data.userId === session.uid) continue;
             const remoteScorecard: MatchScorecard = data.scorecard_data || data;
             if (!remoteScorecard?.id) continue;
+            if (!this.pulledIdMatches(matchSnap.id, remoteScorecard.id, 'firestore-shared-match-id')) continue;
             // Phase B2: same intake gate as the owner pull; the
             // expected owner here is the document's owner
             // (data.userId), not the scorer session.
@@ -3824,6 +3975,8 @@ export class SyncEngine {
                 entityId: remoteScorecard.id,
                 remoteUpdatedAt: data.updatedAt || remoteScorecard.updatedAt || remoteScorecard.createdAt,
                 clearedAtMs,
+                // B1: shared-with-me — suppress locally, never delete the owner's match.
+                allowTombstoneDelete: false,
               })) continue;
               remoteScorecard.syncStatus = 'SYNCED';
               await db.matches.put(remoteScorecard);
@@ -3933,6 +4086,7 @@ export class SyncEngine {
               if (rowStampMs > sbMatchMaxStampMs) sbMatchMaxStampMs = rowStampMs;
               const remoteScorecard: MatchScorecard = remote.scorecard_data || remote;
               if (!remoteScorecard?.id) continue;
+              if (!this.pulledIdMatches(remote.id, remoteScorecard.id, 'supabase-match-id')) continue;
 
               // Phase B2: same intake gates as the Firestore
               // pulls — scorecard first, then the event batch
@@ -3953,6 +4107,9 @@ export class SyncEngine {
                   entityId: remoteScorecard.id,
                   remoteUpdatedAt: remote.updated_at || remoteScorecard.updatedAt || remoteScorecard.createdAt,
                   clearedAtMs,
+                  allowTombstoneDelete:
+                    tombstoneCanDelete &&
+                    !(remoteScorecard.scorerUids && remoteScorecard.scorerUids.length > 0),
                 })) continue;
                 remoteScorecard.syncStatus = 'SYNCED';
                 await db.matches.put(remoteScorecard);
@@ -4048,6 +4205,7 @@ export class SyncEngine {
             const docStampMs = this.pullStampMs(remoteTeam?.updatedAt, remoteTeam?.createdAt);
             if (docStampMs > fsTeamMaxStampMs) fsTeamMaxStampMs = docStampMs;
             if (!remoteTeam?.id) continue;
+            if (!this.pulledIdMatches(docSnap.id, remoteTeam.id, 'firestore-team-id')) continue;
             // Phase B2: quarantine a malformed / foreign /
             // oversized team document before normalisation and
             // install (the P3-M1 normaliser below assumes a
@@ -4071,6 +4229,7 @@ export class SyncEngine {
                 entityId: remoteTeam.id,
                 remoteUpdatedAt: remoteTeam.updatedAt || remoteTeam.createdAt,
                 clearedAtMs,
+                allowTombstoneDelete: tombstoneCanDelete,
               })) continue;
               await db.teams.put(teamObj);
             } else {
@@ -4171,6 +4330,7 @@ export class SyncEngine {
                   entityId: rt.id,
                   remoteUpdatedAt: rt.updated_at || rt.created_at,
                   clearedAtMs,
+                  allowTombstoneDelete: tombstoneCanDelete,
                 })) continue;
                 await db.teams.put(teamObj);
               } else {
@@ -4241,6 +4401,7 @@ export class SyncEngine {
             const docStampMs = this.pullStampMs(remoteTourney?.updatedAt, remoteTourney?.createdAt);
             if (docStampMs > fsTourneyMaxStampMs) fsTourneyMaxStampMs = docStampMs;
             if (!remoteTourney?.id) continue;
+            if (!this.pulledIdMatches(docSnap.id, remoteTourney.id, 'firestore-tournament-id')) continue;
             // Phase B2: quarantine a malformed / foreign /
             // oversized tournament document before install.
             if (!this.acceptPulledRecord('tournament', remoteTourney, session.uid, 'firestore-tournament')) continue;
@@ -4252,6 +4413,7 @@ export class SyncEngine {
                 entityId: remoteTourney.id,
                 remoteUpdatedAt: remoteTourney.updatedAt || remoteTourney.createdAt,
                 clearedAtMs,
+                allowTombstoneDelete: tombstoneCanDelete,
               })) continue;
               await db.tournaments.put({ ...remoteTourney, syncStatus: 'SYNCED' });
             } else {
@@ -4359,6 +4521,7 @@ export class SyncEngine {
                 syncStatus: 'SYNCED',
               };
               tourneyObj.syncStatus = 'SYNCED';
+              if (!this.pulledIdMatches(rt.id, tourneyObj.id, 'supabase-tournament-id')) continue;
               // Phase B2: the resolved tournament object
               // (tournament_data or the field-built fallback)
               // passes the same intake gate before install.
@@ -4370,6 +4533,7 @@ export class SyncEngine {
                   entityId: rt.id,
                   remoteUpdatedAt: rt.updated_at || tourneyObj.updatedAt || tourneyObj.createdAt,
                   clearedAtMs,
+                  allowTombstoneDelete: tombstoneCanDelete,
                 })) continue;
                 await db.tournaments.put(tourneyObj);
               } else {
@@ -4447,6 +4611,7 @@ export class SyncEngine {
             const docStampMs = this.pullStampMs(remoteGround?.updatedAt, remoteGround?.createdAt);
             if (docStampMs > fsGroundMaxStampMs) fsGroundMaxStampMs = docStampMs;
             if (!remoteGround?.id) continue;
+            if (!this.pulledIdMatches(docSnap.id, remoteGround.id, 'firestore-ground-id')) continue;
             // Phase B2: quarantine a malformed / foreign /
             // oversized ground document before install.
             if (!this.acceptPulledRecord('ground', remoteGround, session.uid, 'firestore-ground')) continue;
@@ -4458,6 +4623,7 @@ export class SyncEngine {
                 entityId: remoteGround.id,
                 remoteUpdatedAt: remoteGround.updatedAt || remoteGround.createdAt,
                 clearedAtMs,
+                allowTombstoneDelete: tombstoneCanDelete,
               })) continue;
               await db.grounds.put({ ...remoteGround, syncStatus: 'SYNCED' });
             } else {
@@ -4710,7 +4876,41 @@ export class SyncEngine {
       }
 
       if (choice === 'keep-remote') {
+        // Production Readiness 2026-12-16 (B3): cancel the queued
+        // UPSERT for the primary record. It carries the local
+        // version the user just rejected; left queued it would
+        // drain later and overwrite the remote they kept.
+        // Owner-scoped like listConflicts (branch owner, else
+        // guest rows only) so another account's held op on a
+        // shared device is never touched.
+        const upsertType = this.conflictUpsertType(entityType);
+        const branchOwner =
+          typeof branch?.userId === 'string' && branch.userId
+            ? branch.userId
+            : null;
+        const queued = await db.sync_queue
+          .where('entityId')
+          .equals(primaryId)
+          .and(
+            (r) =>
+              (r.status === 'PENDING' || r.status === 'FAILED') &&
+              (r.operationType === upsertType ||
+                (entityType === 'match' &&
+                  r.operationType === 'UPSERT_MATCH_SHARING')) &&
+              (() => {
+                const owner = this.opOwnerUid(r);
+                return !owner || owner === branchOwner;
+              })(),
+          )
+          .toArray();
+        for (const op of queued) {
+          await db.sync_queue.delete(op.clientOpId);
+        }
         await table.delete(branchId);
+        const primary = await table.get(primaryId);
+        if (primary && primary.syncStatus === 'PENDING') {
+          await table.update(primaryId, { syncStatus: 'SYNCED' });
+        }
         await this.notifyListeners();
         return true;
       }

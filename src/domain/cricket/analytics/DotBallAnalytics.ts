@@ -65,13 +65,24 @@ export class DotBallAnalytics {
  * totalBalls % 6 !== 0.
  */
  static partialOverLogForBowler(
- innings: { totalBalls: number; currentBowlerIdx: number; thisOverLog?: string[] } | undefined,
+ innings: { totalBalls: number; currentBowlerIdx: number; thisOverLog?: string[]; thisOverBowlerIdxs?: number[] } | undefined,
  bowlerIndex: number
 ): string[] | undefined {
  if (!innings) return undefined;
- if (bowlerIndex !== innings.currentBowlerIdx) return undefined;
  if (!innings.thisOverLog || innings.thisOverLog.length === 0) return undefined;
  if (innings.totalBalls % 6 === 0) return undefined;
+ // Production Readiness 2026-12-16 (A8): a split partial over
+ // (mid-over injury change) belongs to BOTH bowlers, entry by
+ // entry via the stamped bowler index (appendThisOverLog). The
+ // old current-bowler-only rule credited the first bowler's dots
+ // to his replacement and gave the replaced bowler none. Legacy
+ // innings without stamps keep the current-bowler fallback.
+ const stamps = innings.thisOverBowlerIdxs;
+ if (Array.isArray(stamps) && stamps.length === innings.thisOverLog.length) {
+  const mine = innings.thisOverLog.filter((_, i) => stamps[i] === bowlerIndex);
+  return mine.length > 0 ? mine : undefined;
+ }
+ if (bowlerIndex !== innings.currentBowlerIdx) return undefined;
  return innings.thisOverLog;
  }
 

@@ -337,7 +337,7 @@ describe('BH6-21 — embedded events are validated like standalone events', () =
 
   it('Drive path: the poisoned match is dropped and counted in the summary', async () => {
     const summary = await GoogleDriveService.restoreToIndexedDb(
-      { matches: [poisonedMatch()], matchEvents: [], teams: [], tournaments: [], grounds: [] },
+      { app: 'Cric Scorer Pro', matches: [poisonedMatch()], matchEvents: [], teams: [], tournaments: [], grounds: [] },
       { mode: 'replace' },
     );
     expect(summary.matchesCount).toBe(0);
@@ -418,7 +418,7 @@ describe('BH6-22/56 — clamp the future, never rewrite createdAt', () => {
   it('Drive path: event timestamps clamp there too', async () => {
     const summary = await GoogleDriveService.restoreToIndexedDb(
       {
-        matches: [validMatch({ id: 'm-drive' })],
+        app: 'Cric Scorer Pro',        matches: [validMatch({ id: 'm-drive' })],
         matchEvents: [validEvent({ eventId: 'd1', matchId: 'm-drive', timestamp: futureMs() })],
         teams: [],
         tournaments: [],
@@ -479,7 +479,7 @@ describe('BH6-23 — Drive restore summary gains a dropped count', () => {
   it('audit probe: 1 valid match + 1 invalid team + 1 invalid tournament + 1 invalid ground ⇒ dropped = 3', async () => {
     const summary = await GoogleDriveService.restoreToIndexedDb(
       {
-        matches: [validMatch({ id: 'm-ok' })],
+        app: 'Cric Scorer Pro',        matches: [validMatch({ id: 'm-ok' })],
         matchEvents: [],
         teams: [{ id: 't-bad', name: 'X', players: 'not-an-array' }],
         tournaments: [{ id: 'tr-bad', name: 'Cup', teams: 'not-an-array' }],
@@ -504,7 +504,7 @@ describe('BH6-43 — Drive events need non-blank ids', () => {
   it('events with blank eventId / matchId are dropped (and counted); the valid one is stored', async () => {
     const summary = await GoogleDriveService.restoreToIndexedDb(
       {
-        matches: [validMatch({ id: 'm1' })],
+        app: 'Cric Scorer Pro',        matches: [validMatch({ id: 'm1' })],
         matchEvents: [
           validEvent({ eventId: '   ', matchId: 'm1' }),
           validEvent({ eventId: 'e2', matchId: '  ' }),

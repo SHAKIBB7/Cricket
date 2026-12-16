@@ -269,7 +269,19 @@ describe('C-6: MATCH_COMPLETED is unique and the DLS conclude path snapshots', (
   });
 
   it('completeMatch() called twice emits exactly one MATCH_COMPLETED', () => {
-    const e = makeEngine();
+    // Production Readiness A2: completeMatch re-derives — the
+    // match must actually be complete (the old force-stamp let
+    // this pin run on a fresh engine).
+    const e = new EventSourcedMatchEngine({
+      id: 'm-bughunt-a-complete',
+      teamA: 'Alpha', teamB: 'Beta', tossWinner: 'Alpha',
+      tossDecision: 'Batting', totalOvers: 1,
+      strikerName: 'S1', nonStrikerName: 'S2', bowlerName: 'BW1',
+    });
+    for (let b = 0; b < 6; b++) e.scoreBall({ runsScored: 1 });
+    e.startSecondInnings('T1', 'T2', 'BW2');
+    e.scoreBall({ runsScored: 6 });
+    e.scoreBall({ runsScored: 1 });
     e.completeMatch();
     e.completeMatch();
     expect(e.events.filter((ev) => ev.type === 'MATCH_COMPLETED')).toHaveLength(1);

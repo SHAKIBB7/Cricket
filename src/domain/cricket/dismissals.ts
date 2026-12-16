@@ -290,3 +290,23 @@ export function isRetiredHurtFallOfWicket(fow: FallOfWicket): boolean {
   }
   return false;
 }
+
+/**
+ * Production Readiness 2026-12-16 (A5): dismissals on which
+ * completed runs can count on a legal delivery. Every other
+ * dismissal (Bowled, Caught, LBW, Stumped, Hit Wicket, Hit the
+ * Ball Twice, Timed Out) is a dead ball for runs — a runs value
+ * riding such a dismissal is stale UI state or a corrupt input,
+ * never real runs. Retired Out/Hurt keep the runs completed
+ * before the retirement.
+ */
+export function dismissalAllowsCompletedRuns(type?: DismissalType | string): boolean {
+  return (
+    type === 'Run Out' ||
+    type === 'Obstructing the Field' ||
+    type === 'Retired Out' ||
+    type === 'Retired Hurt' ||
+    type === 'Retire Out' ||
+    type === 'Retire Hurt'
+  );
+}

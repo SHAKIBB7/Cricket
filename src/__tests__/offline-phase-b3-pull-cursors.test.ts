@@ -772,7 +772,8 @@ describe('B3 correctness — window pulls lose nothing', () => {
         db.grounds.clear(),
         db.sync_queue.clear(),
       ]);
-      (globalThis as any).localStorage.setItem('csp_db_cleared_at', String(Date.now()));
+      // B1: uid-scoped tombstone for this session's uid.
+      (globalThis as any).localStorage.setItem('csp_db_cleared_at', JSON.stringify({ at: Date.now(), uid: UID }));
 
       await pull(firebaseSession);
       // Nothing pre-clear was restored, despite the surviving

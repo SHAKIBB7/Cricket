@@ -227,6 +227,75 @@ export class DlsEngine {
   }
 
   /**
+   * Production Readiness 2026-12-16 (A4): resource remaining for
+   * an ALREADY-DECIMAL overs-remaining value (the frozen-resource
+   * paths in the engine work in ball counts, so they must not go
+   * through the notation parser — see C3-2).
+   */
+  public static resourceRemainingDecimal(decimalOversRemaining: number, wicketsLost: number): number {
+    return this.getResourcePercentageDecimal(decimalOversRemaining, wicketsLost);
+  }
+
+  /** Revised target from frozen resource percentages (same
+   * two-segment valuation as calculate()). */
+  public static targetFromResources(
+    team1Runs: number,
+    r1: number,
+    r2: number,
+    g50: number,
+  ): number {
+    const score = Math.max(0, Math.round(team1Runs || 0));
+    const safeR1 = Math.max(0.5, r1);
+    let target: number;
+    if (r2 < safeR1) {
+      target = Math.floor(score * (r2 / safeR1)) + 1;
+    } else if (Math.abs(r2 - safeR1) < 0.05) {
+      target = score + 1;
+    } else {
+      target = Math.floor(score + (r2 - safeR1) * (g50 / 100)) + 1;
+    }
+    return Math.max(1, target);
+  }
+
+  /**
+   * Par score from FROZEN cumulative resource (A4): the resource
+   * Team 2 has used is the frozen R2 minus what remains at the
+   * current overs/wickets — an interruption's loss stays valued
+   * at the wickets when it happened, however many wickets have
+   * fallen since. Same two-segment valuation as calculate(), so
+   * par at full resource use equals revised target − 1.
+   */
+  public static parFromFrozenResource(args: {
+    team1Runs: number;
+    team1ResourcePct: number;
+    team2ResourcePct: number;
+    g50: number;
+    oversRemainingDecimal: number;
+    wicketsLost: number;
+  }): { parScore: number; usedResourcePct: number; revisedTarget: number } {
+    const r1 = Math.max(0.5, args.team1ResourcePct);
+    const r2 = Math.max(0.5, args.team2ResourcePct);
+    const remaining = this.getResourcePercentageDecimal(
+      Math.max(0, args.oversRemainingDecimal),
+      args.wicketsLost,
+    );
+    const used = Math.max(0, r2 - remaining);
+    const score = Math.max(0, Math.round(args.team1Runs || 0));
+    const parScore = Math.max(
+      0,
+      Math.floor(
+        score * (Math.min(used, r1) / r1) +
+          Math.max(0, used - r1) * (args.g50 / 100),
+      ),
+    );
+    return {
+      parScore,
+      usedResourcePct: Number(used.toFixed(2)),
+      revisedTarget: this.targetFromResources(score, r1, r2, args.g50),
+    };
+  }
+
+  /**
    * Calculates revised target, par score, and explanations based on the authentic ICC DLS Standard Method.
    * Completely immutable, pure, and resilient against invalid, duplicate, or stale inputs.
    */

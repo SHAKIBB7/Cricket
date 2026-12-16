@@ -117,7 +117,13 @@ export function isValidBackupMatch(value: unknown): value is MatchScorecard {
     // embedded events carried an unknown type or a non-object
     // payload was stored verbatim and crashed the next replay.
     optionalFieldOk(value, 'events', (v) =>
-      Array.isArray(v) && v.every((e) => isValidBackupEvent(e)),
+      Array.isArray(v) &&
+      v.every(
+        (e) =>
+          isValidBackupEvent(e) &&
+          // B6: an embedded event must belong to THIS match.
+          (e as { matchId?: unknown }).matchId === value.id,
+      ),
     ) &&
     optionalFieldOk(value, 'createdAt', (v) => typeof v === 'string') &&
     optionalFieldOk(value, 'updatedAt', (v) => typeof v === 'string') &&
@@ -401,6 +407,16 @@ export function validatePulledEvents(
     if (!Array.isArray(events)) return { ok: false, reason: 'events-not-an-array' };
     for (const raw of events) {
       if (!isRecordLike(raw)) return { ok: false, reason: 'event-not-an-object' };
+      // B6: a PRESENT matchId must name this match; only a
+      // missing one gets the install path's fill-in leniency.
+      if (
+        raw.matchId !== undefined &&
+        raw.matchId !== null &&
+        raw.matchId !== '' &&
+        raw.matchId !== matchId
+      ) {
+        return { ok: false, reason: 'event-match-mismatch' };
+      }
       const candidate = {
         ...raw,
         eventId: raw.eventId || raw.id,

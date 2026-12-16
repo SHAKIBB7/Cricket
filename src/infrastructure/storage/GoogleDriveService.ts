@@ -14,6 +14,7 @@ import {
   isRecordLike,
   isValidBackupEvent,
   isValidBackupGround,
+  isValidBackupMatch,
   isValidBackupTeam,
   isValidBackupTournament,
   MAX_BACKUP_BYTES,
@@ -90,48 +91,6 @@ interface RawDriveBackup {
   teams?: unknown;
   tournaments?: unknown;
   grounds?: unknown;
-}
-
-/** Drive backups from older app versions can carry partial
- * match/event records (pre-DomainEvent-union event shapes,
- * matches with only an id + teamA). The Drive restore's
- * long-standing contract accepts them — the Dexie tables'
- * record types are the storage contract — so these two guards
- * check identity only. The FILE import (the sharing vector) is
- * the strict path; see StorageManagerService.parseBackup. */
-function isDriveMatchRecord(value: unknown): value is MatchScorecard {
-  return isRecordLike(value) && typeof value.id === 'string' && value.id.trim() !== '';
-}
-
-function isDriveEventRecord(value: unknown): value is DomainEvent {
-  // Bug Hunt 6 BH6-43: identities must be non-empty after trim,
-  // matching the sibling match guard above — an empty-string
-  // eventId/matchId passed before and produced unaddressable
-  // rows in the event table.
-  return (
-    isRecordLike(value) &&
-    typeof value.eventId === 'string' &&
-    value.eventId.trim() !== '' &&
-    typeof value.matchId === 'string' &&
-    value.matchId.trim() !== ''
-  );
-}
-
-/**
- * Bug Hunt 6 BH6-21: a Drive match's EMBEDDED event log must
- * pass the same strict event guard as the file import's
- * standalone events (known type, object payload, version +
- * timestamp). The Drive match guard itself stays identity-only
- * for the record's own fields (the legacy contract above), but
- * an embedded log is replayed verbatim by the engine — an
- * unknown type or a non-object payload stored inside a match
- * crashed the next rebuild exactly as on the file path.
- */
-function hasValidEmbeddedEvents(value: unknown): boolean {
-  if (!isRecordLike(value)) return false;
-  const events = value.events;
-  if (events === undefined) return true;
-  return Array.isArray(events) && events.every((e) => isValidBackupEvent(e));
 }
 
 declare global {
@@ -655,14 +614,26 @@ export class GoogleDriveService {
       throw new Error('Invalid Cric Scorer Pro backup structure: No matches, teams, tournaments, or grounds found.');
     }
 
-    if (raw.app && raw.app !== 'Cric Scorer Pro' && raw.app !== 'cric-scorer-pro') {
-      throw new Error(`Invalid Cric Scorer Pro backup structure: Unknown application signature (${raw.app}).`);
+    // Production Readiness 2026-12-16 (B9): Drive restore guards
+    // equal the file path. The app signature is REQUIRED (every
+    // Drive export this app ever wrote carries it); a missing
+    // signature is not a Cric Scorer Pro backup.
+    if (raw.app !== 'Cric Scorer Pro' && raw.app !== 'cric-scorer-pro') {
+      throw new Error(`Invalid Cric Scorer Pro backup structure: Unknown application signature (${String(raw.app)}).`);
     }
 
-    // Schema version check and migration support (support v1, v2, and v3)
-    const schemaVersion = raw.schemaVersion ?? 1;
-    if (typeof schemaVersion === 'number' && schemaVersion > 3) {
-      throw new Error(`Unsupported backup schema version (${schemaVersion}). Please update Cric Scorer Pro.`);
+    // Schema version check and migration support (support v1, v2, and v3).
+    // B9: a PRESENT schemaVersion must be a finite integer in
+    // range — "3", NaN and null used to sail past the > 3 check.
+    // Absent still defaults to the legacy v1.
+    const schemaVersion = raw.schemaVersion === undefined ? 1 : raw.schemaVersion;
+    if (
+      typeof schemaVersion !== 'number' ||
+      !Number.isInteger(schemaVersion) ||
+      schemaVersion < 1 ||
+      schemaVersion > 3
+    ) {
+      throw new Error(`Unsupported backup schema version (${String(schemaVersion)}). Please update Cric Scorer Pro.`);
     }
 
     // User ownership verification: prevent cross-account data pollution
@@ -716,18 +687,20 @@ export class GoogleDriveService {
     );
 
     // Structural integrity validation & v1 -> v2 -> v3 migration.
-    // Wave Y1: matches/events keep the Drive path's legacy
-    // identity-only contract (see isDriveMatchRecord); teams,
-    // tournaments and grounds now pass the same structural
-    // guards as the file import. Kept matches are sanitised
+    // B9: every record type passes the same structural guards
+    // as the file import. Kept matches are sanitised
     // like the file import's: embedded sharing fields stripped
     // (a backup must never install a scorer list or claim) and
     // timestamps clamped to the restore instant BEFORE the
     // P3-M2 age capture, so a future-dated record cannot win
     // every merge by default.
+    // B9: the strict file-path guard, embedded-event matchId
+    // included. Legacy partial Drive records that only carried
+    // an id now drop (counted in droppedCount) instead of
+    // installing as hollow scorecards.
     const validMatches: MatchScorecard[] = rawMatches.filter(
       (m): m is MatchScorecard =>
-        isDriveMatchRecord(m) && hasValidEmbeddedEvents(m) && !isConflictBranch(m),
+        isValidBackupMatch(m) && !isConflictBranch(m),
     );
     const nowIso = new Date().toISOString();
     for (const m of validMatches) {
@@ -776,7 +749,7 @@ export class GoogleDriveService {
     );
     for (const tr of validTournaments) clampRecordTimestamps(tr, nowIso);
     const validMatchEvents: DomainEvent[] = rawEvents.filter(
-      (e): e is DomainEvent => isDriveEventRecord(e) && !conflictMatchIds.has(e.matchId),
+      (e): e is DomainEvent => isValidBackupEvent(e) && !conflictMatchIds.has(e.matchId),
     );
     // Bug Hunt 6 BH6-22: the same event-timestamp clamp the
     // file import applies — one future-dated event must not

@@ -318,7 +318,9 @@ describe('modals — hand payload plumbing (Bug 2)', () => {
 
   it('HistoricalBallEditModal pre-fills and re-sends the incoming hand', () => {
     const src = read('src/components/modals/HistoricalBallEditModal.tsx');
-    expect(src).toContain('p.ballInput?.newBatsmanHand');
+    // A1: prefill reads ballInput via historicalBallEditPrefill.
+    expect(src).toContain('historicalBallEditPrefill(ballEvent.payload)');
+    expect(src).toContain('bi.newBatsmanHand');
     expect(src).toContain(
       'newBatsmanHand: isWicket && newBatsmanName.trim() ? newBatsmanHand : undefined'
     );

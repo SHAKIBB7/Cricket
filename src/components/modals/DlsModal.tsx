@@ -24,7 +24,11 @@ export interface DlsModalProps {
    *  never mistaken for the applied number (Ultimate audit F3). */
   appliedTarget?: number;
   appliedOvers?: number;
-  onApplyTarget?: (revisedTarget: number, revisedTotalOvers: number) => void;
+  onApplyTarget?: (
+    revisedTarget: number,
+    revisedTotalOvers: number,
+    resources?: { team1ResourcePct: number; team2ResourcePct: number; g50: number },
+  ) => void;
   onResetDls?: () => void;
   onConcludeDls?: () => void;
 }
@@ -192,7 +196,11 @@ export function DlsModal({
 
     if (onApplyTarget) {
       try {
-        onApplyTarget(dlsResult.revisedTarget, dlsResult.oversAvailable);
+        onApplyTarget(dlsResult.revisedTarget, dlsResult.oversAvailable, {
+          team1ResourcePct: dlsResult.team1ResourcePct,
+          team2ResourcePct: dlsResult.team2ResourcePct,
+          g50: dlsResult.g50,
+        });
         setShowConfirmOverride(false);
         onClose();
       } catch (err: any) {
@@ -277,7 +285,11 @@ export function DlsModal({
                   type="button"
                   onClick={() => {
                     if (onApplyTarget) {
-                      onApplyTarget(dlsResult.revisedTarget, dlsResult.oversAvailable);
+                      onApplyTarget(dlsResult.revisedTarget, dlsResult.oversAvailable, {
+          team1ResourcePct: dlsResult.team1ResourcePct,
+          team2ResourcePct: dlsResult.team2ResourcePct,
+          g50: dlsResult.g50,
+        });
                     }
                     setShowConfirmOverride(false);
                     onClose();

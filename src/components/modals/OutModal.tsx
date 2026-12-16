@@ -9,6 +9,7 @@ import {
   getDismissalRule,
   isAllowedOnNoBall,
   isAllowedOnWide,
+  dismissalAllowsCompletedRuns,
   BatterPosition,
 } from '@/domain/cricket/dismissals';
 import { cleanPlayerName } from '@/domain/cricket/formatters';
@@ -16,6 +17,24 @@ import { CompactDropdown } from '@/components/common/CompactDropdown';
 import { WicketLottieAnimation } from '@/components/scoring/WicketLottieAnimation';
 import { UnifiedModal } from '@/components/overlay/UnifiedModal';
 import { useLanguage } from '@/context/LanguageContext';
+
+/**
+ * Production Readiness 2026-12-16 (A5): completed runs only
+ * exist for Run Out / Obstructing the Field in this modal (the
+ * runs selector renders for those two). Switching dismissal
+ * after picking runs used to carry the stale runs into the
+ * confirm payload — a Bowled with 2 runs. Gate at confirm and
+ * reset on dismissal change.
+ */
+export function outModalConfirmRuns(
+  dismissalType: DismissalType,
+  runsScored: number,
+): number {
+  return dismissalType === 'Run Out' ||
+    dismissalType === 'Obstructing the Field'
+    ? runsScored
+    : 0;
+}
 
 export interface OutConfirmPayload {
   dismissalType: DismissalType;
@@ -183,6 +202,11 @@ export function OutModal({
   // Handle dismissal type selection & auto-assign eligible batter
   const handleDismissalChange = (newType: DismissalType) => {
     setDismissalType(newType);
+    // A5: runs picked under Run Out must not ride a dismissal
+    // that cannot carry them.
+    if (!dismissalAllowsCompletedRuns(newType)) {
+      setRunsScored(0);
+    }
     const rule = getDismissalRule(newType);
 
     if (rule.eligibleBatters.length === 1) {
@@ -207,7 +231,7 @@ export function OutModal({
       fielderName: currentRule.hasFielder ? fielderName.trim() || undefined : undefined,
       newBatsmanName: !isLastWicket ? newBatsmanName.trim() || undefined : undefined,
       newBatsmanHand: !isLastWicket ? newBatsmanHand : undefined,
-      runsScored,
+      runsScored: outModalConfirmRuns(dismissalType, runsScored),
       isWide: deliveryType === 'wide' || isWide,
       isNoBall: deliveryType === 'no_ball' || isNoBall,
     });

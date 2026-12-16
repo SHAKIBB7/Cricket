@@ -24,6 +24,16 @@ import { db } from '../database/dexie-db';
  * Throws on failure — callers decide how to surface it.
  */
 export async function wipeLocalDatabase(): Promise<void> {
+  // Production Readiness 2026-12-16 (B1): resolve WHO is clearing
+  // before the profile is wiped — the tombstone is stamped with
+  // this uid and only that account's pull honours it.
+  let clearingUid: string | null = null;
+  try {
+    const scope = await import('@/infrastructure/auth/localOwnerScope');
+    clearingUid = await scope.resolveLocalOwnerUid();
+  } catch {
+    clearingUid = null;
+  }
   // Bug hunt 2026-11-26 D-H3/D-M6: the wipe also ends every
   // public live broadcast (the docs would otherwise outlive
   // the data), clears the broadcast flags, and wipes grounds,
@@ -38,6 +48,18 @@ export async function wipeLocalDatabase(): Promise<void> {
       await live.unpublishLiveMatch(String(mid));
     }
     flags.clearAllLiveBroadcastFlags();
+    // Production Readiness 2026-12-16 (C): public tournament
+    // docs outlive the wipe exactly like live match docs did —
+    // unpublish every local tournament too. The pending-delete
+    // queue (localStorage) survives the wipe and drains on the
+    // next publish/unpublish/online event.
+    const tournamentIds = await db.tournaments.toCollection().primaryKeys();
+    const tourney = await import(
+      '@/infrastructure/live/TournamentPublishService'
+    );
+    for (const tid of tournamentIds) {
+      await tourney.unpublishTournament(String(tid));
+    }
   } catch {
     // Live modules unavailable: the docs age out via staleness.
   }
@@ -79,7 +101,11 @@ export async function wipeLocalDatabase(): Promise<void> {
   // it, the next sync silently restored everything the user
   // just deleted.
   try {
-    localStorage.setItem('csp_db_cleared_at', String(Date.now()));
+    // B1: uid-scoped JSON tombstone (see SyncEngine reader). A
+    // guest clear stamps uid null, which no signed-in pull
+    // honours — clearing as guest must not delete an account's
+    // cloud records.
+    localStorage.setItem('csp_db_cleared_at', JSON.stringify({ at: Date.now(), uid: clearingUid }));
   } catch {
     // Best effort — the wipe itself has already landed.
   }

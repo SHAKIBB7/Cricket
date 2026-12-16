@@ -620,15 +620,20 @@ describe('Man of the Match Engine Comprehensive Audit & Regression Suite', () =>
       engine.scoreBall({ runsScored: 0 });
       engine.scoreBall({ runsScored: 0 });
 
-      // Over 2: 6 dot balls
+      // Over 2: 6 dot balls (fresh bowler — quota is 1 over)
+      engine.changeBowler('Blue Bowler 2');
       for (let i = 0; i < 6; i++) {
         engine.scoreBall({ runsScored: 0 });
       }
 
       // 2nd Innings: Blue Sox
       engine.startSecondInnings('Blue Batter', 'Blue NonStriker', 'Red Bowler');
-      for (let i = 0; i < 12; i++) {
+      for (let i = 0; i < 6; i++) {
         engine.scoreBall({ runsScored: i === 0 ? 4 : 0 });
+      }
+      engine.changeBowler('Red Bowler 2');
+      for (let i = 0; i < 6; i++) {
+        engine.scoreBall({ runsScored: 0 });
       }
 
       const scorecard = engine.completeMatch();

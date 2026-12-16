@@ -1841,7 +1841,11 @@ export default function LiveScoringPage() {
     checkInningsCompletion(cloned);
   };
 
-  const handleApplyDlsTarget = async (revisedTarget: number, revisedTotalOvers: number) => {
+  const handleApplyDlsTarget = async (
+    revisedTarget: number,
+    revisedTotalOvers: number,
+    resources?: { team1ResourcePct: number; team2ResourcePct: number; g50: number },
+  ) => {
     if (!engine) return;
     if (isNaN(revisedTarget) || revisedTarget <= 0 || isNaN(revisedTotalOvers) || revisedTotalOvers <= 0) {
       setToastMessage('Invalid DLS target calculation');
@@ -1857,7 +1861,7 @@ export default function LiveScoringPage() {
       return;
     }
     try {
-      engine.applyDlsTarget(revisedTarget, revisedTotalOvers);
+      engine.applyDlsTarget(revisedTarget, revisedTotalOvers, resources);
       setShowDlsModal(false);
       const cloned = engine.clone();
       setEngine(cloned);

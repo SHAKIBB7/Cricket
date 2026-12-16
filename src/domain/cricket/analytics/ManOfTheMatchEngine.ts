@@ -1139,8 +1139,16 @@ export class ManOfTheMatchEngine {
     for (const inn of inningsList) {
       if (!inn || !inn.bowlers) continue;
       if ((inn.bowlingTeam || '').toLowerCase() !== (candidate.team || '').toLowerCase()) continue;
-      const idx = inn.currentBowlerIdx;
-      const current = inn.bowlers[idx];
+      // A8: the candidate may be the REPLACED bowler of a split
+      // partial over, not only the current bowler — locate his
+      // own record; partialOverLogForBowler filters his stamped
+      // entries.
+      const idx = inn.bowlers.findIndex((b: any) =>
+        candidate.stableId && b.playerId
+          ? b.playerId === candidate.stableId
+          : playerNameKey(b.name) === playerNameKey(candidate.name),
+      );
+      const current = idx >= 0 ? inn.bowlers[idx] : undefined;
       // Phase 1: when both the candidate and the current-bowler
       // record carry stable ids, identity decides (two same-named
       // bowlers must not borrow each other's partial over); the
@@ -2787,7 +2795,15 @@ export class ManOfTheMatchEngine {
       const events = options?.events || options?.match?.events;
       if (Array.isArray(events)) {
         for (const ev of events) {
-          if (ev.type === 'BALL_SCORED' && ev.payload?.isWicket && ev.payload?.fielderName) {
+          // Production Readiness 2026-12-16 (A7): normal balls
+          // carry the fielder ONLY in payload.ballInput — the
+          // top-level copy exists only after a historical edit.
+          const evFielderName =
+            ev.payload?.fielderName || ev.payload?.ballInput?.fielderName;
+          const evIsWicket = ev.payload?.isWicket ?? ev.payload?.ballInput?.isWicket;
+          const evDismissalType =
+            ev.payload?.dismissalType || ev.payload?.ballInput?.dismissalType;
+          if (ev.type === 'BALL_SCORED' && evIsWicket && evFielderName) {
             const evInnNum = ev.payload.inningsNumber ?? 1;
             if (evInnNum === inn.inningsNumber) {
               // The engine stamps the victim as `dismissedBatter`
@@ -2826,7 +2842,7 @@ export class ManOfTheMatchEngine {
                   : playerNameKey(dName);
               }
               if (dKey && !processedDismissedBatters.has(dKey)) {
-                addFieldingEvent(ev.payload.fielderName, ev.payload.dismissalType);
+                addFieldingEvent(evFielderName, evDismissalType);
                 processedDismissedBatters.add(dKey);
               }
             }

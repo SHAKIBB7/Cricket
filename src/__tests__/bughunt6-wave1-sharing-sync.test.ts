@@ -532,7 +532,9 @@ describe('BH6-09 — opposite-op cancellation', () => {
         lastAttemptAt: '2026-12-04T02:00:00.000Z',
       }),
     );
-    await SyncEngine.queueMutation('DELETE_MATCH', { id: MATCH_ID }, MATCH_ID);
+    // B2: the delete carries the owner's uid (provenance in the
+    // real flow) — a guest op must not cancel signed-in rows.
+    await SyncEngine.queueMutation('DELETE_MATCH', { id: MATCH_ID, userId: OWNER }, MATCH_ID);
     const rows = await db.sync_queue.where('entityId').equals(MATCH_ID).toArray();
     expect(rows.map((r) => r.operationType)).toEqual(['DELETE_MATCH']);
   });
@@ -551,7 +553,7 @@ describe('BH6-09 — opposite-op cancellation', () => {
     );
     await SyncEngine.queueMutation(
       'UPSERT_TEAM',
-      { id: 'team_bh6', name: 'Reborn', players: [] },
+      { id: 'team_bh6', name: 'Reborn', players: [], userId: OWNER },
       'team_bh6',
     );
     const rows = await db.sync_queue.where('entityId').equals('team_bh6').toArray();

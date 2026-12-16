@@ -18,6 +18,70 @@ export interface HistoricalBallEditModalProps {
   onSave: (ballIndex: number, inningsNumber: number, updatedInput: BallInput) => void;
 }
 
+export interface HistoricalBallEditPrefill {
+  runsScored: number;
+  deliveryType: 'legal' | 'wide' | 'no_ball' | 'byes' | 'leg_byes';
+  isWicket: boolean;
+  isRetiredHurt: boolean;
+  dismissalType: DismissalType;
+  isStrikerOut: boolean;
+  fielderName: string;
+  newBatsmanName: string;
+  newBatsmanHand: 'Right-hand Batsman' | 'Left-hand Batsman';
+  shotZone: number | null;
+}
+
+/**
+ * Production Readiness 2026-12-16 (A1): the engine's BALL_SCORED
+ * payload does NOT carry fielderName / newBatsmanName /
+ * isStrikerOut at the top level — they live only in
+ * payload.ballInput (top-level copies appear only after a
+ * historical edit rewrites the payload). Pre-filling from the
+ * top level alone opened the editor with the fielder and
+ * incoming batter blank and the dismissed batter defaulted to
+ * the striker, so saving an unrelated correction silently
+ * rewrote who was out and who came in. Top level wins when
+ * present (post-edit payloads), ballInput is the fallback.
+ */
+export function historicalBallEditPrefill(
+  payload: Record<string, any> | null | undefined,
+): HistoricalBallEditPrefill {
+  const p = payload ?? {};
+  const bi = (p.ballInput ?? {}) as Record<string, any>;
+  const pick = <T,>(top: T | undefined, nested: T | undefined): T | undefined =>
+    top !== undefined && top !== null && top !== '' ? top : nested;
+  const isWicket = !!(p.isWicket ?? bi.isWicket);
+  const dismissalType = (pick(p.dismissalType, bi.dismissalType) ||
+    'Bowled') as DismissalType;
+  const storedZone = p.shotZone ?? bi.shotZone;
+  return {
+    runsScored: p.runsScored ?? bi.runsScored ?? 0,
+    deliveryType:
+      p.isWide ?? bi.isWide
+        ? 'wide'
+        : p.isNoBall ?? bi.isNoBall
+          ? 'no_ball'
+          : p.isByes ?? bi.isByes
+            ? 'byes'
+            : p.isLegByes ?? bi.isLegByes
+              ? 'leg_byes'
+              : 'legal',
+    isWicket,
+    isRetiredHurt:
+      bi.isRetiredHurt === true ||
+      (dismissalType === 'Retired Hurt' && !isWicket),
+    dismissalType,
+    isStrikerOut: (p.isStrikerOut ?? bi.isStrikerOut) !== false,
+    fielderName: pick(p.fielderName, bi.fielderName) || '',
+    newBatsmanName: pick(p.newBatsmanName, bi.newBatsmanName) || '',
+    newBatsmanHand:
+      (p.newBatsmanHand ?? bi.newBatsmanHand) === 'Left-hand Batsman'
+        ? 'Left-hand Batsman'
+        : 'Right-hand Batsman',
+    shotZone: isValidShotZone(storedZone) ? storedZone : null,
+  };
+}
+
 export function HistoricalBallEditModal({
   isOpen,
   onClose,
@@ -58,29 +122,17 @@ export function HistoricalBallEditModal({
   // Pre-fill state when ballEvent changes
   useEffect(() => {
     if (!ballEvent || !ballEvent.payload) return;
-    const p = ballEvent.payload;
-    setRunsScored(p.runsScored ?? 0);
-
-    if (p.isWide) setDeliveryType('wide');
-    else if (p.isNoBall) setDeliveryType('no_ball');
-    else if (p.isByes) setDeliveryType('byes');
-    else if (p.isLegByes) setDeliveryType('leg_byes');
-    else setDeliveryType('legal');
-
-    setIsWicket(!!p.isWicket);
-    setIsRetiredHurt(
-      p.ballInput?.isRetiredHurt === true ||
-        (p.dismissalType === 'Retired Hurt' && !p.isWicket)
-    );
-    setDismissalType(p.dismissalType || 'Bowled');
-    setIsStrikerOut(p.isStrikerOut !== false);
-    setFielderName(p.fielderName || '');
-    setNewBatsmanName(p.newBatsmanName || '');
-    setNewBatsmanHand(
-      p.ballInput?.newBatsmanHand === 'Left-hand Batsman' ? 'Left-hand Batsman' : 'Right-hand Batsman'
-    );
-    const storedZone = p.shotZone ?? p.ballInput?.shotZone;
-    setShotZone(isValidShotZone(storedZone) ? storedZone : null);
+    const prefill = historicalBallEditPrefill(ballEvent.payload);
+    setRunsScored(prefill.runsScored);
+    setDeliveryType(prefill.deliveryType);
+    setIsWicket(prefill.isWicket);
+    setIsRetiredHurt(prefill.isRetiredHurt);
+    setDismissalType(prefill.dismissalType);
+    setIsStrikerOut(prefill.isStrikerOut);
+    setFielderName(prefill.fielderName);
+    setNewBatsmanName(prefill.newBatsmanName);
+    setNewBatsmanHand(prefill.newBatsmanHand);
+    setShotZone(prefill.shotZone);
     setZoneCleared(false);
   }, [ballEvent]);
 

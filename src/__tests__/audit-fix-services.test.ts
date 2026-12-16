@@ -179,12 +179,12 @@ describe('P3-M2: GoogleDriveService.restoreToIndexedDb merge mode', () => {
     const summary = await GoogleDriveService.restoreToIndexedDb(
       driveBackup({
         matches: [
-          { id: 'm-stale', teamA: 'Backup Old', updatedAt: OLDER },
-          { id: 'm-fresh', teamA: 'Fresh', updatedAt: OLDER },
+          { id: 'm-stale', teamA: 'Backup Old', teamB: 'Rivals', updatedAt: OLDER },
+          { id: 'm-fresh', teamA: 'Fresh', teamB: 'Rivals', updatedAt: OLDER },
         ],
         matchEvents: [
-          { eventId: 'e-stale', matchId: 'm-stale', type: 'BALL' },
-          { eventId: 'e-fresh', matchId: 'm-fresh', type: 'BALL' },
+          { eventId: 'e-stale', matchId: 'm-stale', type: 'BALL_SCORED', payload: {}, version: 1, timestamp: 1 },
+          { eventId: 'e-fresh', matchId: 'm-fresh', type: 'BALL_SCORED', payload: {}, version: 1, timestamp: 1 },
         ],
       }),
       { mode: 'merge' }
@@ -205,7 +205,7 @@ describe('P3-M2: GoogleDriveService.restoreToIndexedDb merge mode', () => {
 
     const summary = await GoogleDriveService.restoreToIndexedDb(
       driveBackup({
-        matches: [{ id: 'm1', teamA: 'Backup Old', updatedAt: OLDER }],
+        matches: [{ id: 'm1', teamA: 'Backup Old', teamB: 'Rivals', updatedAt: OLDER }],
       }),
       { mode: 'replace' }
     );

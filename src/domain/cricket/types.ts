@@ -177,6 +177,15 @@ export interface AdvancedSettings {
   originalTotalOvers?: number;
   dlsParScore?: number;
   dlsAbandonReason?: string;
+  /** Production Readiness 2026-12-16 (A4): resource percentages
+   * frozen at DLS apply time. dlsTeam2ResourcePct is CUMULATIVE
+   * (each further interruption subtracts its loss from it), so
+   * concludeMatchWithDls judges the chase against the resource
+   * actually available, never a scratch recompute that revalues
+   * an old interruption at today's wickets. */
+  dlsTeam1ResourcePct?: number;
+  dlsTeam2ResourcePct?: number;
+  dlsG50?: number;
   venue?: string;
   groundId?: string;
   location?: MatchLocationMetadata;
