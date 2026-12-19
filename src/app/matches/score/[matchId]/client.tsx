@@ -490,6 +490,27 @@ export default function LiveScoringPage() {
     closeView();
   }, [closeView]);
 
+  /** Scoreboard hero click (TAIMUR, 2026-12-19): tapping the main
+   * scoreboard banner opens the full batsmen list (the
+   * IntegratedScoreboard view, same as the header SCOREBOARD
+   * button). The hero had no handler at all, so the tap did
+   * nothing. Inner controls (palette/theme picker, keyboard
+   * legend) keep their own job — clicks starting on them are
+   * exempt. */
+  const handleOpenScoreboard = useCallback(
+    (e: React.MouseEvent) => {
+      if (
+        (e.target as HTMLElement).closest(
+          'button, a, input, select, [role="option"], [role="combobox"]'
+        )
+      ) {
+        return;
+      }
+      toggleView('scoreboard');
+    },
+    [toggleView]
+  );
+
   // Wave P (#21): stable delegates for handlers that are defined
   // AFTER the loading early-return (handleOpenEditBall,
   // handleZonePick, handleZoneSkip) and so cannot be
@@ -2340,7 +2361,10 @@ export default function LiveScoringPage() {
       <div className="flex flex-col select-none overflow-y-auto min-h-[calc(100dvh-4.31rem)] gap-2 pb-2 pt-2 px-screen-x w-full max-w-full overflow-x-hidden">
         {/* 1. TOP COMPACT SCOREBOARD BANNER (EXACT REFERENCE DESIGN RECREATION) */}
         <div
-          className="shadow-[0_16px_36px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.12)] relative overflow-hidden shrink-0 transition-[opacity,transform] duration-300 rounded-[26px] sm:rounded-[28px] border border-emerald-500/25 p-3 sm:p-4 text-white"
+          onClick={handleOpenScoreboard}
+          title={t('panel_view_scoreboard', 'View Scoreboard')}
+          className="cursor-pointer shadow-[0_16px_36px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.12)] relative overflow-hidden shrink-0 transition-[opacity,transform] duration-300 rounded-[26px] sm:rounded-[28px] border border-emerald-500/25 p-3 sm:p-4 text-white"
+          data-testid="scoreboard-hero-mobile"
           style={{
             background: `linear-gradient(135deg, ${selectedTheme.deep} 0%, ${selectedTheme.primary} 60%, ${selectedTheme.secondary} 100%)`,
           }}
@@ -2776,7 +2800,10 @@ export default function LiveScoringPage() {
       <div className="max-w-7xl mx-auto space-y-4">
         {/*  TOP SCOREBOARD BANNER (EXACT REFERENCE DESIGN RECREATION)  */}
       <div
-        className="shadow-[0_20px_48px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.12)] transition-[opacity,transform] duration-300 relative overflow-hidden rounded-[30px] sm:rounded-[32px] border border-emerald-500/25 p-6 text-white"
+        onClick={handleOpenScoreboard}
+        title={t('panel_view_scoreboard', 'View Scoreboard')}
+        className="cursor-pointer shadow-[0_20px_48px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.12)] transition-[opacity,transform] duration-300 relative overflow-hidden rounded-[30px] sm:rounded-[32px] border border-emerald-500/25 p-6 text-white"
+        data-testid="scoreboard-hero-desktop"
         style={{
           background: `linear-gradient(135deg, ${selectedTheme.deep} 0%, ${selectedTheme.primary} 60%, ${selectedTheme.secondary} 100%)`,
         }}
