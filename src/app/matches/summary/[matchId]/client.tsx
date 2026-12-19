@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { MatchRepository } from '@/infrastructure/storage/MatchRepository';
 import { MatchScorecard, Player, Bowler } from '@/domain/cricket/types';
-import { cleanPlayerName, strikeRate, economyRate, isMatchTie } from '@/domain/cricket/formatters';
+import { cleanPlayerName, playerNameKey, strikeRate, economyRate, isMatchTie } from '@/domain/cricket/formatters';
 import { ManOfTheMatchEngine } from '@/domain/cricket/analytics/ManOfTheMatchEngine';
 import { bowlerNamesById } from '@/domain/cricket/analytics/bowlerMatchup';
 import { MatchNarrativeEngine, MatchNarrative } from '@/domain/cricket/analytics/MatchNarrativeEngine';
@@ -58,6 +58,7 @@ export default function MatchSummaryPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [selectedBatsman, setSelectedBatsman] = useState<Player | null>(null);
+  const [momReasonExpanded, setMomReasonExpanded] = useState(false);
   const [selectedBowler, setSelectedBowler] = useState<Bowler | null>(null);
   const [syncedTournament, setSyncedTournament] = useState<{ id: string; name: string } | null>(null);
 
@@ -262,13 +263,16 @@ export default function MatchSummaryPage() {
     if (!narrative) return;
     const text = narrativeLang === 'bn' ? narrative.fullReportBn : narrative.fullReportEn;
     try {
-      if (typeof navigator !== 'undefined' && navigator.clipboard) {
-        await navigator.clipboard.writeText(text);
-        showAppToast(
-          narrativeLang === 'bn' ? 'ম্যাচ প্রতিবেদন ক্লিপবোর্ডে কপি হয়েছে!' : 'Match report copied to clipboard!',
-          { variant: 'success' }
-        );
+      if (typeof navigator === 'undefined' || !navigator.clipboard) {
+        // Dead-click fix (2026-12-19): no clipboard was silent.
+        showAppToast('Could not copy report', { variant: 'error' });
+        return;
       }
+      await navigator.clipboard.writeText(text);
+      showAppToast(
+        narrativeLang === 'bn' ? 'ম্যাচ প্রতিবেদন ক্লিপবোর্ডে কপি হয়েছে!' : 'Match report copied to clipboard!',
+        { variant: 'success' }
+      );
     } catch {
       showAppToast('Could not copy report', { variant: 'error' });
     }
@@ -338,6 +342,35 @@ export default function MatchSummaryPage() {
   };
   const summaryBatsmanInnings = summaryInningsOfPlayer(selectedBatsman?.id);
   const summaryBowlerInnings = summaryInningsOfBowler(selectedBowler?.id);
+
+  // Dead-click fix (2026-12-19): the MoM card was inert while the
+  // top-performer rows opened profiles. Wire it to the same modal:
+  // batting record first (id, then name), bowler record when the
+  // award winner never batted.
+  const openMomProfile = () => {
+    if (!match || !mom) return;
+    const innings = [match.firstInnings, match.secondInnings].filter(Boolean);
+    const batter = innings
+      .flatMap((inn) => inn!.players || [])
+      .find(
+        (p) =>
+          (mom.playerId && (p.id === mom.playerId || (p as Player & { playerId?: string }).playerId === mom.playerId)) ||
+          playerNameKey(p.name) === playerNameKey(mom.name)
+      );
+    if (batter && (mom.balls > 0 || mom.role !== 'Bowler')) {
+      setSelectedBatsman(batter);
+      return;
+    }
+    const bowler = innings
+      .flatMap((inn) => inn!.bowlers || [])
+      .find(
+        (b) =>
+          (mom.playerId && (b.id === mom.playerId || (b as Bowler & { playerId?: string }).playerId === mom.playerId)) ||
+          playerNameKey(b.name) === playerNameKey(mom.name)
+      );
+    if (bowler) setSelectedBowler(bowler);
+    else if (batter) setSelectedBatsman(batter);
+  };
 
   const [isSharingImage, setIsSharingImage] = useState(false);
 
@@ -751,6 +784,14 @@ export default function MatchSummaryPage() {
         <div className="floating-card shadow-elev1 rounded-2xl px-4 text-left w-full">
           {topScorer && (
             <div
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setSelectedBatsman(topScorer.player);
+                }
+              }}
               onClick={() => setSelectedBatsman(topScorer.player)}
               className={`flex items-center gap-3 py-3 cursor-pointer group min-w-0 active:scale-[0.99] transition-all ${topBowler ? 'border-b border-[var(--border)]' : ''}`}
               title={t('summary_view_batsman', 'Click to view batsman profile')}
@@ -808,6 +849,14 @@ export default function MatchSummaryPage() {
 
           {topBowler && (
             <div
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setSelectedBowler(topBowler.bowler);
+                }
+              }}
               onClick={() => setSelectedBowler(topBowler.bowler)}
               className="flex items-center gap-3 py-3 cursor-pointer group min-w-0 active:scale-[0.99] transition-all"
               title={t('summary_view_bowler', 'Click to view bowler profile')}
@@ -869,7 +918,20 @@ export default function MatchSummaryPage() {
           theme tokens. */}
       {mom && (
         <Entrance delay={0.14}>
-        <div className="bg-gradient-to-br from-amber-50 via-amber-100 to-amber-200 border border-amber-500/40 flex flex-col relative overflow-hidden p-3 sm:p-4 rounded-2xl text-left gap-3 shadow-floating">
+        <div
+          role="button"
+          tabIndex={0}
+          aria-label={`${t('center_mom', 'Man of the Match')}: ${mom.name}`}
+          onClick={openMomProfile}
+          onKeyDown={(e) => {
+            if (e.currentTarget !== e.target) return;
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              openMomProfile();
+            }
+          }}
+          className="bg-gradient-to-br from-amber-50 via-amber-100 to-amber-200 border border-amber-500/40 flex flex-col relative overflow-hidden p-3 sm:p-4 rounded-2xl text-left gap-3 shadow-floating cursor-pointer active:scale-[0.99] transition-all"
+        >
           <div className="flex items-center justify-between gap-4 w-full">
             <div className="flex items-center relative z-10 min-w-0 gap-4 flex-1">
               <div className="bg-amber-500/20 border border-amber-500/40 flex items-center justify-center shadow-lg shadow-amber-500/10 shrink-0 rounded-2xl w-12 h-12 p-1">
@@ -941,12 +1003,20 @@ export default function MatchSummaryPage() {
 
           {/* AI Reasoning Narrative */}
           {mom.reason && (
-            <div className="bg-white/60 rounded-xl px-3 py-2 border border-amber-500/30 text-caption leading-relaxed text-slate-800">
-              <p className="line-clamp-3">
+            <button
+              type="button"
+              aria-expanded={momReasonExpanded}
+              onClick={(e) => {
+                e.stopPropagation();
+                setMomReasonExpanded((v) => !v);
+              }}
+              className="bg-white/60 rounded-xl px-3 py-2 border border-amber-500/30 text-caption leading-relaxed text-slate-800 text-left w-full"
+            >
+              <p className={momReasonExpanded ? '' : 'line-clamp-3'}>
                 <span className="font-bold text-amber-700">{t('summary_ai_context', 'AI Context:')} </span>
                 {mom.reason}
               </p>
-            </div>
+            </button>
           )}
 
           {/* Runner Up Mention */}

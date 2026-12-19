@@ -34,7 +34,7 @@ type OfflineSetupListener = (state: OfflineSetupState) => void;
  * an older version does NOT count as ready: the new SW purged
  * the old caches, so routes/chunks must be re-warmed.
  */
-export const OFFLINE_SETUP_VERSION = 'v2.3.77';
+export const OFFLINE_SETUP_VERSION = 'v2.3.78';
 
 export class OfflineSetupService {
   private static state: OfflineSetupState = {

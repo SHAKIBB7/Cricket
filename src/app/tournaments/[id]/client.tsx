@@ -50,6 +50,10 @@ import {
  publishTournament,
  unpublishTournament,
 } from '@/infrastructure/live/TournamentPublishService';
+import {
+ playerProfileHref,
+ resolvePlayerKey,
+} from '@/features/players/careerStats';
 
 /**
  * F2: cheap schedule signature (id/status/winner/link/result per
@@ -306,6 +310,16 @@ export default function TournamentDetailPage() {
  // Tournament Centre Phase 1: Public Tournament Page switch.
  const handleTogglePublicPage = async () => {
  const next = !tournament.publicPage;
+ // Dead-click fix (2026-12-19): signed-out ON published nothing
+ // yet showed ON + a View link to an unpublished page. Block the
+ // ON flip with a toast; turning OFF stays allowed.
+ if (next && !user?.uid) {
+ showAppToast(
+ t('tc_public_page_signin', 'Sign in to publish the public page'),
+ { variant: 'error' }
+ );
+ return;
+ }
  const updated = { ...tournament, publicPage: next };
  const ok = await persistTournament(updated);
  if (!ok) return;
@@ -597,7 +611,7 @@ export default function TournamentDetailPage() {
  {t('tc_public_page_signin', 'Sign in to publish the public page')}
  </p>
  )}
- {tournament.publicPage && (
+ {tournament.publicPage && user?.uid && (
  <Link
  href={`/live/tournament/${encodeURIComponent(tournament.id)}`}
  className="inline-block pt-1.5 text-sm font-extrabold text-emerald-600 dark:text-emerald-400 hover:underline"
@@ -612,7 +626,8 @@ export default function TournamentDetailPage() {
  aria-checked={!!tournament.publicPage}
  data-testid="public-page-toggle"
  onClick={handleTogglePublicPage}
- className={`shrink-0 rounded-full px-3.5 py-2 text-base font-extrabold tracking-wide transition-all active:scale-95 ${
+ aria-disabled={!user?.uid && !tournament.publicPage}
+ className={`shrink-0 rounded-full px-3.5 py-2 text-base font-extrabold tracking-wide transition-all active:scale-95 ${!user?.uid && !tournament.publicPage ? 'opacity-50' : ''} ${
  tournament.publicPage
  ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-[0_6px_16px_rgba(5,150,105,0.3)]'
  : 'bg-[var(--muted)] text-[var(--muted-foreground)] border border-[var(--border)]'
@@ -722,6 +737,7 @@ export default function TournamentDetailPage() {
      a completed status: a decided match is not launched again.
      Clearing the result below restores Score Match. */}
  {isComplete ? (
+ <>
  <div className="flex items-center justify-center gap-2 min-h-[40px] py-2 px-3.5 rounded-xl bg-[var(--muted)] border border-[var(--border)] text-[var(--muted-foreground)] font-bold text-caption w-full">
  {isNoResult ? (
  <>
@@ -735,6 +751,23 @@ export default function TournamentDetailPage() {
  </>
  )}
  </div>
+ {fixture.matchId && (
+ <Link
+ href={`/matches/center/${fixture.matchId}`}
+ className="flex items-center justify-center gap-2 min-h-[40px] py-2 px-3.5 rounded-xl bg-tourney-navy hover:bg-tourney-navy-deep text-white font-bold text-caption w-full active:scale-[0.98] transition-all"
+ >
+ {t('schedule_view_match', 'View Match')}
+ </Link>
+ )}
+ </>
+ ) : fixture.matchId && matchById.get(fixture.matchId)?.status !== 'COMPLETED' ? (
+ <Link
+ href={`/matches/score/${fixture.matchId}`}
+ className="bg-tourney-navy hover:bg-tourney-navy-deep text-white font-bold flex items-center justify-center active:scale-[0.98] transition-all px-3.5 rounded-xl text-caption gap-2 min-h-[40px] py-2 shadow-[0_10px_24px_-10px_rgba(24,24,104,0.55)] w-full dark:ring-1 dark:ring-white/20"
+ >
+ <Play className="fill-current shrink-0 w-3.5 h-3.5" />
+ <span>{t('panel_resume_scoring', 'Resume Scoring')}</span>
+ </Link>
  ) : (
  <button
  onClick={() => handleLaunchMatch(fixture)}
@@ -903,7 +936,21 @@ export default function TournamentDetailPage() {
  return (
  <div
  key={fixture.id}
- className="bg-[var(--card)] border border-[var(--border)] shadow-elev1 flex justify-between flex-wrap items-center p-4 rounded-2xl gap-3"
+ role={fixture.matchId ? 'button' : undefined}
+ tabIndex={fixture.matchId ? 0 : undefined}
+ onClick={(e) => {
+ if (!fixture.matchId) return;
+ if ((e.target as HTMLElement).closest('a, button')) return;
+ router.push(`/matches/center/${fixture.matchId}`);
+ }}
+ onKeyDown={(e) => {
+ if (!fixture.matchId || e.currentTarget !== e.target) return;
+ if (e.key === 'Enter' || e.key === ' ') {
+ e.preventDefault();
+ router.push(`/matches/center/${fixture.matchId}`);
+ }
+ }}
+ className={`bg-[var(--card)] border border-[var(--border)] shadow-elev1 flex justify-between flex-wrap items-center p-4 rounded-2xl gap-3 ${fixture.matchId ? 'cursor-pointer' : ''}`}
  >
  <div className="min-w-0 space-y-0.5">
  <p className="font-extrabold tracking-tight text-body-small">
@@ -966,7 +1013,21 @@ export default function TournamentDetailPage() {
  return (
  <div
  key={fixture.id}
- className="bg-[var(--card)] border border-[var(--border)] shadow-elev1 flex justify-between flex-wrap items-center p-4 rounded-2xl gap-3"
+ role={fixture.matchId ? 'button' : undefined}
+ tabIndex={fixture.matchId ? 0 : undefined}
+ onClick={(e) => {
+ if (!fixture.matchId) return;
+ if ((e.target as HTMLElement).closest('a, button')) return;
+ router.push(`/matches/center/${fixture.matchId}`);
+ }}
+ onKeyDown={(e) => {
+ if (!fixture.matchId || e.currentTarget !== e.target) return;
+ if (e.key === 'Enter' || e.key === ' ') {
+ e.preventDefault();
+ router.push(`/matches/center/${fixture.matchId}`);
+ }
+ }}
+ className={`bg-[var(--card)] border border-[var(--border)] shadow-elev1 flex justify-between flex-wrap items-center p-4 rounded-2xl gap-3 ${fixture.matchId ? 'cursor-pointer' : ''}`}
  >
  <div className="min-w-0 space-y-0.5">
  <p className="font-extrabold tracking-tight text-body-small">
@@ -1017,7 +1078,24 @@ export default function TournamentDetailPage() {
  {semiSchedule.map((fixture, i) => {
  const scoreLine = fixtureScoreLine(fixture);
  return (
- <div key={fixture.id} className="bg-[var(--card)] border border-[var(--border)] shadow-elev1 rounded-2xl overflow-hidden">
+ <div
+ key={fixture.id}
+ role={fixture.matchId ? 'button' : undefined}
+ tabIndex={fixture.matchId ? 0 : undefined}
+ onClick={(e) => {
+ if (!fixture.matchId) return;
+ if ((e.target as HTMLElement).closest('a, button')) return;
+ router.push(`/matches/center/${fixture.matchId}`);
+ }}
+ onKeyDown={(e) => {
+ if (!fixture.matchId || e.currentTarget !== e.target) return;
+ if (e.key === 'Enter' || e.key === ' ') {
+ e.preventDefault();
+ router.push(`/matches/center/${fixture.matchId}`);
+ }
+ }}
+ className={`bg-[var(--card)] border border-[var(--border)] shadow-elev1 rounded-2xl overflow-hidden ${fixture.matchId ? 'cursor-pointer' : ''}`}
+ >
  <div className="bg-tourney-navy px-4 py-1.5 border-b-[3px] border-tourney-gold">
  <span className="text-sm font-bold uppercase tracking-wider text-tourney-gold">
  {t('schedule_semi_final', 'Semi-Final')} {i + 1}
@@ -1050,7 +1128,24 @@ export default function TournamentDetailPage() {
  const scoreLine = fixtureScoreLine(fixture);
  const undecided = isPlaceholderTeam(fixture.homeTeam) || isPlaceholderTeam(fixture.awayTeam);
  return (
- <div key={fixture.id} className="bg-[var(--card)] border border-tourney-gold/60 shadow-elev1 rounded-2xl overflow-hidden">
+ <div
+ key={fixture.id}
+ role={fixture.matchId ? 'button' : undefined}
+ tabIndex={fixture.matchId ? 0 : undefined}
+ onClick={(e) => {
+ if (!fixture.matchId) return;
+ if ((e.target as HTMLElement).closest('a, button')) return;
+ router.push(`/matches/center/${fixture.matchId}`);
+ }}
+ onKeyDown={(e) => {
+ if (!fixture.matchId || e.currentTarget !== e.target) return;
+ if (e.key === 'Enter' || e.key === ' ') {
+ e.preventDefault();
+ router.push(`/matches/center/${fixture.matchId}`);
+ }
+ }}
+ className={`bg-[var(--card)] border border-tourney-gold/60 shadow-elev1 rounded-2xl overflow-hidden ${fixture.matchId ? 'cursor-pointer' : ''}`}
+ >
  <div className="bg-tourney-gold px-4 py-1.5 flex items-center gap-2">
  <Trophy className="w-3.5 h-3.5 text-tourney-navy" />
  <span className="text-sm font-extrabold uppercase tracking-wider text-tourney-navy">
@@ -1106,7 +1201,7 @@ export default function TournamentDetailPage() {
  {standings.map((s, idx) => (
  <div
  key={s.team}
- className={`grid grid-cols-[24px_1fr_26px_26px_26px_26px_52px_32px] items-center gap-1 px-4 py-3 hover:bg-muted/40 ${
+ className={`grid grid-cols-[24px_1fr_26px_26px_26px_26px_52px_32px] items-center gap-1 px-4 py-3 ${
  tournament && isLeagueTournament(tournament) && standings.length > 4 && idx === 3
  ? 'border-b-2 border-b-emerald-500/60'
  : ''
@@ -1163,6 +1258,22 @@ export default function TournamentDetailPage() {
  <h3 className="font-black text-card-title">
  {fix.homeTeam} {t('analytics_vs', 'vs')} {fix.awayTeam || t('tournaments_id_tbd', 'TBD')}
  </h3>
+
+ {fix.matchId && (fix.winner ? (
+ <Link
+ href={`/matches/center/${fix.matchId}`}
+ className="flex items-center justify-center min-h-[40px] py-2 px-3.5 rounded-xl bg-tourney-navy hover:bg-tourney-navy-deep text-white font-bold text-caption w-full active:scale-[0.98] transition-all"
+ >
+ {t('schedule_view_match', 'View Match')}
+ </Link>
+ ) : matchById.get(fix.matchId)?.status !== 'COMPLETED' ? (
+ <Link
+ href={`/matches/score/${fix.matchId}`}
+ className="flex items-center justify-center min-h-[40px] py-2 px-3.5 rounded-xl bg-tourney-navy hover:bg-tourney-navy-deep text-white font-bold text-caption w-full active:scale-[0.98] transition-all"
+ >
+ {t('panel_resume_scoring', 'Resume Scoring')}
+ </Link>
+ ) : null)}
 
  {fix.awayTeam && !fix.winner && (
  <div className="grid border-t border-[var(--border)] grid-cols-2 gap-2 pt-2">
@@ -1221,7 +1332,7 @@ export default function TournamentDetailPage() {
  </div>
  ) : (
  mvpLeaders.slice(0, 10).map((entry, i) => (
- <div key={entry.playerId ?? `name:${entry.name.toLowerCase()}`} className={`grid grid-cols-[28px_1fr_54px_54px_54px] items-center gap-2 px-4 py-3 hover:bg-muted/30 ${i === 0 ? 'bg-amber-500/[0.07] dark:bg-amber-500/10' : ''}`}>
+ <Link key={entry.playerId ?? `name:${entry.name.toLowerCase()}`} href={playerProfileHref(entry.playerId ?? resolvePlayerKey(matches, entry.name))} className={`grid grid-cols-[28px_1fr_54px_54px_54px] items-center gap-2 px-4 py-3 hover:bg-muted/30 ${i === 0 ? 'bg-amber-500/[0.07] dark:bg-amber-500/10' : ''}`}>
  <span className={`w-6 h-6 rounded-full flex items-center justify-center text-sm font-extrabold shrink-0 ${
  i === 0
  ? 'bg-tourney-gold text-tourney-navy'
@@ -1241,7 +1352,7 @@ export default function TournamentDetailPage() {
  <span className={`num-font text-right font-black text-body leading-none ${i === 0 ? 'text-amber-600 dark:text-amber-400' : ''}`}>{entry.awards}</span>
  <span className="num-font text-right font-semibold text-body-small leading-none">{entry.totalRuns}</span>
  <span className="num-font text-right font-semibold text-body-small leading-none">{entry.totalWickets}</span>
- </div>
+ </Link>
  ))
  )}
  </div>
@@ -1276,7 +1387,7 @@ export default function TournamentDetailPage() {
  </p>
 ) : (
  battingLeaders.slice(0, 10).map((b, i) => (
- <div key={`${b.name}|${b.team}`} className={`grid grid-cols-[28px_1fr_46px_54px_54px] items-center gap-2 px-4 py-3 hover:bg-muted/30 ${i === 0 ? 'bg-orange-500/[0.07] dark:bg-orange-500/10' : ''}`}>
+ <Link key={`${b.name}|${b.team}`} href={playerProfileHref(b.playerId ?? resolvePlayerKey(matches, b.name))} className={`grid grid-cols-[28px_1fr_46px_54px_54px] items-center gap-2 px-4 py-3 hover:bg-muted/30 ${i === 0 ? 'bg-orange-500/[0.07] dark:bg-orange-500/10' : ''}`}>
  <span className={`w-6 h-6 rounded-full flex items-center justify-center text-sm font-extrabold shrink-0 ${
  i === 0
  ? 'bg-orange-600 text-white'
@@ -1296,7 +1407,7 @@ export default function TournamentDetailPage() {
  <span className={`num-font text-right font-black text-body leading-none ${i === 0 ? 'text-orange-600 dark:text-orange-400' : ''}`}>{b.runs}</span>
  <span className="num-font text-right font-semibold text-body-small leading-none">{b.strikeRate.toFixed(1)}</span>
  <span className="num-font text-right font-semibold text-body-small leading-none">{b.average.toFixed(1)}</span>
- </div>
+ </Link>
 ))
 )}
  </div>
@@ -1330,7 +1441,7 @@ export default function TournamentDetailPage() {
  </p>
 ) : (
  bowlingLeaders.slice(0, 10).map((b, i) => (
- <div key={`${b.name}|${b.team}`} className={`grid grid-cols-[28px_1fr_54px_54px_46px] items-center gap-2 px-4 py-3 hover:bg-muted/30 ${i === 0 ? 'bg-purple-500/[0.07] dark:bg-purple-500/10' : ''}`}>
+ <Link key={`${b.name}|${b.team}`} href={playerProfileHref(b.playerId ?? resolvePlayerKey(matches, b.name))} className={`grid grid-cols-[28px_1fr_54px_54px_46px] items-center gap-2 px-4 py-3 hover:bg-muted/30 ${i === 0 ? 'bg-purple-500/[0.07] dark:bg-purple-500/10' : ''}`}>
  <span className={`w-6 h-6 rounded-full flex items-center justify-center text-sm font-extrabold shrink-0 ${
  i === 0
  ? 'bg-purple-600 text-white'
@@ -1350,7 +1461,7 @@ export default function TournamentDetailPage() {
  <span className={`num-font text-right font-black text-body leading-none ${i === 0 ? 'text-purple-600 dark:text-purple-400' : ''}`}>{b.wickets}</span>
  <span className="num-font text-right font-semibold text-body-small leading-none">{b.economy.toFixed(2)}</span>
  <span className="num-font text-right font-semibold text-body-small leading-none">{b.bestFigures}</span>
- </div>
+ </Link>
 ))
 )}
  </div>

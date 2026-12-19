@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { ChevronRight, ChevronDown, Moon, Sun, RefreshCw, CheckCircle2, ArrowUpCircle } from 'lucide-react';
+import { ChevronRight, Moon, Sun, RefreshCw, CheckCircle2, ArrowUpCircle } from 'lucide-react';
 import { useSyncStatus } from '@/context/SyncContext';
 import { useAuth } from '@/context/AuthContext';
 import { ProfileAvatar } from '@/components/common/ProfileAvatar';
@@ -299,6 +299,41 @@ export function ToolsAndAccountsPanel({
           </div>
         </Link>
 
+        {/* ROW 1b: Players (dead-click fix 2026-12-19: /players
+            had no entry point anywhere in the app) */}
+        <Link
+          href="/players"
+          role="menuitem"
+          aria-current={pathname === '/players' || pathname.startsWith('/players/') ? 'page' : undefined}
+          aria-label={tr('players_title', 'Players')}
+          className={`group flex items-center justify-between p-2 lg:p-2.5 rounded-2xl lg:rounded-[18px] transition-all duration-200 ease-out active:scale-[0.99] motion-reduce:transform-none border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 dark:focus-visible:ring-emerald-400/40 focus-visible:ring-offset-1 ${
+            pathname === '/players' || pathname.startsWith('/players/')
+              ? 'bg-mint dark:bg-emerald-950/40 border-emerald-500/25 shadow-xs'
+              : 'bg-slate-50/70 hover:bg-slate-100/90 dark:bg-slate-800/40 dark:hover:bg-slate-800/80 border-[var(--border)]'
+          }`}
+        >
+          <div className="flex items-center gap-2.5 lg:gap-3 min-w-0 flex-1">
+            <div
+              className="w-10 h-10 lg:w-11 lg:h-11 rounded-[14px] lg:rounded-2xl bg-mint dark:bg-emerald-950/70 border border-emerald-500/20 text-brand-600 dark:text-emerald-400 flex items-center justify-center shrink-0 shadow-2xs group-hover:scale-105 motion-reduce:transform-none transition-transform duration-200"
+              aria-hidden="true"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="8" r="4" />
+                <path d="M4 21v-1a8 8 0 0 1 16 0v1" />
+              </svg>
+            </div>
+            <div className="min-w-0 flex-1">
+              <span className="block text-lg lg:text-lg font-bold whitespace-nowrap text-[var(--foreground)] group-hover:text-emerald-700 dark:group-hover:text-emerald-400 leading-snug transition-colors">
+                {tr('players_title', 'Players')}
+              </span>
+              <span className="block text-xs lg:text-sm text-[var(--muted-foreground)] leading-tight truncate mt-0.5">
+                {tr('nav_players_desc', 'Career profiles for every player')}
+              </span>
+            </div>
+          </div>
+          <ChevronRight className="w-3.5 h-3.5 text-[var(--muted-foreground)] group-hover:translate-x-0.5 motion-reduce:transform-none transition-transform duration-200 shrink-0 ml-2" />
+        </Link>
+
         {/* ROW 2: Sync & Profile */}
         <Link
           href="/profile"
@@ -497,10 +532,7 @@ export function ToolsAndAccountsPanel({
                   <span>{tr('light_mode', 'Light')}</span>
                 </>
               )}
-              <ChevronDown className="w-3 h-3 text-slate-400 ml-0.5" />
             </button>
-
-            <ChevronRight className="w-3.5 h-3.5 text-[var(--muted-foreground)] group-hover:translate-x-0.5 motion-reduce:transform-none transition-transform duration-200" />
           </div>
         </div>
       </div>

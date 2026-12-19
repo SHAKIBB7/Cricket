@@ -836,19 +836,31 @@ export default function NewMatchPage() {
                   {tr('newm_quick_pick', 'Quick Pick Saved Teams:')}
                 </span>
                 <div className="flex flex-wrap gap-1.5">
-                  {savedTeams.slice(0, 5).map((t) => (
+                  {savedTeams.slice(0, 5).map((t) => {
+                    const selected = homeTeam === t.name || awayTeam === t.name;
+                    return (
                     <button
                       key={t.id}
                       type="button"
+                      aria-pressed={selected}
                       onClick={() => {
-                        if (homeTeam === t.name) setAwayTeam(t.name);
-                        else setHomeTeam(t.name);
+                        // Dead-click fix (2026-12-19): second pick
+                        // fills Away instead of overwriting Home;
+                        // an already-picked team is a no-op.
+                        if (selected) return;
+                        if (!homeTeam) setHomeTeam(t.name);
+                        else setAwayTeam(t.name);
                       }}
-                      className="text-caption font-semibold px-2.5 py-1 rounded-lg bg-[var(--muted)] hover:bg-emerald-500/10 hover:text-emerald-600 transition-colors border border-[var(--border)] active:scale-95"
+                      className={`text-caption font-semibold px-2.5 py-1 rounded-lg transition-colors border active:scale-95 ${
+                        selected
+                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/40'
+                          : 'bg-[var(--muted)] hover:bg-emerald-500/10 hover:text-emerald-600 border-[var(--border)]'
+                      }`}
                     >
                       {t.name}
                     </button>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
               </RevealItem>
@@ -1478,7 +1490,7 @@ export default function NewMatchPage() {
 
                 {/* Match Visibility (F4-A) */}
                 <div className="border-t border-border/60 pt-2.5 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
+                  <label className="flex items-center justify-between gap-2 cursor-pointer">
                     <div className="min-w-0">
                       <div className="font-semibold text-body-small">{tr('newm_private_match', 'Private Match')}</div>
                       <div className="text-caption text-[var(--muted-foreground)]">
@@ -1494,12 +1506,12 @@ export default function NewMatchPage() {
                       className="accent-emerald-600 rounded shrink-0 w-4 h-4"
                       aria-label={tr('newm_private_match', 'Private Match')}
                     />
-                  </div>
+                  </label>
                 </div>
 
                 {/* Wide Ball Rules */}
                 <div className="border-t border-border/60 pt-2.5 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
+                  <label className="flex items-center justify-between gap-2 cursor-pointer">
                     <div className="min-w-0">
                       <div className="font-semibold text-body-small">{tr('newm_wide_extra', 'Wide Ball Extra')}</div>
                       <div className="text-caption text-[var(--muted-foreground)]">{tr('newm_wide_desc', 'Awards extra run to batting team')}</div>
@@ -1511,7 +1523,7 @@ export default function NewMatchPage() {
                       className="accent-emerald-600 rounded shrink-0 w-4 h-4"
                       aria-label={tr('newm_wide_extra', 'Wide Ball Extra')}
                     />
-                  </div>
+                  </label>
 
                   {wideBall && (
                     <div className="flex items-center justify-between pl-3 text-caption">
@@ -1542,7 +1554,7 @@ export default function NewMatchPage() {
 
                 {/* No Ball Rules */}
                 <div className="border-t border-border/60 pt-2.5 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
+                  <label className="flex items-center justify-between gap-2 cursor-pointer">
                     <div className="min-w-0">
                       <div className="font-semibold text-body-small">{tr('newm_noball_freehit', 'No Ball & Free Hit')}</div>
                       <div className="text-caption text-[var(--muted-foreground)]">{tr('newm_noball_desc', 'Awards extra and activates Free Hit')}</div>
@@ -1554,7 +1566,7 @@ export default function NewMatchPage() {
                       className="accent-emerald-600 rounded shrink-0 w-4 h-4"
                       aria-label={tr('newm_noball_extra', 'No Ball and Free Hit Extra')}
                     />
-                  </div>
+                  </label>
 
                   {noBall && (
                     <div className="flex items-center justify-between pl-3 text-caption">
@@ -1655,25 +1667,32 @@ export default function NewMatchPage() {
                 </div>
               ) : (
                 <div className="space-y-2 pr-1">
-                  {savedTeams.map((team) => (
+                  {savedTeams.map((team) => {
+                    const isOpponent =
+                      showTeamModal === 'home' ? team.name === awayTeam : team.name === homeTeam;
+                    return (
                     <button
                       key={team.id}
                       type="button"
+                      disabled={isOpponent}
                       onClick={() => {
                         if (showTeamModal === 'home') setHomeTeam(team.name);
                         else setAwayTeam(team.name);
                         setShowTeamModal(null);
                       }}
-                      className="border border-[var(--border)] hover:border-emerald-500/50 hover:bg-emerald-500/[0.03] active:scale-[0.99] flex items-center justify-between text-left rounded-xl w-full p-3.5 transition-all shadow-xs group cursor-pointer"
+                      className="border border-[var(--border)] hover:border-emerald-500/50 hover:bg-emerald-500/[0.03] active:scale-[0.99] flex items-center justify-between text-left rounded-xl w-full p-3.5 transition-all shadow-xs group cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100"
                     >
                       <span className="font-bold text-body-small text-[var(--foreground)] group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
                         {team.name}
                       </span>
                       <span className="text-caption font-semibold px-2 py-0.5 rounded-full bg-[var(--muted)] text-[var(--muted-foreground)]">
-                        {team.players.length} {tr('newm_players', 'players')}
+                        {isOpponent
+                          ? tr('newm_opponent', 'Opponent')
+                          : `${team.players.length} ${tr('newm_players', 'players')}`}
                       </span>
                     </button>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

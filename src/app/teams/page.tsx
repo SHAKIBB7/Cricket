@@ -631,6 +631,16 @@ export default function TeamsPage() {
           <div className="space-y-3">
             {teams.map((team, teamIndex) => {
               const isExpanded = expandedTeamId === team.id;
+              // Dead-click fix (2026-12-19): captain/manager names
+              // link to the career profile when they are in the squad.
+              const squadRecordFor = (name?: string) =>
+                name
+                  ? team.players.find(
+                      (p) => playerNameKey(p.name) === playerNameKey(name)
+                    )
+                  : undefined;
+              const captainRecord = squadRecordFor(team.captain);
+              const managerRecord = squadRecordFor(team.manager);
 
               // F3/H-4: no per-card FadeInUp wrapper — cards mount
               // mid-slide when the Dexie load resolves; a nested
@@ -693,7 +703,18 @@ export default function TeamsPage() {
                             {t('teams_captain', 'Captain')}
                           </div>
                           <div className="font-extrabold truncate text-2xl leading-none mt-1">
-                            {team.captain || t('teams_not_assigned', 'Not assigned')}
+                            {captainRecord ? (
+                              <Link
+                                href={playerProfileHref(playerKeyForRecord(captainRecord))}
+                                onClick={(e) => e.stopPropagation()}
+                                className="hover:text-emerald-600 hover:underline"
+                                title={t('players_view_profile', 'View career profile')}
+                              >
+                                {team.captain}
+                              </Link>
+                            ) : (
+                              team.captain || t('teams_not_assigned', 'Not assigned')
+                            )}
                           </div>
                         </div>
                         <div className="py-2 px-2 text-center min-w-0">
@@ -701,7 +722,18 @@ export default function TeamsPage() {
                             {t('teams_manager', 'Manager')}
                           </div>
                           <div className="font-extrabold truncate text-2xl leading-none mt-1">
-                            {team.manager || t('teams_not_assigned', 'Not assigned')}
+                            {managerRecord ? (
+                              <Link
+                                href={playerProfileHref(playerKeyForRecord(managerRecord))}
+                                onClick={(e) => e.stopPropagation()}
+                                className="hover:text-emerald-600 hover:underline"
+                                title={t('players_view_profile', 'View career profile')}
+                              >
+                                {team.manager}
+                              </Link>
+                            ) : (
+                              team.manager || t('teams_not_assigned', 'Not assigned')
+                            )}
                           </div>
                         </div>
                         <div className="py-2 px-2 text-center min-w-0">
@@ -776,7 +808,14 @@ export default function TeamsPage() {
                                         {playerName}
                                       </Link>
                                     ) : (
-                                      <span className="font-bold truncate text-[var(--muted-foreground)] ml-auto">—</span>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleOpenEditor(team)}
+                                        className="font-bold truncate text-[var(--muted-foreground)] ml-auto hover:text-emerald-600 hover:underline"
+                                        title={t('teams_edit', 'Edit Team')}
+                                      >
+                                        —
+                                      </button>
                                     )}
                                   </div>
                                 );

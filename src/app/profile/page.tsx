@@ -146,6 +146,20 @@ export default function ProfilePage() {
   // Appearance & Theme State
   const [currentTheme, setCurrentTheme] = useState<'light' | 'dark'>('light');
 
+  // Dead-click fix (2026-12-19): header/desktop theme toggles
+  // dispatch 'theme-change' — resync the pills here too.
+  useEffect(() => {
+    const onThemeChange = () => {
+      try {
+        setCurrentTheme(resolveThemePreference(localStorage.getItem('theme')));
+      } catch {
+        /* storage unreadable — keep current pill state */
+      }
+    };
+    window.addEventListener('theme-change', onThemeChange);
+    return () => window.removeEventListener('theme-change', onThemeChange);
+  }, []);
+
   const [mounted, setMounted] = useState(false);
   // Motion system (2026-11-11): tracks ONLY the first local-stats
   // load. Later refreshes (sync snapshots, sign-in, restores) must
@@ -532,14 +546,18 @@ export default function ProfilePage() {
     });
   }
 
-  function handleCopyUid() {
+  async function handleCopyUid() {
     if (!user?.uid) return;
-    navigator.clipboard.writeText(user.uid);
-    setCopiedUid(true);
-    setTimeout(() => setCopiedUid(false), 2000);
+    try {
+      await navigator.clipboard.writeText(user.uid);
+      setCopiedUid(true);
+      setTimeout(() => setCopiedUid(false), 2000);
+    } catch {
+      showAppToast(t('share_copy_failed', 'Could not copy. Please try again.'), { variant: 'error' });
+    }
   }
 
-  function handleCopyDiagnostics() {
+  async function handleCopyDiagnostics() {
     const diag = [
       '=== Cric Scorer Pro Diagnostics ===',
       'App Version: 2.5.0',
@@ -558,9 +576,13 @@ export default function ProfilePage() {
       `Timestamp: ${new Date().toISOString()}`,
     ].join('\n');
 
-    navigator.clipboard.writeText(diag);
-    setCopiedDiagnostics(true);
-    setTimeout(() => setCopiedDiagnostics(false), 2500);
+    try {
+      await navigator.clipboard.writeText(diag);
+      setCopiedDiagnostics(true);
+      setTimeout(() => setCopiedDiagnostics(false), 2500);
+    } catch {
+      showAppToast(t('share_copy_failed', 'Could not copy. Please try again.'), { variant: 'error' });
+    }
   }
 
   async function handleClearDatabase() {
@@ -1028,6 +1050,16 @@ export default function ProfilePage() {
                       >
                         {isSubmittingAuth ? t('profile_processing', 'Processing...') : authMode === 'signin' ? t('sign_in', 'Sign In') : t('create_account', 'Create Account')}
                       </button>
+                      {authMode === 'signin' && (
+                        <button
+                          type="button"
+                          onClick={handleForgotPassword}
+                          disabled={isResettingPassword || !isOnline}
+                          className="w-full text-emerald-600 dark:text-emerald-400 font-bold hover:underline text-caption py-1 disabled:opacity-40"
+                        >
+                          {isResettingPassword ? t('profile_processing', 'Processing...') : t('forgot_password', 'Forgot password?')}
+                        </button>
+                      )}
                     </form>
                   </div>
                 </details>
@@ -1308,7 +1340,7 @@ export default function ProfilePage() {
           </div>
 
           {/* 2. Automatic Cloud Backup & Cross-Device Sync Card */}
-          <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-2 sm:p-3 shadow-elev1 space-y-2">
+          <div id="sync" className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-2 sm:p-3 shadow-elev1 space-y-2 scroll-mt-24">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0 flex-1">
                 <div className="w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
@@ -1395,7 +1427,7 @@ export default function ProfilePage() {
                   )}
                 </div>
                 <button
-                  onClick={() => { void loadSyncEngine().then((SyncEngine) => SyncEngine.retryFailed()).catch(() => {}); }}
+                  onClick={() => { void loadSyncEngine().then((SyncEngine) => SyncEngine.retryFailed()).catch(() => { showAppToast(t('profile_retry_failed', 'Sync retry failed. Please try again.'), { variant: 'error' }); }); }}
                   className="shrink-0 inline-flex items-center gap-2 px-3 min-h-[36px] rounded-full text-caption font-semibold bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/30"
                 >
                   <RefreshCw className="w-3 h-3" />
@@ -1420,7 +1452,7 @@ export default function ProfilePage() {
                   </p>
                 </div>
                 <button
-                  onClick={() => { void loadSyncEngine().then((SyncEngine) => SyncEngine.retryFailed()).catch(() => {}); }}
+                  onClick={() => { void loadSyncEngine().then((SyncEngine) => SyncEngine.retryFailed()).catch(() => { showAppToast(t('profile_retry_failed', 'Sync retry failed. Please try again.'), { variant: 'error' }); }); }}
                   className="shrink-0 inline-flex items-center gap-2 px-3 min-h-[36px] rounded-full text-caption font-semibold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30"
                 >
                   <RefreshCw className="w-3 h-3" />

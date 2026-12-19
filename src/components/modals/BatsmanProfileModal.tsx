@@ -126,7 +126,7 @@ function BatsmanProfileModalContent({
  // dismissed or yet-to-bat players — and from the scoreboard,
  // centre or summary views — the name is read-only, so a recorded
  // card is never rewritten from a profile view.
- const canEditName = !!(isStriker || isNonStriker);
+ const canEditName = !!(isStriker || isNonStriker) && !!onRenamePlayer;
  React.useEffect(() => {
    if (!canEditName && isEditing) {
      setIsEditing(false);
@@ -423,7 +423,20 @@ function BatsmanProfileModalContent({
  <div className="flex items-center flex-wrap gap-2">
  {!isEditing || !canEditName ? (
    canEditName ? (
-   <div className="flex items-center gap-1.5 min-w-0 group cursor-pointer" onClick={() => setIsEditing(true)}>
+   <div
+     className="flex items-center gap-1.5 min-w-0 group cursor-pointer"
+     role="button"
+     tabIndex={0}
+     aria-label={t('modal_edit_player_name', 'Edit player name')}
+     onClick={() => setIsEditing(true)}
+     onKeyDown={(e) => {
+       if (e.currentTarget !== e.target) return;
+       if (e.key === 'Enter' || e.key === ' ') {
+         e.preventDefault();
+         setIsEditing(true);
+       }
+     }}
+   >
      <h2
        className="font-extrabold tracking-tight truncate text-h3 max-w-none group-hover:text-emerald-400 transition-colors"
        title={t('modal_edit_player_name_click', 'Click to edit player name')}
@@ -788,7 +801,7 @@ function BatsmanProfileModalContent({
  <div
  key={idx}
  role="row"
- className="grid grid-cols-12 items-center hover:bg-slate-800/50 py-2.5 px-2 min-h-[36px] transition-colors"
+ className="grid grid-cols-12 items-center py-2.5 px-2 min-h-[36px]"
  >
  <div role="cell" className="col-span-4 flex items-center justify-start text-left font-bold text-slate-200 leading-tight pr-1">
  {cleanPlayerName(b.bowlerName)}

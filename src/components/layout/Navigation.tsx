@@ -85,6 +85,17 @@ export function Navigation({ children }: { children: React.ReactNode }) {
       setCurrentTheme('light');
       setIsDark(false);
     }
+
+    // Dead-click fix (2026-12-19): the profile theme pills
+    // dispatch 'theme-change' — nobody listened, so this state
+    // went stale and the header toggle's first tap was a no-op.
+    const onThemeChange = () => {
+      const next = resolveThemePreference(localStorage.getItem('theme'));
+      setCurrentTheme(next);
+      setIsDark(next === 'dark');
+    };
+    window.addEventListener('theme-change', onThemeChange);
+    return () => window.removeEventListener('theme-change', onThemeChange);
   }, []);
 
   const toggleTheme = () => {
@@ -99,6 +110,8 @@ export function Navigation({ children }: { children: React.ReactNode }) {
       setCurrentTheme('light');
       setIsDark(false);
     }
+    // Keep other theme surfaces (profile pills) in sync.
+    window.dispatchEvent(new Event('theme-change'));
   };
 
   const isScoringScreen = pathname.startsWith('/matches/score/');

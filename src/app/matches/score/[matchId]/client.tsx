@@ -73,7 +73,7 @@ import { ActiveBowlerTable } from '@/components/scoring/ActiveBowlerTable';
 import ShotZonePicker from '@/components/scoring/ShotZonePicker';
 import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { UnifiedModal } from '@/components/overlay/UnifiedModal';
-import { resolveEditTargetIndex } from '@/lib/overLogEdit';
+import { resolveEditTargetIndex, isPenaltyLogEntry } from '@/lib/overLogEdit';
 import { normalizeSquadPlayers, teamPlayerNames, type TeamPlayer } from '@/domain/teams/playerIdentity';
 import { useLongPress } from '@/hooks/useLongPress';
 import { useRecentBallsAutoSlide } from '@/hooks/useRecentBallsAutoSlide';
@@ -207,6 +207,28 @@ const OverBallButton = React.memo(React.forwardRef<HTMLButtonElement, OverBallBu
       : `Ball ${idx + 1}: ${ball} (Long press to edit)`;
 
     const ariaLabel = `${isDesktop ? 'Delivery' : 'Ball'} ${idx + 1}: ${ball}. Long press for 1 second to edit.`;
+
+    // Dead-click fix (2026-12-19): penalty markers (+5P / -5P) are
+    // not deliveries — ported from the shared OverBallButton: a
+    // plain non-interactive dashed chip, no long-press edit that
+    // silently no-ops.
+    if (isPenaltyLogEntry(ball)) {
+      return (
+        <motion.div
+          layout="position"
+          data-testid={isDesktop ? `desktop-over-penalty-${idx}` : `over-penalty-${idx}`}
+          initial={{ opacity: 0, scale: 0.7 }}
+          animate={{ opacity: 1, scale: 1 }}
+          exit={{ opacity: 0, scale: 0.7 }}
+          transition={{ duration: 0.18, ease: 'easeOut' }}
+          title={`Penalty runs: ${ball}`}
+          aria-label={`Penalty runs ${ball}. Not a delivery.`}
+          className={`${sizeClasses} rounded-full flex items-center justify-center font-black shrink-0 leading-none text-center select-none border border-dashed border-amber-500/70 text-amber-600 dark:text-amber-400 bg-amber-500/10`}
+        >
+          {ball}
+        </motion.div>
+      );
+    }
 
     return (
       <motion.button
@@ -1914,13 +1936,19 @@ export default function LiveScoringPage() {
     if (!engine) return;
     try {
       engine.concludeMatchWithDls();
-      setShowDlsModal(false);
       const cloned = engine.clone();
       setEngine(cloned);
       await persistState(cloned);
       await checkInningsCompletion(cloned);
+      // Close only once the conclusion actually persisted — a
+      // failure keeps the modal open with the error surfaced.
+      setShowDlsModal(false);
     } catch (err: any) {
       console.error('Failed to conclude match with DLS', err);
+      showAppToast(
+        err?.message || t('dls_conclude_failed', 'Could not conclude the match via DLS. Please try again.'),
+        { variant: 'error' }
+      );
     }
   };
 
@@ -2362,6 +2390,16 @@ export default function LiveScoringPage() {
         {/* 1. TOP COMPACT SCOREBOARD BANNER (EXACT REFERENCE DESIGN RECREATION) */}
         <div
           onClick={handleOpenScoreboard}
+          role="button"
+          tabIndex={0}
+          aria-label={t('panel_view_scoreboard', 'View Scoreboard')}
+          onKeyDown={(e) => {
+            if (e.currentTarget !== e.target) return;
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              toggleView('scoreboard');
+            }
+          }}
           title={t('panel_view_scoreboard', 'View Scoreboard')}
           className="cursor-pointer shadow-[0_16px_36px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.12)] relative overflow-hidden shrink-0 transition-[opacity,transform] duration-300 rounded-[26px] sm:rounded-[28px] border border-emerald-500/25 p-3 sm:p-4 text-white"
           data-testid="scoreboard-hero-mobile"
@@ -2592,6 +2630,7 @@ export default function LiveScoringPage() {
             strikerIdx={inn.strikerIdx}
             nonStrikerIdx={inn.nonStrikerIdx}
             onSelectBatsman={setSelectedBatsman}
+            onOpenBatterSelector={handleOpenBatterSelector}
             accentColor={selectedTheme.primary}
           />
 
@@ -2602,6 +2641,7 @@ export default function LiveScoringPage() {
           <ActiveBowlerTable
             bowler={currentBowler}
             onSelectBowler={setSelectedBowler}
+            onOpenBowlerSelector={openBowlerSelector}
             maxOversLimit={engine.advancedSettings?.maxOversPerBowler}
           />
         </div>
@@ -2748,7 +2788,8 @@ export default function LiveScoringPage() {
             <button
               type="button"
               onClick={() => setShowRetireModal(true)}
-              className="btn-secondary !text-red-500 hover:!border-red-500/40 !py-2 !rounded-xl text-xs gap-2"
+              disabled={scoringLocked}
+              className="btn-secondary !text-red-500 hover:!border-red-500/40 !py-2 !rounded-xl text-xs gap-2 disabled:opacity-40"
               title={language === 'bn' ? t('retire') : 'Retire Player'}
             >
               <UserX className="w-3.5 h-3.5 text-red-500" />
@@ -2758,7 +2799,8 @@ export default function LiveScoringPage() {
             <button
               type="button"
               onClick={() => setShowPenaltyModal(true)}
-              className="btn-secondary !text-purple-500 hover:!border-purple-500/40 !py-2 !rounded-xl text-xs gap-2"
+              disabled={scoringLocked}
+              className="btn-secondary !text-purple-500 hover:!border-purple-500/40 !py-2 !rounded-xl text-xs gap-2 disabled:opacity-40"
               title={language === 'bn' ? t('penalty') : 'Award Penalty'}
             >
               <Flag className="w-3.5 h-3.5 text-purple-500" />
@@ -2801,6 +2843,16 @@ export default function LiveScoringPage() {
         {/*  TOP SCOREBOARD BANNER (EXACT REFERENCE DESIGN RECREATION)  */}
       <div
         onClick={handleOpenScoreboard}
+        role="button"
+        tabIndex={0}
+        aria-label={t('panel_view_scoreboard', 'View Scoreboard')}
+        onKeyDown={(e) => {
+          if (e.currentTarget !== e.target) return;
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            toggleView('scoreboard');
+          }
+        }}
         title={t('panel_view_scoreboard', 'View Scoreboard')}
         className="cursor-pointer shadow-[0_20px_48px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.12)] transition-[opacity,transform] duration-300 relative overflow-hidden rounded-[30px] sm:rounded-[32px] border border-emerald-500/25 p-6 text-white"
         data-testid="scoreboard-hero-desktop"
@@ -3121,7 +3173,8 @@ export default function LiveScoringPage() {
         <button
           type="button"
           onClick={handleSwapStrike}
-          className="shrink-0 btn-secondary !py-1.5 sm:!py-2 !px-3 sm:!px-3.5 text-xs sm:text-sm font-bold gap-2 hover:!border-emerald-500/40 text-emerald-600 dark:text-emerald-400 active:scale-95 transition-all"
+          disabled={scoringLocked}
+          className="shrink-0 btn-secondary !py-1.5 sm:!py-2 !px-3 sm:!px-3.5 text-xs sm:text-sm font-bold gap-2 hover:!border-emerald-500/40 text-emerald-600 dark:text-emerald-400 active:scale-95 transition-all disabled:opacity-40"
           title={t('score_swap_both_title', 'Swap Striker and Non-Striker')}
         >
           <ArrowRightLeft className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -3305,7 +3358,8 @@ export default function LiveScoringPage() {
               <button
                 type="button"
                 onClick={() => setShowRetireModal(true)}
-                className="btn-secondary !flex-col !py-3 !rounded-xl min-h-[56px] text-sm gap-1 hover:!border-red-500/40 text-red-500"
+                disabled={scoringLocked}
+                className="btn-secondary !flex-col !py-3 !rounded-xl min-h-[56px] text-sm gap-1 hover:!border-red-500/40 text-red-500 disabled:opacity-40"
               >
                 <UserX className="text-red-500 w-5 h-5" />
                 <span className="font-bold">{language === 'bn' ? t('retire') : 'Retire'}</span>
@@ -3314,7 +3368,8 @@ export default function LiveScoringPage() {
               <button
                 type="button"
                 onClick={() => setShowPenaltyModal(true)}
-                className="btn-secondary !flex-col !py-3 !rounded-xl min-h-[56px] text-sm gap-1 hover:!border-purple-500/40 text-purple-500"
+                disabled={scoringLocked}
+                className="btn-secondary !flex-col !py-3 !rounded-xl min-h-[56px] text-sm gap-1 hover:!border-purple-500/40 text-purple-500 disabled:opacity-40"
               >
                 <Flag className="text-purple-500 w-5 h-5" />
                 <span className="font-bold">{language === 'bn' ? t('penalty') : 'Penalty'}</span>
@@ -3514,6 +3569,27 @@ export default function LiveScoringPage() {
                   {liveOn ? 'ON AIR' : language === 'bn' ? 'লাইভ করুন' : 'Go Live'}
                 </button>
               </div>
+
+              {/* Umpire view entry (dead-click fix 2026-12-19): the
+                  /live/[matchId]/umpire route had no inbound link.
+                  Shown while broadcasting, when the published
+                  document the umpire page reads actually exists. */}
+              {liveOn && matchId && (
+                <Link
+                  href={`/live/${matchId}/umpire`}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-muted/60 p-3 transition-all active:scale-[0.99]"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-md font-extrabold leading-tight text-[var(--foreground)]">
+                      {t('live_umpire_title', 'Umpire View')}
+                    </span>
+                    <span className="block text-sm font-semibold leading-tight text-[var(--muted-foreground)]">
+                      {t('live_umpire_entry_desc', 'Balls remaining and runs needed, big and clear for the umpires')}
+                    </span>
+                  </span>
+                  <span aria-hidden="true" className="shrink-0 font-extrabold text-emerald-600 dark:text-emerald-400">›</span>
+                </Link>
+              )}
 
               {/* Wagon Wheel capture (TAIMUR 2026-12-06): opt-in
                   per-device switch in the same first section of

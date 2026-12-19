@@ -600,8 +600,18 @@ export function GroundSelectorModal({
                   {placesResults.map((result, idx) => (
                     <div
                       key={result.placeId || idx}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={result.name}
                       className="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--card)] hover:border-emerald-500/40 hover:bg-emerald-500/[0.02] transition-all flex items-center justify-between gap-3 cursor-pointer group shadow-xs hover:shadow-sm"
                       onClick={() => handleSelectPlaceResult(result)}
+                      onKeyDown={(e) => {
+                        if (e.currentTarget !== e.target) return;
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleSelectPlaceResult(result);
+                        }
+                      }}
                     >
                       <div className="min-w-0">
                         <h4 className="font-bold text-sm truncate text-[var(--foreground)] group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
@@ -907,9 +917,20 @@ export function GroundSelectorModal({
                     return (
                       <div
                         key={ground.id}
+                        role="button"
+                        tabIndex={0}
+                        aria-label={ground.name}
                         onClick={() => {
                           onSelectGround(ground);
                           onClose();
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.currentTarget !== e.target) return;
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            onSelectGround(ground);
+                            onClose();
+                          }
                         }}
                         className={`p-3.5 rounded-xl border transition-all flex items-center justify-between gap-3 cursor-pointer group shadow-xs hover:shadow-sm ${
                           isSelected

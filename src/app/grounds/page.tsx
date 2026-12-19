@@ -678,7 +678,16 @@ export default function GroundsPage() {
                   return (
                     <div
                       key={ground.id}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={ground.name}
                       onClick={() => setSelectedGround(ground)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setSelectedGround(ground);
+                        }
+                      }}
                       className={`p-2.5 rounded-xl border transition-all flex items-center justify-between gap-2.5 cursor-pointer ${
                         isSelected
                           ? 'border-emerald-500 bg-emerald-500/10 shadow-xs'

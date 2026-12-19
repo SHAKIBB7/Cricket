@@ -118,7 +118,7 @@ function BowlerProfileModalContent({
  // Name editing follows the same rule as the batsman profile
  // (TAIMUR, 2026-11-10): only the bowler who is bowling right now
  // may be renamed; every other profile view is read-only.
- const canEditName = !!isCurrentlyBowling;
+ const canEditName = !!isCurrentlyBowling && !!onRenamePlayer;
  React.useEffect(() => {
    if (!canEditName && isEditing) {
      setIsEditing(false);
@@ -390,7 +390,20 @@ function BowlerProfileModalContent({
  <div className="flex items-center flex-wrap gap-2">
  {!isEditing || !canEditName ? (
    canEditName ? (
-   <div className="flex items-center gap-1.5 min-w-0 group cursor-pointer" onClick={() => setIsEditing(true)}>
+   <div
+     className="flex items-center gap-1.5 min-w-0 group cursor-pointer"
+     role="button"
+     tabIndex={0}
+     aria-label={t('modal_edit_bowler_name', 'Edit bowler name')}
+     onClick={() => setIsEditing(true)}
+     onKeyDown={(e) => {
+       if (e.currentTarget !== e.target) return;
+       if (e.key === 'Enter' || e.key === ' ') {
+         e.preventDefault();
+         setIsEditing(true);
+       }
+     }}
+   >
      <h2
        className="font-extrabold tracking-tight truncate text-h3 max-w-none group-hover:text-blue-400 transition-colors"
        title={t('modal_edit_bowler_name_click', 'Click to edit bowler name')}

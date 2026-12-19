@@ -14,6 +14,7 @@
 import React, { useState } from 'react';
 import { Check, Copy, Users } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
+import { showAppToast } from '@/components/common/AppToast';
 
 export function truncateUid(uid: string): string {
   if (uid.length <= 14) return uid;
@@ -24,11 +25,15 @@ export function ScorerIdRow({ uid }: { uid: string }) {
   const { t } = useLanguage();
   const [copied, setCopied] = useState(false);
 
-  const handleCopy = () => {
-    if (typeof navigator === 'undefined' || !navigator.clipboard) return;
-    void navigator.clipboard.writeText(uid);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const handleCopy = async () => {
+    try {
+      if (typeof navigator === 'undefined' || !navigator.clipboard) throw new Error('clipboard unavailable');
+      await navigator.clipboard.writeText(uid);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      showAppToast(t('share_copy_failed', 'Could not copy. Please try again.'), { variant: 'error' });
+    }
   };
 
   return (

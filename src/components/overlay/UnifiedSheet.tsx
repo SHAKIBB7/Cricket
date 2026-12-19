@@ -74,6 +74,8 @@ export function UnifiedSheet({
 
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  // Tap-vs-drag tracker for the handle (dead-click fix below).
+  const handleTapStartY = useRef<number | null>(null);
 
   const { height: viewportHeight, offsetTop: viewportOffsetTop } = useViewportMetrics();
   const isPage = presentation === 'page';
@@ -159,6 +161,16 @@ export function UnifiedSheet({
     setDetentIndex((i) => Math.min(heights.length - 1, Math.max(0, i + dir)));
   };
 
+  // Dead-click fix (2026-12-19): tapping the drag handle cycled
+  // nothing. A tap (not a drag) now steps to the next detent,
+  // wrapping from the top back to the lowest.
+  const cycleDetentOnTap = (clientY: number) => {
+    const startY = handleTapStartY.current;
+    handleTapStartY.current = null;
+    if (startY != null && Math.abs(clientY - startY) > 8) return;
+    setDetentIndex((i) => (heights.length > 1 ? (i + 1) % heights.length : i));
+  };
+
   // The layer below is sized and positioned to the VISUAL viewport, not
   // the layout viewport: on iOS the keyboard leaves fixed layers
   // anchored to the layout bottom (hidden under the keyboard) while the
@@ -210,7 +222,11 @@ export function UnifiedSheet({
                 <div className="flex justify-center pt-2.5 pb-1">
                   <button
                     type="button"
-                    aria-label={`${ariaLabel}: drag or use arrow keys to resize, detent ${detentIndex + 1} of ${heights.length}`}
+                    aria-label={`${ariaLabel}: drag, tap, or use arrow keys to resize, detent ${detentIndex + 1} of ${heights.length}`}
+                    onPointerDown={(e) => {
+                      handleTapStartY.current = e.clientY;
+                    }}
+                    onClick={(e) => cycleDetentOnTap(e.clientY)}
                     onKeyDown={(e) => {
                       if (e.key === 'ArrowUp') stepDetent(1);
                       if (e.key === 'ArrowDown') stepDetent(-1);

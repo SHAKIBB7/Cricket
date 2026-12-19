@@ -1131,6 +1131,7 @@ export default function LiveMatchPage() {
   // toggles and, via LivePushService, team: push topics).
   const { followedTeams, toggleFollow } = useFollowedTeams();
   const [linkCopied, setLinkCopied] = useState(false);
+  const [linkCopyFailed, setLinkCopyFailed] = useState(false);
 
   if (!matchId || !resolved) {
     return (
@@ -1307,7 +1308,9 @@ export default function LiveMatchPage() {
       setLinkCopied(true);
       window.setTimeout(() => setLinkCopied(false), 2000);
     } catch {
-      // Clipboard unavailable (permissions / insecure context).
+      // Dead-click fix (2026-12-19): clipboard failure was silent.
+      setLinkCopyFailed(true);
+      window.setTimeout(() => setLinkCopyFailed(false), 2500);
     }
   };
 
@@ -1353,7 +1356,7 @@ export default function LiveMatchPage() {
                     </p>
                   </div>
                   <p className="flex-1 pb-0.5 text-center text-base font-semibold text-slate-400">
-                    ⓘ {t('live_win_predictor', 'Realtime Win %')}
+                    {t('live_win_predictor', 'Realtime Win %')}
                   </p>
                   <div className="w-[86px] min-w-0 text-right">
                     <p className="truncate text-sm font-bold uppercase tracking-[0.04em] text-slate-400">
@@ -1545,7 +1548,7 @@ export default function LiveMatchPage() {
                     </button>
                   ))}
                   {doc.innings.length === 1 && (
-                    <span className="flex-1 rounded-lg border-[1.5px] border-slate-300 px-2 py-2.5 text-center text-md font-bold text-slate-600 dark:border-slate-600 dark:text-slate-300">
+                    <span aria-disabled="true" className="flex-1 rounded-lg border-[1.5px] border-dashed border-slate-300 px-2 py-2.5 text-center text-md font-bold text-slate-500 opacity-70 dark:border-slate-600 dark:text-slate-400">
                       {oppTeam}{' '}
                       <span className="font-semibold opacity-75">
                         {t('live_yet_to_bat', 'Yet to bat')}
@@ -1805,6 +1808,18 @@ export default function LiveMatchPage() {
               </Link>
             )}
 
+            {/* Umpire view entry (dead-click fix 2026-12-19): the
+                /live/[matchId]/umpire route had no inbound link. */}
+            <Link
+              href={`/live/${doc.matchId}/umpire`}
+              className="mt-1 flex items-center gap-2 rounded-xl border border-brand-700/40 px-3 py-2.5 text-md font-extrabold text-brand-700 transition-all active:scale-[0.99] dark:text-emerald-400"
+            >
+              <span className="min-w-0 flex-1 truncate">
+                {t('live_umpire_title', 'Umpire View')}
+              </span>
+              <span aria-hidden="true">›</span>
+            </Link>
+
             {doc.squads && (
               <div className="pt-4">
                 <SheetLabel>{t('live_playing_xi', 'Playing XI')}</SheetLabel>
@@ -1924,6 +1939,11 @@ export default function LiveMatchPage() {
             {linkCopied && (
               <span className="chip-pop absolute right-0 top-full z-10 mt-1 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-xs font-bold text-white shadow-lg">
                 {t('live_link_copied', 'Link copied')}
+              </span>
+            )}
+            {linkCopyFailed && (
+              <span role="alert" className="chip-pop absolute right-0 top-full z-10 mt-1 whitespace-nowrap rounded-md bg-rose-700 px-2 py-1 text-xs font-bold text-white shadow-lg">
+                {t('live_link_copy_failed', 'Could not copy link')}
               </span>
             )}
           </span>

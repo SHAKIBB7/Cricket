@@ -156,12 +156,12 @@ function DiscoveryCard({
             </p>
           </div>
         )}
+        <p className="truncate pt-2.5 text-sm font-medium text-[var(--muted-foreground)]">
+          {recencyText(snapshot.updatedAtMs, now, language, t)}
+        </p>
       </Link>
 
-      <div className="flex items-center gap-2 pt-2.5">
-        <span className="min-w-0 flex-1 truncate text-sm font-medium text-[var(--muted-foreground)]">
-          {recencyText(snapshot.updatedAtMs, now, language, t)}
-        </span>
+      <div className="flex items-center justify-end gap-2 pt-2">
         <button
           type="button"
           aria-pressed={following}

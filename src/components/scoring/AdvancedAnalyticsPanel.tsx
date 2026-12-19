@@ -263,7 +263,7 @@ export function AdvancedAnalyticsPanel({ engine, onClose }: AdvancedAnalyticsPan
  </thead>
  <tbody className="divide-y divide-[var(--border)]">
  {matchupBreakdown(selectedBatter, bowlerNamesById([engine.firstInnings, engine.secondInnings])).map((row, i) => (
- <tr key={i} className="hover:bg-muted/30">
+ <tr key={i}>
  <td className="font-extrabold text-[var(--foreground)] py-2 px-3">{cleanPlayerName(row.label)}</td>
  <td className="font-black num-font text-emerald-600 py-2 px-3">{row.runs} {t('dls_runs_word', 'runs')}</td>
  <td className="text-[var(--muted-foreground)] py-2 px-3">

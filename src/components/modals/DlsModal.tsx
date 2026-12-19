@@ -621,8 +621,10 @@ export function DlsModal({
               <button
                 type="button"
                 onClick={() => {
+                  // Dead-click fix (2026-12-19): the owner closes
+                  // the modal only after the DLS conclusion
+                  // persists; closing here first hid failures.
                   onConcludeDls();
-                  onClose();
                 }}
                 className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 font-extrabold text-xs text-white shadow-md shadow-rose-600/30 transition-transform active:scale-95 flex items-center justify-center gap-1.5"
               >

@@ -139,7 +139,30 @@ export function MatchesPanel({ currentMatchId, onClose, onViewScoreboard }: Matc
             return (
               <div
                 key={m.id}
-                className={`group relative p-card rounded-card bg-[var(--card)] border transition-all duration-300 ease-out hover:-translate-y-1 ${
+                role="button"
+                tabIndex={0}
+                aria-label={`${m.teamA} vs ${m.teamB}`}
+                onClick={(e) => {
+                  // Dead-click fix (2026-12-19): card lift had no
+                  // handler. Whole card now runs the primary
+                  // action; inner buttons keep their own job.
+                  if ((e.target as HTMLElement).closest('button, a')) return;
+                  if (isCurrent) {
+                    if (onViewScoreboard) onViewScoreboard();
+                    else router.push(`/matches/center/${m.id}`);
+                  } else {
+                    router.push(`/matches/center/${m.id}`);
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.currentTarget !== e.target) return;
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    if (isCurrent && onViewScoreboard) onViewScoreboard();
+                    else router.push(`/matches/center/${m.id}`);
+                  }
+                }}
+                className={`group relative p-card rounded-card bg-[var(--card)] border transition-all duration-300 ease-out hover:-translate-y-1 cursor-pointer ${
                   isCurrent
                     ? 'border-emerald-500 ring-4 ring-emerald-500/10 shadow-lg shadow-emerald-900/5'
                     : 'border-border/60 hover:border-emerald-500/30 hover:shadow-xl hover:shadow-black/5 dark:hover:shadow-black/20'

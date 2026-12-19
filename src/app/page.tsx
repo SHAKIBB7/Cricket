@@ -101,7 +101,7 @@ export default function HomePage() {
     {
       key: 'matches',
       node: (
-        <div className="floating-card shadow-elev1 p-4 h-full">
+        <Link href="/matches/history" className="floating-card shadow-elev1 p-4 h-full block transition-all hover:-translate-y-0.5 active:scale-[0.99]">
           <div className="flex items-center font-semibold gap-2 text-caption">
             <Award className="w-4 h-4 text-emerald-500" />
             <span>{t('home_total_matches', 'Total Matches')}</span>
@@ -109,13 +109,13 @@ export default function HomePage() {
           <p className="font-black num-font text-h2 mt-1">
             {totalMatches}
           </p>
-        </div>
+        </Link>
       ),
     },
     {
       key: 'teams',
       node: (
-        <div className="floating-card shadow-elev1 p-4 h-full">
+        <Link href="/teams" className="floating-card shadow-elev1 p-4 h-full block transition-all hover:-translate-y-0.5 active:scale-[0.99]">
           <div className="flex items-center font-semibold gap-2 text-caption">
             <Users className="w-4 h-4 text-blue-500" />
             <span>{t('home_saved_teams', 'Saved Teams')}</span>
@@ -123,13 +123,13 @@ export default function HomePage() {
           <p className="font-black num-font text-h2 mt-1">
             {teamCount}
           </p>
-        </div>
+        </Link>
       ),
     },
     {
       key: 'tournaments',
       node: (
-        <div className="floating-card shadow-elev1 p-4 h-full">
+        <Link href="/tournaments" className="floating-card shadow-elev1 p-4 h-full block transition-all hover:-translate-y-0.5 active:scale-[0.99]">
           <div className="flex items-center font-semibold gap-2 text-caption">
             <Trophy className="w-4 h-4 text-amber-500" />
             <span>{t('tournaments', 'Tournaments')}</span>
@@ -137,7 +137,7 @@ export default function HomePage() {
           <p className="font-black num-font text-h2 mt-1">
             {tournamentCount}
           </p>
-        </div>
+        </Link>
       ),
     },
     {
@@ -231,7 +231,23 @@ export default function HomePage() {
       {ongoingMatch ? (
         <RevealGroup active={reveal}>
           <RevealItem index={0}>
-          <div className="relative overflow-hidden bg-gradient-to-r from-emerald-900 to-slate-900 shadow-xl border border-emerald-500/30 rounded-2xl text-white p-card">
+          <div
+            role="button"
+            tabIndex={0}
+            aria-label={`${teamDisplayName(ongoingMatch.teamA, 'Team A')} vs ${teamDisplayName(ongoingMatch.teamB, 'Team B')}`}
+            onClick={(e) => {
+              if ((e.target as HTMLElement).closest('button, a')) return;
+              router.push(`/matches/score/${ongoingMatch.id}`);
+            }}
+            onKeyDown={(e) => {
+              if (e.currentTarget !== e.target) return;
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                router.push(`/matches/score/${ongoingMatch.id}`);
+              }
+            }}
+            className="relative overflow-hidden bg-gradient-to-r from-emerald-900 to-slate-900 shadow-xl border border-emerald-500/30 rounded-2xl text-white p-card cursor-pointer"
+          >
             <div className="absolute top-0 right-0 -mt-4 -mr-4 bg-emerald-500/20 blur-2xl rounded-full w-32 h-32" />
             <RevealImg watermark
               src="/assets/illustrations/chase_batsman.png"
@@ -278,6 +294,7 @@ export default function HomePage() {
 
                 <Link
                   href="/matches/history"
+                  onClick={(e) => e.stopPropagation()}
                   className="bg-white/10 hover:bg-white/20 font-medium flex items-center justify-center transition-all active:scale-95 shrink-0 px-4 py-2.5 rounded-xl text-body-small min-h-btn"
                 >
                   {t('home_all_matches', 'All Matches')}
@@ -405,6 +422,18 @@ export default function HomePage() {
           ))}
         </RevealGroup>
       )}
+
+      {/* Players entry (dead-click fix 2026-12-19): /players had
+          no entry point; the desktop Tools panel row covers md+,
+          this slim row covers phones. */}
+      <Link
+        href="/players"
+        className="floating-card shadow-elev1 px-4 py-3 flex items-center gap-2 transition-all hover:-translate-y-0.5 active:scale-[0.99]"
+      >
+        <Users className="w-4 h-4 text-emerald-500 shrink-0" />
+        <span className="font-bold text-body-small flex-1">{t('players_title', 'Players')}</span>
+        <span aria-hidden="true" className="font-extrabold text-emerald-600 dark:text-emerald-400">›</span>
+      </Link>
     </div>
   );
 }

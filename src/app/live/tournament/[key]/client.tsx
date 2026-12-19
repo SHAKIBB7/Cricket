@@ -238,8 +238,10 @@ function CentreFixtureCard({
   language: string;
   t: TFn;
 }) {
-  return (
-    <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-3.5 shadow-[0_6px_18px_rgba(15,23,42,0.05)]">
+  const cardClass =
+    'block rounded-2xl border border-[var(--border)] bg-[var(--card)] p-3.5 shadow-[0_6px_18px_rgba(15,23,42,0.05)]';
+  const inner = (
+    <>
       {fixture.scheduledAt && (
         <p className="text-sm font-bold text-emerald-700 dark:text-emerald-300">
           {formatFixtureDate(fixture.scheduledAt, language)}
@@ -258,7 +260,16 @@ function CentreFixtureCard({
           {fixture.resultText}
         </p>
       )}
-    </div>
+    </>
+  );
+  // Dead-click fix (2026-12-19): a fixture with a linked match
+  // opens its live page; without one it stays a plain card.
+  return fixture.matchId ? (
+    <Link href={`/live/${fixture.matchId}`} className={`${cardClass} transition-transform active:scale-[0.99]`}>
+      {inner}
+    </Link>
+  ) : (
+    <div className={cardClass}>{inner}</div>
   );
 }
 
@@ -316,22 +327,30 @@ function CentreLeaders({
   title,
   rows,
   onPlayer,
+  hasPlayer,
 }: {
   title: string;
   rows: LiveTournamentDocument['leaders']['batting'];
   onPlayer?: (team: string, name: string) => void;
+  hasPlayer?: (team: string, name: string) => boolean;
 }) {
   if (rows.length === 0) return null;
   return (
     <div className="pt-4 first:pt-0">
       <SectionLabel>{title}</SectionLabel>
       <div className="flex flex-col gap-2">
-        {rows.map((row, i) => (
-          <button
+        {rows.map((row, i) => {
+          // Dead-click fix (2026-12-19): press feedback only when
+          // a squad profile actually exists for this leader.
+          const openable = hasPlayer ? hasPlayer(row.team, row.name) : !!onPlayer;
+          const RowTag = openable ? 'button' : 'div';
+          return (
+          <RowTag
             key={`${row.name}-${i}`}
-            type="button"
-            onClick={() => onPlayer?.(row.team, row.name)}
-            className="flex w-full items-baseline gap-2 rounded-2xl border border-[var(--border)] bg-[var(--card)] px-3.5 py-2.5 text-left shadow-[0_6px_18px_rgba(15,23,42,0.05)] transition-transform active:scale-[0.99]"
+            {...(openable
+              ? { type: 'button' as const, onClick: () => onPlayer?.(row.team, row.name) }
+              : {})}
+            className={`flex w-full items-baseline gap-2 rounded-2xl border border-[var(--border)] bg-[var(--card)] px-3.5 py-2.5 text-left shadow-[0_6px_18px_rgba(15,23,42,0.05)] ${openable ? 'transition-transform active:scale-[0.99]' : ''}`}
           >
             <span className="w-5 shrink-0 tabular-nums font-bold text-slate-400">{i + 1}</span>
             <span className="min-w-0 flex-1">
@@ -343,8 +362,9 @@ function CentreLeaders({
             <span className="shrink-0 text-xl font-extrabold tabular-nums text-emerald-700 dark:text-emerald-300">
               {row.value}
             </span>
-          </button>
-        ))}
+          </RowTag>
+          );
+        })}
       </div>
     </div>
   );
@@ -565,6 +585,14 @@ function TournamentCentre({
     );
     if (squad && player) setSelectedPlayer({ team: squad.team, player });
   };
+  const hasSquadPlayer = (team: string, name: string): boolean => {
+    const squad = snapshot.squads?.find(
+      (sq) => playerNameKey(sq.team) === playerNameKey(team),
+    );
+    return !!squad?.players.some(
+      (p) => playerNameKey(p.name) === playerNameKey(name),
+    );
+  };
   // Phase 2: device-local follow. Only snapshot-keyed Centre
   // pages get the button — legacy name-keyed hub pages have no
   // stable tournamentId to follow or read a snapshot by, so
@@ -764,12 +792,13 @@ function TournamentCentre({
           {tab === 'stats' &&
             (hasStats ? (
               <div>
-                <CentreLeaders title={t('tc_most_runs', 'Most Runs')} rows={snapshot.leaders.batting} onPlayer={openPlayerByName} />
-                <CentreLeaders title={t('tc_most_wickets', 'Most Wickets')} rows={snapshot.leaders.bowling} onPlayer={openPlayerByName} />
+                <CentreLeaders title={t('tc_most_runs', 'Most Runs')} rows={snapshot.leaders.batting} onPlayer={openPlayerByName} hasPlayer={hasSquadPlayer} />
+                <CentreLeaders title={t('tc_most_wickets', 'Most Wickets')} rows={snapshot.leaders.bowling} onPlayer={openPlayerByName} hasPlayer={hasSquadPlayer} />
                 <CentreLeaders
                   title={t('tc_mvp', 'MVP — Player of the Tournament')}
                   rows={snapshot.leaders.mvp}
                   onPlayer={openPlayerByName}
+                  hasPlayer={hasSquadPlayer}
                 />
               </div>
             ) : (

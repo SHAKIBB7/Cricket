@@ -25,6 +25,7 @@ const DEFAULT_BOWLER: Bowler = {
 export const ActiveBowlerTable = React.memo(function ActiveBowlerTable({
   bowler,
   onSelectBowler,
+  onOpenBowlerSelector,
   maxOversLimit,
 }: ActiveBowlerTableProps) {
   const { t } = useLanguage();
@@ -85,8 +86,21 @@ export const ActiveBowlerTable = React.memo(function ActiveBowlerTable({
                 exit={{ opacity: 0, scale: 0.95 }}
                 transition={{ type: 'spring', stiffness: 300, damping: 25 }}
                 onClick={() => {
-                  if (onSelectBowler && bowler) {
+                  // Dead-click fix (2026-12-19): the placeholder
+                  // 'Select Player' row opens the bowler selector;
+                  // a real bowler keeps the profile.
+                  if (!bowler || bowler.id === 'placeholder' || !bowler.name || bowler.name === 'Select Player') {
+                    onOpenBowlerSelector?.();
+                  } else if (onSelectBowler) {
                     onSelectBowler(bowler);
+                  }
+                }}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    (e.currentTarget as HTMLElement).click();
                   }
                 }}
                 whileHover={{ scale: 1.01, backgroundColor: HOVER_TINTS.blue }}

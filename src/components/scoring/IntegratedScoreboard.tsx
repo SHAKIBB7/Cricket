@@ -533,6 +533,15 @@ export const IntegratedScoreboard = React.memo(function IntegratedScoreboard({
                   return (
                     <tr
                       key={stableBatter.id || `batter-${idx}`}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.currentTarget !== e.target) return;
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          (e.currentTarget as HTMLElement).click();
+                        }
+                      }}
                       onClick={() => {
                         handleSelectBatsman({
                           player: stableBatter,
@@ -726,6 +735,15 @@ export const IntegratedScoreboard = React.memo(function IntegratedScoreboard({
                   return (
                     <tr
                       key={stableBowler.id || stableBowler.name || `bowler-${idx}`}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.currentTarget !== e.target) return;
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          (e.currentTarget as HTMLElement).click();
+                        }
+                      }}
                       onClick={() => {
                         handleSelectBowler({
                           bowler: stableBowler,

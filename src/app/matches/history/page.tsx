@@ -506,6 +506,27 @@ export default function MatchHistoryPage() {
  <History className="opacity-50 text-[var(--muted-foreground)] mx-auto w-8 h-8" />
  <h4 className="font-bold text-body">{t('history_no_matches', 'No matches found')}</h4>
  <p className="text-caption">{t('history_no_matches_desc', 'Try adjusting your filters or search query.')}</p>
+ <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+ <button
+ type="button"
+ onClick={() => {
+ setFilter('ALL');
+ setSearch('');
+ setFilterGroundId(null);
+ setFilterGround(null);
+ }}
+ className="px-4 rounded-xl text-caption font-bold min-h-[40px] py-2 bg-[var(--muted)] border border-[var(--border)] active:scale-[0.98] transition-all"
+ >
+ {t('history_clear_filters', 'Clear filters')}
+ </button>
+ <button
+ type="button"
+ onClick={() => router.push('/matches/new')}
+ className="px-4 rounded-xl text-caption font-bold min-h-[40px] py-2 bg-emerald-600 text-white active:scale-[0.98] transition-all"
+ >
+ {t('home_start_match', 'Start Match')}
+ </button>
+ </div>
  </div>
 </Entrance>
 ) : (
@@ -682,10 +703,26 @@ export default function MatchHistoryPage() {
 
  {/* Venue pill */}
  {m.venue && (
- <div className="mt-1.5 inline-flex max-w-full items-center gap-2 rounded-lg bg-[var(--muted)] px-2.5 py-1 text-caption font-medium text-[var(--muted-foreground)]">
+ <button
+ type="button"
+ onClick={(e) => {
+ e.stopPropagation();
+ if (m.groundId) {
+ setFilterGroundId(m.groundId);
+ GroundRepository.getGround(m.groundId).then((g) => {
+ if (g) setFilterGround(g);
+ });
+ } else {
+ setSearch(m.venue!);
+ setSearchOpen(true);
+ }
+ }}
+ className="mt-1.5 inline-flex max-w-full items-center gap-2 rounded-lg bg-[var(--muted)] px-2.5 py-1 text-caption font-medium text-[var(--muted-foreground)] hover:text-emerald-700 dark:hover:text-emerald-300 active:scale-[0.98] transition-all"
+ title={t('history_filter_by_venue', 'Show matches at this ground')}
+ >
  <MapPin className="w-3.5 h-3.5 shrink-0 text-amber-600" />
  <span className="truncate">{m.venue}</span>
- </div>
+ </button>
  )}
 
  {/* Actions — hidden in select mode, where the whole card toggles */}

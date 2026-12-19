@@ -90,11 +90,15 @@ export function MatchScorersPanel({
   const scorers = listedScorerUids(match);
   const holder = scoringClaimHolder(match);
 
-  const copyUid = (uid: string) => {
-    if (typeof navigator === 'undefined' || !navigator.clipboard) return;
-    void navigator.clipboard.writeText(uid);
-    setCopiedUid(uid);
-    setTimeout(() => setCopiedUid(null), 2000);
+  const copyUid = async (uid: string) => {
+    try {
+      if (typeof navigator === 'undefined' || !navigator.clipboard) throw new Error('clipboard unavailable');
+      await navigator.clipboard.writeText(uid);
+      setCopiedUid(uid);
+      setTimeout(() => setCopiedUid(null), 2000);
+    } catch {
+      showAppToast(t('share_copy_failed', 'Could not copy. Please try again.'), { variant: 'error' });
+    }
   };
 
   const runOp = async (op: () => Promise<MatchSharingResult>, successKey: string, successFallback: string) => {
@@ -145,11 +149,15 @@ export function MatchScorersPanel({
     }
   };
 
-  const copyInviteLink = () => {
-    if (!inviteLink || typeof navigator === 'undefined' || !navigator.clipboard) return;
-    void navigator.clipboard.writeText(inviteLink);
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2000);
+  const copyInviteLink = async () => {
+    try {
+      if (!inviteLink || typeof navigator === 'undefined' || !navigator.clipboard) throw new Error('clipboard unavailable');
+      await navigator.clipboard.writeText(inviteLink);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
+    } catch {
+      showAppToast(t('share_copy_failed', 'Could not copy. Please try again.'), { variant: 'error' });
+    }
   };
 
   return (

@@ -44,6 +44,7 @@ export const ActiveBatsmenTable = React.memo(function ActiveBatsmenTable({
   nonStrikerIdx,
   accentColor = BROADCAST_GREEN,
   onSelectBatsman,
+  onOpenBatterSelector,
 }: ActiveBatsmenTableProps) {
   const { t } = useLanguage();
   const shouldReduceMotion = useReducedMotion();
@@ -110,12 +111,27 @@ export const ActiveBatsmenTable = React.memo(function ActiveBatsmenTable({
                   opacity: { duration: 0.2 },
                 }}
                 onClick={() => {
+                  // Dead-click fix (2026-12-19): a placeholder slot
+                  // opens the batter selector instead of a fake
+                  // 'Select Player' profile; real rows keep profile.
+                  if (!player || player.id === 'placeholder' || !player.name || player.name === 'Select Player') {
+                    onOpenBatterSelector?.(isStriker);
+                    return;
+                  }
                   onSelectBatsman({
                     player: player!,
                     isStriker,
                     isNonStriker: !isStriker,
                     battingPosition: idx + 1,
                   });
+                }}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    (e.currentTarget as HTMLElement).click();
+                  }
                 }}
                 whileHover={{ scale: 1.01, backgroundColor: isStriker ? 'rgb(var(--brand-500-rgb) / 0.15)' : HOVER_TINTS.grey }}
                 whileTap={{ scale: 0.98 }}

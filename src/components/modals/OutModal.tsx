@@ -303,7 +303,7 @@ export function OutModal({
                     type="button"
                     onClick={() => handleDeliveryTypeChange('normal')}
                     disabled={isFreeHit}
-                    className={`py-1 px-2 min-h-[36px] rounded-lg text-xs font-bold transition-all ${
+                    className={`py-1 px-2 min-h-[36px] rounded-lg text-xs font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
                       deliveryType === 'normal'
                         ? 'bg-[var(--card)] text-[var(--foreground)] shadow-xs font-black'
                         : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
@@ -315,7 +315,7 @@ export function OutModal({
                     type="button"
                     onClick={() => handleDeliveryTypeChange('wide')}
                     disabled={isFreeHit}
-                    className={`py-1 px-2 min-h-[36px] rounded-lg text-xs font-bold transition-all ${
+                    className={`py-1 px-2 min-h-[36px] rounded-lg text-xs font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
                       deliveryType === 'wide'
                         ? 'bg-amber-500 text-white shadow-xs font-black'
                         : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
