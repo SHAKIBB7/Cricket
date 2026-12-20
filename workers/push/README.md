@@ -10,8 +10,22 @@ approximate per isolate), 16 KB body cap, and the 503
 `push-not-configured` degrade-off behaviour match the Node route.
 
 CORS allows browser calls from `https://cricprobd.pages.dev` and
-`https://cricket-theta-snowy.vercel.app` (POST/OPTIONS,
+`https://cricket-theta-snowy.vercel.app` (POST/PUT/GET/OPTIONS,
 `Authorization` + `Content-Type` headers).
+
+## R2 backup routes (2026-12-20)
+
+`PUT /backup` / `GET /backup` store each signed-in user's
+portable backup JSON (the exact `exportDatabase()` payload) in
+the R2 bucket `cricprobd-backups` under `backups/{uid}.json`.
+Auth is the same Firebase ID-token verification as push; the
+uid comes only from the verified token. Firestore remains the
+live database — R2 is a snapshot store, not sync. Binding
+`BACKUPS` is declared in `wrangler.toml`; create the bucket
+once (`wrangler r2 bucket create cricprobd-backups` or the
+Cloudflare API). Missing binding → `503 backup-not-configured`
+and the client section degrades off. `GET /health` → `200
+{"ok":true}` for uptime monitoring.
 
 ## Secrets (names only — values never live in the repo)
 

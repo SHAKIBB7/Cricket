@@ -12,6 +12,7 @@ import { useRouter } from 'next/navigation';
 import { GoogleConnectionStatusBadge } from '@/components/profile/GoogleConnectionStatusBadge';
 import { GoogleDriveBackupSection } from '@/components/profile/GoogleDriveBackupSection';
 import { LocalFileBackupSection } from '@/components/profile/LocalFileBackupSection';
+import { CloudflareBackupSection } from '@/components/profile/CloudflareBackupSection';
 import { InstallAppCard } from '@/components/profile/InstallAppCard';
 import { SyncConflictsSection } from '@/components/profile/SyncConflictsSection';
 import { StorageDiagnosticsSection } from '@/components/profile/StorageDiagnosticsSection';
@@ -1529,6 +1530,12 @@ export default function ProfilePage() {
 
           {/* 3b. Local File Backup & Restore Card (PWA programme P6) */}
           <LocalFileBackupSection
+            onRestoreComplete={loadLocalStats}
+            onNotify={handleNotify}
+          />
+
+          {/* 3c. Cloudflare R2 Backup & Restore Card (2026-12-20) */}
+          <CloudflareBackupSection
             onRestoreComplete={loadLocalStats}
             onNotify={handleNotify}
           />
