@@ -13,19 +13,29 @@ CORS allows browser calls from `https://cricprobd.pages.dev` and
 `https://cricket-theta-snowy.vercel.app` (POST/PUT/GET/OPTIONS,
 `Authorization` + `Content-Type` headers).
 
-## R2 backup routes (2026-12-20)
+## KV backup routes (2026-12-20)
 
 `PUT /backup` / `GET /backup` store each signed-in user's
 portable backup JSON (the exact `exportDatabase()` payload) in
-the R2 bucket `cricprobd-backups` under `backups/{uid}.json`.
-Auth is the same Firebase ID-token verification as push; the
-uid comes only from the verified token. Firestore remains the
-live database — R2 is a snapshot store, not sync. Binding
-`BACKUPS` is declared in `wrangler.toml`; create the bucket
-once (`wrangler r2 bucket create cricprobd-backups` or the
-Cloudflare API). Missing binding → `503 backup-not-configured`
-and the client section degrades off. `GET /health` → `200
-{"ok":true}` for uptime monitoring.
+the Workers KV namespace `cricprobd-backups`
+(`ea09040711f24642a06f3bff3897f500`) under `backups/{uid}.json`,
+with `exportedAt` in KV metadata (echoed as the
+`X-Backup-Exported-At` response header on GET). Auth is the
+same Firebase ID-token verification as push; the uid comes
+only from the verified token. Firestore remains the live
+database — KV is a snapshot store, not sync.
+
+KV, not R2: R2 activation demands a card on file even at $0;
+KV needs none. Free-tier shape that matters here: 1 GB
+stored, 100,000 reads/day, **1,000 writes/day account-wide**
+(each backup save is one write — manual saves only, never
+per-ball), 25 MiB max value (matches the client's 25 MB cap).
+KV is eventually consistent, so a restore moments after a
+save from another region may briefly return the previous
+snapshot; the `exportedAt` header makes that visible. Binding
+`BACKUPS` is declared in `wrangler.toml`. Missing binding →
+`503 backup-not-configured` and the client section degrades
+off. `GET /health` → `200 {"ok":true}` for uptime monitoring.
 
 ## Secrets (names only — values never live in the repo)
 

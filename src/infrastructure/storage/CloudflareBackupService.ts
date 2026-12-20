@@ -1,10 +1,10 @@
 /**
- * Cloudflare R2 backup client (2026-12-20).
+ * Cloudflare KV backup client (2026-12-20).
  *
  * Firestore remains the live database; this stores the exact
  * portable backup payload (StorageManagerService.exportDatabase,
  * same format as the local-file and Google Drive backups) in
- * Cloudflare R2 through the cricprobd-push Worker, keyed by the
+ * Cloudflare KV through the cricprobd-push Worker, keyed by the
  * signed-in user's Firebase uid. The Worker verifies the ID
  * token server-side — the client never names the storage key.
  */
@@ -15,7 +15,7 @@ import { StorageManagerService } from './StorageManagerService';
 /**
  * The backup endpoint lives on the same Worker origin as push.
  * When NEXT_PUBLIC_PUSH_SEND_URL is unset the client falls back
- * to the same-origin Vercel route, which has no R2 — backup is
+ * to the same-origin Vercel route, which has no KV — backup is
  * then honestly unavailable rather than silently failing.
  */
 export function getCloudflareBackupUrl(): string | null {

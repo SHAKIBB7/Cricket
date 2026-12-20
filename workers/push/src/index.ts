@@ -23,7 +23,7 @@ import {
   handlePushNotify,
   type PushSendDeps,
 } from '../../../src/infrastructure/live/pushSendCore';
-import { handleBackupRequest, type BackupBucket } from './backup';
+import { handleBackupRequest, type KVNamespace } from './backup';
 import {
   createWebCryptoEncDecryptor,
   createWorkerPushSender,
@@ -36,8 +36,8 @@ export interface Env {
   PUSH_WRAP_PRIVATE_KEY?: string;
   FIREBASE_API_KEY?: string;
   FIREBASE_PROJECT_ID?: string;
-  /** R2 bucket for per-user backup JSON (see ./backup.ts). */
-  BACKUPS?: BackupBucket;
+  /** Workers KV namespace for per-user backup JSON (see ./backup.ts). */
+  BACKUPS?: KVNamespace;
 }
 
 /** Origins allowed to call this Worker from a browser: the
@@ -119,7 +119,7 @@ export async function handlePushRequest(request: Request, env: Env): Promise<Res
   if (request.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: corsHeaders(request) });
   }
-  // R2 backup routes (PUT/GET /backup) share this Worker's
+  // KV backup routes (PUT/GET /backup) share this Worker's
   // origin allowlist + Firebase auth; null = not a backup path.
   const backupResponse = await handleBackupRequest(
     request,

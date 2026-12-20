@@ -12,9 +12,10 @@ main = "src/index.ts"
 compatibility_date = "2026-12-01"
 workers_dev = true
 
-# R2 bucket for per-user backup JSON (PUT/GET /backup, see
-# src/backup.ts). Create once: wrangler r2 bucket create
-# cricprobd-backups (or via the Cloudflare API).
-[[r2_buckets]]
+# Workers KV namespace for per-user backup JSON (PUT/GET
+# /backup, see src/backup.ts). Namespace "cricprobd-backups"
+# created 2026-12-20 via the Cloudflare API. KV, not R2: R2
+# activation demands a card on file even at $0.
+[[kv_namespaces]]
 binding = "BACKUPS"
-bucket_name = "cricprobd-backups"
+id = "ea09040711f24642a06f3bff3897f500"

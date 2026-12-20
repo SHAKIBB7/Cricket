@@ -25,9 +25,9 @@ interface PendingImport {
 }
 
 /**
- * Cloudflare R2 backup & restore (2026-12-20). Same portable
+ * Cloudflare KV backup & restore (2026-12-20). Same portable
  * payload and same restore dialog idioms as the local-file
- * section; the copy lives in R2 under the signed-in uid, so it
+ * section; the copy lives in KV under the signed-in uid, so it
  * survives a lost phone without a Drive account. Firestore
  * remains the live database — this is a snapshot, not sync.
  */
@@ -155,13 +155,13 @@ export function CloudflareBackupSection({ onRestoreComplete, onNotify }: Cloudfl
           <div className="min-w-0">
             <h3 className="font-bold text-base text-[var(--foreground)] leading-tight break-words">{t('cf_title', 'Backup & Restore (Cloudflare)')}</h3>
             <p className="text-caption text-[var(--muted-foreground)] leading-snug line-clamp-2">
-              {t('cf_desc', 'Your backup snapshot stored in Cloudflare R2 under your account — restore it on any device you sign in on.')}
+              {t('cf_desc', 'Your backup snapshot stored in Cloudflare under your account — restore it on any device you sign in on.')}
             </p>
           </div>
         </div>
         <div className="shrink-0">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-caption font-semibold bg-orange-500/15 text-orange-600 dark:text-orange-400 border border-orange-500/30">
-            {t('cf_badge', 'Cloudflare R2')}
+            {t('cf_badge', 'Cloudflare')}
           </span>
         </div>
       </div>

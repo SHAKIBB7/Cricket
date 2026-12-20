@@ -1534,7 +1534,7 @@ export default function ProfilePage() {
             onNotify={handleNotify}
           />
 
-          {/* 3c. Cloudflare R2 Backup & Restore Card (2026-12-20) */}
+          {/* 3c. Cloudflare KV Backup & Restore Card (2026-12-20) */}
           <CloudflareBackupSection
             onRestoreComplete={loadLocalStats}
             onNotify={handleNotify}

@@ -1,16 +1,16 @@
 /**
- * cloudflare-backup.test.ts — pins for the Cloudflare R2 backup
+ * cloudflare-backup.test.ts — pins for the Cloudflare KV backup
  * integration (2026-12-20): Worker PUT/GET /backup auth +
  * per-user key isolation + payload round-trip, and the client
  * service's URL derivation / error mapping. Deterministic, no
- * network: R2 and token verification are fakes.
+ * network: KV and token verification are fakes.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   backupKeyForUid,
   handleBackupRequest,
-  type BackupBucket,
+  type KVNamespace,
   type BackupEnv,
 } from '../../workers/push/src/backup';
 import { handlePushRequest } from '../../workers/push/src/index';
@@ -27,18 +27,20 @@ const BACKUP = JSON.stringify({
   appMetadata: [],
 });
 
-function fakeBucket() {
-  const store = new Map<string, { text: string; customMetadata?: Record<string, string> }>();
-  const bucket: BackupBucket = {
+function fakeKv() {
+  const store = new Map<string, { text: string; metadata?: Record<string, string> }>();
+  const kv: KVNamespace = {
     put: async (key, value, options) => {
-      store.set(key, { text: value, customMetadata: options?.customMetadata });
+      store.set(key, { text: value, metadata: options?.metadata });
     },
-    get: async (key) => {
+    getWithMetadata: async (key) => {
       const hit = store.get(key);
-      return hit ? { text: async () => hit.text, customMetadata: hit.customMetadata } : null;
+      return hit
+        ? { value: hit.text, metadata: hit.metadata ?? null }
+        : { value: null, metadata: null };
     },
   };
-  return { bucket, store };
+  return { kv, store };
 }
 
 const json = (status: number, body: Record<string, unknown>) =>
@@ -56,10 +58,10 @@ function req(method: string, token?: string, body?: string): Request {
   });
 }
 
-describe('Worker /backup (R2)', () => {
+describe('Worker /backup (KV)', () => {
   it('round-trips the exact payload under backups/{uid}.json', async () => {
-    const { bucket, store } = fakeBucket();
-    const env: BackupEnv = { BACKUPS: bucket };
+    const { kv, store } = fakeKv();
+    const env: BackupEnv = { BACKUPS: kv };
     const put = await handleBackupRequest(req('PUT', 'tok-userA', BACKUP), env, json, {}, { verifyIdToken: verify });
     expect(put?.status).toBe(200);
     expect([...store.keys()]).toEqual([backupKeyForUid('userA')]);
@@ -72,8 +74,8 @@ describe('Worker /backup (R2)', () => {
   });
 
   it('isolates users: another uid cannot read or overwrite', async () => {
-    const { bucket, store } = fakeBucket();
-    const env: BackupEnv = { BACKUPS: bucket };
+    const { kv, store } = fakeKv();
+    const env: BackupEnv = { BACKUPS: kv };
     await handleBackupRequest(req('PUT', 'tok-userA', BACKUP), env, json, {}, { verifyIdToken: verify });
     const otherGet = await handleBackupRequest(req('GET', 'tok-userB'), env, json, {}, { verifyIdToken: verify });
     expect(otherGet?.status).toBe(404);
@@ -87,28 +89,28 @@ describe('Worker /backup (R2)', () => {
   });
 
   it('rejects missing and invalid tokens with 401', async () => {
-    const { bucket } = fakeBucket();
-    const env: BackupEnv = { BACKUPS: bucket };
+    const { kv } = fakeKv();
+    const env: BackupEnv = { BACKUPS: kv };
     expect((await handleBackupRequest(req('GET'), env, json, {}, { verifyIdToken: verify }))?.status).toBe(401);
     expect((await handleBackupRequest(req('PUT', 'bogus', BACKUP), env, json, {}, { verifyIdToken: verify }))?.status).toBe(401);
   });
 
-  it('degrades off with 503 when the R2 binding is absent', async () => {
+  it('degrades off with 503 when the KV binding is absent', async () => {
     const res = await handleBackupRequest(req('GET', 'tok-userA'), {}, json, {}, { verifyIdToken: verify });
     expect(res?.status).toBe(503);
   });
 
   it('refuses non-backup payloads and bad JSON', async () => {
-    const { bucket, store } = fakeBucket();
-    const env: BackupEnv = { BACKUPS: bucket };
+    const { kv, store } = fakeKv();
+    const env: BackupEnv = { BACKUPS: kv };
     expect((await handleBackupRequest(req('PUT', 'tok-userA', '{"hello":1}'), env, json, {}, { verifyIdToken: verify }))?.status).toBe(400);
     expect((await handleBackupRequest(req('PUT', 'tok-userA', 'not json'), env, json, {}, { verifyIdToken: verify }))?.status).toBe(400);
     expect(store.size).toBe(0);
   });
 
   it('returns null for non-backup paths and 405 for other methods', async () => {
-    const { bucket } = fakeBucket();
-    const env: BackupEnv = { BACKUPS: bucket };
+    const { kv } = fakeKv();
+    const env: BackupEnv = { BACKUPS: kv };
     const other = new Request('https://x.workers.dev/health', { method: 'GET' });
     expect(await handleBackupRequest(other, env, json, {}, { verifyIdToken: verify })).toBeNull();
     expect((await handleBackupRequest(req('DELETE', 'tok-userA'), env, json, {}, { verifyIdToken: verify }))?.status).toBe(405);
