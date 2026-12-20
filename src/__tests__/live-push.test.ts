@@ -394,6 +394,7 @@ describe('notifyPublishedSnapshot — server-side fan-out trigger', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
   });
 
   function postedBodies(): Record<string, unknown>[] {
@@ -422,6 +423,22 @@ describe('notifyPublishedSnapshot — server-side fan-out trigger', () => {
     for (const call of fetchMock.mock.calls) {
       const headers = (call[1] as { headers: Record<string, string> }).headers;
       expect(headers.Authorization).toBe('Bearer test-id-token');
+    }
+  });
+
+  it('NEXT_PUBLIC_PUSH_SEND_URL overrides the send endpoint (Push Worker)', async () => {
+    expect(push.getPushSendUrl()).toBe('/api/push/send');
+    vi.stubEnv(
+      'NEXT_PUBLIC_PUSH_SEND_URL',
+      'https://cricprobd-push.taimurshakib7.workers.dev',
+    );
+    expect(push.getPushSendUrl()).toBe(
+      'https://cricprobd-push.taimurshakib7.workers.dev',
+    );
+    await push.notifyPublishedSnapshot('m-fan-worker', snapshot({ matchId: 'm-fan-worker' }));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    for (const call of fetchMock.mock.calls) {
+      expect(call[0]).toBe('https://cricprobd-push.taimurshakib7.workers.dev');
     }
   });
 

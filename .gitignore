@@ -81,3 +81,7 @@ android/app/google-services.json
 *.jks
 key.properties
 firestore-debug.log
+
+# Cloudflare Workers local state (wrangler)
+.wrangler/
+workers/**/.wrangler/

@@ -109,6 +109,18 @@ const FOLLOWED_TEAMS_KEY = 'csp:followedTeams';
 const NOTIFIED_STATE_KEY = 'csp:livePushNotified';
 const SEND_ROUTE = '/api/push/send';
 
+/**
+ * Where notify requests POST. NEXT_PUBLIC_PUSH_SEND_URL points the
+ * client at the Cloudflare Push Worker
+ * (https://cricprobd-push.taimurshakib7.workers.dev) when set per
+ * platform; unset/blank keeps the same-origin Next route, so
+ * behaviour is identical until a platform opts in.
+ */
+export function getPushSendUrl(): string {
+  const url = process.env.NEXT_PUBLIC_PUSH_SEND_URL;
+  return typeof url === 'string' && url.trim().length > 0 ? url.trim() : SEND_ROUTE;
+}
+
 // ---------------------------------------------------------------------------
 // Topics + support detection (pure, unit-tested)
 // ---------------------------------------------------------------------------
@@ -1291,7 +1303,7 @@ async function postNotifyEvent(event: LiveNotifyEvent, snapshot: LiveMatchSnapsh
     return;
   }
   for (const topic of event.topics) {
-    const res = await fetch(SEND_ROUTE, {
+    const res = await fetch(getPushSendUrl(), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
