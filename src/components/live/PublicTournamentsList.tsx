@@ -20,7 +20,11 @@ import {
   subscribeLiveMatches,
   subscribePublicTournaments,
 } from '@/infrastructure/live/LiveWatchService';
-import { tournamentFreshness } from '@/domain/live/liveFreshness';
+import {
+  liveSinceTimeLabel,
+  tournamentFreshness,
+  tournamentLiveSinceMs,
+} from '@/domain/live/liveFreshness';
 import { useFollowedTournaments } from '@/infrastructure/live/followedTournaments';
 import {
   discoveryCardState,
@@ -73,13 +77,15 @@ function recencyText(updatedAtMs: number, nowMs: number, language: string, t: TF
 function DiscoveryCard({
   snapshot,
   freshness,
+  liveSinceMs,
   following,
   language,
   t,
   onToggleFollow,
 }: {
   snapshot: LiveTournamentDocument;
-  freshness: 'live' | 'paused' | null;
+  freshness: 'live' | null;
+  liveSinceMs: number | null;
   following: boolean;
   language: string;
   t: TFn;
@@ -109,12 +115,6 @@ function DiscoveryCard({
               LIVE
             </span>
           )}
-          {freshness === 'paused' && (
-            <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-slate-500 px-2 py-0.5 text-xs font-extrabold tracking-[0.08em] text-white">
-              <span className="h-1.5 w-1.5 rounded-full bg-white/80" />
-              {t('live_paused_badge', 'PAUSED')}
-            </span>
-          )}
           <span className="ml-auto shrink-0 text-xs font-bold text-emerald-600 dark:text-emerald-400">
             ›
           </span>
@@ -125,6 +125,14 @@ function DiscoveryCard({
           {snapshot.format ? ` · ${snapshot.format}` : ''}
         </p>
 
+        {freshness === 'live' && liveSinceTimeLabel(liveSinceMs, language, Date.now()) && (
+          <p className="pt-1 text-sm font-semibold text-[var(--muted-foreground)]">
+            {t('live_since', 'Live since {time}').replace(
+              '{time}',
+              liveSinceTimeLabel(liveSinceMs, language, Date.now()) ?? '',
+            )}
+          </p>
+        )}
         {state.kind === 'champion' && (
           <p className="pt-1.5 text-md font-extrabold text-emerald-700 dark:text-emerald-300">
             {t('tc_champion', 'Champion')}: {state.champion}
@@ -267,6 +275,7 @@ export function PublicTournamentsList() {
               key={snapshot.tournamentId}
               snapshot={snapshot}
               freshness={tournamentFreshness(liveDocs, snapshot.name, now)}
+              liveSinceMs={tournamentLiveSinceMs(liveDocs, snapshot.name, now)}
               following={isFollowing(snapshot.tournamentId)}
               language={language}
               t={t}

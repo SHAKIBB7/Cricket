@@ -27,7 +27,11 @@ import {
   subscribeLiveMatches,
   subscribeLiveTournament,
 } from '@/infrastructure/live/LiveWatchService';
-import { tournamentFreshness } from '@/domain/live/liveFreshness';
+import {
+  liveSinceTimeLabel,
+  tournamentFreshness,
+  tournamentLiveSinceMs,
+} from '@/domain/live/liveFreshness';
 import {
   useFollowedTournaments,
   type FollowedTournament,
@@ -61,6 +65,7 @@ function FollowedCard({
   entry,
   snapshot,
   freshness,
+  liveSinceMs,
   language,
   t,
   onUnfollow,
@@ -68,7 +73,8 @@ function FollowedCard({
   entry: FollowedTournament;
   /** undefined = still loading, null = unpublished/missing. */
   snapshot: LiveTournamentDocument | null | undefined;
-  freshness: 'live' | 'paused' | null;
+  freshness: 'live' | null;
+  liveSinceMs: number | null;
   language: string;
   t: TFn;
   onUnfollow: () => void;
@@ -94,17 +100,19 @@ function FollowedCard({
               LIVE
             </span>
           )}
-          {freshness === 'paused' && (
-            <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-slate-500 px-2 py-0.5 text-xs font-extrabold tracking-[0.08em] text-white">
-              <span className="h-1.5 w-1.5 rounded-full bg-white/80" />
-              {t('live_paused_badge', 'PAUSED')}
-            </span>
-          )}
           <span className="ml-auto shrink-0 text-xs font-bold text-emerald-600 dark:text-emerald-400">
             ›
           </span>
         </div>
 
+        {freshness === 'live' && liveSinceTimeLabel(liveSinceMs, language, Date.now()) && (
+          <p className="pt-1 text-sm font-semibold text-[var(--muted-foreground)]">
+            {t('live_since', 'Live since {time}').replace(
+              '{time}',
+              liveSinceTimeLabel(liveSinceMs, language, Date.now()) ?? '',
+            )}
+          </p>
+        )}
         {snapshot === undefined && (
           <div className="animate-pulse pt-2.5" aria-hidden="true">
             <div className="h-3.5 w-2/3 rounded bg-slate-200/80 dark:bg-white/10" />
@@ -246,6 +254,7 @@ export function FollowedTournamentsSectionLive() {
               entry={entry}
               snapshot={snapshot}
               freshness={tournamentFreshness(liveDocs, liveName, now)}
+              liveSinceMs={tournamentLiveSinceMs(liveDocs, liveName, now)}
               language={language}
               t={t}
               onUnfollow={() => toggleFollow(entry)}

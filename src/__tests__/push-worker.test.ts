@@ -328,6 +328,15 @@ describe('handlePushRequest shell', () => {
     expect(denied.headers.get('access-control-allow-origin')).toBeNull();
   });
 
+  it('GET /health answers 200 {ok:true} before the method check', async () => {
+    const health = await handlePushRequest(
+      new Request('https://cricprobd-push.example/health', { method: 'GET' }),
+      {},
+    );
+    expect(health.status).toBe(200);
+    await expect(health.json()).resolves.toEqual({ ok: true });
+  });
+
   it('405 on non-POST, 400 on bad JSON, 413 on oversized body', async () => {
     const get = await handlePushRequest(
       new Request('https://cricprobd-push.example/', { method: 'GET' }),

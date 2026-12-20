@@ -108,6 +108,11 @@ function jsonResponse(
 }
 
 export async function handlePushRequest(request: Request, env: Env): Promise<Response> {
+  // Health probe (2026-12-20 hardening): before the method check
+  // so uptime monitors get a plain 200 without touching push.
+  if (request.method === 'GET' && new URL(request.url).pathname === '/health') {
+    return jsonResponse(request, 200, { ok: true });
+  }
   if (request.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: corsHeaders(request) });
   }

@@ -49,7 +49,7 @@
  * - A-F2: a no-change publish whose remembered document is older
  *   than 10 minutes sends a one-field heartbeat write (updatedAtMs
  *   only), so an idle-but-live broadcast never crosses the
- *   viewers' 45-min paused threshold during a rain delay.
+ *   viewers' 45-min hard-off during a rain delay.
  * - A-F4: unpublish tombstones the match before awaiting an
  *   in-flight flush, so the flush's late bookkeeping cannot
  *   resurrect the delta baseline or the health record it clears.
@@ -101,7 +101,7 @@ const COMPLETED_RETAIN_MS = 30 * 60 * 1000;
 /** Bug Hunt 4 A-F2: a no-change publish whose remembered document
  * is older than this refreshes the server document's updatedAtMs
  * with a one-field heartbeat write, so an idle live match never
- * crosses the viewers' 45-min paused threshold
+ * crosses the viewers' 45-min hard-off
  * (domain/live/liveFreshness) while its scorer's app is open.
  * The score page re-publishes on a 5-min heartbeat timer
  * (2026-12-20); the write itself lands at most every 10 min. */
@@ -435,7 +435,7 @@ async function writeNow(
     // Nothing but the clock changed. Normally no Firestore write
     // at all — but when the remembered document is older than
     // HEARTBEAT_REFRESH_MS, the server's updatedAtMs is ageing
-    // toward the viewers' 45-min paused threshold while the match
+    // toward the viewers' 45-min hard-off while the match
     // sits idle (rain delay, long break): send a one-field
     // heartbeat write to refresh it (Bug Hunt 4 A-F2). A not-found
     // heartbeat (the doc was deleted behind our back) falls back
@@ -679,6 +679,45 @@ function recordHealthFailure(matchId: string, error: unknown): void {
   scheduleHealthRetry(matchId);
 }
 
+const LIVE_STARTED_AT_KEY_PREFIX = 'csp:liveStartedAt:';
+
+/**
+ * Live start stamp (2026-12-20, TAIMUR: show when live started).
+ * firestore.rules hasOnly admits no liveStartedAtMs field yet, so
+ * the existing `startedAt` string carries the broadcast start:
+ * stamped on the first Go Live publish, preserved across updates,
+ * heartbeat and app reopen via localStorage, reset by unpublish
+ * (toggle off → on starts a fresh clock). A session with a delta
+ * baseline but no stored stamp (co-scorer device) adopts the
+ * baseline's stamp instead of overwriting it with a later one.
+ */
+function liveStartedAtFor(matchId: string): string {
+  const key = LIVE_STARTED_AT_KEY_PREFIX + matchId;
+  try {
+    const stored = window.localStorage.getItem(key);
+    if (stored && Number.isFinite(Date.parse(stored))) return stored;
+  } catch {
+    /* storage unavailable — fall through to baseline/now */
+  }
+  const baseline = lastWrittenByMatch.get(matchId)?.startedAt;
+  const stamp =
+    baseline && Number.isFinite(Date.parse(baseline)) ? baseline : new Date().toISOString();
+  try {
+    window.localStorage.setItem(key, stamp);
+  } catch {
+    /* best-effort */
+  }
+  return stamp;
+}
+
+function clearLiveStartedAt(matchId: string): void {
+  try {
+    window.localStorage.removeItem(LIVE_STARTED_AT_KEY_PREFIX + matchId);
+  } catch {
+    /* best-effort */
+  }
+}
+
 /** Queue a snapshot for publishing (throttled). Never throws. */
 export function publishLiveMatch(ownerUid: string, snapshot: LiveMatchSnapshot): void {
   if (!checkFirebaseConfigured()) return;
@@ -694,6 +733,8 @@ export function publishLiveMatch(ownerUid: string, snapshot: LiveMatchSnapshot):
   // unpublish still awaiting an in-flight flush knows its
   // deferred cleanup has been superseded (Bug Hunt 5 A5-1).
   if (offAirMatches.delete(matchId)) bumpUnpublishEpoch(matchId);
+  // Stamp the broadcast start over the builder's createdAt seed.
+  snapshot = { ...snapshot, startedAt: liveStartedAtFor(matchId) };
   let entry = pending.get(matchId);
   if (!entry) {
     entry = {
@@ -981,6 +1022,8 @@ export async function unpublishLiveMatch(matchId: string): Promise<void> {
   // permission-denied, the baseline is the final snapshot the
   // fallback retires the broadcast with.
   const lastWritten = lastWrittenByMatch.get(matchId);
+  // Toggle off resets the live-start clock (next Go Live re-stamps).
+  clearLiveStartedAt(matchId);
   // Phase 5: the push fan-out's notified state — a later
   // re-broadcast announces fresh.
   resetLivePushNotifyState(matchId);

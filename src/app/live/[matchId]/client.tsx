@@ -33,7 +33,7 @@ import { Bell, Eye, Share2 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { useShellRouteParam } from '@/lib/useShellRouteParam';
 import { subscribeLiveMatch } from '@/infrastructure/live/LiveWatchService';
-import { liveFreshness, liveMinutesAgo } from '@/domain/live/liveFreshness';
+import { liveFreshness, liveMinutesAgo, liveSinceTimeLabel } from '@/domain/live/liveFreshness';
 import { toBnDigits } from '@/domain/live/commentary';
 import { useLiveViewerCount } from '@/infrastructure/live/LivePresenceService';
 import { useFollowedTeams, useMatchNotify } from '@/infrastructure/live/livePushHooks';
@@ -1174,12 +1174,11 @@ export default function LiveMatchPage() {
     );
   }
 
-  // Live expiry tiers (2026-12-20): <45 min live, 45 min..cap
-  // paused (scorer offline), past cap ended. isLive drives the
-  // gold badge/projection/presence; paused keeps the status line.
+  // Live expiry (2026-12-20): <45 min live; 45 min without an
+  // update = fully off (ended). isLive drives the gold
+  // badge/projection/presence.
   const freshness = liveFreshness(doc, Date.now());
   const isLive = freshness === 'live';
-  const isPaused = freshness === 'paused';
   const broadcastEnded = freshness === 'ended' && doc.status === 'live';
   const cur = doc.current;
   // The innings summary the `current` state belongs to (the last
@@ -1268,7 +1267,7 @@ export default function LiveMatchPage() {
   // fall back to the format label when it does not parse.
   const tossWinner = doc.tossText?.match(/^(.+?) won the toss/)?.[1] ?? null;
 
-  const headline = isLive || isPaused ? doc.statusLine : (doc.resultText ?? doc.statusLine);
+  const headline = isLive ? doc.statusLine : (doc.resultText ?? doc.statusLine);
 
   // Scorecard pill selection (default: current / last innings).
   const defaultSc = curInn ? doc.innings.indexOf(curInn) : doc.innings.length - 1;
@@ -1921,10 +1920,6 @@ export default function LiveMatchPage() {
               </span>
               LIVE
             </span>
-          ) : isPaused ? (
-            <span className="shrink-0 rounded-full bg-slate-500 px-2.5 py-1 text-xs font-extrabold tracking-[0.08em] text-white">
-              {t('live_paused_badge', 'PAUSED')}
-            </span>
           ) : (
             <span className="shrink-0 rounded-full bg-slate-700 px-2.5 py-1 text-xs font-extrabold tracking-[0.08em] text-white">
               {broadcastEnded ? t('live_ended_badge', 'ENDED') : t('live_result_badge', 'RESULT')}
@@ -1960,13 +1955,19 @@ export default function LiveMatchPage() {
             {[doc.tournamentName, doc.venue].filter(Boolean).join(' · ')}
           </p>
         )}
-        {(isPaused || broadcastEnded) && (
+        {isLive && liveSinceTimeLabel(doc.startedAt, language, Date.now()) && (
+          <p className="pb-1 pl-[30px] text-sm font-semibold text-live-sage">
+            {t('live_since', 'Live since {time}').replace(
+              '{time}',
+              liveSinceTimeLabel(doc.startedAt, language, Date.now()) ?? '',
+            )}
+          </p>
+        )}
+        {broadcastEnded && (
           <p className="pb-1 pl-[30px] text-sm font-semibold text-live-sage">
             {t(
-              isPaused ? 'live_paused_line' : 'live_ended_line',
-              isPaused
-                ? 'Paused — scorer offline · last update {n} min ago'
-                : 'Broadcast ended · last update {n} min ago',
+              'live_ended_line',
+              'Broadcast ended · last update {n} min ago',
             ).replace(
               '{n}',
               language === 'bn'

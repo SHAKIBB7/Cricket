@@ -5,9 +5,9 @@
  *
  * The live list query ranges on the single field `updatedAtMs`
  * (newest first), so it needs no composite index; the status
- * filter happens client-side. The range window is the widest
- * freshness cap, so abandoned docs can never crowd genuinely
- * live matches out of the limit-50 result set (2026-12-20).
+ * filter happens client-side. The range window is the 45-min
+ * hard-off, so abandoned docs can never crowd genuinely live
+ * matches out of the limit-50 result set (2026-12-20).
  *
  * When Firebase is not configured, subscribers immediately receive
  * the empty state and a no-op unsubscribe.
@@ -22,15 +22,14 @@ import {
 } from '@/domain/live/tournamentDiscovery';
 import type { LiveMatchDocument, LiveTournamentDocument } from '@/domain/live/types';
 import { normalizeLiveMatch } from '@/domain/live/normalizeLiveMatch';
-import { LIVE_MAX_CAP_MS } from '@/domain/live/liveFreshness';
+import { LIVE_OFF_AFTER_MS } from '@/domain/live/liveFreshness';
 
 const COLLECTION = 'live_matches';
 
-/** @deprecated Flat 6h staleness, replaced 2026-12-20 by the
- * tiered freshness rules in domain/live/liveFreshness (45 min
- * paused, overs-based cap). Kept only so older imports compile;
- * value is now the widest cap. */
-export const LIVE_STALE_AFTER_MS = LIVE_MAX_CAP_MS;
+/** @deprecated Replaced 2026-12-20 by the freshness rules in
+ * domain/live/liveFreshness (45-min hard-off). Kept only so
+ * older imports compile. */
+export const LIVE_STALE_AFTER_MS = LIVE_OFF_AFTER_MS;
 
 export function subscribeLiveMatches(
   onData: (docs: LiveMatchDocument[]) => void,
@@ -41,7 +40,7 @@ export function subscribeLiveMatches(
   }
   const q = query(
     collection(firestore, COLLECTION),
-    where('updatedAtMs', '>', Date.now() - LIVE_MAX_CAP_MS),
+    where('updatedAtMs', '>', Date.now() - LIVE_OFF_AFTER_MS),
     orderBy('updatedAtMs', 'desc'),
     limit(50),
   );

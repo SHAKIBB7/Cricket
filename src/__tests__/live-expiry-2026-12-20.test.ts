@@ -1,22 +1,26 @@
 /**
- * Live expiry tiers + Sentry skew filter (2026-12-20).
- * TAIMUR approved: 45 min → Paused, overs-based cap → ended,
- * scorer heartbeat, query window, Sentry filter for
- * auto-recovered version-skew (CRICKET-SCORER-PRO-1).
+ * Live expiry + Sentry skew filter (2026-12-20).
+ * TAIMUR first approved 45 min → Paused with an overs cap, then
+ * the same day chose the hard-off: 45 min without an update =
+ * live fully OFF. Plus scorer heartbeat, query window, live
+ * start stamp, and the Sentry filter for auto-recovered
+ * version-skew (CRICKET-SCORER-PRO-1).
  */
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   LIVE_MAX_CAP_MS,
-  LIVE_PAUSED_AFTER_MS,
+  LIVE_OFF_AFTER_MS,
   isLiveNow,
   isLiveVisible,
   liveCapMs,
   liveDocOvers,
   liveFreshness,
   liveMinutesAgo,
+  liveSinceTimeLabel,
   tournamentFreshness,
+  tournamentLiveSinceMs,
 } from '@/domain/live/liveFreshness';
 import { shouldDropSentryEvent } from '@/infrastructure/monitoring/sentryClient';
 
@@ -61,24 +65,18 @@ describe('liveDocOvers', () => {
   });
 });
 
-describe('liveFreshness tiers', () => {
-  it('live under 45 min, paused 45 min..cap, ended past cap (T20 = 4h)', () => {
-    expect(LIVE_PAUSED_AFTER_MS).toBe(45 * MIN);
+describe('liveFreshness 45-min hard-off', () => {
+  it('live under 45 min, fully ended at 45 min regardless of overs', () => {
+    expect(LIVE_OFF_AFTER_MS).toBe(45 * MIN);
     expect(liveFreshness(doc(0), NOW)).toBe('live');
     expect(liveFreshness(doc(44 * MIN), NOW)).toBe('live');
-    expect(liveFreshness(doc(45 * MIN), NOW)).toBe('paused');
-    expect(liveFreshness(doc(3 * HOUR), NOW)).toBe('paused');
-    expect(liveFreshness(doc(4 * HOUR - 1), NOW)).toBe('paused');
-    expect(liveFreshness(doc(4 * HOUR), NOW)).toBe('ended');
-    expect(liveFreshness(doc(24 * HOUR), NOW)).toBe('ended');
-  });
-  it('cap scales with overs: 6ov ends at 2h, ODI still paused at 6h', () => {
-    const six = { formatLabel: '6 overs', current: { totalOvers: 6 } };
-    expect(liveFreshness(doc(2 * HOUR - 1, six), NOW)).toBe('paused');
-    expect(liveFreshness(doc(2 * HOUR, six), NOW)).toBe('ended');
+    expect(liveFreshness(doc(45 * MIN - 1), NOW)).toBe('live');
+    expect(liveFreshness(doc(45 * MIN), NOW)).toBe('ended');
+    expect(liveFreshness(doc(3 * HOUR), NOW)).toBe('ended');
     const odi = { formatLabel: 'ODI · 50 overs', current: { totalOvers: 50 } };
-    expect(liveFreshness(doc(6 * HOUR, odi), NOW)).toBe('paused');
-    expect(liveFreshness(doc(8.5 * HOUR, odi), NOW)).toBe('ended');
+    expect(liveFreshness(doc(50 * MIN, odi), NOW)).toBe('ended');
+    const six = { formatLabel: '6 overs', current: { totalOvers: 6 } };
+    expect(liveFreshness(doc(44 * MIN, six), NOW)).toBe('live');
   });
   it('completed / missing / forged-future docs are never pinned live', () => {
     expect(liveFreshness(doc(0, { status: 'completed' }), NOW)).toBe('ended');
@@ -86,24 +84,36 @@ describe('liveFreshness tiers', () => {
     expect(liveFreshness(doc(-HOUR), NOW)).toBe('live'); // clamped to now
     expect(isLiveNow(doc(10 * MIN), NOW)).toBe(true);
     expect(isLiveNow(doc(50 * MIN), NOW)).toBe(false);
-    expect(isLiveVisible(doc(50 * MIN), NOW)).toBe(true);
-    expect(isLiveVisible(doc(5 * HOUR), NOW)).toBe(false);
+    expect(isLiveVisible(doc(10 * MIN), NOW)).toBe(true);
+    expect(isLiveVisible(doc(50 * MIN), NOW)).toBe(false);
   });
-  it('minutes-ago for the paused line', () => {
+  it('minutes-ago for the ended line', () => {
     expect(liveMinutesAgo(doc(50 * MIN), NOW)).toBe(50);
     expect(liveMinutesAgo(doc(-5 * MIN), NOW)).toBe(0);
   });
-  it('tournament badge: live wins over paused, ended is nothing', () => {
+  it('tournament badge: any live doc wins, stale is nothing', () => {
     const docs = [
       { ...doc(50 * MIN), tournamentName: 'Cup' },
       { ...doc(5 * MIN), tournamentName: 'Cup' },
       { ...doc(50 * MIN), tournamentName: 'League' },
-      { ...doc(9 * HOUR), tournamentName: 'Old' },
     ];
     expect(tournamentFreshness(docs, 'Cup', NOW)).toBe('live');
-    expect(tournamentFreshness(docs, 'League', NOW)).toBe('paused');
-    expect(tournamentFreshness(docs, 'Old', NOW)).toBeNull();
+    expect(tournamentFreshness(docs, 'League', NOW)).toBeNull();
     expect(tournamentFreshness(docs, 'Missing', NOW)).toBeNull();
+  });
+  it('live-since: earliest live start per tournament, honest nulls', () => {
+    const docs = [
+      { ...doc(5 * MIN), tournamentName: 'Cup', startedAt: new Date(NOW - 30 * MIN).toISOString() },
+      { ...doc(5 * MIN), tournamentName: 'Cup', startedAt: new Date(NOW - 90 * MIN).toISOString() },
+      { ...doc(50 * MIN), tournamentName: 'Cup', startedAt: new Date(NOW - 3 * HOUR).toISOString() },
+      { ...doc(5 * MIN), tournamentName: 'League', startedAt: 'not-a-date' },
+    ];
+    expect(tournamentLiveSinceMs(docs, 'Cup', NOW)).toBe(NOW - 90 * MIN);
+    expect(tournamentLiveSinceMs(docs, 'League', NOW)).toBeNull();
+    expect(liveSinceTimeLabel(new Date(NOW - 30 * MIN).toISOString(), 'en', NOW)).toMatch(/\d/);
+    expect(liveSinceTimeLabel('not-a-date', 'en', NOW)).toBeNull();
+    expect(liveSinceTimeLabel(new Date(NOW + HOUR).toISOString(), 'en', NOW)).toBeNull();
+    expect(liveSinceTimeLabel(null, 'bn', NOW)).toBeNull();
   });
 });
 
@@ -112,7 +122,7 @@ describe('wiring pins (source-level, same idiom as other live pins)', () => {
 
   it('viewer list query ranges on updatedAtMs so stale docs cannot crowd limit-50', () => {
     const s = read('src/infrastructure/live/LiveWatchService.ts');
-    expect(s).toContain("where('updatedAtMs', '>', Date.now() - LIVE_MAX_CAP_MS)");
+    expect(s).toContain("where('updatedAtMs', '>', Date.now() - LIVE_OFF_AFTER_MS)");
     expect(s).toContain("orderBy('updatedAtMs', 'desc')");
     expect(s).toContain("d.status === 'live'");
   });
@@ -126,18 +136,39 @@ describe('wiring pins (source-level, same idiom as other live pins)', () => {
     expect(pub).toContain('const HEARTBEAT_REFRESH_MS = 10 * 60 * 1000;');
   });
 
-  it('gold LIVE only on the true-live tier; paused is muted slate everywhere', () => {
+  it('no Paused presentation anywhere; live-since line on the cards', () => {
     for (const p of [
       'src/components/live/LiveNowSectionLive.tsx',
       'src/components/live/FollowedTournamentsSectionLive.tsx',
       'src/components/live/PublicTournamentsList.tsx',
       'src/app/live/[matchId]/client.tsx',
+      'src/app/live/[matchId]/umpire/client.tsx',
+      'src/app/live/tournament/[key]/client.tsx',
     ]) {
       const s = read(p);
-      expect(s, p).toContain("live_paused_badge");
-      expect(s, p).toContain('bg-slate-500');
-      expect(s, p).not.toContain('LIVE_STALE_AFTER_MS');
+      expect(s, p).not.toContain('live_paused');
+      expect(s, p).not.toContain('isPaused');
     }
+    for (const p of [
+      'src/components/live/LiveNowSectionLive.tsx',
+      'src/components/live/FollowedTournamentsSectionLive.tsx',
+      'src/components/live/PublicTournamentsList.tsx',
+      'src/app/live/[matchId]/client.tsx',
+      'src/app/live/tournament/[key]/client.tsx',
+    ]) {
+      expect(read(p), p).toContain("live_since");
+    }
+    expect(read('src/i18n/en.ts')).not.toContain('live_paused');
+    expect(read('src/i18n/bn.ts')).not.toContain('live_paused');
+  });
+
+  it('live start stamps into startedAt, preserved, reset on unpublish', () => {
+    const pub = read('src/infrastructure/live/LivePublishService.ts');
+    expect(pub).toContain("const LIVE_STARTED_AT_KEY_PREFIX = 'csp:liveStartedAt:';");
+    expect(pub).toContain('startedAt: liveStartedAtFor(matchId)');
+    expect(pub).toContain('clearLiveStartedAt(matchId)');
+    // Rules admit the future field; the client does not write it yet.
+    expect(read('firestore.rules')).toContain("'liveStartedAtMs'");
   });
 });
 

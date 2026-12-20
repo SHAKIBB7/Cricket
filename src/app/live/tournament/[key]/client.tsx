@@ -40,7 +40,7 @@ import {
   liveCapMs,
   liveDocOvers,
   liveFreshness,
-  liveMinutesAgo,
+  liveSinceTimeLabel,
 } from '@/domain/live/liveFreshness';
 import { useLiveViewerCount } from '@/infrastructure/live/LivePresenceService';
 import { useFollowedTournaments } from '@/infrastructure/live/followedTournaments';
@@ -118,8 +118,7 @@ function teamScoreLines(
   return [lineFor(doc.teamA), lineFor(doc.teamB)];
 }
 
-function LiveCard({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
-  const tier = liveFreshness(doc, Date.now());
+function LiveCard({ doc, language, t }: { doc: LiveMatchDocument; language: string; t: TFn }) {
   const [a, b] = teamScoreLines(doc);
   return (
     <Link
@@ -127,17 +126,10 @@ function LiveCard({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
       className="block rounded-[20px] border border-[var(--border)] bg-[var(--card)] p-3.5 shadow-[0_6px_18px_rgba(15,23,42,0.05)] transition-transform active:scale-[0.99]"
     >
       <div className="mb-2 flex items-center gap-2">
-        {tier === 'live' ? (
-          <span className="flex items-center gap-1.5 rounded-full bg-red-500 px-2 py-0.5 text-xs font-extrabold tracking-[0.08em] text-white">
-            <span className="h-1.5 w-1.5 rounded-full bg-white" />
-            LIVE
-          </span>
-        ) : (
-          <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-slate-500 px-2 py-0.5 text-xs font-extrabold tracking-[0.08em] text-white">
-            <span className="h-1.5 w-1.5 rounded-full bg-white/80" />
-            {t('live_paused_badge', 'PAUSED')}
-          </span>
-        )}
+        <span className="flex items-center gap-1.5 rounded-full bg-red-500 px-2 py-0.5 text-xs font-extrabold tracking-[0.08em] text-white">
+          <span className="h-1.5 w-1.5 rounded-full bg-white" />
+          LIVE
+        </span>
         <span className="truncate text-sm font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
           {doc.formatLabel}
         </span>
@@ -173,11 +165,11 @@ function LiveCard({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
       <div className="mt-2 rounded-[10px] bg-emerald-50 px-2.5 py-1.5 text-md font-bold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
         {doc.statusLine}
       </div>
-      {tier === 'paused' && (
+      {liveSinceTimeLabel(doc.startedAt, language, Date.now()) && (
         <p className="mt-1.5 px-0.5 text-sm font-semibold text-[var(--muted-foreground)]">
-          {t('live_paused_line', 'Paused — scorer offline · last update {n} min ago').replace(
-            '{n}',
-            String(liveMinutesAgo(doc, Date.now())),
+          {t('live_since', 'Live since {time}').replace(
+            '{time}',
+            liveSinceTimeLabel(doc.startedAt, language, Date.now()) ?? '',
           )}
         </p>
       )}
@@ -746,7 +738,7 @@ function TournamentCentre({
             </SectionLabel>
             <div className="flex flex-col gap-2.5">
               {liveDocs.map((doc) => (
-                <LiveCard key={doc.matchId} doc={doc} t={t} />
+                <LiveCard key={doc.matchId} doc={doc} language={language} t={t} />
               ))}
             </div>
           </div>
@@ -914,8 +906,8 @@ export default function LiveTournamentHubPage() {
   const tableDoc =
     docs.find(
       (d) =>
-        // Live/paused docs, plus a fresh completed doc inside the
-        // same cap window (its table is the recent-results table).
+        // Live docs, plus a fresh completed doc inside the cap
+        // retention window (its table is the recent-results table).
         (isLiveVisible(d, now) ||
           (d.status === 'completed' && now - (d.updatedAtMs ?? 0) < liveCapMs(liveDocOvers(d)))) &&
         d.pointsTable &&
@@ -995,7 +987,7 @@ export default function LiveTournamentHubPage() {
               ) : (
                 <div className="flex flex-col gap-2.5">
                   {liveDocs.map((doc) => (
-                    <LiveCard key={doc.matchId} doc={doc} t={t} />
+                    <LiveCard key={doc.matchId} doc={doc} language={language} t={t} />
                   ))}
                 </div>
               )}

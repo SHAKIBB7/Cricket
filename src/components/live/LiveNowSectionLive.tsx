@@ -18,9 +18,8 @@
  * Hydration-safe: the first render (server + client) is always the
  * empty state; the Firestore subscription starts in an effect and the
  * section simply does not exist when nothing is live. Stale docs
- * (scorer's app closed mid-match without ending the broadcast) age
- * out through the freshness tiers (paused at 45 min, gone past
- * the format cap — domain/live/liveFreshness).
+ * (scorer's app closed mid-match without ending the broadcast)
+ * drop out at the 45-min hard-off (domain/live/liveFreshness).
  */
 
 import React, { useEffect, useState } from 'react';
@@ -29,8 +28,7 @@ import Link from 'next/link';
 import { Eye } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { subscribeLiveMatches } from '@/infrastructure/live/LiveWatchService';
-import { isLiveVisible, liveFreshness, liveMinutesAgo } from '@/domain/live/liveFreshness';
-import { toBnDigits } from '@/domain/live/commentary';
+import { isLiveVisible, liveSinceTimeLabel } from '@/domain/live/liveFreshness';
 import { useLiveViewerCount } from '@/infrastructure/live/LivePresenceService';
 import { readFollowedTeams } from '@/infrastructure/live/LivePushService';
 import type { LiveMatchDocument } from '@/domain/live/types';
@@ -133,8 +131,8 @@ export function LiveNowSectionLive() {
     followedTeams.includes(d.teamA) || followedTeams.includes(d.teamB);
   // Stable sort: followed teams' matches first, the rest keep
   // the subscription's order.
-  // Live expiry tiers (2026-12-20): paused docs (45 min..cap) stay
-  // listed muted; past-cap docs drop out entirely.
+  // Live expiry (2026-12-20): 45 min without an update = fully
+  // off, the doc drops out of LIVE NOW entirely.
   const visibleDocs = docs
     .filter((d) => isLiveVisible(d, now))
     .sort((x, y) => Number(isFollowedMatch(y)) - Number(isFollowedMatch(x)));
@@ -146,14 +144,8 @@ export function LiveNowSectionLive() {
     <section aria-label={t('live_now', 'Live now')} className="flex flex-col gap-2.5">
       <div className="flex items-center gap-2 px-0.5">
         <span className="relative flex h-2.5 w-2.5">
-          {visibleDocs.some((d) => liveFreshness(d, now) === 'live') ? (
-            <>
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75" />
-              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-500" />
-            </>
-          ) : (
-            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-slate-400" />
-          )}
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75" />
+          <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-500" />
         </span>
         <h2 className="text-md font-extrabold uppercase tracking-[0.08em] text-red-600 dark:text-red-400">
           {t('live_now', 'Live now')}
@@ -164,7 +156,6 @@ export function LiveNowSectionLive() {
       </div>
 
       {visibleDocs.map((doc) => {
-        const tier = liveFreshness(doc, now);
         const [a, b] = teamScoreLines(doc);
         const striker = doc.current?.striker;
         const bowler = doc.current?.bowler;
@@ -175,17 +166,10 @@ export function LiveNowSectionLive() {
             className="block rounded-[20px] border border-[var(--border)] bg-[var(--card)] p-3.5 shadow-[0_6px_18px_rgba(15,23,42,0.05)] transition-transform active:scale-[0.99]"
           >
             <div className="mb-2 flex items-center gap-2">
-              {tier === 'live' ? (
-                <span className="flex items-center gap-1.5 rounded-full bg-gold px-2 py-0.5 text-xs font-extrabold tracking-[0.08em] text-gold-foreground">
-                  <span className="h-1.5 w-1.5 rounded-full bg-gold-foreground" />
-                  LIVE
-                </span>
-              ) : (
-                <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-slate-500 px-2 py-0.5 text-xs font-extrabold tracking-[0.08em] text-white">
-                  <span className="h-1.5 w-1.5 rounded-full bg-white/80" />
-                  {t('live_paused_badge', 'PAUSED')}
-                </span>
-              )}
+              <span className="flex items-center gap-1.5 rounded-full bg-gold px-2 py-0.5 text-xs font-extrabold tracking-[0.08em] text-gold-foreground">
+                <span className="h-1.5 w-1.5 rounded-full bg-gold-foreground" />
+                LIVE
+              </span>
               <span className="truncate text-sm font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
                 {[doc.tournamentName, doc.formatLabel].filter(Boolean).join(' · ')}
               </span>
@@ -226,15 +210,14 @@ export function LiveNowSectionLive() {
             <div className="mt-2 rounded-[10px] bg-emerald-50 px-2.5 py-1.5 text-md font-bold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
               {doc.statusLine}
             </div>
-            {tier === 'paused' && (
+            {liveSinceTimeLabel(doc.startedAt, language, now) && (
               <p className="mt-1.5 px-0.5 text-sm font-semibold text-[var(--muted-foreground)]">
-                {t('live_paused_line', 'Paused — scorer offline · last update {n} min ago').replace(
-                  '{n}',
-                  language === 'bn' ? toBnDigits(liveMinutesAgo(doc, now)) : String(liveMinutesAgo(doc, now)),
+                {t('live_since', 'Live since {time}').replace(
+                  '{time}',
+                  liveSinceTimeLabel(doc.startedAt, language, now) ?? '',
                 )}
               </p>
             )}
-
             {(striker || bowler) && (
               <p className="mt-1.5 truncate px-0.5 text-sm font-semibold text-[var(--muted-foreground)]">
                 {striker && (

@@ -302,7 +302,10 @@ export interface LiveMatchSnapshot {
   /** One-line headline for home cards, e.g. "PASASH need 41 off 21 balls". */
   statusLine: string;
   resultText: string | null;
-  /** ISO timestamp of match creation (scorecard.createdAt). */
+  /** ISO timestamp of when the broadcast went live. The builder
+   * seeds it with scorecard.createdAt; LivePublishService stamps
+   * the first Go Live publish over it (rules hasOnly has no
+   * liveStartedAtMs field yet, so startedAt carries it). */
   startedAt: string;
 }
 

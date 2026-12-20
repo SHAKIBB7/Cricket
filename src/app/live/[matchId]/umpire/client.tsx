@@ -29,8 +29,7 @@ import { MotionNumber } from '@/components/common/MotionNumber';
 import { useLanguage } from '@/context/LanguageContext';
 import { useShellRouteParam } from '@/lib/useShellRouteParam';
 import { subscribeLiveMatch } from '@/infrastructure/live/LiveWatchService';
-import { liveFreshness, liveMinutesAgo } from '@/domain/live/liveFreshness';
-import { toBnDigits } from '@/domain/live/commentary';
+import { liveFreshness } from '@/domain/live/liveFreshness';
 import { dlsParScore } from '@/domain/live/dlsPar';
 import type { LiveMatchDocument, LiveOverSummary } from '@/domain/live/types';
 
@@ -89,7 +88,7 @@ function BigStat({ label, value }: { label: string; value: string }) {
 }
 
 export default function UmpireMatchPage() {
-  const { t, language } = useLanguage();
+  const { t } = useLanguage();
   const matchId = useShellRouteParam('matchId', 1);
   const [doc, setDoc] = useState<LiveMatchDocument | null>(null);
   const [resolved, setResolved] = useState(false);
@@ -172,7 +171,6 @@ export default function UmpireMatchPage() {
 
   const freshness = liveFreshness(doc, Date.now());
   const isLive = freshness === 'live';
-  const isPaused = freshness === 'paused';
   const finished = freshness === 'ended';
   const cur = doc.current;
   const curInn = cur
@@ -198,23 +196,9 @@ export default function UmpireMatchPage() {
             <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-brand-400" />
             LIVE
           </p>
-        ) : isPaused ? (
-          <p className="text-sm font-black uppercase tracking-[0.14em] text-emerald-100/70">
-            {t('live_paused_badge', 'PAUSED')}
-          </p>
         ) : (
           <p className="text-sm font-black uppercase tracking-[0.14em] text-emerald-100/70">
             {t('live_umpire_match_finished', 'Match finished')}
-          </p>
-        )}
-        {isPaused && (
-          <p className="mt-0.5 text-sm font-semibold text-emerald-100/50">
-            {t('live_paused_line', 'Paused — scorer offline · last update {n} min ago').replace(
-              '{n}',
-              language === 'bn'
-                ? toBnDigits(liveMinutesAgo(doc, Date.now()))
-                : String(liveMinutesAgo(doc, Date.now())),
-            )}
           </p>
         )}
         {(doc.updatedAtMs ?? 0) > 0 && (

@@ -775,7 +775,7 @@ export default function LiveScoringPage() {
 
   // Scorer heartbeat (live expiry, 2026-12-20): while Go Live is
   // on and this page is open, re-publish every 5 min even with no
-  // ball, so viewers' 45-min paused tier genuinely means the
+  // ball, so viewers' 45-min hard-off genuinely means the
   // scorer is gone — a present scorer in a rain delay never ages
   // out. The publish service turns a no-change call into at most
   // one tiny updatedAtMs write per 10 min. Stops on Go Live off /
