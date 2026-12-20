@@ -24,10 +24,10 @@ import { Trophy, X } from 'lucide-react';
 import { Entrance } from '@/components/motion/Entrance';
 import { useLanguage } from '@/context/LanguageContext';
 import {
-  LIVE_STALE_AFTER_MS,
   subscribeLiveMatches,
   subscribeLiveTournament,
 } from '@/infrastructure/live/LiveWatchService';
+import { tournamentFreshness } from '@/domain/live/liveFreshness';
 import {
   useFollowedTournaments,
   type FollowedTournament,
@@ -60,7 +60,7 @@ function formatFixtureDate(iso: string, language: string): string {
 function FollowedCard({
   entry,
   snapshot,
-  isLive,
+  freshness,
   language,
   t,
   onUnfollow,
@@ -68,7 +68,7 @@ function FollowedCard({
   entry: FollowedTournament;
   /** undefined = still loading, null = unpublished/missing. */
   snapshot: LiveTournamentDocument | null | undefined;
-  isLive: boolean;
+  freshness: 'live' | 'paused' | null;
   language: string;
   t: TFn;
   onUnfollow: () => void;
@@ -88,10 +88,16 @@ function FollowedCard({
         <div className="flex items-center gap-2 pr-8">
           <Trophy className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
           <span className="truncate text-lg font-extrabold text-[var(--foreground)]">{name}</span>
-          {isLive && (
+          {freshness === 'live' && (
             <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-gold px-2 py-0.5 text-xs font-extrabold tracking-[0.08em] text-gold-foreground">
               <span className="h-1.5 w-1.5 rounded-full bg-gold-foreground" />
               LIVE
+            </span>
+          )}
+          {freshness === 'paused' && (
+            <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-slate-500 px-2 py-0.5 text-xs font-extrabold tracking-[0.08em] text-white">
+              <span className="h-1.5 w-1.5 rounded-full bg-white/80" />
+              {t('live_paused_badge', 'PAUSED')}
             </span>
           )}
           <span className="ml-auto shrink-0 text-xs font-bold text-emerald-600 dark:text-emerald-400">
@@ -218,12 +224,6 @@ export function FollowedTournamentsSectionLive() {
   if (followed.length === 0) return null;
 
   const now = Date.now();
-  const liveNames = new Set(
-    liveDocs
-      .filter((d) => d.status === 'live' && now - (d.updatedAtMs ?? 0) < LIVE_STALE_AFTER_MS)
-      .map((d) => d.tournamentName)
-      .filter((n): n is string => Boolean(n)),
-  );
 
   return (
     <Entrance>
@@ -245,7 +245,7 @@ export function FollowedTournamentsSectionLive() {
               key={entry.id}
               entry={entry}
               snapshot={snapshot}
-              isLive={liveNames.has(liveName)}
+              freshness={tournamentFreshness(liveDocs, liveName, now)}
               language={language}
               t={t}
               onUnfollow={() => toggleFollow(entry)}

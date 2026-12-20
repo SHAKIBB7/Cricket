@@ -103,7 +103,11 @@ function makeSnapshot(over: Partial<LiveTournamentDocument> = {}): LiveTournamen
       },
       {
         id: 'f2', round: 2, stage: 'league', homeTeam: 'SULTANPUR', awayTeam: 'HUNGRY XI',
-        status: 'scheduled', scheduledAt: '2026-12-20T08:00:00.000Z', venue: 'Narsingdi Stadium',
+        status: 'scheduled',
+        // Relative future date: a fixed 2026-12-20 fixture became
+        // a date bomb once that day passed (2026-12-20).
+        scheduledAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+        venue: 'Narsingdi Stadium',
       },
       {
         id: 'f3', round: 3, stage: 'league', homeTeam: 'PASASH', awayTeam: 'ROYAL XI',

@@ -26,7 +26,49 @@
  * aggregate production view.
  */
 
+import { isChunkSkewError } from '@/lib/chunk-recovery';
+
 let initStarted = false;
+
+/** Minimal shape of a Sentry event for the skew filter. */
+export interface SentryEventLike {
+  exception?: {
+    values?: Array<{
+      type?: string;
+      value?: string;
+      stacktrace?: {
+        frames?: Array<{ filename?: string; abs_path?: string }>;
+      };
+    }>;
+  };
+  message?: string;
+}
+
+/**
+ * Auto-recovered version-skew filter (TAIMUR approved 2026-12-20,
+ * CRICKET-SCORER-PRO-1): a stale client hitting a new deploy's
+ * chunk graph throws e.g. "undefined is not an object (evaluating
+ * 'e[t].call')" through /_next/static/ — the chunk-recovery guard
+ * reloads it to the fresh shell, so the alert is noise. Drop
+ * exactly the errors isChunkSkewError recognises (module-miss
+ * only with a /_next/static/ stack, so a real app TypeError with
+ * the same message still alerts).
+ */
+export function shouldDropSentryEvent(event: SentryEventLike): boolean {
+  const values = event.exception?.values ?? [];
+  for (const v of values) {
+    const stack = (v.stacktrace?.frames ?? [])
+      .map((f) => f.abs_path ?? f.filename ?? '')
+      .join('\n');
+    if (isChunkSkewError({ name: v.type ?? '', message: v.value ?? '', stack })) {
+      return true;
+    }
+  }
+  if (typeof event.message === 'string' && isChunkSkewError(event.message)) {
+    return true;
+  }
+  return false;
+}
 
 /**
  * Initialise Sentry in the browser. Idempotent and browser-only:
@@ -52,6 +94,7 @@ export async function initSentryClient(): Promise<void> {
       replaysSessionSampleRate: 0,
       replaysOnErrorSampleRate: 0,
       environment: process.env.NODE_ENV,
+      beforeSend: (event) => (shouldDropSentryEvent(event) ? null : event),
     });
   } catch {
     // Monitoring must never break the app: a failed chunk load

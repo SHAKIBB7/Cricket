@@ -190,13 +190,13 @@ export default function RootLayout({
                 --muted: #18261f;
                 --primary: #10b981;
               }
+              html, body { overflow-x: hidden; overflow-x: clip; }
               body {
                 background-color: var(--background);
                 color: var(--foreground);
                 font-family: 'Inter', 'Noto Sans Bengali', system-ui, -apple-system, sans-serif;
                 margin: 0;
                 padding: 0;
-                overflow-x: hidden;
                 text-rendering: optimizeLegibility;
                 -webkit-font-smoothing: antialiased;
               }

@@ -1442,6 +1442,12 @@ export const bnDictionary: Record<string, string> = {
   live_watch: 'দেখুন',
   live_loading: 'লাইভ ম্যাচ লোড হচ্ছে…',
   live_back_home: 'হোমে ফিরুন',
+  // Live expiry tiers (2026-12-20): ৪৫ মিনিট update না এলে paused,
+  // format cap পেরোলে ended। {n} = কত মিনিট আগে update।
+  live_paused_badge: 'বিরতি',
+  live_ended_badge: 'শেষ',
+  live_paused_line: 'বিরতি — স্কোরার অফলাইন · শেষ আপডেট {n} মিনিট আগে',
+  live_ended_line: 'সম্প্রচার শেষ · শেষ আপডেট {n} মিনিট আগে',
   // International programme Phase 3.2: the chromeless umpire view
   // (/live/[matchId]/umpire) — big-type labels only; rates, target
   // and DLS reuse the live keys above.

@@ -231,11 +231,23 @@
   --shadow-inset: inset 0 1px 3px 0 rgb(0 0 0 / 0.45), inset 0 1px 1px 0 rgb(0 0 0 / 0.3);
 }
 
+/* Horizontal-shift guard (2026-12-20): body-only overflow-x:hidden
+   does not stop iOS Safari/PWA horizontal scroll when the page
+   transition layer slides in from x=64 — the document gained
+   scrollable width and Home sat shifted right with the exiting
+   page showing at the left edge. clip on BOTH html and body
+   removes the scrollable overflow without creating a scroll
+   container (sticky header keeps working). */
+html,
+body {
+  overflow-x: hidden;
+  overflow-x: clip;
+}
+
 body {
   background-color: var(--background);
   color: var(--foreground);
   font-family: 'Inter', 'Noto Sans Bengali', system-ui, -apple-system, sans-serif;
-  overflow-x: hidden;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
 }

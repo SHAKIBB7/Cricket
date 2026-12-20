@@ -32,7 +32,9 @@ import { EASINGS } from '@/lib/animations';
 import { Bell, Eye, Share2 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { useShellRouteParam } from '@/lib/useShellRouteParam';
-import { LIVE_STALE_AFTER_MS, subscribeLiveMatch } from '@/infrastructure/live/LiveWatchService';
+import { subscribeLiveMatch } from '@/infrastructure/live/LiveWatchService';
+import { liveFreshness, liveMinutesAgo } from '@/domain/live/liveFreshness';
+import { toBnDigits } from '@/domain/live/commentary';
 import { useLiveViewerCount } from '@/infrastructure/live/LivePresenceService';
 import { useFollowedTeams, useMatchNotify } from '@/infrastructure/live/livePushHooks';
 import { crrRrrSeries, dlsParSeries, manhattanSeries, wormSeries } from '@/domain/live/chartSeries';
@@ -1124,8 +1126,7 @@ export default function LiveMatchPage() {
   // live, and the header shows how many are watching. Presence is
   // failure-silent by design (LivePresenceService); the count is
   // null whenever it is unavailable and the chip hides.
-  const docIsLive =
-    !!doc && doc.status === 'live' && Date.now() - (doc.updatedAtMs ?? 0) < LIVE_STALE_AFTER_MS;
+  const docIsLive = !!doc && liveFreshness(doc, Date.now()) === 'live';
   const viewerCount = useLiveViewerCount(matchId ?? null, { register: docIsLive });
   // Phase 5: followed teams (device-local; drives the Info tab
   // toggles and, via LivePushService, team: push topics).
@@ -1173,11 +1174,13 @@ export default function LiveMatchPage() {
     );
   }
 
-  // D-M2: a doc with no update for LIVE_STALE_AFTER_MS is ended,
-  // not live — the scorer's app is gone (see LivePublishService's
-  // unpublish queue for the delete side of this).
-  const isLive =
-    doc.status === 'live' && Date.now() - (doc.updatedAtMs ?? 0) < LIVE_STALE_AFTER_MS;
+  // Live expiry tiers (2026-12-20): <45 min live, 45 min..cap
+  // paused (scorer offline), past cap ended. isLive drives the
+  // gold badge/projection/presence; paused keeps the status line.
+  const freshness = liveFreshness(doc, Date.now());
+  const isLive = freshness === 'live';
+  const isPaused = freshness === 'paused';
+  const broadcastEnded = freshness === 'ended' && doc.status === 'live';
   const cur = doc.current;
   // The innings summary the `current` state belongs to (the last
   // summary of the batting team). v1 docs: present, but without the
@@ -1265,7 +1268,7 @@ export default function LiveMatchPage() {
   // fall back to the format label when it does not parse.
   const tossWinner = doc.tossText?.match(/^(.+?) won the toss/)?.[1] ?? null;
 
-  const headline = isLive ? doc.statusLine : (doc.resultText ?? doc.statusLine);
+  const headline = isLive || isPaused ? doc.statusLine : (doc.resultText ?? doc.statusLine);
 
   // Scorecard pill selection (default: current / last innings).
   const defaultSc = curInn ? doc.innings.indexOf(curInn) : doc.innings.length - 1;
@@ -1918,9 +1921,13 @@ export default function LiveMatchPage() {
               </span>
               LIVE
             </span>
+          ) : isPaused ? (
+            <span className="shrink-0 rounded-full bg-slate-500 px-2.5 py-1 text-xs font-extrabold tracking-[0.08em] text-white">
+              {t('live_paused_badge', 'PAUSED')}
+            </span>
           ) : (
             <span className="shrink-0 rounded-full bg-slate-700 px-2.5 py-1 text-xs font-extrabold tracking-[0.08em] text-white">
-              {t('live_result_badge', 'RESULT')}
+              {broadcastEnded ? t('live_ended_badge', 'ENDED') : t('live_result_badge', 'RESULT')}
             </span>
           )}
           {/* The bell stays mounted across the live → completed
@@ -1951,6 +1958,21 @@ export default function LiveMatchPage() {
         {(doc.tournamentName || doc.venue) && (
           <p className="truncate pb-1 pl-[30px] text-sm font-medium text-live-sage">
             {[doc.tournamentName, doc.venue].filter(Boolean).join(' · ')}
+          </p>
+        )}
+        {(isPaused || broadcastEnded) && (
+          <p className="pb-1 pl-[30px] text-sm font-semibold text-live-sage">
+            {t(
+              isPaused ? 'live_paused_line' : 'live_ended_line',
+              isPaused
+                ? 'Paused — scorer offline · last update {n} min ago'
+                : 'Broadcast ended · last update {n} min ago',
+            ).replace(
+              '{n}',
+              language === 'bn'
+                ? toBnDigits(liveMinutesAgo(doc, Date.now()))
+                : String(liveMinutesAgo(doc, Date.now())),
+            )}
           </p>
         )}
 

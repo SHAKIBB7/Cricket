@@ -86,7 +86,6 @@
  *   score's digits are converted).
  */
 
-import { createDecipheriv, createHash, createPrivateKey, privateDecrypt, constants } from 'node:crypto';
 import { firestoreLiveDocUrl } from './liveOgCard';
 import { reportError } from '@/lib/errorReporter';
 import { toBnDigits } from '@/domain/live/commentary';
@@ -378,8 +377,10 @@ export function renderPushNotification(
 // ---------------------------------------------------------------------------
 
 /** The bounds decrypted material must satisfy before it is handed
- * to web-push (the same bounds the old request validation used). */
-function toPushSendSubscription(material: unknown): PushSendSubscription | null {
+ * to web-push (the same bounds the old request validation used).
+ * Exported for the platform decryptors (Node + Workers), which
+ * must apply the identical validation after decryption. */
+export function toPushSendSubscription(material: unknown): PushSendSubscription | null {
   if (!isRecord(material)) return null;
   const { endpoint, p256dh, auth } = material;
   if (
@@ -409,54 +410,19 @@ function toPushSendSubscription(material: unknown): PushSendSubscription | null 
 }
 
 /**
- * Decrypt one subscription's `enc` (the client's hybrid envelope:
- * JSON { k, iv, ct } of base64 — k is the AES-GCM-256 content key
- * wrapped with RSA-OAEP-SHA-256, ct is AES-GCM ciphertext with the
- * 16-byte auth tag appended, exactly as WebCrypto produces it).
- * Null on ANY problem — a malformed document is skipped by the
- * fan-out, never fatal.
+ * Decryption of one subscription's `enc` (the client's hybrid
+ * envelope: JSON { k, iv, ct } of base64 — k is the AES-GCM-256
+ * content key wrapped with RSA-OAEP-SHA-256, ct is AES-GCM
+ * ciphertext with the 16-byte auth tag appended, exactly as
+ * WebCrypto produces it) is PLATFORM code and lives outside this
+ * core, injected via PushSendDeps.decryptor: the Node
+ * implementation in pushDecryptNode.ts (Vercel route), the
+ * WebCrypto implementation in workers/push (Cloudflare). Both
+ * honour the same contract: the validated subscription, or null
+ * on ANY problem — a malformed document is skipped by the
+ * fan-out, never fatal. This core stays platform-free (no
+ * node:crypto) so the identical file bundles for Workers.
  */
-export function decryptPushSubscriptionEnc(
-  enc: string,
-  wrapPrivateKeyPkcs8Base64: string,
-): PushSendSubscription | null {
-  try {
-    const parsed: unknown = JSON.parse(enc);
-    if (!isRecord(parsed)) return null;
-    const { k, iv, ct } = parsed;
-    if (typeof k !== 'string' || typeof iv !== 'string' || typeof ct !== 'string') return null;
-    const wrappedKey = Buffer.from(k, 'base64');
-    const ivBytes = Buffer.from(iv, 'base64');
-    const ctBytes = Buffer.from(ct, 'base64');
-    if (wrappedKey.length === 0 || ivBytes.length === 0 || ctBytes.length <= 16) return null;
-    const privateKey = createPrivateKey({
-      key: Buffer.from(wrapPrivateKeyPkcs8Base64, 'base64'),
-      format: 'der',
-      type: 'pkcs8',
-    });
-    const aesKey = privateDecrypt(
-      { key: privateKey, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' },
-      wrappedKey,
-    );
-    if (aesKey.length !== 32) return null;
-    const decipher = createDecipheriv('aes-256-gcm', aesKey, ivBytes);
-    decipher.setAuthTag(ctBytes.subarray(ctBytes.length - 16));
-    const plain = Buffer.concat([
-      decipher.update(ctBytes.subarray(0, ctBytes.length - 16)),
-      decipher.final(),
-    ]);
-    return toPushSendSubscription(JSON.parse(plain.toString('utf8')));
-  } catch {
-    return null;
-  }
-}
-
-/** A decryptor bound to one wrap private key (the deps default). */
-function createEncDecryptor(
-  wrapPrivateKeyPkcs8Base64: string,
-): (enc: string) => PushSendSubscription | null {
-  return (enc) => decryptPushSubscriptionEnc(enc, wrapPrivateKeyPkcs8Base64);
-}
 
 // ---------------------------------------------------------------------------
 // Firestore REST: live-match freshness + subscription listing
@@ -775,9 +741,14 @@ export interface PushSendDeps {
   firebase: { apiKey: string; projectId: string };
   fetcher: RestFetcher;
   sender: PushSender;
-  /** Decrypt one `enc`; injectable for tests. Defaults to the
-   * RSA-OAEP/AES-GCM implementation bound to wrapPrivateKey. */
-  decryptor?: (enc: string) => PushSendSubscription | null;
+  /** Decrypt one `enc` (RSA-OAEP/AES-GCM, bound to
+   * wrapPrivateKey by the platform entry point — Node or
+   * Workers). Required: without it the route is unconfigured
+   * (503), exactly as when the wrap key itself is absent. May
+   * be async (WebCrypto); the fan-out awaits it. */
+  decryptor?: (
+    enc: string,
+  ) => Promise<PushSendSubscription | null> | PushSendSubscription | null;
   /** The caller's Firebase ID token (Authorization: Bearer),
    * extracted by the route (Wave S #5). Absent → 401. */
   idToken?: string | null;
@@ -790,6 +761,17 @@ export interface PushSendDeps {
 export interface PushSendResult {
   status: number;
   body: Record<string, unknown>;
+}
+
+/** sha256 hex of a string via WebCrypto — globalThis.crypto is
+ * present in Node 22 and Cloudflare Workers alike, keeping this
+ * core free of node:crypto (BH6-05 endpoint binding). */
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await globalThis.crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(value),
+  );
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 function isGoneError(error: unknown): boolean {
@@ -819,7 +801,7 @@ export async function handlePushNotify(
   if (!validation.ok) {
     return { status: validation.status ?? 400, body: { error: validation.error } };
   }
-  if (!deps.vapid || !deps.wrapPrivateKey) {
+  if (!deps.vapid || !deps.wrapPrivateKey || !deps.decryptor) {
     return { status: 503, body: { error: 'push-not-configured' } };
   }
 
@@ -876,7 +858,7 @@ export async function handlePushNotify(
     return { status: 502, body: { error: 'fan-out-unavailable' } };
   }
 
-  const decrypt = deps.decryptor ?? createEncDecryptor(deps.wrapPrivateKey);
+  const decrypt = deps.decryptor;
   // The click-through URL is built HERE from the matchId — the
   // request payload carries no URL at all (Bug Hunt 5 A5-7).
   // The notification is rendered per recipient language from
@@ -907,7 +889,7 @@ export async function handlePushNotify(
     const chunk = targets.slice(i, i + FANOUT_CHUNK_SIZE);
     await Promise.allSettled(
       chunk.map(async (target) => {
-        const subscription = decrypt(target.enc);
+        const subscription = await decrypt(target.enc);
         if (!subscription) {
           // Malformed/legacy material (including pre-encryption
           // split-model documents, which carry no enc at all):
@@ -922,7 +904,7 @@ export async function handlePushNotify(
         // DIFFERENT id is a replay — someone copied a victim's
         // public ciphertext into their own document to duplicate
         // or misdirect its notifications. Never deliver to it.
-        const boundId = createHash('sha256').update(subscription.endpoint).digest('hex');
+        const boundId = await sha256Hex(subscription.endpoint);
         if (boundId !== target.id) {
           skipped += 1;
           return;

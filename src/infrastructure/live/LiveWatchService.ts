@@ -3,9 +3,11 @@
  * Spectating (2026-11-25). Public read: no sign-in required (the
  * firestore.rules allow read on live_matches to everyone).
  *
- * The live list query filters on the single field `status` only, so
- * it needs no composite index; ordering by updatedAtMs happens
- * client-side (live-match counts are small by design).
+ * The live list query ranges on the single field `updatedAtMs`
+ * (newest first), so it needs no composite index; the status
+ * filter happens client-side. The range window is the widest
+ * freshness cap, so abandoned docs can never crowd genuinely
+ * live matches out of the limit-50 result set (2026-12-20).
  *
  * When Firebase is not configured, subscribers immediately receive
  * the empty state and a no-op unsubscribe.
@@ -20,14 +22,15 @@ import {
 } from '@/domain/live/tournamentDiscovery';
 import type { LiveMatchDocument, LiveTournamentDocument } from '@/domain/live/types';
 import { normalizeLiveMatch } from '@/domain/live/normalizeLiveMatch';
+import { LIVE_MAX_CAP_MS } from '@/domain/live/liveFreshness';
 
 const COLLECTION = 'live_matches';
 
-/** A 'live' doc whose scorer has vanished (app closed, phone died)
- * stops counting as live after this long without an update. Shared
- * by the Home list and the broadcast page (bug hunt 2026-11-26
- * D-M2 / P-F3). */
-export const LIVE_STALE_AFTER_MS = 6 * 60 * 60 * 1000;
+/** @deprecated Flat 6h staleness, replaced 2026-12-20 by the
+ * tiered freshness rules in domain/live/liveFreshness (45 min
+ * paused, overs-based cap). Kept only so older imports compile;
+ * value is now the widest cap. */
+export const LIVE_STALE_AFTER_MS = LIVE_MAX_CAP_MS;
 
 export function subscribeLiveMatches(
   onData: (docs: LiveMatchDocument[]) => void,
@@ -36,7 +39,12 @@ export function subscribeLiveMatches(
     onData([]);
     return () => {};
   }
-  const q = query(collection(firestore, COLLECTION), where('status', '==', 'live'), limit(50));
+  const q = query(
+    collection(firestore, COLLECTION),
+    where('updatedAtMs', '>', Date.now() - LIVE_MAX_CAP_MS),
+    orderBy('updatedAtMs', 'desc'),
+    limit(50),
+  );
   return onSnapshot(
     q,
     (snap) => {
@@ -48,7 +56,11 @@ export function subscribeLiveMatches(
       // C: deep-normalize — rules validate top level only.
       const docs = snap.docs
         .map((d) => normalizeLiveMatch(d.data() as LiveMatchDocument, now))
-        .filter((d): d is LiveMatchDocument => d !== null);
+        .filter((d): d is LiveMatchDocument => d !== null)
+        // Status filter client-side (the query ranges on
+        // updatedAtMs only): completed docs inside the window are
+        // not live-list material.
+        .filter((d) => d.status === 'live');
       docs.sort((a, b) => (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0));
       onData(docs);
     },

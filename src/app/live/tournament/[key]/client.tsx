@@ -32,10 +32,16 @@ import { Eye, Share2 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { useShellRouteParam } from '@/lib/useShellRouteParam';
 import {
-  LIVE_STALE_AFTER_MS,
   subscribeLiveMatchesByTournament,
   subscribeLiveTournament,
 } from '@/infrastructure/live/LiveWatchService';
+import {
+  isLiveVisible,
+  liveCapMs,
+  liveDocOvers,
+  liveFreshness,
+  liveMinutesAgo,
+} from '@/domain/live/liveFreshness';
 import { useLiveViewerCount } from '@/infrastructure/live/LivePresenceService';
 import { useFollowedTournaments } from '@/infrastructure/live/followedTournaments';
 import type {
@@ -113,6 +119,7 @@ function teamScoreLines(
 }
 
 function LiveCard({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
+  const tier = liveFreshness(doc, Date.now());
   const [a, b] = teamScoreLines(doc);
   return (
     <Link
@@ -120,10 +127,17 @@ function LiveCard({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
       className="block rounded-[20px] border border-[var(--border)] bg-[var(--card)] p-3.5 shadow-[0_6px_18px_rgba(15,23,42,0.05)] transition-transform active:scale-[0.99]"
     >
       <div className="mb-2 flex items-center gap-2">
-        <span className="flex items-center gap-1.5 rounded-full bg-red-500 px-2 py-0.5 text-xs font-extrabold tracking-[0.08em] text-white">
-          <span className="h-1.5 w-1.5 rounded-full bg-white" />
-          LIVE
-        </span>
+        {tier === 'live' ? (
+          <span className="flex items-center gap-1.5 rounded-full bg-red-500 px-2 py-0.5 text-xs font-extrabold tracking-[0.08em] text-white">
+            <span className="h-1.5 w-1.5 rounded-full bg-white" />
+            LIVE
+          </span>
+        ) : (
+          <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-slate-500 px-2 py-0.5 text-xs font-extrabold tracking-[0.08em] text-white">
+            <span className="h-1.5 w-1.5 rounded-full bg-white/80" />
+            {t('live_paused_badge', 'PAUSED')}
+          </span>
+        )}
         <span className="truncate text-sm font-bold uppercase tracking-wide text-[var(--muted-foreground)]">
           {doc.formatLabel}
         </span>
@@ -159,6 +173,14 @@ function LiveCard({ doc, t }: { doc: LiveMatchDocument; t: TFn }) {
       <div className="mt-2 rounded-[10px] bg-emerald-50 px-2.5 py-1.5 text-md font-bold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
         {doc.statusLine}
       </div>
+      {tier === 'paused' && (
+        <p className="mt-1.5 px-0.5 text-sm font-semibold text-[var(--muted-foreground)]">
+          {t('live_paused_line', 'Paused — scorer offline · last update {n} min ago').replace(
+            '{n}',
+            String(liveMinutesAgo(doc, Date.now())),
+          )}
+        </p>
+      )}
     </Link>
   );
 }
@@ -669,7 +691,7 @@ function TournamentCentre({
             ←
           </Link>
           <h1 className="min-w-0 flex-1 truncate text-xl font-bold text-white">{snapshot.name}</h1>
-          {liveDocs.length > 0 && (
+          {liveDocs.some((d) => liveFreshness(d, Date.now()) === 'live') && (
             <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-rose-600 px-2.5 py-1 text-xs font-extrabold tracking-[0.08em] text-white">
               <span className="relative flex h-1.5 w-1.5">
                 <span className="absolute h-full w-full animate-ping rounded-full bg-white opacity-75" />
@@ -881,9 +903,8 @@ export default function LiveTournamentHubPage() {
   }
 
   const now = Date.now();
-  const liveDocs = docs.filter(
-    (d) => d.status === 'live' && now - (d.updatedAtMs ?? 0) < LIVE_STALE_AFTER_MS,
-  );
+  const liveDocs = docs.filter((d) => isLiveVisible(d, now));
+  const anyLiveNow = liveDocs.some((d) => liveFreshness(d, now) === 'live');
   // The freshest doc carrying a table wins — docs arrive sorted by
   // updatedAtMs descending, so the first hit is the freshest.
   // Bug hunt 4 D-LOW-3: the table obeys the SAME staleness window
@@ -893,10 +914,14 @@ export default function LiveTournamentHubPage() {
   const tableDoc =
     docs.find(
       (d) =>
-        now - (d.updatedAtMs ?? 0) < LIVE_STALE_AFTER_MS &&
+        // Live/paused docs, plus a fresh completed doc inside the
+        // same cap window (its table is the recent-results table).
+        (isLiveVisible(d, now) ||
+          (d.status === 'completed' && now - (d.updatedAtMs ?? 0) < liveCapMs(liveDocOvers(d)))) &&
         d.pointsTable &&
         d.pointsTable.length > 0,
-    ) ?? null;
+    ) ??
+    null;
   const results = docs
     .filter((d) => d.status === 'completed')
     .sort((a, b) => (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0))
@@ -927,7 +952,7 @@ export default function LiveTournamentHubPage() {
           <h1 className="min-w-0 flex-1 truncate text-xl font-bold text-white">
             {tournamentName}
           </h1>
-          {liveDocs.length > 0 && (
+          {anyLiveNow && (
             <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-rose-600 px-2.5 py-1 text-xs font-extrabold tracking-[0.08em] text-white">
               <span className="relative flex h-1.5 w-1.5">
                 <span className="absolute h-full w-full animate-ping rounded-full bg-white opacity-75" />

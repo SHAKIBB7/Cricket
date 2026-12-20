@@ -38,6 +38,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import webpush from 'web-push';
 import { getFirebaseConfig } from '@/infrastructure/auth/firebase-config';
 import { handlePushNotify, type PushSendDeps } from '@/infrastructure/live/pushSendCore';
+import { createNodeEncDecryptor } from '@/infrastructure/live/pushDecryptNode';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -108,6 +109,10 @@ export async function POST(req: NextRequest) {
   const deps: PushSendDeps = {
     vapid,
     wrapPrivateKey,
+    // Platform decryptor (node:crypto); absent wrap key → no
+    // decryptor → the core answers 503 push-not-configured,
+    // exactly as before the core went platform-free.
+    decryptor: wrapPrivateKey ? createNodeEncDecryptor(wrapPrivateKey) : undefined,
     firebase: { apiKey, projectId },
     now,
     idToken,

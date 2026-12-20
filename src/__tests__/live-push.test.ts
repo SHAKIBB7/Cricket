@@ -90,11 +90,14 @@ import {
   parseLiveDocUpdatedAtMs,
   parseLiveDocState,
   parsePushSubscriptionsListPage,
-  decryptPushSubscriptionEnc,
   renderPushNotification,
   verifyFirebaseIdToken,
   type PushSendDeps,
 } from '../infrastructure/live/pushSendCore';
+import {
+  decryptPushSubscriptionEnc,
+  createNodeEncDecryptor,
+} from '../infrastructure/live/pushDecryptNode';
 import type { LiveMatchSnapshot } from '@/domain/live/types';
 
 // ---------------------------------------------------------------------------
@@ -1461,7 +1464,7 @@ describe('handlePushNotify', () => {
       fetcher: listFetcher([
         restSubDoc(sha256Hex(MATERIAL.endpoint), ['match:m-push-1'], enc),
       ]),
-      decryptor: undefined,
+      decryptor: createNodeEncDecryptor(WRAP_PRIVATE_B64),
     });
     const result = await handlePushNotify(notifyBody(), deps);
     expect(result.body).toEqual({ sent: 1, gone: 0, skipped: 0 });

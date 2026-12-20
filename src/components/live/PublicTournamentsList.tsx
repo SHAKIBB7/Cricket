@@ -17,10 +17,10 @@ import Link from 'next/link';
 import { Search, Trophy } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import {
-  LIVE_STALE_AFTER_MS,
   subscribeLiveMatches,
   subscribePublicTournaments,
 } from '@/infrastructure/live/LiveWatchService';
+import { tournamentFreshness } from '@/domain/live/liveFreshness';
 import { useFollowedTournaments } from '@/infrastructure/live/followedTournaments';
 import {
   discoveryCardState,
@@ -72,14 +72,14 @@ function recencyText(updatedAtMs: number, nowMs: number, language: string, t: TF
 
 function DiscoveryCard({
   snapshot,
-  isLive,
+  freshness,
   following,
   language,
   t,
   onToggleFollow,
 }: {
   snapshot: LiveTournamentDocument;
-  isLive: boolean;
+  freshness: 'live' | 'paused' | null;
   following: boolean;
   language: string;
   t: TFn;
@@ -103,10 +103,16 @@ function DiscoveryCard({
           <span className="truncate text-lg font-extrabold text-[var(--foreground)]">
             {snapshot.name}
           </span>
-          {isLive && (
+          {freshness === 'live' && (
             <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-gold px-2 py-0.5 text-xs font-extrabold tracking-[0.08em] text-gold-foreground">
               <span className="h-1.5 w-1.5 rounded-full bg-gold-foreground" />
               LIVE
+            </span>
+          )}
+          {freshness === 'paused' && (
+            <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-slate-500 px-2 py-0.5 text-xs font-extrabold tracking-[0.08em] text-white">
+              <span className="h-1.5 w-1.5 rounded-full bg-white/80" />
+              {t('live_paused_badge', 'PAUSED')}
             </span>
           )}
           <span className="ml-auto shrink-0 text-xs font-bold text-emerald-600 dark:text-emerald-400">
@@ -215,12 +221,6 @@ export function PublicTournamentsList() {
   }, []);
 
   const now = Date.now();
-  const liveNames = new Set(
-    liveDocs
-      .filter((d) => d.status === 'live' && now - (d.updatedAtMs ?? 0) < LIVE_STALE_AFTER_MS)
-      .map((d) => d.tournamentName)
-      .filter((n): n is string => Boolean(n)),
-  );
   const visible = tournaments ? filterTournamentsByQuery(tournaments, query) : [];
 
   return (
@@ -266,7 +266,7 @@ export function PublicTournamentsList() {
             <DiscoveryCard
               key={snapshot.tournamentId}
               snapshot={snapshot}
-              isLive={liveNames.has(snapshot.name)}
+              freshness={tournamentFreshness(liveDocs, snapshot.name, now)}
               following={isFollowing(snapshot.tournamentId)}
               language={language}
               t={t}

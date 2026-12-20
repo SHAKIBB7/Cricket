@@ -773,6 +773,27 @@ export default function LiveScoringPage() {
     maybePublishLive(engine.toScorecard(), engine.events);
   }, [liveOn, user, engine, matchId, maybePublishLive]);
 
+  // Scorer heartbeat (live expiry, 2026-12-20): while Go Live is
+  // on and this page is open, re-publish every 5 min even with no
+  // ball, so viewers' 45-min paused tier genuinely means the
+  // scorer is gone — a present scorer in a rain delay never ages
+  // out. The publish service turns a no-change call into at most
+  // one tiny updatedAtMs write per 10 min. Stops on Go Live off /
+  // unmount (effect cleanup) and on completion (a completed
+  // publish would cancel the doc's +30 min self-delete).
+  useEffect(() => {
+    if (!liveOn || !user || !engine || !matchId) return;
+    const id = setInterval(() => {
+      const sc = engine.toScorecard();
+      if (sc.status === 'COMPLETED' || sc.status === 'ABANDONED') {
+        clearInterval(id);
+        return;
+      }
+      maybePublishLive(sc, engine.events);
+    }, 5 * 60 * 1000);
+    return () => clearInterval(id);
+  }, [liveOn, user, engine, matchId, maybePublishLive]);
+
   // Publish health (Phase 1, 2026-12-01): publishing errors are
   // swallowed inside LivePublishService by design, so the recorded
   // health is the ONLY way the scorer can see a dead broadcast —

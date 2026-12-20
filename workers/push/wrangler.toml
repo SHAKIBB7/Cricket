@@ -1,0 +1,13 @@
+# cricprobd-push — Web Push fan-out Worker (twin of the Vercel
+# route POST /api/push/send; see README.md in this directory).
+#
+# No nodejs_compat: the shared core (pushSendCore) and this
+# Worker are platform-free WebCrypto/fetch only.
+#
+# Secrets are NOT declared here — provision them with
+# `wrangler secret put <NAME>` (names listed in README.md).
+
+name = "cricprobd-push"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true

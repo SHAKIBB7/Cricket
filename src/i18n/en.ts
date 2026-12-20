@@ -1442,6 +1442,12 @@ export const enDictionary: Record<string, string> = {
   live_watch: 'Watch',
   live_loading: 'Loading live match…',
   live_back_home: 'Back to home',
+  // Live expiry tiers (2026-12-20): paused after 45 min without an
+  // update, ended past the format cap. {n} = minutes since update.
+  live_paused_badge: 'PAUSED',
+  live_ended_badge: 'ENDED',
+  live_paused_line: 'Paused — scorer offline · last update {n} min ago',
+  live_ended_line: 'Broadcast ended · last update {n} min ago',
   // International programme Phase 3.2: the chromeless umpire view
   // (/live/[matchId]/umpire) — big-type labels only; rates, target
   // and DLS reuse the live keys above.

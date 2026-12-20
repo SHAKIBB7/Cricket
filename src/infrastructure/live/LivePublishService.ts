@@ -47,9 +47,9 @@
  *   so an outage is no longer met with an immediate write attempt
  *   on every ball.
  * - A-F2: a no-change publish whose remembered document is older
- *   than 30 minutes sends a one-field heartbeat write (updatedAtMs
- *   only), so an idle-but-live broadcast does not age out of the
- *   viewers' 6-hour staleness window during a rain delay.
+ *   than 10 minutes sends a one-field heartbeat write (updatedAtMs
+ *   only), so an idle-but-live broadcast never crosses the
+ *   viewers' 45-min paused threshold during a rain delay.
  * - A-F4: unpublish tombstones the match before awaiting an
  *   in-flight flush, so the flush's late bookkeeping cannot
  *   resurrect the delta baseline or the health record it clears.
@@ -62,7 +62,7 @@
  * - A5-9: a no-change stretch verifies the server document still
  *   exists at most once per EXISTENCE_CHECK_INTERVAL_MS and
  *   restores it with a full write when it was deleted behind the
- *   service's back, instead of reporting ok for up to the 30-min
+ *   service's back, instead of reporting ok until the next
  *   heartbeat while the match is missing.
  * - A5-5: a parked entry recovers through ordinary publishes
  *   after a long cooldown (PARK_RECOVERY_COOLDOWN_MS): the first
@@ -101,14 +101,15 @@ const COMPLETED_RETAIN_MS = 30 * 60 * 1000;
 /** Bug Hunt 4 A-F2: a no-change publish whose remembered document
  * is older than this refreshes the server document's updatedAtMs
  * with a one-field heartbeat write, so an idle live match never
- * crosses the viewers' 6h staleness cutoff (LIVE_STALE_AFTER_MS in
- * LiveWatchService) while its scorer's app is open and
- * republishing. */
-const HEARTBEAT_REFRESH_MS = 30 * 60 * 1000;
+ * crosses the viewers' 45-min paused threshold
+ * (domain/live/liveFreshness) while its scorer's app is open.
+ * The score page re-publishes on a 5-min heartbeat timer
+ * (2026-12-20); the write itself lands at most every 10 min. */
+const HEARTBEAT_REFRESH_MS = 10 * 60 * 1000;
 /** Bug Hunt 5 A5-9: during a no-change stretch the server
  * document's existence is verified (one getDoc) at most once per
  * this interval; a missing document is restored immediately with
- * a full write instead of waiting for the 30-min heartbeat. */
+ * a full write instead of waiting for the heartbeat. */
 const EXISTENCE_CHECK_INTERVAL_MS = 5 * 60 * 1000;
 /** Bug Hunt 5 A5-5: once an entry is parked (backoff ladder
  * exhausted), the first ordinary publish at least this long
@@ -412,7 +413,7 @@ async function writeNow(
     // Bug Hunt 5 A5-9: nothing is going to be written, so nothing
     // would notice the document having been deleted behind the
     // service's back (console action, a stray drain) — the match
-    // would sit missing while health reports ok until the 30-min
+    // would sit missing while health reports ok until the
     // heartbeat's not-found fallback happened to restore it.
     // Verify existence at most once per
     // EXISTENCE_CHECK_INTERVAL_MS during such stretches; a
@@ -434,7 +435,7 @@ async function writeNow(
     // Nothing but the clock changed. Normally no Firestore write
     // at all — but when the remembered document is older than
     // HEARTBEAT_REFRESH_MS, the server's updatedAtMs is ageing
-    // toward the viewers' 6h staleness cutoff while the match
+    // toward the viewers' 45-min paused threshold while the match
     // sits idle (rain delay, long break): send a one-field
     // heartbeat write to refresh it (Bug Hunt 4 A-F2). A not-found
     // heartbeat (the doc was deleted behind our back) falls back
