@@ -14,7 +14,7 @@
 # HTML). Placeholders require a real segment, so list/static
 # routes fall through to their own pre-rendered HTML.
 # Order matters: static/specific patterns before generic ones.
-/live/tournaments/  /live/tournaments/index.html  200
+/live/tournaments/  /live/discovery/  200
 /live/tournament/:key  /live/tournament/_/  200
 /live/tournament/:key/  /live/tournament/_/  200
 /live/:matchId/umpire  /live/_/umpire/  200

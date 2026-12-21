@@ -68,6 +68,30 @@ function injectEarlyRedirector() {
   console.log('[build-shell] injected early redirector into out/404.html');
 }
 
+/**
+ * Post-build: copy the live-tournaments discovery document to
+ * out/live/discovery/index.html.
+ *
+ * Why: on Cloudflare Pages the _redirects rule for /live/:matchId
+ * also matches /live/tournaments/ (a static sibling), and an
+ * explicit rewrite back to /live/tournaments/index.html is
+ * normalised to the same path and skipped (proven live
+ * 2026-12-21: discovery served the live-match detail shell).
+ * Rewriting to this distinct copy serves the real discovery page
+ * while the address bar keeps /live/tournaments/.
+ */
+function copyDiscoveryShell() {
+  const src = path.join(root, 'out', 'live', 'tournaments', 'index.html');
+  const destDir = path.join(root, 'out', 'live', 'discovery');
+  if (!fs.existsSync(src)) {
+    console.warn('[build-shell] discovery document not found — copy skipped');
+    return;
+  }
+  fs.mkdirSync(destDir, { recursive: true });
+  fs.copyFileSync(src, path.join(destDir, 'index.html'));
+  console.log('[build-shell] copied discovery shell -> out/live/discovery/');
+}
+
 let moved = false;
 try {
   if (fs.existsSync(apiDir)) {
@@ -84,7 +108,7 @@ try {
   if (result.error) throw result.error;
   process.exitCode = result.status ?? 1;
   console.log(process.exitCode === 0 ? '[build-shell] export build OK -> out/' : '[build-shell] export build FAILED');
-  if (process.exitCode === 0) injectEarlyRedirector();
+  if (process.exitCode === 0) { injectEarlyRedirector(); copyDiscoveryShell(); }
 } finally {
   if (moved && fs.existsSync(asideDir)) {
     fs.renameSync(asideDir, apiDir);

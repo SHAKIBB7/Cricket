@@ -115,7 +115,7 @@ describe('cloudflare pages deep-route fallback', () => {
   it('public/_redirects rewrites every dynamic route to its placeholder', () => {
     const text = readFileSync(join(process.cwd(), 'public/_redirects'), 'utf8');
     for (const rule of [
-      '/live/tournaments/  /live/tournaments/index.html  200',
+      '/live/tournaments/  /live/discovery/  200',
       '/live/tournament/:key  /live/tournament/_/  200',
       '/live/:matchId/umpire  /live/_/umpire/  200',
       '/live/:matchId  /live/_/  200',
