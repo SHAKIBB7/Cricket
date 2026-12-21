@@ -7,6 +7,7 @@ import {
   Users,
   Shield,
   Flame,
+  History,
 } from 'lucide-react';
 import { EventSourcedMatchEngine } from '@/domain/cricket/match-engine/EventSourcedMatchEngine';
 import { InningsData, Player, Bowler, Partnership, FallOfWicket } from '@/domain/cricket/types';
@@ -29,6 +30,7 @@ import { MatchProgressBar } from '@/components/scoring/MatchProgressBar';
 import { usePdfDownload } from '@/features/scoring/pdf/usePdfDownload';
 import { BackButton } from '@/components/navigation';
 import { useLanguage } from '@/context/LanguageContext';
+import { buildOverTimeline } from '@/components/scoring/overTimeline';
 import { BROADCAST_GREEN, BRAND_HEX } from '@/lib/theme/palette-constants';
 
 const BatsmanProfileModal = dynamic(
@@ -223,6 +225,23 @@ export const IntegratedScoreboard = React.memo(function IntegratedScoreboard({
       targetInn.penaltyRuns
     );
   }, [targetInn.wideRuns, targetInn.nbRuns, targetInn.byeRuns, targetInn.lbRuns, targetInn.penaltyRuns]);
+
+  // Over timeline (TAIMUR, 2026-12-21): per-over runs +
+  // ball-by-ball + bowler short name, for the selected innings
+  // (the innings tabs above switch it with the rest of the card).
+  const overTimeline = useMemo(
+    () =>
+      buildOverTimeline(
+        targetInn,
+        {
+          wideRun: engine.advancedSettings?.wideRun,
+          noBallRun: engine.advancedSettings?.noBallRun,
+        },
+        { isLiveInnings }
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [targetInn, engine.advancedSettings?.wideRun, engine.advancedSettings?.noBallRun, isLiveInnings]
+  );
 
   const {
     isGenerating: isExportingPdf,
@@ -871,6 +890,113 @@ export const IntegratedScoreboard = React.memo(function IntegratedScoreboard({
                 </div>
               );
             })}
+          </div>
+        )}
+      </div>
+
+
+      {/* ── OVER TIMELINE (TAIMUR, 2026-12-21) ──
+          Bottom of the scoreboard: every over of the selected
+          innings — over number, bowler short name (first three
+          letters), ball-by-ball chips and the over total. */}
+      <div
+        data-testid="over-timeline"
+        className="bg-[var(--card)] border border-border/70 rounded-2xl shadow-elev1 overflow-hidden"
+      >
+        <div className="bg-muted/40 border-b border-border/60 px-3.5 py-2 flex items-center justify-between">
+          <span className="font-extrabold text-caption uppercase tracking-wider text-[var(--foreground)] flex items-center gap-1.5">
+            <History className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+            <span>{t('sb_over_timeline', 'Over Timeline')}</span>
+          </span>
+          <span className="text-sm font-bold text-[var(--muted-foreground)] num-font">
+            {overTimeline.length} {t('scoreboard_ov_abbr', 'Ov')}
+          </span>
+        </div>
+
+        {overTimeline.length === 0 ? (
+          <p className="italic text-[var(--muted-foreground)] text-xs px-3.5 py-3">
+            {t('sb_no_over_timeline', 'No overs bowled yet in this innings.')}
+          </p>
+        ) : (
+          <div className="divide-y divide-border/30">
+            {overTimeline.map((entry) => (
+              <div
+                key={entry.over}
+                data-testid={`over-timeline-row-${entry.over}`}
+                className={`flex flex-col gap-1.5 px-3 py-2.5 ${
+                  entry.isCurrent ? 'bg-emerald-500/[0.06] dark:bg-emerald-500/[0.09]' : ''
+                }`}
+              >
+                {/* Over number + bowler short name + over total */}
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="shrink-0 inline-flex items-baseline gap-1">
+                    <span className="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">
+                      {t('scoreboard_ov_abbr', 'Ov')}
+                    </span>
+                    <span className="num-font font-black text-base leading-none text-[var(--foreground)]">
+                      {entry.over}
+                    </span>
+                  </span>
+
+                  <span
+                    className="shrink-0 inline-flex items-center gap-1 rounded-full bg-blue-500/10 border border-blue-500/25 px-2 py-0.5 text-xs font-extrabold tracking-wide text-blue-700 dark:text-blue-300"
+                    title={entry.bowlerNames.map((n) => cleanPlayerName(n)).join(' + ')}
+                  >
+                    {entry.bowlerShorts.join(' + ') || '—'}
+                    {entry.isCurrent && (
+                      <span className="relative flex h-1.5 w-1.5" title={t('sb_over_timeline_current', 'Current over')}>
+                        <span className="animate-ping absolute inline-flex bg-emerald-400 opacity-60 rounded-full h-full w-full" />
+                        <span className="relative inline-flex bg-emerald-500 rounded-full h-1.5 w-1.5" />
+                      </span>
+                    )}
+                  </span>
+
+                  <span className="ml-auto shrink-0 inline-flex items-baseline gap-1.5">
+                    {entry.wickets > 0 && (
+                      <span className="num-font text-xs font-extrabold text-red-500">
+                        {entry.wickets}W
+                      </span>
+                    )}
+                    <span className="num-font font-black text-base leading-none text-[var(--foreground)]">
+                      = {entry.runs}
+                    </span>
+                  </span>
+                </div>
+
+                {/* Ball-by-ball chips — full row width so an
+                    extras-heavy over (9-10 balls) stays on one
+                    line at 360px. */}
+                <span className="flex flex-wrap items-center gap-1 min-w-0">
+                  {entry.balls.map((ball, ballIdx) => {
+                    const isWkt =
+                      ball === 'W' || ball === 'Out' || ball.includes('+W') || ball.startsWith('W-');
+                    const isSix = ball === '6';
+                    const isFour = ball === '4';
+                    const isExtra = ball.startsWith('Wd') || ball.startsWith('Nb');
+                    const isDot = ball === '0';
+                    const chipClasses = isWkt
+                      ? 'bg-red-600 text-white border-red-500'
+                      : isSix
+                      ? 'bg-purple-600 text-white border-purple-500'
+                      : isFour
+                      ? 'bg-blue-600 text-white border-blue-500'
+                      : isExtra
+                      ? 'bg-amber-500 text-slate-950 border-amber-400'
+                      : isDot
+                      ? 'bg-[var(--muted)] text-[var(--foreground)] border-[var(--border)]'
+                      : 'bg-[var(--primary)] text-[var(--primary-foreground)] border-emerald-500';
+                    return (
+                      <span
+                        key={ballIdx}
+                        className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full border px-1 text-xs font-bold num-font ${chipClasses}`}
+                      >
+                        {ball}
+                      </span>
+                    );
+                  })}
+                </span>
+              </div>
+            ))}
           </div>
         )}
       </div>
