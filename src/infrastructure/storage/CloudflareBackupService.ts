@@ -60,11 +60,14 @@ export async function saveBackupToCloudflare(
 ): Promise<CloudflareBackupSaveResult> {
   const url = getCloudflareBackupUrl();
   if (!url) return { ok: false, error: 'not-configured' };
-  const { jsonString, stats } = await StorageManagerService.exportDatabase();
-  if (new TextEncoder().encode(jsonString).length > StorageManagerService.MAX_BACKUP_BYTES) {
-    return { ok: false, error: 'too-large' };
-  }
   try {
+    // Offline Phase 2: export inside the try — a Dexie failure
+    // used to escape as an unhandled rejection and a silent
+    // dead tap in the backup section.
+    const { jsonString, stats } = await StorageManagerService.exportDatabase();
+    if (new TextEncoder().encode(jsonString).length > StorageManagerService.MAX_BACKUP_BYTES) {
+      return { ok: false, error: 'too-large' };
+    }
     const res = await authedFetch(url, getIdToken, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },

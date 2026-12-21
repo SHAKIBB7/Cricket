@@ -18,17 +18,22 @@ import { StorageManagerService } from '../infrastructure/storage/StorageManagerS
 
 const firestoreWrites: any[] = [];
 let cloudProfile: Record<string, any> | null = null;
+let firestoreFails = false;
 
 vi.mock('firebase/firestore', async (importOriginal) => {
   const actual: any = await importOriginal();
   return {
     ...actual,
     doc: vi.fn((...args: any[]) => ({ __mockDocRef: args.join('/') })),
-    getDoc: vi.fn(async () => ({
-      exists: () => cloudProfile !== null,
-      data: () => cloudProfile ?? {},
-    })),
+    getDoc: vi.fn(async () => {
+      if (firestoreFails) throw new Error('offline');
+      return {
+        exists: () => cloudProfile !== null,
+        data: () => cloudProfile ?? {},
+      };
+    }),
     setDoc: vi.fn(async (...args: any[]) => {
+      if (firestoreFails) throw new Error('offline');
       firestoreWrites.push(args);
     }),
   };
@@ -48,6 +53,7 @@ beforeEach(async () => {
   SyncEngine.stop();
   firestoreWrites.length = 0;
   cloudProfile = null;
+  firestoreFails = false;
   await Promise.all([
     db.matches.clear(),
     db.teams.clear(),
@@ -237,5 +243,43 @@ describe('Offline Phase 2: storage warning by proportion', () => {
 
     expect(estimate.usagePercent).toBeGreaterThanOrEqual(90);
     expect(estimate.isLowSpace).toBe(true);
+  });
+});
+
+describe('Offline Phase 2: profile edit local-first', () => {
+  it('offline name edit saves PENDING locally instead of hanging/losing', async () => {
+    firestoreFails = true;
+    const result = await UserProfileService.updateDisplayName('uid_off', 'Offline Name');
+    expect(result.syncStatus).toBe('PENDING');
+    const local = await FeatureHubRepository.loadProfileByUid('uid_off');
+    expect(local?.name).toBe('Offline Name');
+    expect(local?.syncStatus).toBe('PENDING');
+    expect(local?.pendingFields).toContain('name');
+  });
+
+  it('failed sign-in sync preserves a pending offline edit', async () => {
+    await FeatureHubRepository.saveProfile({
+      uid: 'uid_keep',
+      name: 'Pending Name',
+      email: 't@example.com',
+      photoUrl: 'https://example.com/pending.png',
+      isLoggedIn: true,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      syncStatus: 'PENDING',
+      pendingFields: ['name', 'photo'],
+    });
+    firestoreFails = true;
+    const profile = await UserProfileService.syncOrCreateUserProfile({
+      uid: 'uid_keep',
+      displayName: 'Provider Name',
+      email: 't@example.com',
+      photoURL: 'https://example.com/provider.png',
+    });
+    expect(profile.displayName).toBe('Pending Name');
+    expect(profile.photoURL).toBe('https://example.com/pending.png');
+    expect(profile.syncStatus).toBe('PENDING');
+    const local = await FeatureHubRepository.loadProfileByUid('uid_keep');
+    expect(local?.syncStatus).toBe('PENDING');
+    expect(local?.pendingFields).toEqual(['name', 'photo']);
   });
 });

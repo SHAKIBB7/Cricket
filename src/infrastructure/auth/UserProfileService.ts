@@ -33,6 +33,29 @@ export class UserProfileService {
   private static inFlightSyncs = new Map<string, Promise<UserProfileData>>();
 
   /**
+   * Offline Phase 2 (2026-12-21): Firestore has no persistent
+   * cache here, so an offline setDoc does not settle until the
+   * server acks — the old cloud-first profile edit hung with a
+   * spinner and the edit was lost on app close. Edits now save
+   * locally as PENDING first; the cloud write races this bound
+   * and a timeout simply leaves the PENDING edit for the next
+   * sign-in sync to flush.
+   */
+  private static async withCloudTimeout<T>(promise: Promise<T>, ms = 6000): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        promise,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('cloud-timeout')), ms);
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  /**
    * Validates and normalizes display name input.
    * Rules:
    * - Must not be empty or whitespace-only
@@ -339,7 +362,12 @@ export class UserProfileService {
           : null;
         const resolvedPhotoURL = hasPendingLocalPhoto
           ? pendingPhotoURL
-          : (existingData.photoURL || photoURL || null);
+          : localProfile?.photoUrl?.startsWith('data:')
+            ? // Uploaded photo: device-local by rules necessity
+              // (>2048 chars cannot be stored in Firestore) —
+              // never overwrite it with the cloud/provider photo.
+              localProfile.photoUrl
+            : (existingData.photoURL || photoURL || null);
 
         profileData = {
           uid,
@@ -429,14 +457,19 @@ export class UserProfileService {
       const fallbackName = existingLocalName || displayName || (normalizedEmail ? normalizedEmail.split('@')[0] : 'Cricket Scorer');
       const fallbackCreatedAt = existingLocalCreatedAt || now;
 
+      // Offline Phase 2: a failed cloud sync must not discard a
+      // pending offline edit — preserve PENDING + pendingFields
+      // and the local photo instead of clobbering to LOCAL_ONLY
+      // with the provider photo.
+      const keepPending = localProfile?.syncStatus === 'PENDING';
       const fallbackProfile: UserProfileData = {
         uid,
         displayName: fallbackName,
-        email: normalizedEmail,
-        photoURL: photoURL || null,
+        email: normalizedEmail || localProfile?.email || '',
+        photoURL: localProfile?.photoUrl || photoURL || null,
         createdAt: fallbackCreatedAt,
         updatedAt: now,
-        syncStatus: 'LOCAL_ONLY',
+        syncStatus: keepPending ? 'PENDING' : 'LOCAL_ONLY',
       };
 
       await FeatureHubRepository.saveProfile({
@@ -447,7 +480,8 @@ export class UserProfileService {
         isLoggedIn: true,
         lastSyncedAt: fallbackProfile.updatedAt,
         createdAt: fallbackProfile.createdAt,
-        syncStatus: 'LOCAL_ONLY',
+        syncStatus: fallbackProfile.syncStatus,
+        pendingFields: keepPending ? localProfile?.pendingFields : undefined,
       });
 
       return fallbackProfile;
@@ -497,15 +531,30 @@ export class UserProfileService {
       return updated;
     }
 
+    // Local-first: the edit is durable before any cloud attempt.
+    await FeatureHubRepository.saveProfile({
+      uid,
+      name: validation.normalized,
+      email: existingLocal?.email || '',
+      photoUrl: existingLocal?.photoUrl || undefined,
+      isLoggedIn: true,
+      lastSyncedAt: updatedAt,
+      createdAt,
+      syncStatus: 'PENDING',
+      pendingFields: Array.from(new Set([...(existingLocal?.pendingFields ?? []), 'name'])),
+    });
+
     try {
       const userDocRef = doc(firestore, 'users', uid);
-      await setDoc(
-        userDocRef,
-        {
-          displayName: validation.normalized,
-          updatedAt,
-        },
-        { merge: true }
+      await this.withCloudTimeout(
+        setDoc(
+          userDocRef,
+          {
+            displayName: validation.normalized,
+            updatedAt,
+          },
+          { merge: true }
+        ),
       );
 
       const currentProfile = await this.getUserProfile(uid);
@@ -601,19 +650,37 @@ export class UserProfileService {
       return updated;
     }
 
+    // Local-first: the edit is durable before any cloud attempt.
+    await FeatureHubRepository.saveProfile({
+      uid,
+      name: displayName,
+      email,
+      photoUrl: newPhotoURL || undefined,
+      isLoggedIn: true,
+      lastSyncedAt: updatedAt,
+      createdAt,
+      syncStatus: 'PENDING',
+      pendingFields: Array.from(new Set([...(existingLocal?.pendingFields ?? []), 'photo'])),
+    });
+
     try {
       const userDocRef = doc(firestore, 'users', uid);
-      // Firestore rule: photoURL must be <= 2048 chars or null
+      // Firestore rule: photoURL must be <= 2048 chars or null.
+      // An uploaded data-URL photo therefore stays device-local
+      // (preserved by syncOrCreateUserProfile); only URL photos
+      // sync cross-device.
       const firestorePhotoURL =
         newPhotoURL && newPhotoURL.length <= 2048 ? newPhotoURL : null;
 
-      await setDoc(
-        userDocRef,
-        {
-          photoURL: firestorePhotoURL,
-          updatedAt,
-        },
-        { merge: true }
+      await this.withCloudTimeout(
+        setDoc(
+          userDocRef,
+          {
+            photoURL: firestorePhotoURL,
+            updatedAt,
+          },
+          { merge: true }
+        ),
       );
 
       const currentProfile = await this.getUserProfile(uid);

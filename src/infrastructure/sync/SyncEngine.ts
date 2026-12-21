@@ -381,6 +381,7 @@ export class SyncEngine {
 
   // Event handlers for clean lifecycle teardown
   private static onlineHandler: (() => void) | null = null;
+  private static offlineHandler: (() => void) | null = null;
   private static visibilityHandler: (() => void) | null = null;
   private static swMessageHandler: ((event: MessageEvent) => void) | null = null;
 
@@ -404,6 +405,15 @@ export class SyncEngine {
       });
     };
     window.addEventListener('online', this.onlineHandler);
+
+    // Offline Phase 2: going offline must flip the indicator
+    // immediately — without this it kept showing SYNCED/PENDING
+    // until the next queue write happened to notify.
+    this.offlineHandler = () => {
+      this.isServerReachable = false;
+      void this.notifyListeners();
+    };
+    window.addEventListener('offline', this.offlineHandler);
 
     // 2. Foreground Visibility listener on document
     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
@@ -459,6 +469,11 @@ export class SyncEngine {
     if (this.onlineHandler && typeof window !== 'undefined') {
       window.removeEventListener('online', this.onlineHandler);
       this.onlineHandler = null;
+    }
+
+    if (this.offlineHandler && typeof window !== 'undefined') {
+      window.removeEventListener('offline', this.offlineHandler);
+      this.offlineHandler = null;
     }
 
     if (this.visibilityHandler && typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {

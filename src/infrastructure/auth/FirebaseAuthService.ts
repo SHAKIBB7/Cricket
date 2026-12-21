@@ -470,7 +470,7 @@ export class FirebaseAuthService {
 
     // 1. Update Firebase Auth client profile
     try {
-      await updateProfile(currentUser, { displayName: validation.normalized });
+      await Promise.race([updateProfile(currentUser, { displayName: validation.normalized }), new Promise((_, reject) => setTimeout(() => reject(new Error('cloud-timeout')), 6000))]);
     } catch (e: any) {
       console.warn('[FirebaseAuthService] Could not update auth client profile directly:', e?.code || 'auth/update-failed');
     }
@@ -489,7 +489,7 @@ export class FirebaseAuthService {
     }
 
     try {
-      await updateProfile(currentUser, { photoURL: newPhotoURL });
+      await Promise.race([updateProfile(currentUser, { photoURL: newPhotoURL }), new Promise((_, reject) => setTimeout(() => reject(new Error('cloud-timeout')), 6000))]);
     } catch (e: any) {
       console.warn('[FirebaseAuthService] Could not update auth client photoURL directly:', e?.code || 'auth/update-failed');
     }

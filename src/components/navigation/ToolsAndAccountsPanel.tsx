@@ -436,6 +436,16 @@ export function ToolsAndAccountsPanel({
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs lg:text-xs font-bold bg-[var(--muted)] text-[var(--muted-foreground)] border border-[var(--border)] shrink-0">
                   {tr('network_offline', 'Offline')}
                 </span>
+              ) : syncState === 'PENDING' || (syncCtx?.pendingCount ?? 0) > 0 || (syncCtx?.heldCount ?? 0) > 0 ? (
+                // Offline Phase 2: PENDING used to fall through to
+                // the green "Synced" badge — queued work must read
+                // as queued, never as synced.
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs lg:text-xs font-bold bg-amber-50 dark:bg-amber-950/80 text-amber-600 dark:text-amber-400 border border-amber-500/25 shrink-0">
+                  {tr('nav_queued', 'Queued')}
+                  {(syncCtx?.pendingCount ?? 0) + (syncCtx?.heldCount ?? 0) > 0
+                    ? ` ${(syncCtx?.pendingCount ?? 0) + (syncCtx?.heldCount ?? 0)}`
+                    : ''}
+                </span>
               ) : syncState === 'ERROR' ? (
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs lg:text-xs font-bold bg-rose-50 dark:bg-rose-950/80 text-rose-600 dark:text-rose-400 border border-rose-500/25 shrink-0">
                   {tr('nav_queued', 'Queued')}

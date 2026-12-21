@@ -351,7 +351,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // Live module unavailable: nothing queued to clear.
       }
       const FirebaseAuthService = await loadAuthService();
-      await FirebaseAuthService.signOutUser();
+      const result = await FirebaseAuthService.signOutUser();
+      // Offline Phase 2: signOutUser reports failure by return
+      // value, not by throwing — ignoring it cleared the local
+      // user and toasted success while the Firebase session
+      // resurrected on reload.
+      if (result && result.success === false) {
+        throw new Error(result.error || 'Failed to sign out.');
+      }
       if (mountedRef.current) {
         setUser(null);
         setProfile(null);
