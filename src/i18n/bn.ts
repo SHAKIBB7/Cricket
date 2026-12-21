@@ -1282,6 +1282,8 @@ export const bnDictionary: Record<string, string> = {
   share_link_private: 'প্রাইভেট ম্যাচ — এই লিংক শুধু আপনিই খুলতে পারবেন।',
   share_link_private_copied: 'লিংক কপি হয়েছে — এটি প্রাইভেট ম্যাচ, তাই শুধু আপনিই এটি খুলতে পারবেন।',
   storage_best_effort_desc: 'বেস্ট-এফোর্ট — স্টোরেজের চাপ বাড়লে ব্রাউজার এই ডেটা মুছে ফেলতে পারে',
+  storage_cache_label: 'অফলাইন ক্যাশ:',
+  storage_cache_files: 'ফাইল',
   storage_device_label: 'ডিভাইস স্টোরেজ:',
   storage_low_space: 'জায়গা কম:',
   storage_low_space_desc: 'স্টোরেজ প্রায় ভরে গেছে। উপরের Google Drive সেকশন থেকে একটি ব্যাকআপ এক্সপোর্ট করার কথা ভাবুন।',

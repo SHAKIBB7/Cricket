@@ -109,6 +109,30 @@ export async function initSentryClient(): Promise<void> {
  * configured. Inert without a DSN — the dynamic import never
  * fires — and never throws into the caller.
  */
+/**
+ * Offline Phase 4: report a poor Web Vital (sampled upstream in
+ * webVitals.ts) as an info-level Sentry message with vital tags,
+ * so real-device perf regressions are visible in aggregate.
+ * Inert without a DSN; never throws.
+ */
+export function captureClientVital(name: string, value: number, route: string): void {
+  if (typeof window === 'undefined') return;
+  if (!process.env.NEXT_PUBLIC_SENTRY_DSN) return;
+  void (async () => {
+    try {
+      await initSentryClient();
+      const Sentry = await import('@sentry/nextjs');
+      Sentry.captureMessage(`Web Vital poor: ${name}`, {
+        level: 'info',
+        tags: { vital: name, route },
+        extra: { value },
+      });
+    } catch {
+      // Monitoring must never break the app.
+    }
+  })();
+}
+
 export function captureClientError(error: unknown, source: string): void {
   if (typeof window === 'undefined') return;
   if (!process.env.NEXT_PUBLIC_SENTRY_DSN) return;

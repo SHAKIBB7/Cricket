@@ -1282,6 +1282,8 @@ export const enDictionary: Record<string, string> = {
   share_link_private: 'Private match — only you can open this link.',
   share_link_private_copied: 'Link copied — this is a private match, so only you can open it.',
   storage_best_effort_desc: 'Best-effort — the browser may clear this data under storage pressure',
+  storage_cache_label: 'Offline Cache:',
+  storage_cache_files: 'files',
   storage_device_label: 'Device Storage:',
   storage_low_space: 'Low space:',
   storage_low_space_desc: 'storage is nearly full. Consider exporting a backup from the Google Drive section above.',

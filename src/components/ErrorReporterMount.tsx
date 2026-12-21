@@ -17,6 +17,11 @@ export function ErrorReporterMount() {
     // dynamic-imports the SDK behind that check, so this stays
     // fire-and-forget.
     void initSentryClient();
+    // Offline Phase 4: sampled poor-only Web Vitals to Sentry.
+    // Dynamic import keeps observers out of the initial bundle.
+    void import('@/infrastructure/monitoring/webVitals')
+      .then((m) => m.initWebVitals())
+      .catch(() => {});
   }, []);
   return null;
 }

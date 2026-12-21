@@ -54,6 +54,15 @@ export interface StorageEstimateResult {
   isLowSpace: boolean;
 }
 
+export interface CacheDiagnostics {
+  supported: boolean;
+  totalEntries: number;
+  /** Approximate bytes (sum of cached response blob sizes). */
+  totalBytes: number;
+  totalMB: number;
+  caches: Array<{ name: string; entries: number; bytes: number }>;
+}
+
 export class StorageManagerService {
   private static persistenceRequested = false;
   private static deviceIdCache: string | null = null;
@@ -195,6 +204,45 @@ export class StorageManagerService {
       cleanedItems,
       isStillFull: estimate.isLowSpace || estimate.usagePercent > 90,
     };
+  }
+
+  /**
+   * Offline Phase 4 cache-size diagnostics: per-cache entry
+   * count + approximate bytes, so Profile can show how much of
+   * the device storage is the offline app shell vs match data.
+   * Read-only; unsupported/failed reads degrade to supported:false.
+   */
+  static async getCacheDiagnostics(): Promise<CacheDiagnostics> {
+    const empty: CacheDiagnostics = {
+      supported: false, totalEntries: 0, totalBytes: 0, totalMB: 0, caches: [],
+    };
+    if (typeof window === 'undefined' || typeof caches === 'undefined') return empty;
+    try {
+      const names = await caches.keys();
+      const perCache: CacheDiagnostics['caches'] = [];
+      for (const name of names) {
+        const cache = await caches.open(name);
+        const requests = await cache.keys();
+        let bytes = 0;
+        for (const req of requests) {
+          try {
+            const res = await cache.match(req);
+            if (res) bytes += (await res.clone().blob()).size;
+          } catch { /* one unreadable entry must not fail the rest */ }
+        }
+        perCache.push({ name, entries: requests.length, bytes });
+      }
+      const totalBytes = perCache.reduce((s, c) => s + c.bytes, 0);
+      return {
+        supported: true,
+        totalEntries: perCache.reduce((s, c) => s + c.entries, 0),
+        totalBytes,
+        totalMB: Math.round((totalBytes / (1024 * 1024)) * 10) / 10,
+        caches: perCache.sort((a, b) => b.bytes - a.bytes),
+      };
+    } catch {
+      return empty;
+    }
   }
 
   /**

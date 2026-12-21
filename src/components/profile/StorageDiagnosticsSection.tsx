@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import { useSyncStatusOptional } from '@/context/SyncContext';
 import { useLanguage } from '@/context/LanguageContext';
-import { StorageManagerService } from '@/infrastructure/storage/StorageManagerService';
+import { StorageManagerService, type CacheDiagnostics } from '@/infrastructure/storage/StorageManagerService';
 
 /**
  * P5 (D5) — live device-storage surfacing inside the profile's
@@ -24,12 +24,19 @@ export function StorageDiagnosticsSection() {
   const [protecting, setProtecting] = useState(false);
   // P7: the device identity stamped onto every sync op.
   const [deviceId, setDeviceId] = useState<string | null>(null);
+  // Offline Phase 4: offline cache size diagnostics.
+  const [cacheDiag, setCacheDiag] = useState<CacheDiagnostics | null>(null);
 
   useEffect(() => {
     let live = true;
     StorageManagerService.getOrCreateDeviceId()
       .then((id) => {
         if (live) setDeviceId(id);
+      })
+      .catch(() => {});
+    StorageManagerService.getCacheDiagnostics()
+      .then((d) => {
+        if (live) setCacheDiag(d);
       })
       .catch(() => {});
     return () => {
@@ -66,6 +73,12 @@ export function StorageDiagnosticsSection() {
       <p>
         <strong>{t('device_id_label', 'Device ID:')}</strong> {deviceId ?? '…'}
       </p>
+      {cacheDiag?.supported && (
+        <p>
+          <strong>{t('storage_cache_label', 'Offline Cache:')}</strong>{' '}
+          {cacheDiag.totalMB} MB · {cacheDiag.totalEntries} {t('storage_cache_files', 'files')}
+        </p>
+      )}
       {estimate?.isLowSpace && (
         <p className="text-amber-500">
           <strong>{t('storage_low_space', 'Low space:')}</strong> {t('storage_low_space_desc', 'storage is nearly full. Consider exporting a backup from the Google Drive section above.')}

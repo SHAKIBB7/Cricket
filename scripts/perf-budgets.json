@@ -1,0 +1,31 @@
+{
+  "comment": "Offline Phase 4 budgets (2026-12-21). Per-route modern initial JS ceilings, measured on v2.3.90 build + ~8% headroom. Raise only with a measured reason in the release report.",
+  "totalBuildBytes": 12000000,
+  "routes": {
+    "/": 800000,
+    "/analytics": 890000,
+    "/grounds": 1050000,
+    "/help": 760000,
+    "/history": 400000,
+    "/live/_": 1650000,
+    "/live/_/umpire": 1540000,
+    "/live/tournament/_": 1480000,
+    "/live/tournaments": 1470000,
+    "/matches": 400000,
+    "/matches/center/_": 1170000,
+    "/matches/history": 1070000,
+    "/matches/join/_": 880000,
+    "/matches/new": 940000,
+    "/matches/opening-players": 1130000,
+    "/matches/score/_": 1380000,
+    "/matches/summary/_": 1110000,
+    "/offline": 760000,
+    "/players": 880000,
+    "/players/_": 810000,
+    "/profile": 1850000,
+    "/settings": 400000,
+    "/teams": 920000,
+    "/tournaments": 940000,
+    "/tournaments/_": 2160000
+  }
+}
