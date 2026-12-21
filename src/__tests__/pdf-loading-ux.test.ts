@@ -271,7 +271,7 @@ describe('Enterprise PDF Generation Loading UX & Reliability Suite', () => {
 
         expect(mockFetch).toHaveBeenCalled();
         // Client-side fallback executed
-        expect(generatePdfSpy).toHaveBeenCalledWith(sampleMatch);
+        expect(generatePdfSpy).toHaveBeenCalledWith(sampleMatch, expect.objectContaining({ superOverMatch: null }));
         expect(saveSpy).toHaveBeenCalledWith(
           expect.stringContaining('Dhaka Dynamites vs Sylhet Strikers Match Report.pdf')
         );
@@ -305,7 +305,7 @@ describe('Enterprise PDF Generation Loading UX & Reliability Suite', () => {
         await ScorecardPdfGenerator.downloadPdf(sampleMatch);
 
         expect(mockFetch).toHaveBeenCalled();
-        expect(generatePdfSpy).toHaveBeenCalledWith(sampleMatch);
+        expect(generatePdfSpy).toHaveBeenCalledWith(sampleMatch, expect.objectContaining({ superOverMatch: null }));
         expect(saveSpy).toHaveBeenCalled();
       } finally {
         globalThis.fetch = originalFetch;
@@ -344,7 +344,7 @@ describe('Enterprise PDF Generation Loading UX & Reliability Suite', () => {
         await ScorecardPdfGenerator.downloadPdf(sampleMatch);
 
         // Empty blob triggered client fallback
-        expect(generatePdfSpy).toHaveBeenCalledWith(sampleMatch);
+        expect(generatePdfSpy).toHaveBeenCalledWith(sampleMatch, expect.objectContaining({ superOverMatch: null }));
         expect(saveSpy).toHaveBeenCalled();
       } finally {
         globalThis.fetch = originalFetch;

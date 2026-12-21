@@ -25,8 +25,8 @@ export class ServiceWorkerManager {
    * static file and cannot import this constant, so bump both
    * places together when the SW cache version changes.
    */
-  private static readonly FALLBACK_RUNTIME_CACHE = 'cric-scorer-runtime-v2.3.89';
-  private static readonly FALLBACK_SHELL_CACHE = 'cric-scorer-shell-v2.3.89';
+  private static readonly FALLBACK_RUNTIME_CACHE = 'cric-scorer-runtime-v2.3.90';
+  private static readonly FALLBACK_SHELL_CACHE = 'cric-scorer-shell-v2.3.90';
 
   /**
    * Phase 5.2b (performance trims): chunk families kept OUT of the
@@ -436,6 +436,45 @@ export class ServiceWorkerManager {
       );
     } catch (err) {
       console.warn('ServiceWorkerManager: warmRouteAssets failed', err);
+    }
+  }
+
+  /**
+   * Offline Phase 3: persist every already-loaded _next/static
+   * asset into Cache Storage. Lazy chunks fetched before the SW
+   * controlled the page bypass the SW fetch handler, so merely
+   * dynamic-importing the PDF stack would not guarantee it is
+   * cached for airplane mode. Reading performance resource
+   * entries after the import and cache.put-ing each asset makes
+   * the offline PDF stack deterministic (Phase 15 lesson).
+   */
+  static async cacheLoadedStaticAssets(): Promise<number> {
+    if (typeof window === 'undefined' || typeof caches === 'undefined') return 0;
+    if (this.isMeteredOrSlowConnection()) return 0;
+    try {
+      const entries = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
+      const urls = [...new Set(entries.map((e) => e.name).filter((u) => u.includes('/_next/static/')))];
+      const cacheNames = await caches.keys();
+      const target =
+        cacheNames.find((n) => n.includes('static')) ||
+        cacheNames.find((n) => n.includes('runtime')) ||
+        this.FALLBACK_RUNTIME_CACHE;
+      const cache = await caches.open(target);
+      let stored = 0;
+      await Promise.allSettled(
+        urls.map(async (url) => {
+          if (await caches.match(url)) return;
+          const res = await fetch(url, { credentials: 'same-origin' });
+          if (res.ok) {
+            await cache.put(url, res.redirected ? new Response(res.body, { status: res.status, statusText: res.statusText, headers: res.headers }) : res);
+            stored += 1;
+          }
+        })
+      );
+      return stored;
+    } catch (err) {
+      console.warn('ServiceWorkerManager: cacheLoadedStaticAssets failed', err);
+      return 0;
     }
   }
 

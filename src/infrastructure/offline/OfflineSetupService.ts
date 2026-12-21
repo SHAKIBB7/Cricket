@@ -34,7 +34,7 @@ type OfflineSetupListener = (state: OfflineSetupState) => void;
  * an older version does NOT count as ready: the new SW purged
  * the old caches, so routes/chunks must be re-warmed.
  */
-export const OFFLINE_SETUP_VERSION = 'v2.3.89';
+export const OFFLINE_SETUP_VERSION = 'v2.3.90';
 
 export class OfflineSetupService {
   private static state: OfflineSetupState = {
@@ -291,6 +291,23 @@ export class OfflineSetupService {
       // referenced JS/CSS chunks (Phase 15: cold offline navigation to a
       // never-visited route, including /offline itself, rendered blank).
       await ServiceWorkerManager.warmRouteAssets(routesToWarm);
+
+      // Offline Phase 3: warm the lazy PDF stack (jsPDF +
+      // autotable + Bengali font + print HTML) while online so
+      // scorecard PDF/share work in airplane mode on first use.
+      // Idle + non-metered only; never blocks offline readiness
+      // on failure, and chunks stay out of the initial bundle.
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        try {
+          const { ScorecardPdfGenerator } = await import(
+            '@/features/scoring/pdf/ScorecardPdfGenerator'
+          );
+          await ScorecardPdfGenerator.warmOfflinePdfStack();
+          await ServiceWorkerManager.cacheLoadedStaticAssets();
+        } catch (err) {
+          console.warn('[OfflineSetupService] PDF stack warm failed:', err);
+        }
+      }
 
       // Verify caches
       const check = await ServiceWorkerManager.verifyCachesReady();

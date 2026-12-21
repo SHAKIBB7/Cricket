@@ -20,6 +20,7 @@ import { ManOfTheMatchEngine } from '@/domain/cricket/analytics/ManOfTheMatchEng
 import { SmartGroundDetectionService } from '@/infrastructure/maps/SmartGroundDetectionService';
 import { getBengaliFontDataUri } from './bengaliFont';
 import { superOverMomOption } from './superOverMom';
+import { buildOverTimeline } from '@/components/scoring/overTimeline';
 
 const HTML_NUMERIC_KEYS = new Set([
   'runs', 'balls', 'fours', 'sixes', 'wickets', 'ballsBowled',
@@ -228,6 +229,21 @@ export class ScorecardHtmlGenerator {
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
 
+    // Offline Phase 3: over timeline (parity with client jsPDF).
+    const timelineSettings = {
+      wideRun: match.advancedSettings?.wideRun,
+      noBallRun: match.advancedSettings?.noBallRun,
+    };
+    const timelineHtml = [match.firstInnings, match.secondInnings]
+      .map((innings) => ({ innings, entries: buildOverTimeline(innings, timelineSettings, { isLiveInnings: false }) }))
+      .filter((t) => t.innings && t.entries.length > 0)
+      .map(({ innings, entries }) => `
+        <div class="timeline-team">${escapeHtml(innings!.team.toUpperCase())} &bull; ${entries.length} OVERS</div>
+        <div class="timeline-grid">
+          ${entries.map((e) => `<div class="timeline-row"><span>Ov ${e.over} ${escapeHtml(e.bowlerShorts.join('/'))} ${escapeHtml(e.balls.join(' '))}</span><span class="timeline-total${e.wickets > 0 ? ' wicket' : ''}">= ${e.runs}${e.wickets > 0 ? ` ${e.wickets}W` : ''}</span></div>`).join('')}
+        </div>`)
+      .join('');
+
     // Helper for innings summary block
     const renderInningsSummaryHtml = (innings: InningsData) => {
       const balls = ballsFromOversString(innings.oversString);
@@ -333,13 +349,11 @@ export class ScorecardHtmlGenerator {
     body {
       width: 210mm;
       min-height: 297mm;
-      max-height: 297mm;
       margin: 0 auto;
       padding: 10mm 12mm;
       background-color: #f4f6f5;
       font-family: 'Noto Sans Bengali', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
       color: #0f172a;
-      overflow: hidden;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
@@ -544,6 +558,13 @@ export class ScorecardHtmlGenerator {
       margin-bottom: 1.2mm;
       padding-left: 2px;
     }
+
+    /* Over Timeline */
+    .timeline-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1mm 4mm; }
+    .timeline-row { display: flex; justify-content: space-between; background:#fff; border:0.15mm solid #e2e8f0; border-radius:1.2mm; padding:0.8mm 2mm; font-size:6.4pt; white-space:nowrap; overflow:hidden; }
+    .timeline-total { font-weight:700; color:#174d32; margin-left:3mm; }
+    .timeline-total.wicket { color:#be1e28; }
+    .timeline-team { font-size:7.5pt; font-weight:700; color:#1f5a3a; margin:1mm 0; }
 
     /* Key Notes */
     .notes-container {
@@ -821,6 +842,9 @@ export class ScorecardHtmlGenerator {
     `
         : ''
     }
+
+    <!-- 7.5 Over Timeline -->
+    ${timelineHtml ? `<div class="section-gap"><div class="section-tab">OVER TIMELINE</div>${timelineHtml}</div>` : ''}
 
     <!-- 8. Key Match Notes -->
     ${

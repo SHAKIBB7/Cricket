@@ -31,6 +31,7 @@ import {
 import { ManOfTheMatchEngine } from '@/domain/cricket/analytics/ManOfTheMatchEngine';
 import { SmartGroundDetectionService } from '@/infrastructure/maps/SmartGroundDetectionService';
 import { superOverMomOption } from './superOverMom';
+import { buildOverTimeline } from '@/components/scoring/overTimeline';
 import { downloadBlob } from '@/lib/download';
 
 export type PdfGenerationStep = 'preparing' | 'generating' | 'finalizing' | 'ready';
@@ -916,6 +917,82 @@ export class ScorecardPdfGenerator {
 
     await yieldBetweenSections();
 
+    // ── 7.5 OVER TIMELINE (both innings, when ball logs exist) ──
+    // Offline Phase 3 parity: the client PDF carries the same
+    // over-by-over timeline as the scoreboard view / server HTML.
+    const timelineSettings = {
+      wideRun: match.advancedSettings?.wideRun,
+      noBallRun: match.advancedSettings?.noBallRun,
+    };
+    const timelines = [
+      { innings: match.firstInnings, entries: buildOverTimeline(match.firstInnings, timelineSettings, { isLiveInnings: false }) },
+      { innings: match.secondInnings, entries: buildOverTimeline(match.secondInnings, timelineSettings, { isLiveInnings: false }) },
+    ].filter((t) => t.innings && t.entries.length > 0);
+
+    if (timelines.length > 0) {
+      const rowH = 3.8;
+      const ensureSpace = (needed: number) => {
+        if (currentY + needed > pageHeight - 12) {
+          doc.addPage();
+          paintPageBackground();
+          currentY = 10;
+        }
+      };
+      ensureSpace(tabHeight + 14);
+      doc.setFillColor(...darkGreen);
+      doc.roundedRect(margin, currentY, contentWidth, tabHeight, 2.5, 2.5, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.5);
+      doc.setTextColor(...white);
+      doc.text('OVER TIMELINE', margin + 5, currentY + tabHeight * 0.72);
+      currentY += tabHeight + 1.2;
+
+      for (const { innings, entries } of timelines) {
+        ensureSpace(6 + rowH);
+        setDocFont(innings!.team, 'bold');
+        doc.setFontSize(7.5);
+        doc.setTextColor(...darkGreen);
+        doc.text(`${innings!.team.toUpperCase()} \u2022 ${entries.length} OVERS`, margin + 3, currentY + 3.6);
+        currentY += 5.4;
+        // Two columns of over rows.
+        const colW = (contentWidth - 4) / 2;
+        const rowsPerCol = Math.ceil(entries.length / 2);
+        for (let r = 0; r < rowsPerCol; r++) {
+          ensureSpace(rowH + 1);
+          for (let c = 0; c < 2; c++) {
+            const entry = entries[c * rowsPerCol + r];
+            if (!entry) continue;
+            const x = margin + c * (colW + 4);
+            doc.setFillColor(...white);
+            doc.setDrawColor(...cardBorder);
+            doc.setLineWidth(0.15);
+            doc.roundedRect(x, currentY, colW, rowH, 1.2, 1.2, 'FD');
+            const ballsText = entry.balls.join(' ');
+            const label = `Ov ${entry.over} ${entry.bowlerShorts.join('/')}  ${ballsText}`;
+            setDocFont(label, 'normal');
+            doc.setFontSize(6.2);
+            doc.setTextColor(...primaryText);
+            let shown = label;
+            while (shown.length > 8 && doc.getTextWidth(shown) > colW - 16) shown = shown.slice(0, -1);
+            doc.text(shown, x + 2.2, currentY + rowH * 0.68);
+            doc.setFont('helvetica', 'bold');
+            doc.setTextColor(entry.wickets > 0 ? 190 : 23, entry.wickets > 0 ? 30 : 77, entry.wickets > 0 ? 40 : 50);
+            doc.text(
+              entry.wickets > 0 ? `= ${entry.runs} ${entry.wickets}W` : `= ${entry.runs}`,
+              x + colW - 2.2,
+              currentY + rowH * 0.68,
+              { align: 'right' }
+            );
+          }
+          currentY += rowH + 0.8;
+        }
+        currentY += 1.2;
+      }
+      currentY += baseGap - 1.2;
+    }
+
+    await yieldBetweenSections();
+
     // ── 8. KEY MATCH NOTES CARD ──
     const allPlayers: Player[] = [...inn1Batters, ...inn2Batters];
     let topBatter: Player | null = null;
@@ -970,6 +1047,11 @@ export class ScorecardPdfGenerator {
     }
 
     if (notesList.length > 0) {
+      if (currentY + tabHeight + notesBodyH + 12 > pageHeight) {
+        doc.addPage();
+        paintPageBackground();
+        currentY = 10;
+      }
       doc.setFillColor(...darkGreen);
       doc.roundedRect(margin, currentY, contentWidth, tabHeight, 2.5, 2.5, 'F');
 
@@ -1062,6 +1144,38 @@ export class ScorecardPdfGenerator {
   }
 
   /**
+   * Offline Phase 3: load (and thereby SW-cache) the whole lazy
+   * PDF stack while online, so the first PDF export in airplane
+   * mode does not need the network for jsPDF / autotable / the
+   * embedded Bengali font / the print HTML generator. Called by
+   * OfflineSetupService on idle, non-metered connections only;
+   * the chunks stay out of the initial bundle (dynamic import).
+   */
+  static async warmOfflinePdfStack(): Promise<void> {
+    await Promise.all([
+      import('jspdf'),
+      import('jspdf-autotable'),
+      import('./bengaliFont'),
+      import('./ScorecardHtmlGenerator'),
+    ]);
+  }
+
+  /**
+   * The server (Puppeteer) export is an online enhancement only.
+   * Skip it outright when the device is offline or on Cloudflare
+   * Pages (no /api route there — the attempt only added a 404
+   * round-trip before the client fallback). Client jsPDF then
+   * generates immediately, fully offline.
+   */
+  static shouldAttemptServerPdf(): boolean {
+    if (typeof window === 'undefined') return false;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+    const host = window.location?.hostname || '';
+    if (host.endsWith('.pages.dev')) return false;
+    return true;
+  }
+
+  /**
    * Generates the match report PDF document payload (Blob and/or jsPDF instance).
    * Decouples the document generation lifecycle from final presentation delivery (download, open, share).
    * Leverages high-fidelity vector PDF export with Bengali shaping when online,
@@ -1117,7 +1231,7 @@ export class ScorecardPdfGenerator {
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     // 1. Try high-fidelity server/Chromium vector PDF export (if in browser)
-    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    if (typeof window !== 'undefined' && typeof document !== 'undefined' && ScorecardPdfGenerator.shouldAttemptServerPdf()) {
       // Bound the server attempt: without a timeout this fetch can hang for
       // the whole serverless/Puppeteer cold-start (or indefinitely on a
       // stalled connection), freezing the export UI before the client
@@ -1165,9 +1279,7 @@ export class ScorecardPdfGenerator {
     try {
       onProgress?.('generating');
       await new Promise((resolve) => setTimeout(resolve, 0));
-      const doc = superOverMatch
-        ? await this.generatePdf(match, { superOverMatch })
-        : await this.generatePdf(match);
+      const doc = await this.generatePdf(match, { groundName, superOverMatch });
 
       // Step 3: Finalizing PDF
       onProgress?.('finalizing');
