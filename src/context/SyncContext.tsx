@@ -171,6 +171,24 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
           setOfflineSetup(state);
         });
         setupMod.OfflineSetupService.initializeOfflineSupport().catch(() => {});
+
+        // Offline Phase 2 (2026-12-21): drain durable pending
+        // public-doc deletes (live match + tournament) at app
+        // startup. They used to wait for the next publish or an
+        // online event whose hook might never have been
+        // installed, so a tournament switched OFF offline could
+        // stay publicly listed indefinitely. Both drains also
+        // install their reconnect hooks. Lazy imports keep
+        // Firebase out of the layout bundle.
+        void Promise.all([
+          import('@/infrastructure/live/TournamentPublishService'),
+          import('@/infrastructure/live/LivePublishService'),
+        ])
+          .then(([tournamentPublish, livePublish]) => {
+            tournamentPublish.drainPendingTournamentDeletes();
+            livePublish.drainPendingLiveDeletes();
+          })
+          .catch(() => {});
       } catch {
         // Chunk load failed (offline first visit): sync simply
         // starts on a later mount/visit; local data is unaffected.

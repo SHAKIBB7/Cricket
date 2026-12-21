@@ -246,8 +246,15 @@ function cancelPendingDelete(matchId: string): void {
   }
 }
 
-function drainPendingLiveDeletes(): void {
-  if (typeof window === 'undefined' || !checkFirebaseConfigured() || isOffline()) return;
+/**
+ * Offline Phase 2 (2026-12-21): exported for the app-startup
+ * drain — a pending delete queued offline used to wait for the
+ * next publish/online-hook before anything retried it.
+ */
+export function drainPendingLiveDeletes(): void {
+  if (typeof window === 'undefined') return;
+  ensureOnlineHook();
+  if (!checkFirebaseConfigured() || isOffline()) return;
   const now = Date.now();
   const due = readPendingDeletes().filter((d) => d.notBefore <= now);
   for (const d of due) {

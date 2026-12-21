@@ -174,6 +174,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               .catch((err) => {
                 console.warn('[AuthContext] Initial cloud sync on login notice:', err);
               });
+
+            // Offline Phase 2 (2026-12-21): re-publish public
+            // tournaments at session start. Publish ON while
+            // offline queued only an in-memory retry that died
+            // with the app; the snapshot then stayed missing or
+            // stale until the owner happened to open that
+            // tournament's detail screen, while the switch showed
+            // ON. The publish service throttles/coalesces, so
+            // this is one snapshot write per public tournament
+            // per session start.
+            void (async () => {
+              try {
+                const [{ FeatureHubRepository }, { MatchRepository }, { publishTournament }] =
+                  await Promise.all([
+                    import('@/infrastructure/storage/FeatureHubRepository'),
+                    import('@/infrastructure/storage/MatchRepository'),
+                    import('@/infrastructure/live/TournamentPublishService'),
+                  ]);
+                const tournaments = await FeatureHubRepository.loadTournaments();
+                const publicOnes = tournaments.filter(
+                  (t) => t.publicPage && (!t.userId || t.userId === firebaseUser.uid),
+                );
+                if (publicOnes.length === 0) return;
+                const [matches, savedTeams] = await Promise.all([
+                  MatchRepository.getAllMatches(),
+                  FeatureHubRepository.loadTeams(),
+                ]);
+                for (const tournament of publicOnes) {
+                  publishTournament(tournament, matches, firebaseUser.uid, savedTeams);
+                }
+              } catch {
+                /* publish is best-effort; detail screen self-heals */
+              }
+            })();
           } catch (err: any) {
             console.error('[AuthContext] Error syncing profile upon auth change:', err);
             if (mountedRef.current && activeUidRef.current === firebaseUser.uid) {

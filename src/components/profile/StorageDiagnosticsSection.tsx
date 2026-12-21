@@ -68,7 +68,12 @@ export function StorageDiagnosticsSection() {
       </p>
       {estimate?.isLowSpace && (
         <p className="text-amber-500">
-          <strong>{t('storage_low_space', 'Low space:')}</strong> {t('storage_low_space_desc', 'less than 20 MB of storage quota remains. Consider exporting a backup from the Google Drive section above.')}
+          <strong>{t('storage_low_space', 'Low space:')}</strong> {t('storage_low_space_desc', 'storage is nearly full. Consider exporting a backup from the Google Drive section above.')}
+        </p>
+      )}
+      {estimate && estimate.supported && !estimate.persisted && estimate.usageBytes > 0 && (
+        <p className="text-amber-500">
+          {t('storage_export_reminder', 'Export a backup regularly — if the browser clears this data, matches stored only on this device are lost.')}
         </p>
       )}
       {estimate && !estimate.persisted && (

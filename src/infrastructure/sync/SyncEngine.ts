@@ -346,6 +346,8 @@ export class SyncEngine {
   private static retryTimer: any = null;
   private static retryAttempt = 0;
   private static isSyncing = false;
+  /** Offline Phase 2 (2026-12-21): orphan-reconciliation latch. */
+  private static isReconcilingOrphans = false;
   /** Bug Hunt 8 S7: a sync trigger that arrived mid-sync. */
   private static syncRequestedWhileSyncing = false;
   /** Bug Hunt 7 (2026-12-08): attempt generation for the syncNow
@@ -787,6 +789,108 @@ export class SyncEngine {
   }
 
   /**
+   * Offline Phase 2 (2026-12-21): reconciliation sweep for the
+   * non-atomic write→enqueue window. Repositories commit the
+   * Dexie write, then enqueue via queueMutationSafely (which
+   * lazy-loads this engine). An app kill — or a chunk-load
+   * failure on an offline first visit — between the two left a
+   * PENDING record with NO outbox op behind it (stranded local
+   * forever; the next edit self-healed upserts, nothing healed
+   * a record never edited again), and a delete with no trace
+   * (resurrected on the next pull). The only recovery surface
+   * was the display-only sync_queue_error record.
+   *
+   * This sweep re-queues exactly the orphans:
+   *  - every PENDING match/team/tournament/ground with no
+   *    PENDING/FAILED op for its entity gets its UPSERT queued
+   *    (payload-owner/held rules in queueMutation + syncNow
+   *    still apply, so foreign records stay held, draft
+   *    tournaments stay held);
+   *  - a recorded sync_queue_error naming a DELETE_* whose
+   *    entity is absent locally gets the delete re-queued, then
+   *    the error record is cleared (it has been acted on).
+   * Records with an op already queued are untouched (coalescing
+   * would handle them anyway, but the sweep must be a no-op in
+   * the healthy path). Never throws. Returns ops re-queued.
+   */
+  static async reconcileOrphanedWrites(
+    phase: 'deletes' | 'upserts' | 'all' = 'all',
+  ): Promise<number> {
+    if (this.isReconcilingOrphans) return 0;
+    this.isReconcilingOrphans = true;
+    let requeued = 0;
+    try {
+      const queued = await db.sync_queue
+        .where('status')
+        .anyOf(['PENDING', 'FAILED'])
+        .toArray();
+      const covered = new Set(queued.map((op) => op.entityId));
+      const tables = [
+        { table: db.matches, op: 'UPSERT_MATCH' as const },
+        { table: db.teams, op: 'UPSERT_TEAM' as const },
+        { table: db.tournaments, op: 'UPSERT_TOURNAMENT' as const },
+        { table: db.grounds, op: 'UPSERT_GROUND' as const },
+      ];
+      for (const { table, op } of phase === 'deletes' ? [] : tables) {
+        // toArray+filter, not where('syncStatus'): the grounds
+        // table has no syncStatus index and Dexie throws on an
+        // unindexed where — which would abort the whole sweep.
+        const pendingRecords = (await table.toArray()).filter(
+          (r: { syncStatus?: string }) => r.syncStatus === 'PENDING',
+        );
+        for (const record of pendingRecords as Array<{ id: string }>) {
+          if (!record.id || covered.has(record.id)) continue;
+          if (await this.queueMutation(op, record, record.id)) {
+            requeued++;
+            covered.add(record.id);
+          }
+        }
+      }
+      // Orphaned delete: the recorded queue failure is the only
+      // trace. Re-queue it when the entity is truly gone locally
+      // (if it exists again, the PENDING sweep above owns it).
+      const errorRecord =
+        phase === 'upserts' ? undefined : await db.app_metadata.get('sync_queue_error');
+      const failure = errorRecord?.value as
+        | { entityId?: string | null; operationType?: string; at?: string }
+        | undefined;
+      if (
+        failure?.entityId &&
+        typeof failure.operationType === 'string' &&
+        failure.operationType.startsWith('DELETE_') &&
+        !covered.has(failure.entityId)
+      ) {
+        const tableByDelete: Record<string, { get: (id: string) => Promise<unknown> }> = {
+          DELETE_MATCH: db.matches,
+          DELETE_TEAM: db.teams,
+          DELETE_TOURNAMENT: db.tournaments,
+          DELETE_GROUND: db.grounds,
+        };
+        const table = tableByDelete[failure.operationType];
+        if (table && !(await table.get(failure.entityId))) {
+          const queuedDelete = await this.queueMutation(
+            failure.operationType as SyncQueueRecord['operationType'],
+            // Intent time = when the delete originally failed to
+            // queue, so the stale-delete guard can still stand
+            // down against a genuinely newer remote record.
+            { id: failure.entityId, deletedAt: failure.at },
+            failure.entityId,
+          );
+          if (queuedDelete) {
+            requeued++;
+            await db.app_metadata.delete('sync_queue_error');
+          }
+        }
+      }
+    } catch {
+      // Best effort: reconciliation must never break sync itself.
+    } finally {
+      this.isReconcilingOrphans = false;
+    }
+    return requeued;
+  }
+
+  /**
    * Adds an operation to the durable outbox queue in IndexedDB.
    * If a pending operation for the same entity exists, it coalesces them safely.
    *
@@ -1224,6 +1328,12 @@ export class SyncEngine {
       // autoReviveFailedOps.
       await this.autoReviveFailedOps(session.uid);
 
+      // Offline Phase 2: orphaned deletes re-queue BEFORE the
+      // pull, or the pull resurrects the deleted record and the
+      // delete intent is lost. (Upserts sweep after the pull —
+      // see below.)
+      await this.reconcileOrphanedWrites('deletes');
+
       // 3. Process Pending Queue in FIFO order
       const pendingOps = await db.sync_queue
         .where('status')
@@ -1397,6 +1507,16 @@ export class SyncEngine {
 
       // 4. Bi-directional Remote Pull & Non-Destructive Conflict Resolution
       await this.pullRemoteChanges(session);
+
+      // Offline Phase 2: orphan sweep AFTER the pull, never
+      // before it. A PENDING record with no op may be an older
+      // local copy facing a newer remote — pull protection must
+      // branch it first (P3-H3); sweeping before the pull would
+      // push the stale copy over the newer remote. Whatever is
+      // still PENDING and op-less after the pull is a genuine
+      // stranded write: queue it and drain on the next pass.
+      const requeuedOrphans = await this.reconcileOrphanedWrites('upserts');
+      if (requeuedOrphans > 0) this.scheduleSync(300);
 
       // Successful sync completion
       this.retryAttempt = 0;

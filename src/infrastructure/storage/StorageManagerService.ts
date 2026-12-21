@@ -149,7 +149,13 @@ export class StorageManagerService {
       const usagePercent = quotaBytes > 0 ? (usageBytes / quotaBytes) * 100 : 0;
       const usageMB = Math.round((usageBytes / (1024 * 1024)) * 10) / 10;
       const quotaMB = Math.round((quotaBytes / (1024 * 1024)) * 10) / 10;
-      const isLowSpace = quotaBytes > 0 && quotaBytes - usageBytes < 20 * 1024 * 1024; // Less than 20MB remaining
+      // Offline Phase 2: warn on proportion too — a small-quota
+      // device (iOS PWA) can be 95% full with more than 20 MB
+      // nominally remaining, and eviction pressure follows the
+      // proportion, not the absolute remainder.
+      const isLowSpace =
+        quotaBytes > 0 &&
+        (quotaBytes - usageBytes < 20 * 1024 * 1024 || usagePercent >= 90);
 
       return {
         supported: true,

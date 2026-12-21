@@ -320,11 +320,32 @@ export class UserProfileService {
           ? localProfile.name
           : (existingData.displayName || existingLocalName || displayName || (normalizedEmail ? normalizedEmail.split('@')[0] : 'Cricket Scorer'));
 
+        // Offline Phase 2 (2026-12-21): an offline photo change
+        // is saved locally as PENDING exactly like the name, but
+        // this sync used to resolve photoURL from the cloud doc
+        // and overwrite Dexie with it — the offline change was
+        // silently lost on the next sign-in sync. A pending
+        // local photo now wins and is pushed below, mirroring
+        // the pending-name path. (photoUrl undefined in Dexie =
+        // cleared photo; PENDING is what marks it as an edit.)
+        const hasPendingLocalPhoto =
+          localProfile?.syncStatus === 'PENDING' &&
+          (localProfile.pendingFields?.includes('photo') ||
+            // Legacy PENDING records (pre-pendingFields) only
+            // prove a photo edit when a photo is actually stored.
+            (!localProfile.pendingFields && !!localProfile.photoUrl));
+        const pendingPhotoURL = hasPendingLocalPhoto
+          ? (localProfile.photoUrl || null)
+          : null;
+        const resolvedPhotoURL = hasPendingLocalPhoto
+          ? pendingPhotoURL
+          : (existingData.photoURL || photoURL || null);
+
         profileData = {
           uid,
           displayName: resolvedDisplayName,
           email: existingData.email || normalizedEmail,
-          photoURL: existingData.photoURL || photoURL || null,
+          photoURL: resolvedPhotoURL,
           createdAt: existingData.createdAt || existingLocalCreatedAt || now,
           updatedAt: now,
           lastDriveBackupAt: existingData.lastDriveBackupAt || null,
@@ -342,7 +363,15 @@ export class UserProfileService {
         if (normalizedEmail && normalizedEmail !== existingData.email) {
           updatePayload.email = normalizedEmail;
         }
-        if (photoURL && photoURL !== existingData.photoURL) {
+        if (hasPendingLocalPhoto) {
+          // Push the offline photo edit (rules cap photoURL at
+          // 2048 chars — same clamp as updatePhotoURL).
+          const firestorePhotoURL =
+            pendingPhotoURL && pendingPhotoURL.length <= 2048 ? pendingPhotoURL : null;
+          if (firestorePhotoURL !== (existingData.photoURL || null)) {
+            updatePayload.photoURL = firestorePhotoURL;
+          }
+        } else if (photoURL && photoURL !== existingData.photoURL) {
           updatePayload.photoURL = photoURL;
         }
 
@@ -526,6 +555,7 @@ export class UserProfileService {
         lastSyncedAt: updatedAt,
         createdAt,
         syncStatus: 'PENDING',
+        pendingFields: Array.from(new Set([...(existingLocal?.pendingFields ?? []), 'name'])),
       });
 
       return offlineProfile;
@@ -631,6 +661,7 @@ export class UserProfileService {
         lastSyncedAt: updatedAt,
         createdAt,
         syncStatus: 'PENDING',
+        pendingFields: Array.from(new Set([...(existingLocal?.pendingFields ?? []), 'photo'])),
       });
 
       return offlineProfile;

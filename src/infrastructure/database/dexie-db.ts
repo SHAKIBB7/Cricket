@@ -28,6 +28,12 @@ export interface UserProfileRecord {
   lastSyncedAt?: string;
   createdAt?: string;
   syncStatus?: 'SYNCED' | 'LOCAL_ONLY' | 'PENDING';
+  /** Offline Phase 2: which fields carry an unsynced offline
+   * edit ('name' | 'photo'). PENDING alone cannot distinguish
+   * "photo cleared offline" from "photo never stored locally",
+   * and guessing wrong either loses the edit or clears the
+   * cloud photo. Absent on records written by older builds. */
+  pendingFields?: string[];
 }
 
 export interface SyncQueueRecord {

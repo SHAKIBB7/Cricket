@@ -450,11 +450,15 @@ function cancelPendingTournamentDelete(tournamentId: string): void {
 }
 
 export function drainPendingTournamentDeletes(): void {
-  if (typeof window === 'undefined' || !checkFirebaseConfigured()) return;
+  if (typeof window === 'undefined') return;
+  // Offline Phase 2: install the reconnect hook BEFORE any
+  // early return, so a startup drain while offline still
+  // retries the moment connectivity returns.
   if (!onlineHookInstalled) {
     onlineHookInstalled = true;
     window.addEventListener('online', () => drainPendingTournamentDeletes());
   }
+  if (!checkFirebaseConfigured()) return;
   for (const tournamentId of readPendingTournamentDeletes()) {
     // A newer ON intent owns the document; never delete it.
     const intent = publishIntent.get(tournamentId);
