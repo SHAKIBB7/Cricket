@@ -10,6 +10,8 @@ import { Skeleton } from '@/components/common/Skeleton';
 import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
 import { Entrance } from '@/components/motion/Entrance';
 import { useLoadReveal } from '@/hooks/useLoadReveal';
+import { withLoadTimeout } from '@/lib/loadTimeout';
+import { attemptChunkRecovery } from '@/lib/chunk-recovery';
 import {
   loadCareerPlayers,
   playerProfileHref,
@@ -51,10 +53,11 @@ export default function PlayersPage() {
     let cancelled = false;
     (async () => {
       try {
-        const all = await loadCareerPlayers();
+        const all = await withLoadTimeout(loadCareerPlayers(), 'Players load');
         if (!cancelled) setPlayers(all);
       } catch (e) {
         console.warn('PlayersPage', 'failed to load career players', e);
+        attemptChunkRecovery(e);
       } finally {
         if (!cancelled) setLoading(false);
       }

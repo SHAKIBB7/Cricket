@@ -9,7 +9,7 @@
  * generous timeout turns that silent hang into the page's
  * existing error state with a working Retry.
  */
-export const LOAD_TIMEOUT_MS = 10_000;
+export const LOAD_TIMEOUT_MS = 8_000;
 
 export class LoadTimeoutError extends Error {
   constructor(label: string, ms: number) {
@@ -25,9 +25,32 @@ export function withLoadTimeout<T>(
 ): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new LoadTimeoutError(label, ms)), ms);
+    timer = setTimeout(() => {
+      const err = new LoadTimeoutError(label, ms);
+      reportLoadTimeout(err, label);
+      reject(err);
+    }, ms);
   });
   return Promise.race([promise, timeout]).finally(() => {
     if (timer !== undefined) clearTimeout(timer);
   });
+}
+
+export function isLoadTimeoutError(err: unknown): err is LoadTimeoutError {
+  return err instanceof LoadTimeoutError;
+}
+
+/**
+ * Report a load timeout to Sentry (dynamic import so the
+ * monitoring chunk only loads when a timeout actually fires).
+ * Fire-and-forget; monitoring must never break the page.
+ */
+export function reportLoadTimeout(err: LoadTimeoutError, label: string): void {
+  try {
+    void import('@/infrastructure/monitoring/sentryClient')
+      .then((m) => m.captureClientError(err, `load-timeout:${label}`))
+      .catch(() => {});
+  } catch {
+    /* inert */
+  }
 }

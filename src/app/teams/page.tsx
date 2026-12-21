@@ -38,6 +38,8 @@ import { CompactDropdown } from '@/components/common/CompactDropdown';
 import { ConfirmationDialog } from '@/components/overlay/ConfirmationDialog';
 import { useDismissGuard } from '@/hooks/useUnsavedChanges';
 import { useLoadReveal } from '@/hooks/useLoadReveal';
+import { withLoadTimeout } from '@/lib/loadTimeout';
+import { attemptChunkRecovery } from '@/lib/chunk-recovery';
 import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
 import { Entrance } from '@/components/motion/Entrance';
 import { useAuth } from '@/context/AuthContext';
@@ -159,11 +161,17 @@ export default function TeamsPage() {
 
   async function loadTeams() {
     try {
-      const FeatureHubRepository = await loadFeatureHubRepository();
-      const list = await FeatureHubRepository.loadTeams();
+      const list = await withLoadTimeout(
+        (async () => {
+          const FeatureHubRepository = await loadFeatureHubRepository();
+          return FeatureHubRepository.loadTeams();
+        })(),
+        'Teams load',
+      );
       setTeams(list);
     } catch (err) {
       console.error('[TeamsPage] Failed to load teams:', err);
+      if (attemptChunkRecovery(err)) return;
     } finally {
       setLoading(false);
     }

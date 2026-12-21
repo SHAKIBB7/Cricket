@@ -28,6 +28,8 @@ import { useAuth } from '@/context/AuthContext';
 import { SharedMatchBadge } from '@/components/common/SharedMatchBadge';
 import { RematchButton } from '@/components/scoring/RematchButton';
 import { useLoadReveal } from '@/hooks/useLoadReveal';
+import { withLoadTimeout } from '@/lib/loadTimeout';
+import { attemptChunkRecovery } from '@/lib/chunk-recovery';
 import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
 import { Entrance } from '@/components/motion/Entrance';
 
@@ -100,7 +102,7 @@ export default function MatchHistoryPage() {
  // surface an error state with a retry instead.
  try {
  // F1: load the light archive projection, not full scorecards.
- const list = await MatchRepository.getMatchSummaries();
+ const list = await withLoadTimeout(MatchRepository.getMatchSummaries(), 'History load');
  setLoadError(false);
  // F1: the archive swap is a large commit; keep it in the
  // transition lane so it cannot starve the page slide.
@@ -109,6 +111,7 @@ export default function MatchHistoryPage() {
  });
  } catch (err) {
  console.error('[MatchHistory] Failed to load matches:', err);
+ if (attemptChunkRecovery(err)) return;
  setLoadError(true);
  } finally {
  setLoading(false);

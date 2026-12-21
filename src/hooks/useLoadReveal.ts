@@ -30,6 +30,9 @@ export interface LoadReveal {
 
 export const SKELETON_GATE_MS = 150;
 export const REVEAL_FLOOR_MS = 290;
+/** Hard cap: a skeleton must NEVER stay up longer than this,
+ * whatever the load state machine does (2026-12-21 deep fix). */
+export const SKELETON_MAX_MS = 8_500;
 
 export function useLoadReveal(isLoading: boolean): LoadReveal {
   const [gateOpen, setGateOpen] = useState(false);
@@ -43,9 +46,11 @@ export function useLoadReveal(isLoading: boolean): LoadReveal {
   useEffect(() => {
     const gate = setTimeout(() => setGateOpen(true), SKELETON_GATE_MS);
     const floor = setTimeout(() => setFloorPassed(true), REVEAL_FLOOR_MS);
+    const cap = setTimeout(() => setSpent(true), SKELETON_MAX_MS);
     return () => {
       clearTimeout(gate);
       clearTimeout(floor);
+      clearTimeout(cap);
     };
   }, []);
 

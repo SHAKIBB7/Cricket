@@ -25,6 +25,7 @@ import { EditProfileModal } from '@/components/profile/EditProfileModal';
 import { BackButton } from '@/components/navigation';
 import { ProfileSkeleton } from '@/components/common/Skeleton';
 import { useLoadReveal } from '@/hooks/useLoadReveal';
+import { withLoadTimeout } from '@/lib/loadTimeout';
 import { resolveThemePreference } from '@/lib/theme/resolve-theme';
 import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
 import {
@@ -179,9 +180,11 @@ export default function ProfilePage() {
     // green). The flag flips in the cleanup at the bottom.
     let cancelled = false;
     setMounted(true);
-    void loadLocalStats().finally(() => {
-      if (!cancelled) setInitialLoading(false);
-    });
+    void withLoadTimeout(loadLocalStats(), 'Profile load')
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setInitialLoading(false);
+      });
 
     // Check for ongoing match to enable smart fallback to live scoreboard
     db.matches

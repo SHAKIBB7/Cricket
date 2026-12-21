@@ -56,3 +56,26 @@ describe('tournaments page load guard (source pin)', () => {
     expect(src).toContain('attemptChunkRecovery(err)');
   });
 });
+
+describe('skeleton fail-safe (deep fix 2026-12-21)', () => {
+  it('useLoadReveal caps skeleton duration', () => {
+    const src = readFileSync(join(process.cwd(), 'src/hooks/useLoadReveal.ts'), 'utf8');
+    expect(src).toContain('SKELETON_MAX_MS');
+    expect(src).toContain('setSpent(true), SKELETON_MAX_MS');
+  });
+  it.each([
+    ['src/app/teams/page.tsx', 'Teams load'],
+    ['src/app/players/page.tsx', 'Players load'],
+    ['src/app/matches/history/page.tsx', 'History load'],
+    ['src/app/profile/page.tsx', 'Profile load'],
+  ])('%s races its load against the timeout', (file, label) => {
+    const src = readFileSync(join(process.cwd(), file), 'utf8');
+    expect(src).toContain('withLoadTimeout(');
+    expect(src).toContain(label);
+  });
+  it('timeout reports to Sentry via dynamic import', () => {
+    const src = readFileSync(join(process.cwd(), 'src/lib/loadTimeout.ts'), 'utf8');
+    expect(src).toContain('reportLoadTimeout');
+    expect(src).toContain('captureClientError');
+  });
+});
