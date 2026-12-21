@@ -45,12 +45,15 @@ describe('Resource Leak Remediation Test Suite', () => {
 
  it('Re-invoking SyncEngine.init cleans up previous instance before re-initializing', () => {
  SyncEngine.init();
- expect(mockAddEventListener).toHaveBeenCalledTimes(1);
+ // online + offline listeners (Offline Phase 2 added 'offline'
+ // so the indicator flips immediately when connectivity drops)
+ expect(mockAddEventListener).toHaveBeenCalledTimes(2);
+ expect(mockAddEventListener).toHaveBeenCalledWith('offline', expect.any(Function));
 
  // Second init should call stop() first to prevent duplicate timers
  SyncEngine.init();
- expect(mockRemoveEventListener).toHaveBeenCalledTimes(1);
- expect(mockAddEventListener).toHaveBeenCalledTimes(2);
+ expect(mockRemoveEventListener).toHaveBeenCalledTimes(2);
+ expect(mockAddEventListener).toHaveBeenCalledTimes(4);
  });
  });
 
