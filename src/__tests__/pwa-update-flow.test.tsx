@@ -146,6 +146,10 @@ describe('R1 — the scoring-route confirmation gate', () => {
 
     await act(async () => { applyBtn?.click(); });
     expect(applySpy).not.toHaveBeenCalled();
+    // Offline Phase 1: dialog chunk is dynamic — wait for it.
+    for (let i = 0; i < 50 && !document.body.textContent?.includes('Update during a live match?'); i++) {
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    }
     expect(document.body.textContent).toContain('Update during a live match?');
     expect(document.body.textContent).toContain('will not be lost');
 
@@ -157,6 +161,9 @@ describe('R1 — the scoring-route confirmation gate', () => {
     expect(document.body.textContent).not.toContain('Update during a live match?');
 
     await act(async () => { applyBtn?.click(); });
+    for (let i = 0; i < 50 && !Array.from(document.body.querySelectorAll('button')).some((b) => b.textContent === 'Update now'); i++) {
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    }
     const updateBtn = Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent === 'Update now');
     await act(async () => { updateBtn?.click(); });
     expect(applySpy).toHaveBeenCalledTimes(1);

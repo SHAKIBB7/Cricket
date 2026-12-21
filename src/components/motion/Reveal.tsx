@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { motion, useAnimationControls, useReducedMotion } from 'framer-motion';
+import { m, useAnimationControls, useReducedMotion } from 'framer-motion';
 import {
   REVEAL_CHILD_VARIANTS,
   REVEAL_PARENT_VARIANTS,
@@ -95,7 +95,7 @@ export function RevealGroup({
 
   return (
     <RevealSettledContext.Provider value={settled}>
-      <motion.div
+      <m.div
         className={className}
         style={style}
         variants={REVEAL_PARENT_VARIANTS}
@@ -103,7 +103,7 @@ export function RevealGroup({
         animate={controls}
       >
         {children}
-      </motion.div>
+      </m.div>
     </RevealSettledContext.Provider>
   );
 }
@@ -133,7 +133,7 @@ export function RevealItem({ index, className, style, children }: RevealItemProp
   }
 
   return (
-    <motion.div
+    <m.div
       className={className}
       style={style}
       variants={REVEAL_CHILD_VARIANTS}
@@ -141,6 +141,6 @@ export function RevealItem({ index, className, style, children }: RevealItemProp
       initial={settled ? false : undefined}
     >
       {children}
-    </motion.div>
+    </m.div>
   );
 }

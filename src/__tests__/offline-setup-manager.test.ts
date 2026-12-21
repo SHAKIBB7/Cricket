@@ -80,7 +80,7 @@ describe('OfflineSetupService & First-Load Readiness Test Suite', () => {
     );
     expect(setupMeta).toBeDefined();
     expect(setupMeta?.complete).toBe(true);
-    expect(setupMeta?.version).toBe('v2.3.86');
+    expect(setupMeta?.version).toBe('v2.3.87');
   });
 
   it('D. Emits progressive setup states to subscribers', async () => {
@@ -146,6 +146,8 @@ describe('OfflineSetupService & First-Load Readiness Test Suite', () => {
     vi.stubGlobal('caches', {
       open: mockOpen,
       keys: mockKeys,
+      // Offline Phase 1: verify matches across all caches.
+      match: mockMatch,
     });
 
     const check = await ServiceWorkerManager.verifyCachesReady();

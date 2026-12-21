@@ -5,7 +5,23 @@
  * and app metadata storage for resilient offline-first operation.
  */
 
-import { db, type SavedTeam } from '../database/dexie-db';
+import type { SavedTeam } from '../database/dexie-db';
+
+// Offline Phase 1 (2026-12-21): Dexie loads lazily on first actual
+// database use. This service is statically imported by the root
+// layout providers (Sync/Platform contexts, ServiceWorkerManager)
+// for persistence/estimate calls that never touch IndexedDB, and
+// the static dexie-db import put the ~96 KB Dexie chunk in every
+// route's initial bundle. All db-touching methods are async, so
+// the lazy load changes no call-site contract.
+type DexieDb = typeof import('../database/dexie-db')['db'];
+let dbPromise: Promise<DexieDb> | null = null;
+function loadDb(): Promise<DexieDb> {
+  if (!dbPromise) {
+    dbPromise = import('../database/dexie-db').then((m) => m.db);
+  }
+  return dbPromise;
+}
 import { normalizeTeamPlayers } from '@/domain/teams/playerIdentity';
 import type {
   CricketGround,
@@ -157,6 +173,7 @@ export class StorageManagerService {
    */
   static async handleQuotaExhaustion(): Promise<{ cleanedItems: number; isStillFull: boolean }> {
     let cleanedItems = 0;
+    const db = await loadDb();
     try {
       const syncedRecords = await db.sync_queue.where('status').equals('SYNCED').toArray();
       if (syncedRecords.length > 0) {
@@ -179,6 +196,7 @@ export class StorageManagerService {
    */
   static async verifyStorageHealth(): Promise<{ healthy: boolean; error?: string }> {
     try {
+      const db = await loadDb();
       const testKey = '__health_check__';
       await db.app_metadata.put({
         key: testKey,
@@ -200,6 +218,7 @@ export class StorageManagerService {
    */
   static async setMetadata(key: string, value: any): Promise<void> {
     try {
+      const db = await loadDb();
       await db.app_metadata.put({
         key,
         value,
@@ -215,6 +234,7 @@ export class StorageManagerService {
    */
   static async getMetadata<T = any>(key: string): Promise<T | undefined> {
     try {
+      const db = await loadDb();
       const record = await db.app_metadata.get(key);
       return record ? (record.value as T) : undefined;
     } catch {
@@ -243,6 +263,7 @@ export class StorageManagerService {
     jsonString: string;
     stats: { matches: number; teams: number; tournaments: number; grounds: number };
   }> {
+    const db = await loadDb();
     const [matches, matchEvents, teams, tournaments, grounds, appMetadata] = await Promise.all([
       db.matches.toArray(),
       db.match_events.toArray(),
@@ -607,6 +628,7 @@ export class StorageManagerService {
       // ops for the pre-restore records used to survive the wipe
       // and then upload (or delete) against the restored dataset,
       // resurrecting replaced-away records in the cloud.
+      const db = await loadDb();
       await db.transaction('rw', [db.matches, db.match_events, db.teams, db.tournaments, db.grounds, db.sync_queue], async () => {
         if (mode === 'replace') {
           await Promise.all([

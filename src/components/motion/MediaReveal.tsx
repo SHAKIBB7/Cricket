@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
+import { m, useReducedMotion } from 'framer-motion';
 import {
   useEffect,
   useRef,
@@ -102,7 +102,7 @@ export function RevealImg({
   return (
     <span className={`relative block ${wrapperClassName ?? ''}`}>
       {!skeletonGone && (
-        <motion.span
+        <m.span
           aria-hidden="true"
           className="animate-shimmer absolute inset-0 pointer-events-none"
           initial={{ opacity: loaded ? 0 : 1 }}
@@ -113,7 +113,7 @@ export function RevealImg({
           }}
         />
       )}
-      <motion.img
+      <m.img
         {...imgProps}
         ref={imgRef}
         style={style}
@@ -153,15 +153,15 @@ export function MediaReveal({ ready, poster, className, fadeOnly = false, childr
 
   return (
     <div className={`relative ${className ?? ''}`}>
-      <motion.div
+      <m.div
         initial={{ opacity: 0, scale: fadeOnly ? 1 : 0.97 }}
         animate={ready ? { opacity: 1, scale: 1 } : { opacity: 0, scale: fadeOnly ? 1 : 0.97 }}
         transition={{ duration: 0.28, ease: EASINGS.ios }}
       >
         {children}
-      </motion.div>
+      </m.div>
       {!posterGone && (
-        <motion.img
+        <m.img
           src={poster}
           alt=""
           aria-hidden="true"

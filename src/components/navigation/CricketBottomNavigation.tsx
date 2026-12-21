@@ -22,7 +22,7 @@
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { motion, useReducedMotion } from 'framer-motion';
+import { m, useReducedMotion } from 'framer-motion';
 import { HapticFeedbackService } from '@/infrastructure/haptics/HapticFeedbackService';
 import { useKeyboardOpen } from '@/hooks/useKeyboardOpen';
 import { signalTabNavigation } from '@/lib/navigation-direction';
@@ -217,7 +217,7 @@ export function CricketBottomNavigation({ pathname, language = 'en', t }: Cricke
                     active glass pill always wraps icon + label together */}
                 <div className="relative flex flex-col items-center px-2 py-0.5 max-w-full">
                   {isEffectivelyActive && (
-                    <motion.div
+                    <m.div
                       layoutId="cricket-nav-active-pill"
                       transition={shouldReduceMotion ? { duration: 0 } : PILL_SPRING}
                       className="absolute inset-0 rounded-[22px] bg-brand-500/[0.14] dark:bg-brand-500/[0.16] border border-brand-500/30 dark:border-brand-500/40 shadow-[0_4px_14px_rgba(16,185,129,0.16),inset_0_1.5px_1px_rgba(255,255,255,0.95)] dark:shadow-[0_4px_14px_rgba(16,185,129,0.25),inset_0_1.5px_1px_rgba(255,255,255,0.16)] pointer-events-none"

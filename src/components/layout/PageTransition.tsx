@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import {
   AnimatePresence,
-  motion,
+  m,
   useAnimationControls,
   useReducedMotion,
 } from 'framer-motion';
@@ -24,7 +24,7 @@ interface PageTransitionProps {
  * so the enter animation can be started on a delay (see below)
  * without touching the exiting page's variant-driven exit.
  *
- * CRITICAL: this component MUST forward its ref to the motion.div.
+ * CRITICAL: this component MUST forward its ref to the m.div.
  * AnimatePresence's popLayout mode measures and pops the exiting
  * child through that ref; without it the exiting page is never
  * lifted out of flow and BOTH pages render stacked in the document
@@ -61,7 +61,7 @@ const TransitionPage = React.forwardRef<
   }, [controls]);
 
   return (
-    <motion.div
+    <m.div
       ref={ref}
       custom={info}
       variants={PAGE_DIRECTION_VARIANTS}
@@ -73,7 +73,7 @@ const TransitionPage = React.forwardRef<
       className="relative flex-1 w-full flex flex-col min-w-0 bg-[var(--background)]"
     >
       {children}
-    </motion.div>
+    </m.div>
   );
 });
 

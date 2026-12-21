@@ -25,8 +25,8 @@ export class ServiceWorkerManager {
    * static file and cannot import this constant, so bump both
    * places together when the SW cache version changes.
    */
-  private static readonly FALLBACK_RUNTIME_CACHE = 'cric-scorer-runtime-v2.3.86';
-  private static readonly FALLBACK_SHELL_CACHE = 'cric-scorer-shell-v2.3.86';
+  private static readonly FALLBACK_RUNTIME_CACHE = 'cric-scorer-runtime-v2.3.87';
+  private static readonly FALLBACK_SHELL_CACHE = 'cric-scorer-shell-v2.3.87';
 
   /**
    * Phase 5.2b (performance trims): chunk families kept OUT of the
@@ -238,27 +238,44 @@ export class ServiceWorkerManager {
 
     try {
       const cacheNames = await caches.keys();
-      const shellCacheName = cacheNames.find((name) => name.includes('cric-scorer-shell')) || cacheNames[0];
-      if (!shellCacheName) {
+      if (cacheNames.length === 0) {
         return { verified: false, cachedCount: 0, total: 0, missing: ['cache_not_found'] };
       }
-
-      const cache = await caches.open(shellCacheName);
+      // Offline Phase 1: warmed routes live in the runtime cache,
+      // precached shell in the shell cache — match across ALL
+      // caches (same lookup the SW fetch handler uses).
       const essentialUrls = [
         '/',
         '/offline',
+        '/matches',
         '/matches/new',
         '/matches/opening-players',
         '/matches/history',
+        '/history',
+        '/grounds',
         '/tournaments',
+        '/tournaments/_',
         '/teams',
+        '/players',
+        '/players/_',
         '/profile',
+        '/settings',
+        '/help',
+        '/analytics',
+        '/live/tournaments',
+        '/live/_',
+        '/live/_/umpire',
+        '/live/tournament/_',
+        '/matches/center/_',
+        '/matches/join/_',
+        '/matches/score/_',
+        '/matches/summary/_',
         '/manifest.json',
       ];
 
       const results = await Promise.all(
         essentialUrls.map(async (url) => {
-          const match = await cache.match(url);
+          const match = await caches.match(url);
           return { url, cached: !!match };
         })
       );

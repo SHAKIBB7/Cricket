@@ -1,12 +1,12 @@
 /**
  * Cricket Scorer Pro — Enterprise Service Worker
- * Version: 2.3.86 (keep in step with CACHE_VERSION below)
+ * Version: 2.3.87 (keep in step with CACHE_VERSION below)
  *
  * Provides offline-first application shell caching, resilient runtime caching,
  * atomic cache migrations, safe update lifecycle, and background sync triggers.
  */
 
-const CACHE_VERSION = 'v2.3.86';
+const CACHE_VERSION = 'v2.3.87';
 const SHELL_CACHE = `cric-scorer-shell-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `cric-scorer-runtime-${CACHE_VERSION}`;
 const STATIC_ASSET_CACHE = `cric-scorer-static-${CACHE_VERSION}`;
@@ -18,8 +18,8 @@ const STATIC_ASSET_CACHE = `cric-scorer-static-${CACHE_VERSION}`;
 // Oldest entries (Cache API keys() is insertion-ordered) are
 // evicted once a cache grows past its limit. The shell cache
 // is bounded by the precache list and needs no limit.
-const RUNTIME_CACHE_LIMIT = 120;
-const STATIC_CACHE_LIMIT = 200;
+const RUNTIME_CACHE_LIMIT = 400; // Offline Phase 1: all-route warm set
+const STATIC_CACHE_LIMIT = 400;
 
 function cacheLimitFor(cacheName) {
   return cacheName === STATIC_ASSET_CACHE ? STATIC_CACHE_LIMIT : RUNTIME_CACHE_LIMIT;
@@ -70,14 +70,29 @@ async function safeCachePut(cache, request, response) {
 const ESSENTIAL_WARMED_PATHS = new Set([
   '/',
   '/offline',
+  '/matches',
   '/matches/new',
   '/matches/opening-players',
   '/matches/history',
+  '/history',
   '/grounds',
   '/tournaments',
+  '/tournaments/_',
   '/teams',
   '/players',
+  '/players/_',
   '/profile',
+  '/settings',
+  '/help',
+  '/analytics',
+  '/live/tournaments',
+  '/live/_',
+  '/live/_/umpire',
+  '/live/tournament/_',
+  '/matches/center/_',
+  '/matches/join/_',
+  '/matches/score/_',
+  '/matches/summary/_',
   '/manifest.json',
 ]);
 

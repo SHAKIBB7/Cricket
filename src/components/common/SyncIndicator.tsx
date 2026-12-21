@@ -18,7 +18,7 @@ import {
 import { useSyncStatus } from '@/context/SyncContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { usePathname } from 'next/navigation';
-import { motion, AnimatePresence } from 'framer-motion';
+import { m, AnimatePresence } from 'framer-motion';
 
 interface SyncIndicatorProps {
   variant?: 'full' | 'compact';
@@ -393,7 +393,7 @@ export function SyncIndicator({ variant = 'full' }: SyncIndicatorProps) {
             onClick={() => setShowModal(false)}
             data-testid="sync-modal-backdrop"
           >
-            <motion.div
+            <m.div
               initial={{ opacity: 0, scale: 0.95, y: 0 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: -40 }}
@@ -572,7 +572,7 @@ export function SyncIndicator({ variant = 'full' }: SyncIndicatorProps) {
                   </button>
                 )}
               </div>
-            </motion.div>
+            </m.div>
           </div>
         )}
       </AnimatePresence>

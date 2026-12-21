@@ -3,7 +3,14 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import type { SyncStatusSnapshot, SyncState } from '@/infrastructure/sync/SyncEngine';
 import { ServiceWorkerManager, ServiceWorkerState } from '@/infrastructure/pwa/ServiceWorkerManager';
-import { ConfirmationDialog } from '@/components/overlay/ConfirmationDialog';
+import dynamic from 'next/dynamic';
+
+// Offline Phase 1: the update-confirmation dialog (UnifiedModal +
+// framer-motion) renders only when an update is applied mid-match.
+const ConfirmationDialog = dynamic(
+  () => import('@/components/overlay/ConfirmationDialog').then((m) => m.ConfirmationDialog),
+  { ssr: false },
+);
 import { StorageManagerService, StorageEstimateResult } from '@/infrastructure/storage/StorageManagerService';
 import type { OfflineSetupState } from '@/infrastructure/offline/OfflineSetupService';
 
@@ -259,6 +266,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   return (
     <SyncContext.Provider value={value}>
       {children}
+      {updateConfirmOpen && (
       <ConfirmationDialog
         open={updateConfirmOpen}
         title="Update during a live match?"
@@ -268,6 +276,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
         onConfirm={confirmApplyUpdate}
         onCancel={cancelApplyUpdate}
       />
+      )}
     </SyncContext.Provider>
   );
 }

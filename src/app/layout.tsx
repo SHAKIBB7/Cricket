@@ -11,6 +11,7 @@ import { OverlayProvider } from '@/components/overlay/OverlayProvider';
 import { AppToastHost } from '@/components/common/AppToast';
 import { ErrorReporterMount } from '@/components/ErrorReporterMount';
 import { ChunkRecoveryMount } from '@/components/ChunkRecoveryMount';
+import { MotionProvider } from '@/components/motion/MotionProvider';
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || 'https://cricket-theta-snowy.vercel.app'),
@@ -244,9 +245,11 @@ export default function RootLayout({
               <ScoringViewProvider>
                 <PdfGenerationProvider>
                   <OverlayProvider>
-                    <Navigation>{children}</Navigation>
+                    <MotionProvider>
+                      <Navigation>{children}</Navigation>
+                      <AppToastHost />
+                    </MotionProvider>
                   </OverlayProvider>
-                <AppToastHost />
                 <ErrorReporterMount />
                 <ChunkRecoveryMount />
                 </PdfGenerationProvider>

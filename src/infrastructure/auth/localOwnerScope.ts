@@ -29,7 +29,10 @@
  * session wrote — so a returning signed-in user is scoped from
  * the first list load, and a signed-out device stays unscoped.
  */
-import { db } from '../database/dexie-db';
+// Offline Phase 1 (2026-12-21): Dexie is loaded lazily inside
+// resolveLocalOwnerUid — this module sits in the root layout graph
+// (AuthContext), and a static dexie-db import put the whole Dexie
+// chunk (~96 KB) in every route's initial bundle.
 
 let explicitUid: string | null | undefined;
 
@@ -46,6 +49,7 @@ export function resetLocalOwnerScope(): void {
 export async function resolveLocalOwnerUid(): Promise<string | null> {
   if (explicitUid !== undefined) return explicitUid;
   try {
+    const { db } = await import('../database/dexie-db');
     const rec = await db.user_profile.get('current');
     if (rec?.isLoggedIn && rec.uid) return rec.uid;
   } catch {

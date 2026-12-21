@@ -34,7 +34,7 @@ type OfflineSetupListener = (state: OfflineSetupState) => void;
  * an older version does NOT count as ready: the new SW purged
  * the old caches, so routes/chunks must be re-warmed.
  */
-export const OFFLINE_SETUP_VERSION = 'v2.3.86';
+export const OFFLINE_SETUP_VERSION = 'v2.3.87';
 
 export class OfflineSetupService {
   private static state: OfflineSetupState = {
@@ -236,17 +236,38 @@ export class OfflineSetupService {
 
     try {
       // Warm essential routes
+      // Offline Phase 1 (2026-12-21): warm EVERY route document
+      // (dynamic routes via their '_' shell document, which the
+      // SW/_redirects mapping serves for real ids) so airplane
+      // mode opens the full app after one online visit — not
+      // just the main tabs. Metered/slow connections still skip
+      // the asset pass (warmRouteAssets gate).
       const routesToWarm = [
         '/',
         '/offline',
+        '/matches',
         '/matches/new',
         '/matches/opening-players',
         '/matches/history',
+        '/history',
         '/grounds',
         '/tournaments',
+        '/tournaments/_',
         '/teams',
         '/players',
+        '/players/_',
         '/profile',
+        '/settings',
+        '/help',
+        '/analytics',
+        '/live/tournaments',
+        '/live/_',
+        '/live/_/umpire',
+        '/live/tournament/_',
+        '/matches/center/_',
+        '/matches/join/_',
+        '/matches/score/_',
+        '/matches/summary/_',
         '/manifest.json',
         // Image-entrance programme (2026-11-11): warm the
         // illustration set + the stadium poster with the shell,

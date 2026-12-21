@@ -3,7 +3,16 @@
 import React, { createContext, useContext, useMemo, useState, useRef, useCallback, useEffect } from 'react';
 import type { MatchScorecard } from '@/domain/cricket/types';
 import type { PdfGenerationStep } from '@/features/scoring/pdf/ScorecardPdfGenerator';
-import { PdfLoadingOverlay, PdfOverlayStatus } from '@/components/common/PdfLoadingOverlay';
+import type { PdfOverlayStatus } from '@/components/common/PdfLoadingOverlay';
+import dynamic from 'next/dynamic';
+
+// Offline Phase 1: the PDF overlay (framer-motion + portal) only
+// renders during PDF generation — dynamic so it leaves every
+// route's initial bundle. ssr:false is safe: isOpen starts false.
+const PdfLoadingOverlay = dynamic(
+  () => import('@/components/common/PdfLoadingOverlay').then((m) => m.PdfLoadingOverlay),
+  { ssr: false },
+);
 
 export type PdfDeliveryAction = 'download' | 'open' | 'share';
 
@@ -190,6 +199,7 @@ export function PdfGenerationProvider({ children }: { children: React.ReactNode 
   return (
     <PdfGenerationContext.Provider value={value}>
       {children}
+      {(isOpen || status !== 'idle') && (
       <PdfLoadingOverlay
         isOpen={isOpen}
         stage={stage}
@@ -198,6 +208,7 @@ export function PdfGenerationProvider({ children }: { children: React.ReactNode 
         onRetry={retry}
         onClose={close}
       />
+      )}
     </PdfGenerationContext.Provider>
   );
 }

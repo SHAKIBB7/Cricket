@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { m, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { TOAST_VARIANTS } from '@/lib/animations';
 
 interface ToastNotificationProps {
@@ -21,7 +21,7 @@ export function ToastNotification({
   return (
     <AnimatePresence>
       {show && (
-        <motion.div
+        <m.div
           variants={shouldReduceMotion ? undefined : TOAST_VARIANTS}
           initial={shouldReduceMotion ? { opacity: 1 } : 'initial'}
           animate={shouldReduceMotion ? { opacity: 1 } : 'animate'}
@@ -29,7 +29,7 @@ export function ToastNotification({
           className={className}
         >
           {children}
-        </motion.div>
+        </m.div>
       )}
     </AnimatePresence>
   );
