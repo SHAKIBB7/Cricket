@@ -4,13 +4,32 @@
 # refresh / direct open of /live/<id>, /matches/score/<id>, etc.
 # 200 rewrites keep the real URL in the address bar, and
 # useShellRouteParam reads the real segment from the pathname.
-# Order matters: specific patterns before /live/*.
-/live/tournament/*  /live/tournament/_/  200
-/live/*/umpire  /live/_/umpire/  200
-/live/*  /live/_/  200
-/matches/score/*  /matches/score/_/  200
-/matches/center/*  /matches/center/_/  200
-/matches/summary/*  /matches/summary/_/  200
-/matches/join/*  /matches/join/_/  200
-/players/*  /players/_/  200
-/tournaments/*  /tournaments/_/  200
+#
+# IMPORTANT: use single-segment :placeholders, NOT /* splats.
+# A splat also matches the empty segment and static siblings:
+# /tournaments/* swallowed /tournaments/ (the list page) and
+# /live/* swallowed /live/tournaments/ (discovery), serving the
+# detail placeholder shell instead — blank/skeleton forever on
+# Pages while Vercel worked (proven 2026-12-21, md5-identical
+# HTML). Placeholders require a real segment, so list/static
+# routes fall through to their own pre-rendered HTML.
+# Order matters: static/specific patterns before generic ones.
+/live/tournaments/  /live/tournaments/index.html  200
+/live/tournament/:key  /live/tournament/_/  200
+/live/tournament/:key/  /live/tournament/_/  200
+/live/:matchId/umpire  /live/_/umpire/  200
+/live/:matchId/umpire/  /live/_/umpire/  200
+/live/:matchId  /live/_/  200
+/live/:matchId/  /live/_/  200
+/matches/score/:matchId  /matches/score/_/  200
+/matches/score/:matchId/  /matches/score/_/  200
+/matches/center/:matchId  /matches/center/_/  200
+/matches/center/:matchId/  /matches/center/_/  200
+/matches/summary/:matchId  /matches/summary/_/  200
+/matches/summary/:matchId/  /matches/summary/_/  200
+/matches/join/:matchId  /matches/join/_/  200
+/matches/join/:matchId/  /matches/join/_/  200
+/players/:playerKey  /players/_/  200
+/players/:playerKey/  /players/_/  200
+/tournaments/:id  /tournaments/_/  200
+/tournaments/:id/  /tournaments/_/  200

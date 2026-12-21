@@ -115,20 +115,26 @@ describe('cloudflare pages deep-route fallback', () => {
   it('public/_redirects rewrites every dynamic route to its placeholder', () => {
     const text = readFileSync(join(process.cwd(), 'public/_redirects'), 'utf8');
     for (const rule of [
-      '/live/tournament/*  /live/tournament/_/  200',
-      '/live/*/umpire  /live/_/umpire/  200',
-      '/live/*  /live/_/  200',
-      '/matches/score/*  /matches/score/_/  200',
-      '/matches/center/*  /matches/center/_/  200',
-      '/matches/summary/*  /matches/summary/_/  200',
-      '/matches/join/*  /matches/join/_/  200',
-      '/players/*  /players/_/  200',
-      '/tournaments/*  /tournaments/_/  200',
+      '/live/tournaments/  /live/tournaments/index.html  200',
+      '/live/tournament/:key  /live/tournament/_/  200',
+      '/live/:matchId/umpire  /live/_/umpire/  200',
+      '/live/:matchId  /live/_/  200',
+      '/matches/score/:matchId  /matches/score/_/  200',
+      '/matches/center/:matchId  /matches/center/_/  200',
+      '/matches/summary/:matchId  /matches/summary/_/  200',
+      '/matches/join/:matchId  /matches/join/_/  200',
+      '/players/:playerKey  /players/_/  200',
+      '/tournaments/:id  /tournaments/_/  200',
     ]) {
       expect(text).toContain(rule);
     }
-    // Specific before generic.
+    // No splats: a /* splat matches the empty segment and static
+    // siblings, swallowing /tournaments/ (list) and
+    // /live/tournaments/ (discovery) into the detail shell.
     const rules = text.split('\n').filter((l) => l.startsWith('/'));
-    expect(rules.findIndex((l) => l.startsWith('/live/tournament/*'))).toBeLessThan(rules.findIndex((l) => l.startsWith('/live/*  ')));
+    for (const rule of rules) expect(rule).not.toContain('/*');
+    // Static/specific before generic.
+    expect(rules.findIndex((l) => l.startsWith('/live/tournaments/'))).toBeLessThan(rules.findIndex((l) => l.startsWith('/live/:matchId  ')));
+    expect(rules.findIndex((l) => l.startsWith('/live/tournament/:key'))).toBeLessThan(rules.findIndex((l) => l.startsWith('/live/:matchId  ')));
   });
 });
