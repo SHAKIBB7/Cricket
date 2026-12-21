@@ -106,7 +106,7 @@ describe('useLoadReveal state machine', () => {
 
     expect(ever(h, (s) => s.showSkeleton)).toBe(false);
     expect(ever(h, (s) => s.reveal)).toBe(false);
-    expect(latest(h)).toEqual({ showSkeleton: false, reveal: false });
+    expect(latest(h)).toEqual({ showSkeleton: false, reveal: false, timedOut: false });
     h.unmount();
   });
 
@@ -209,6 +209,14 @@ describe('useLoadReveal state machine', () => {
     });
     expect(ever(h, (s) => s.showSkeleton)).toBe(false);
     expect(ever(h, (s) => s.reveal)).toBe(false);
+    h.unmount();
+  });
+
+  it('cap while still loading: skeleton drops AND timedOut flips (never blank)', () => {
+    const h = mountHarness(true);
+    act(() => { vi.advanceTimersByTime(8500); });
+    expect(latest(h).showSkeleton).toBe(false);
+    expect(latest(h).timedOut).toBe(true);
     h.unmount();
   });
 

@@ -80,8 +80,18 @@ export function RevealGroup({
         if (alive) setSettled(true);
       });
     }
+    // Fail-safe (2026-12-21 blank page): if the animation never
+    // settles — LazyMotion features chunk hung on a stale SW —
+    // force the tree to "show" so content can never sit at
+    // opacity 0 forever.
+    const settleTimer = setTimeout(() => {
+      if (!alive) return;
+      try { controls.set('show'); } catch { /* inert */ }
+      setSettled(true);
+    }, 1500);
     return () => {
       alive = false;
+      clearTimeout(settleTimer);
     };
   }, [armed, controls, shouldReduceMotion]);
 

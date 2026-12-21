@@ -61,7 +61,7 @@ describe('skeleton fail-safe (deep fix 2026-12-21)', () => {
   it('useLoadReveal caps skeleton duration', () => {
     const src = readFileSync(join(process.cwd(), 'src/hooks/useLoadReveal.ts'), 'utf8');
     expect(src).toContain('SKELETON_MAX_MS');
-    expect(src).toContain('setSpent(true), SKELETON_MAX_MS');
+    expect(src).toContain('setTimedOut(true)');
   });
   it.each([
     ['src/app/teams/page.tsx', 'Teams load'],

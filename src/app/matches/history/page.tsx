@@ -64,7 +64,7 @@ export default function MatchHistoryPage() {
  // Motion system (TAIMUR, 2026-11-11): the skeleton shows only
  // past the 150ms gate, and `reveal` arms the one-shot staggered
  // scale-in for the first batch of day groups.
- const { showSkeleton, reveal } = useLoadReveal(loading);
+ const { showSkeleton, reveal, timedOut } = useLoadReveal(loading);
  // Only the FIRST batch of day groups takes part in the reveal;
  // its size is captured when the reveal arms (effect below).
  // Groups appended later by the scroll sentinel render plainly.
@@ -478,7 +478,7 @@ export default function MatchHistoryPage() {
  </div>
  </div>
  </div>
- ) : loading ? (
+ ) : loading && !timedOut ? (
  // Motion system gate: before the 150ms gate trips, the timeline
  // area stays empty under the page chrome — data arriving this
  // fast renders plainly (no skeleton flash, no reveal).

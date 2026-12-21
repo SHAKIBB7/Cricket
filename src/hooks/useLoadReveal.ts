@@ -26,6 +26,10 @@ import { useEffect, useRef, useState } from 'react';
 export interface LoadReveal {
   showSkeleton: boolean;
   reveal: boolean;
+  /** Skeleton hard cap hit while still loading: pages MUST render
+   * a visible error/retry (or content), never the empty loading
+   * branch — that read as a blank page on device (2026-12-21). */
+  timedOut: boolean;
 }
 
 export const SKELETON_GATE_MS = 150;
@@ -40,13 +44,19 @@ export function useLoadReveal(isLoading: boolean): LoadReveal {
   const [skeletonShown, setSkeletonShown] = useState(false);
   const [reveal, setReveal] = useState(false);
   const [spent, setSpent] = useState(false);
+  const [timedOut, setTimedOut] = useState(false);
+  const loadingRef = useRef(isLoading);
+  loadingRef.current = isLoading;
 
   // Mount-relative timers: skeleton gate at 150ms, reveal floor at
   // 290ms. Both are one-shot and cleaned up on unmount.
   useEffect(() => {
     const gate = setTimeout(() => setGateOpen(true), SKELETON_GATE_MS);
     const floor = setTimeout(() => setFloorPassed(true), REVEAL_FLOOR_MS);
-    const cap = setTimeout(() => setSpent(true), SKELETON_MAX_MS);
+    const cap = setTimeout(() => {
+      setSpent(true);
+      if (loadingRef.current) setTimedOut(true);
+    }, SKELETON_MAX_MS);
     return () => {
       clearTimeout(gate);
       clearTimeout(floor);
@@ -90,5 +100,5 @@ export function useLoadReveal(isLoading: boolean): LoadReveal {
     }
   }, [isLoading]);
 
-  return { showSkeleton, reveal };
+  return { showSkeleton, reveal, timedOut };
 }

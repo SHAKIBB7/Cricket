@@ -109,7 +109,7 @@ export default function TeamsPage() {
   // Motion system (TAIMUR, 2026-11-11): the skeleton shows only
   // past the 150ms gate, and `reveal` arms the one-shot staggered
   // scale-in for the team cards when data lands after a skeleton.
-  const { showSkeleton, reveal } = useLoadReveal(loading);
+  const { showSkeleton, reveal, timedOut } = useLoadReveal(loading);
   const [isSaving, setIsSaving] = useState(false);
  const savingRef = useRef(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -606,7 +606,7 @@ export default function TeamsPage() {
           <TeamCardSkeleton />
           <TeamCardSkeleton />
         </div>
-      ) : loading ? (
+      ) : loading && !timedOut ? (
         // Motion system gate: data arriving within 150ms renders
         // plainly — before the gate trips, the list area stays
         // empty under the page chrome (no skeleton flash). Note

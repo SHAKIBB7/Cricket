@@ -54,11 +54,36 @@ const TransitionPage = React.forwardRef<
         void controls.start('animate');
       });
     });
+    // Fail-safe (2026-12-21 blank Tournament page): if the enter
+    // animation never runs (LazyMotion features chunk hung), force
+    // the resting state so the page is never stuck offset/hidden.
+    const settle = setTimeout(() => {
+      try { controls.set('animate'); } catch { /* inert */ }
+    }, 1000);
+    // Blank-content watchdog: 7s after entering a route, if the
+    // page area still has no text at all (route chunk/RSC fetch
+    // hung on a stale SW — header/nav render, content blank),
+    // reload ONCE per session+path into the fresh shell.
+    const watchdog = setTimeout(() => {
+      try {
+        const el = document.querySelector(
+          `[data-pathname="${pathname}"]`,
+        ) as HTMLElement | null;
+        const text = (el?.innerText ?? '').trim();
+        if (text.length > 0) return;
+        const key = `csp_blank_recovery:${pathname}`;
+        if (sessionStorage.getItem(key)) return;
+        sessionStorage.setItem(key, '1');
+        window.location.reload();
+      } catch { /* inert */ }
+    }, 7000);
     return () => {
       cancelAnimationFrame(raf1);
       if (raf2) cancelAnimationFrame(raf2);
+      clearTimeout(settle);
+      clearTimeout(watchdog);
     };
-  }, [controls]);
+  }, [controls, pathname]);
 
   return (
     <m.div

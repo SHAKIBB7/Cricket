@@ -79,7 +79,7 @@ export default function TournamentsPage() {
  // Motion system (TAIMUR, 2026-11-11): the skeleton shows only
  // past the 150ms gate, and `reveal` arms the one-shot staggered
  // scale-in for the tournament cards when data lands after it.
- const { showSkeleton, reveal } = useLoadReveal(loading);
+ const { showSkeleton, reveal, timedOut } = useLoadReveal(loading);
  const [loadError, setLoadError] = useState(false);
  const [isSaving, setIsSaving] = useState(false);
  const savingRef = useRef(false);
@@ -424,7 +424,7 @@ export default function TournamentsPage() {
  {/* Tournaments Grid / Public discovery list */}
  {tab === 'public' ? (
  <PublicTournamentsList />
- ) : loadError && !loading ? (
+ ) : (loadError && !loading) || (timedOut && loading) ? (
  <div className="bg-[var(--card)] border border-red-300 dark:border-red-500/40 text-center rounded-2xl p-10 space-y-3 shadow-elev1" data-testid="tournaments-load-error">
  <h2 className="font-bold text-body">{tr('tournaments_load_error', "Couldn't load your tournaments")}</h2>
  <p className="text-caption max-w-sm mx-auto">

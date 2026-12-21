@@ -47,7 +47,7 @@ export default function PlayersPage() {
   // Micro-interactions pass (2026-12-08): the load-reveal pattern
   // every other list page already uses — skeleton gate + one-shot
   // staggered reveal (see useLoadReveal's contract).
-  const { showSkeleton, reveal } = useLoadReveal(loading);
+  const { showSkeleton, reveal, timedOut } = useLoadReveal(loading);
 
   useEffect(() => {
     let cancelled = false;
@@ -167,7 +167,7 @@ export default function PlayersPage() {
             </div>
           ))}
         </div>
-      ) : loading ? (
+      ) : loading && !timedOut ? (
         // Motion-system gate: data arriving within 150ms renders
         // plainly — before the gate trips the list area stays
         // empty under the page chrome (no skeleton flash).
