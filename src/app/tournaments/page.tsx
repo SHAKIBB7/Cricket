@@ -44,6 +44,8 @@ import { TournamentCardSkeleton } from '@/components/common/Skeleton';
 import { CompactDropdown } from '@/components/common/CompactDropdown';
 import { useLanguage } from '@/context/LanguageContext';
 import { useLoadReveal } from '@/hooks/useLoadReveal';
+import { withLoadTimeout } from '@/lib/loadTimeout';
+import { attemptChunkRecovery } from '@/lib/chunk-recovery';
 import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
 import { Entrance } from '@/components/motion/Entrance';
 import dynamic from 'next/dynamic';
@@ -153,15 +155,29 @@ export default function TournamentsPage() {
  async function loadData() {
  setLoadError(false);
  try {
+ // 2026-12-21: race the whole load against a timeout — a
+ // hanging dynamic-import chunk (stale SW after a deploy) or a
+ // blocked Dexie open never settles, and try/catch/finally
+ // alone left the skeleton up forever on TAIMUR's phone.
+ const [tourneys, teams] = await withLoadTimeout(
+ (async () => {
  const FeatureHubRepository = await loadFeatureHubRepository();
- const [tourneys, teams] = await Promise.all([
+ return Promise.all([
  FeatureHubRepository.loadTournaments(),
  FeatureHubRepository.loadTeams(),
  ]);
+ })(),
+ 'Tournaments load',
+ );
  setTournaments(tourneys);
  setSavedTeams(teams);
  } catch (err) {
  console.error('[TournamentsPage] Failed to load tournaments:', err);
+ // A chunk-skew failure means this runtime is a stale build:
+ // reload once into the fresh shell instead of only showing
+ // the error card (the global guard never sees errors this
+ // catch swallows).
+ if (attemptChunkRecovery(err)) return;
  setLoadError(true);
  } finally {
  setLoading(false);
