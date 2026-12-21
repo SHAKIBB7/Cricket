@@ -1,12 +1,12 @@
 /**
  * Cricket Scorer Pro — Enterprise Service Worker
- * Version: 2.3.85 (keep in step with CACHE_VERSION below)
+ * Version: 2.3.86 (keep in step with CACHE_VERSION below)
  *
  * Provides offline-first application shell caching, resilient runtime caching,
  * atomic cache migrations, safe update lifecycle, and background sync triggers.
  */
 
-const CACHE_VERSION = 'v2.3.85';
+const CACHE_VERSION = 'v2.3.86';
 const SHELL_CACHE = `cric-scorer-shell-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `cric-scorer-runtime-${CACHE_VERSION}`;
 const STATIC_ASSET_CACHE = `cric-scorer-static-${CACHE_VERSION}`;
@@ -31,6 +31,25 @@ function cacheLimitFor(cacheName) {
  * into a failure — caching is an optimisation, the response is
  * the product. Never rejects.
  */
+
+/**
+ * Safari navigation guard (2026-12-21): Cloudflare Pages pretty-URL
+ * redirects (e.g. /offline -> /offline/) make fetch() return a
+ * response with redirected=true. Caching and later serving that
+ * response for a navigation makes Safari refuse the page outright:
+ * "Response served by service worker has redirections". Strip the
+ * redirect flag by rebuilding the response before it is cached or
+ * served for a navigation. Non-redirected responses pass through.
+ */
+function stripRedirect(response) {
+  if (!response || !response.redirected) return response;
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+  });
+}
+
 async function safeCachePut(cache, request, response) {
   try {
     await cache.put(request, response);
@@ -166,7 +185,7 @@ self.addEventListener('install', (event) => {
           try {
             const response = await fetch(resource, { credentials: 'same-origin' });
             if (response.ok) {
-              await shellCache.put(resource, response);
+              await shellCache.put(resource, stripRedirect(response));
             }
           } catch {
             // Non-blocking for secondary assets
@@ -270,7 +289,8 @@ self.addEventListener('fetch', (event) => {
  */
 async function handleNavigationRequest(request, event) {
   const networkPromise = fetch(request)
-    .then(async (networkResponse) => {
+    .then(async (rawResponse) => {
+      const networkResponse = stripRedirect(rawResponse);
       if (networkResponse.ok) {
         // Bug hunt P-3: the cache writes are guarded as one
         // best-effort block — if storage quota rejects a put,
@@ -313,13 +333,13 @@ async function handleNavigationRequest(request, event) {
   const runtimeCache = await caches.open(RUNTIME_CACHE);
   const runtimeResponse = await runtimeCache.match(request);
   if (runtimeResponse) {
-    return runtimeResponse;
+    return stripRedirect(runtimeResponse);
   }
 
   // Serve the cached document immediately when we have one.
   const cachedResponse = await caches.match(request);
   if (cachedResponse) {
-    return cachedResponse;
+    return stripRedirect(cachedResponse);
   }
 
   // First visit (nothing cached): wait for the network copy.
@@ -331,13 +351,13 @@ async function handleNavigationRequest(request, event) {
   // Fallback 1: Try Root App Shell (for client-side routing)
   const rootResponse = await caches.match('/');
   if (rootResponse) {
-    return rootResponse;
+    return stripRedirect(rootResponse);
   }
 
   // Fallback 3: Dedicated Offline Fallback Page
   const offlineResponse = await caches.match('/offline');
   if (offlineResponse) {
-    return offlineResponse;
+    return stripRedirect(offlineResponse);
   }
 
   return new Response('Offline — Please check your network connection.', {
@@ -460,7 +480,7 @@ self.addEventListener('message', (event) => {
         urls.map(async (url) => {
           try {
             const res = await fetch(url, { credentials: 'same-origin' });
-            if (res.ok) await runtimeCache.put(url, res);
+            if (res.ok) await runtimeCache.put(url, stripRedirect(res));
           } catch {}
         })
       );

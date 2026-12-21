@@ -25,8 +25,8 @@ export class ServiceWorkerManager {
    * static file and cannot import this constant, so bump both
    * places together when the SW cache version changes.
    */
-  private static readonly FALLBACK_RUNTIME_CACHE = 'cric-scorer-runtime-v2.3.85';
-  private static readonly FALLBACK_SHELL_CACHE = 'cric-scorer-shell-v2.3.85';
+  private static readonly FALLBACK_RUNTIME_CACHE = 'cric-scorer-runtime-v2.3.86';
+  private static readonly FALLBACK_SHELL_CACHE = 'cric-scorer-shell-v2.3.86';
 
   /**
    * Phase 5.2b (performance trims): chunk families kept OUT of the
@@ -298,7 +298,7 @@ export class ServiceWorkerManager {
           try {
             const res = await fetch(url, { credentials: 'same-origin' });
             if (res.ok) {
-              await cache.put(url, res);
+              await cache.put(url, res.redirected ? new Response(res.body, { status: res.status, statusText: res.statusText, headers: res.headers }) : res); // Safari: never cache redirected docs (2026-12-21)
             }
           } catch (err) {
             // One bad URL must not fail the batch, but a silent swallow
@@ -410,7 +410,7 @@ export class ServiceWorkerManager {
             if (await caches.match(url)) return; // already stored somewhere
             const res = await fetch(url, { credentials: 'same-origin' });
             if (res.ok) {
-              await cache.put(url, res);
+              await cache.put(url, res.redirected ? new Response(res.body, { status: res.status, statusText: res.statusText, headers: res.headers }) : res); // Safari: never cache redirected docs (2026-12-21)
             }
           } catch (err) {
             console.warn('ServiceWorkerManager: warmRouteAssets failed for', url, err);
