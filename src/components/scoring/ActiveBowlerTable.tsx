@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
+import { triggerHapticFeedback } from '@/lib/haptics';
 import { Bowler } from '@/domain/cricket/types';
 import { economyRate, cleanPlayerName } from '@/domain/cricket/formatters';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -9,6 +10,8 @@ interface ActiveBowlerTableProps {
   bowler?: Bowler | null;
   onSelectBowler?: (bowler: Bowler) => void;
   onOpenBowlerSelector?: () => void;
+  /** Long-press (500ms) on a real bowler: Change / Retired Hurt menu. */
+  onLongPressBowler?: (bowler: Bowler) => void;
   maxOversLimit?: number;
 }
 
@@ -26,6 +29,7 @@ export const ActiveBowlerTable = React.memo(function ActiveBowlerTable({
   bowler,
   onSelectBowler,
   onOpenBowlerSelector,
+  onLongPressBowler,
   maxOversLimit,
 }: ActiveBowlerTableProps) {
   const { t } = useLanguage();
@@ -44,6 +48,42 @@ export const ActiveBowlerTable = React.memo(function ActiveBowlerTable({
     maxOversLimit !== undefined &&
     maxOversLimit > 0 &&
     Math.floor((currentBowler.ballsBowled || 0) / 6) >= maxOversLimit;
+
+  const isPlaceholder = !bowler || bowler.id === 'placeholder' || !bowler.name || bowler.name === 'Select Player';
+  const [isPressing, setIsPressing] = useState(false);
+  const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pressStart = useRef<{ x: number; y: number } | null>(null);
+  const longPressed = useRef(false);
+  const clearPress = () => {
+    if (pressTimer.current) clearTimeout(pressTimer.current);
+    pressTimer.current = null;
+    pressStart.current = null;
+    setIsPressing(false);
+  };
+  const longPressHandlers = {
+    onPointerDown: (e: React.PointerEvent) => {
+      if (isPlaceholder || !onLongPressBowler || e.button !== 0) return;
+      longPressed.current = false;
+      pressStart.current = { x: e.clientX, y: e.clientY };
+      setIsPressing(true);
+      pressTimer.current = setTimeout(() => {
+        longPressed.current = true;
+        setIsPressing(false);
+        triggerHapticFeedback(50);
+        onLongPressBowler(bowler as Bowler);
+      }, 500);
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      if (!pressStart.current) return;
+      if (Math.hypot(e.clientX - pressStart.current.x, e.clientY - pressStart.current.y) > 10) clearPress();
+    },
+    onPointerUp: clearPress,
+    onPointerCancel: clearPress,
+    onPointerLeave: clearPress,
+    onContextMenu: (e: React.MouseEvent) => {
+      if (pressTimer.current || longPressed.current) e.preventDefault();
+    },
+  };
 
   return (
     <div className="w-full overflow-hidden select-none">
@@ -85,7 +125,9 @@ export const ActiveBowlerTable = React.memo(function ActiveBowlerTable({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.95 }}
                 transition={{ type: 'spring', stiffness: 300, damping: 25 }}
+                {...longPressHandlers}
                 onClick={() => {
+                  if (longPressed.current) { longPressed.current = false; return; }
                   // Dead-click fix (2026-12-19): the placeholder
                   // 'Select Player' row opens the bowler selector;
                   // a real bowler keeps the profile.
@@ -105,8 +147,8 @@ export const ActiveBowlerTable = React.memo(function ActiveBowlerTable({
                 }}
                 whileHover={{ scale: 1.01, backgroundColor: HOVER_TINTS.blue }}
                 whileTap={{ scale: 0.98 }}
-                className="cursor-pointer bg-blue-500/[0.04] dark:bg-blue-500/[0.08] transition-colors group"
-                title={t('awt_view_bowler_title', 'Click to view full bowler profile & spell stats')}
+                className={`cursor-pointer bg-blue-500/[0.04] dark:bg-blue-500/[0.08] transition-all group select-none touch-manipulation ${isPressing ? 'ring-2 ring-inset ring-blue-500/60 scale-[0.99]' : ''}`}
+                title={isPlaceholder ? t('psm_select_player', 'Select Player') : t('awt_bowler_longpress_title', 'Tap for profile · Long-press for Change / Retired Hurt')}
               >
                 <td className="py-2 sm:py-3 md:py-4 px-2 text-left min-w-0 align-middle">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -116,6 +158,11 @@ export const ActiveBowlerTable = React.memo(function ActiveBowlerTable({
                     >
                       {cleanPlayerName(currentBowler.name) || t('psm_select_player', 'Select Player')}
                     </span>
+                    {currentBowler.retiredHurt && (
+                      <span className="text-xs font-bold px-1.5 py-0.5 rounded-full uppercase tracking-wider shrink-0 leading-none bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/30">
+                        {t('score_bowler_retired_hurt', 'Retired Hurt')}
+                      </span>
+                    )}
                     {maxOversLimit !== undefined && maxOversLimit > 0 && (
                       <span
                         className={`text-xs font-bold px-1.5 py-0.5 rounded-full uppercase tracking-wider shrink-0 leading-none ${

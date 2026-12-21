@@ -24,6 +24,7 @@ import type {
 import { predictChaseWinPct, predictInnings1WinPct } from './winPredictor';
 import {
   buildCommentary,
+  bowlerRetiredHurtCommentary,
   type CommentaryBallContext,
   type CommentaryBallPayload,
   type CommentaryKind,
@@ -325,6 +326,7 @@ interface FeedCommentary {
 function mergedFeedItems(
   views: BallEventView[],
   penalties: PenaltyEventView[],
+  retiredBowlers: RetiredBowlerView[] = [],
   commentaryBySeq: Map<number, FeedCommentary> | null | undefined,
   keys: DerivationKeys,
 ): LiveFeedItem[] {
@@ -367,6 +369,19 @@ function mergedFeedItems(
       ts: pv.ev.timestamp,
       seq: pv.seq,
     })),
+    ...retiredBowlers.map((rv) => {
+      const line = bowlerRetiredHurtCommentary(rv.injured, rv.replacement);
+      return {
+        overText: rv.overText,
+        text: clampText(line.en, 300),
+        kind: 'normal' as const,
+        ts: rv.ev.timestamp,
+        seq: rv.seq,
+        commentaryEn: clampText(line.en, 500),
+        commentaryBn: clampText(line.bn, 500),
+        commentaryKind: 'bowlerRetiredHurt' as const,
+      };
+    }),
   ];
   merged.sort((a, b) => a.ts - b.ts || a.seq - b.seq);
   return merged.map((m) => {
@@ -398,7 +413,7 @@ function inningsDetail(
   const penalties = penaltyEventViews(events, inningsNumber);
   const replay = replayDetail(views, penalties, ctx);
   return {
-    feed: mergedFeedItems(views, penalties, replay.commentaryBySeq, ctx.keys).slice(-400),
+    feed: mergedFeedItems(views, penalties, retiredBowlerViews(events, inningsNumber), replay.commentaryBySeq, ctx.keys).slice(-400),
     overs: overSummaries(views, penalties),
     winPctByOver: replay.winPctByOver,
     batterOvers: replay.batterOvers
@@ -1038,6 +1053,43 @@ function ballEventViews(events: DomainEvent[], inningsNumber: number, keys: Deri
  * reconciled with the innings total and the feed showed an
  * unexplained jump. Attribute each award to the over in progress at
  * its position in the log (the engine does the same via thisOverLog). */
+interface RetiredBowlerView {
+  ev: DomainEvent;
+  seq: number;
+  overText: string;
+  injured: string;
+  replacement: string;
+}
+
+/** Bowler retired-hurt changes (2026-12-21) as feed entries, in
+ * log order like penalties. */
+function retiredBowlerViews(events: DomainEvent[], inningsNumber: number): RetiredBowlerView[] {
+  const views: RetiredBowlerView[] = [];
+  const split = secondInningsStartIndex(events);
+  let legalSoFar = 0;
+  for (let i = 0; i < events.length; i++) {
+    const ev = events[i];
+    const segment = i < split ? 1 : 2;
+    if (isBallScored(ev)) {
+      const p = ballScoredPayload(ev);
+      if ((p.inningsNumber ?? 1) === inningsNumber && p.isLegalBall) legalSoFar += 1;
+      continue;
+    }
+    if (ev.type !== 'BOWLER_CHANGED' || segment !== inningsNumber) continue;
+    if (ev.payload?.reason !== 'retired-hurt') continue;
+    const over = legalSoFar === 0 ? 1 : Math.floor((legalSoFar - 1) / 6) + 1;
+    const ballPart = legalSoFar === 0 ? 0 : ((legalSoFar - 1) % 6) + 1;
+    views.push({
+      ev,
+      seq: i,
+      overText: `${over - 1}.${ballPart}`,
+      injured: String(ev.payload?.previousBowlerName ?? ''),
+      replacement: String(ev.payload?.bowlerName ?? ''),
+    });
+  }
+  return views;
+}
+
 function penaltyEventViews(events: DomainEvent[], inningsNumber: number): PenaltyEventView[] {
   const views: PenaltyEventView[] = [];
   const split = secondInningsStartIndex(events);

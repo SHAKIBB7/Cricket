@@ -123,6 +123,10 @@ export interface Bowler {
  noBalls?: number;
  wides?: number;
  dotBalls?: number;
+ /** Bowler retired hurt/injured mid-over (2026-12-21 long-press
+  * menu). Flag only: reselection later is allowed with a UI
+  * reminder; consecutive-over law still enforced separately. */
+ retiredHurt?: boolean;
 }
 
 export interface FallOfWicket {

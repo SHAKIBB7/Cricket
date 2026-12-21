@@ -1,0 +1,16 @@
+# Cloudflare Pages SPA fallback for dynamic routes (2026-12-21).
+# The static export pre-renders a `_` placeholder shell per dynamic
+# route; without these rewrites Pages 404s ("Page not found") on
+# refresh / direct open of /live/<id>, /matches/score/<id>, etc.
+# 200 rewrites keep the real URL in the address bar, and
+# useShellRouteParam reads the real segment from the pathname.
+# Order matters: specific patterns before /live/*.
+/live/tournament/*  /live/tournament/_/  200
+/live/*/umpire  /live/_/umpire/  200
+/live/*  /live/_/  200
+/matches/score/*  /matches/score/_/  200
+/matches/center/*  /matches/center/_/  200
+/matches/summary/*  /matches/summary/_/  200
+/matches/join/*  /matches/join/_/  200
+/players/*  /players/_/  200
+/tournaments/*  /tournaments/_/  200

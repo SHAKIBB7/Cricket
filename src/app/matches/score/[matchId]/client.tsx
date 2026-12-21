@@ -70,6 +70,7 @@ import { db } from '@/infrastructure/database/dexie-db';
 import { useLanguage } from '@/context/LanguageContext';
 import { ActiveBatsmenTable } from '@/components/scoring/ActiveBatsmenTable';
 import { ActiveBowlerTable } from '@/components/scoring/ActiveBowlerTable';
+import { bowlerRetiredHurtCommentary } from '@/domain/live/commentary';
 import ShotZonePicker from '@/components/scoring/ShotZonePicker';
 import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { UnifiedModal } from '@/components/overlay/UnifiedModal';
@@ -428,6 +429,10 @@ export default function LiveScoringPage() {
   // Modals
   const [showWicketModal, setShowWicketModal] = useState(false);
   const [showRetireModal, setShowRetireModal] = useState(false);
+  // Bowler long-press menu (2026-12-21): Change (no ball yet) /
+  // Retired Hurt (mid-over). Mode rides into handleChangeBowler.
+  const [showBowlerMenu, setShowBowlerMenu] = useState(false);
+  const [bowlerChangeMode, setBowlerChangeMode] = useState<'change' | 'retired-hurt' | null>(null);
   const [showPenaltyModal, setShowPenaltyModal] = useState(false);
   const [showInningsTransitionModal, setShowInningsTransitionModal] = useState(false);
   const [showMatchInfoModal, setShowMatchInfoModal] = useState(false);
@@ -496,6 +501,10 @@ export default function LiveScoringPage() {
     setPlayerSelectTitle(t('select_bowler', 'Select Bowler'));
     setShowPlayerSelectModal(true);
   }, [t]);
+
+  const handleLongPressBowler = useCallback(() => {
+    setShowBowlerMenu(true);
+  }, []);
 
   /** Stable boolean adapter for ActiveBatsmenTable's
    * onOpenBatterSelector (the table speaks booleans, the modal
@@ -1785,7 +1794,11 @@ export default function LiveScoringPage() {
       return;
     }
 
-    const res = engine.changeBowler(formatted, bowlerPlayerId);
+    const previousBowlerName = engine.currentInnings.bowlers[engine.currentInnings.currentBowlerIdx]?.name ?? '';
+    const pickedRetiredHurt = engine.currentInnings.bowlers.some(
+      (b) => b.retiredHurt && playerNameKey(b.name) === playerNameKey(formatted)
+    );
+    const res = engine.changeBowler(formatted, bowlerPlayerId, bowlerChangeMode ? { reason: bowlerChangeMode } : undefined);
     if (!res.success) {
       setBowlerError(res.reason || 'Unable to assign bowler.');
       setToastMessage(res.reason || 'Unable to assign bowler.');
@@ -1797,6 +1810,13 @@ export default function LiveScoringPage() {
     const cloned = engine.clone();
     setEngine(cloned);
     persistState(cloned);
+    if (bowlerChangeMode === 'retired-hurt') {
+      const line = bowlerRetiredHurtCommentary(cleanPlayerName(previousBowlerName), formatted);
+      setToastMessage(language === 'bn' ? line.bn : line.en);
+    } else if (pickedRetiredHurt) {
+      setToastMessage(`${formatted} ${t('score_bowler_hurt_reminder', 'was retired hurt earlier — confirm he is fit to bowl.')}`);
+    }
+    setBowlerChangeMode(null);
   };
 
   const handleSelectSquadPlayer = (playerName: string) => {
@@ -2663,6 +2683,7 @@ export default function LiveScoringPage() {
             bowler={currentBowler}
             onSelectBowler={setSelectedBowler}
             onOpenBowlerSelector={openBowlerSelector}
+            onLongPressBowler={handleLongPressBowler}
             maxOversLimit={engine.advancedSettings?.maxOversPerBowler}
           />
         </div>
@@ -3234,6 +3255,7 @@ export default function LiveScoringPage() {
               bowler={currentBowler}
               onSelectBowler={setSelectedBowler}
               onOpenBowlerSelector={openBowlerSelector}
+            onLongPressBowler={handleLongPressBowler}
               maxOversLimit={engine.advancedSettings?.maxOversPerBowler}
             />
           </div>
@@ -3887,6 +3909,66 @@ export default function LiveScoringPage() {
             : undefined
         }
       />
+
+      {/* ── BOWLER LONG-PRESS MENU (2026-12-21) ── */}
+      <UnifiedModal open={showBowlerMenu} onClose={() => setShowBowlerMenu(false)} ariaLabel={t('score_bowler_options', 'Bowler Options')} className="max-w-md p-5 space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="font-extrabold text-lg">{t('score_bowler_options', 'Bowler Options')}</h3>
+            <p className="text-xs text-[var(--muted-foreground)]">{cleanPlayerName(currentBowler?.name ?? '')}</p>
+          </div>
+          <button type="button" onClick={() => setShowBowlerMenu(false)} className="btn-icon" aria-label={t('score_close', 'Close')}>
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="space-y-2">
+          <button
+            type="button"
+            disabled={inn.thisOverLog.length > 0}
+            onClick={() => {
+              setShowBowlerMenu(false);
+              setBowlerChangeMode('change');
+              setPlayerSelectType('bowler');
+              setPlayerSelectTitle(t('select_bowler', 'Select Bowler'));
+              setShowPlayerSelectModal(true);
+            }}
+            className="btn-secondary w-full justify-start text-left px-4 py-3 disabled:opacity-40"
+          >
+            <span>
+              <span className="block font-bold text-sm">{t('score_bowler_change', 'Change Bowler')}</span>
+              <span className="block text-xs text-[var(--muted-foreground)]">
+                {inn.thisOverLog.length > 0
+                  ? t('score_bowler_change_blocked', 'Balls already bowled in this over — use Retired Hurt.')
+                  : t('score_bowler_change_desc', 'Wrong bowler selected? Pick again — no ball bowled yet.')}
+              </span>
+            </span>
+          </button>
+          <button
+            type="button"
+            disabled={inn.thisOverLog.length === 0 || inn.isOverComplete}
+            onClick={() => {
+              setShowBowlerMenu(false);
+              setBowlerChangeMode('retired-hurt');
+              setPlayerSelectType('bowler');
+              setPlayerSelectTitle(t('score_bowler_replacement', 'Select Replacement Bowler'));
+              setShowPlayerSelectModal(true);
+            }}
+            className="btn-secondary w-full justify-start text-left px-4 py-3 disabled:opacity-40"
+          >
+            <span>
+              <span className="block font-bold text-sm text-red-600 dark:text-red-400">{t('score_bowler_retired_hurt', 'Retired Hurt')}</span>
+              <span className="block text-xs text-[var(--muted-foreground)]">
+                {inn.thisOverLog.length === 0 || inn.isOverComplete
+                  ? t('score_bowler_retired_blocked', 'Only mid-over, after at least one ball.')
+                  : t('score_bowler_retired_desc', 'Injured mid-over — a replacement completes the over.')}
+              </span>
+            </span>
+          </button>
+          <button type="button" onClick={() => setShowBowlerMenu(false)} className="btn-secondary w-full py-3 text-sm font-semibold">
+            {t('score_cancel', 'Cancel')}
+          </button>
+        </div>
+      </UnifiedModal>
 
       {/* ── RETIRE BATTER MODAL ── */}
       <UnifiedModal open={showRetireModal} onClose={() => setShowRetireModal(false)} ariaLabel="Retire Batter" className="max-w-md p-5 space-y-4">

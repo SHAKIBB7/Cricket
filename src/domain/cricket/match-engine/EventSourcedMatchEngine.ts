@@ -1233,7 +1233,8 @@ export class EventSourcedMatchEngine {
 
  public changeBowler(
   newBowlerName: string,
-  bowlerPlayerId?: string
+  bowlerPlayerId?: string,
+  options?: { reason?: 'change' | 'retired-hurt' }
  ): { success: boolean; reason?: string } {
   const formatted = newBowlerName.trim();
   if (!formatted) return { success: false, reason: 'Bowler name cannot be empty.' };
@@ -1246,14 +1247,16 @@ export class EventSourcedMatchEngine {
 
   this.saveSnapshot();
   const inn = this.currentInnings;
+  const previousIdx = inn.currentBowlerIdx;
+  const previous = inn.bowlers[previousIdx];
+  const reason = options?.reason;
 
   // Phase 1: id-first resolution — a supplied stable id selects
   // THAT bowler's record even when a same-named record exists.
-  const existingIdx = this.resolveBowlerIndex(inn, formatted, bowlerPlayerId);
+  let existingIdx = this.resolveBowlerIndex(inn, formatted, bowlerPlayerId);
 
   if (existingIdx !== -1) {
    inn.currentBowlerIdx = existingIdx;
-   // F9-β3: backfill identity for records created before threading.
    if (!inn.bowlers[existingIdx].playerId) {
     inn.bowlers[existingIdx].playerId =
      bowlerPlayerId || this.squadPlayerId(inn.bowlingTeam, formatted);
@@ -1269,14 +1272,45 @@ export class EventSourcedMatchEngine {
     wickets: 0,
     overHistory: [],
    });
-   inn.currentBowlerIdx = inn.bowlers.length - 1;
+   existingIdx = inn.bowlers.length - 1;
+   inn.currentBowlerIdx = existingIdx;
+  }
+
+  // Long-press menu (2026-12-21): retired hurt flags the outgoing
+  // bowler; a clean change before any delivery removes a pristine
+  // wrongly-selected record so it never pollutes the bowling card.
+  if (previous && previousIdx !== existingIdx) {
+   if (reason === 'retired-hurt') {
+    previous.retiredHurt = true;
+   } else if (
+    reason === 'change' &&
+    inn.thisOverLog.length === 0 &&
+    previous.ballsBowled === 0 &&
+    previous.runs === 0 &&
+    previous.wickets === 0 &&
+    (previous.overHistory ?? []).length === 0 &&
+    !(inn.thisOverBowlerIdxs ?? []).includes(previousIdx) &&
+    inn.lastCompletedOverBowlerIdx !== previousIdx
+   ) {
+    inn.bowlers.splice(previousIdx, 1);
+    if (inn.currentBowlerIdx > previousIdx) inn.currentBowlerIdx -= 1;
+    if (inn.lastCompletedOverBowlerIdx > previousIdx) inn.lastCompletedOverBowlerIdx -= 1;
+    inn.thisOverBowlerIdxs = (inn.thisOverBowlerIdxs ?? []).map((i) =>
+     i > previousIdx ? i - 1 : i
+    );
+   }
+  }
+  // Returning to bowl clears the hurt flag (UI reminded first).
+  if (inn.bowlers[inn.currentBowlerIdx]) {
+   delete inn.bowlers[inn.currentBowlerIdx].retiredHurt;
   }
 
   // Only reset the over log at an over boundary. Clearing it mid-over
   // (e.g. an injury change) corrupted three things at once: the recent-balls
   // display, the maiden calculation (which reads the completed log), and
-  // the historical-ball edit index mapping.
-  if (inn.isOverComplete || inn.totalBalls % 6 === 0) {
+  // the historical-ball edit index mapping. Extras-only start
+  // (totalBalls 0, log non-empty) is mid-over, not a boundary.
+  if (inn.isOverComplete || (inn.totalBalls % 6 === 0 && inn.thisOverLog.length === 0)) {
    inn.thisOverLog = [];
    inn.thisOverBowlerIdxs = [];
   }
@@ -1286,6 +1320,10 @@ export class EventSourcedMatchEngine {
   this.emitEvent('BOWLER_CHANGED', {
    bowlerName: formatted,
    ...(bowlerPlayerId ? { bowlerPlayerId } : {}),
+   ...(reason ? { reason } : {}),
+   ...(reason === 'retired-hurt' && previous
+    ? { previousBowlerName: previous.name }
+    : {}),
   });
   return { success: true };
  }
@@ -3350,7 +3388,7 @@ export class EventSourcedMatchEngine {
   }
 
   if (ev.type === 'BOWLER_CHANGED') {
-   engine.changeBowler(ev.payload.bowlerName, ev.payload.bowlerPlayerId);
+   engine.changeBowler(ev.payload.bowlerName, ev.payload.bowlerPlayerId, ev.payload.reason ? { reason: ev.payload.reason } : undefined);
    continue;
   }
 

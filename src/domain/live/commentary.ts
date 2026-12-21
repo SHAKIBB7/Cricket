@@ -30,7 +30,8 @@ export type CommentaryKind =
   | 'noball'
   | 'runs'
   | 'dot'
-  | 'overEnd';
+  | 'overEnd'
+  | 'bowlerRetiredHurt';
 
 export interface CommentaryEntry {
   /** Broadcast over notation of the ball, e.g. "16.3" (an over-end
@@ -657,4 +658,19 @@ export function buildCommentary(
   }
 
   return entries;
+}
+
+/** Bowler retired hurt mid-over (2026-12-21 long-press menu):
+ * broadcast line naming the injured bowler and who completes
+ * the over, EN + BN. Pure and total. */
+export function bowlerRetiredHurtCommentary(
+  injuredName: string,
+  replacementName: string,
+): { en: string; bn: string } {
+  const injured = (injuredName || '').trim() || 'The bowler';
+  const replacement = (replacementName || '').trim() || 'A new bowler';
+  return {
+    en: `${injured} is injured and cannot continue — ${replacement} to complete the over.`,
+    bn: `${injured} আহত, আর বল করতে পারছেন না — ওভার শেষ করতে আসছেন ${replacement}।`,
+  };
 }
