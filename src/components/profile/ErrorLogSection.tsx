@@ -45,7 +45,7 @@ export function ErrorLogSection() {
   };
 
   return (
-    <div className="pt-2 mt-2 border-t border-[var(--border)] space-y-2">
+    <div className="pt-3 mt-2 space-y-2">
       <div className="flex items-center justify-between gap-2">
         <span className="flex items-center gap-1.5 font-semibold">
           <Bug className="w-3.5 h-3.5 text-red-500" />
@@ -56,7 +56,7 @@ export function ErrorLogSection() {
             <button
               type="button"
               onClick={handleCopy}
-              className="flex items-center gap-1 rounded-lg border border-[var(--border)] px-2 py-1 font-semibold hover:bg-[var(--muted)] transition-colors"
+              className="flex items-center gap-1 rounded-lg border border-[var(--hairline)] px-2 py-1 font-semibold hover:bg-[var(--muted)] transition-colors"
             >
               {copied ? (
                 <Check className="w-3 h-3 text-emerald-500" />
@@ -68,7 +68,7 @@ export function ErrorLogSection() {
             <button
               type="button"
               onClick={handleClear}
-              className="flex items-center gap-1 rounded-lg border border-[var(--border)] px-2 py-1 font-semibold text-red-500 hover:bg-[var(--muted)] transition-colors"
+              className="flex items-center gap-1 rounded-lg border border-[var(--hairline)] px-2 py-1 font-semibold text-red-500 hover:bg-[var(--muted)] transition-colors"
             >
               <Trash2 className="w-3 h-3" />
               Clear

@@ -152,6 +152,10 @@
   --muted-foreground-rgb: 63 83 72;
   --border: #9ebcab;
   --border-rgb: 158 188 171;
+  /* Hairline (Profile redesign 2026-12-23, TAIMUR rule 2):
+     card/divider borders one step softer than --border. */
+  --hairline: #d9e7de;
+  --hairline-rgb: 217 231 222;
   /* Input-only border (UI/UX audit B4, TAIMUR option B 2026-12-14):
      >=3:1 on background/card/muted (3.20/3.35/3.11) while card and
      divider borders keep the soft --border above. */
@@ -201,6 +205,8 @@
   --muted-foreground-rgb: 141 168 152;
   --border: #3d5c4a;
   --border-rgb: 61 92 74;
+  --hairline: #22362b;
+  --hairline-rgb: 34 54 43;
   /* Input-only border, dark (option B): 4.05/3.74/3.24:1 on
      background/card/muted. Cards/dividers keep soft --border. */
   --input-border: #527a66;

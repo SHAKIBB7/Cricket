@@ -80,7 +80,7 @@ export function SyncConflictsSection({ onRestoreComplete, onNotify }: SyncConfli
   if (loadFailed) {
     return (
       <div
-        className="bg-[var(--card)] rounded-xl border border-amber-500/40 p-2.5 sm:p-3 shadow-elev1 space-y-2.5"
+        className="bg-[var(--card)] rounded-2xl border border-amber-500/25 p-4 shadow-elev1 space-y-2.5"
         data-testid="sync-conflicts-load-error"
       >
         <h3 className="font-bold text-[var(--foreground)] text-body leading-tight">
@@ -96,7 +96,7 @@ export function SyncConflictsSection({ onRestoreComplete, onNotify }: SyncConfli
           type="button"
           onClick={() => void load()}
           data-testid="sync-conflicts-retry"
-          className="bg-[var(--muted)] hover:bg-[var(--border)] text-[var(--foreground)] border border-[var(--border)] font-semibold py-1.5 px-3 rounded-lg text-caption active:scale-[0.98] transition-all"
+          className="bg-[var(--muted)] hover:bg-[var(--border)] text-[var(--foreground)] border border-[var(--hairline)] font-semibold py-1.5 px-3 rounded-lg text-caption active:scale-[0.98] transition-all"
         >
           {t('sync_conflicts_retry', 'Retry')}
         </button>
@@ -177,7 +177,7 @@ export function SyncConflictsSection({ onRestoreComplete, onNotify }: SyncConfli
 
   return (
     <div
-      className="bg-[var(--card)] rounded-xl border border-amber-500/40 p-2.5 sm:p-3 shadow-elev1 space-y-2.5"
+      className="bg-[var(--card)] rounded-2xl border border-amber-500/25 p-4 shadow-elev1 space-y-2.5"
       data-testid="sync-conflicts-section"
     >
       <div className="flex items-start justify-between gap-3">
@@ -206,11 +206,11 @@ export function SyncConflictsSection({ onRestoreComplete, onNotify }: SyncConfli
         {conflicts.map((item) => (
           <div
             key={item.branchId}
-            className="border border-[var(--border)] rounded-xl p-3 space-y-2.5 bg-muted/30"
+            className="border border-[var(--hairline)] rounded-xl p-3 space-y-2.5 bg-muted/30"
             data-testid={`sync-conflict-${item.branchId}`}
           >
             <div className="flex items-center gap-2 flex-wrap min-w-0">
-              <span className="text-sm font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-[var(--muted)] border border-[var(--border)] text-[var(--muted-foreground)]">
+              <span className="text-sm font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-[var(--muted)] border border-[var(--hairline)] text-[var(--muted-foreground)]">
                 {entityLabel(item.entityType)}
               </span>
               <span className="font-semibold text-body-small text-[var(--foreground)] truncate">
@@ -253,7 +253,7 @@ export function SyncConflictsSection({ onRestoreComplete, onNotify }: SyncConfli
                 disabled={resolving}
                 onClick={() => setPending({ item, choice: 'keep-remote' })}
                 data-testid={`sync-conflict-keep-remote-${item.primaryId}`}
-                className="bg-[var(--muted)] hover:bg-[var(--border)] text-[var(--foreground)] border border-[var(--border)] font-semibold py-1.5 px-3 rounded-lg text-caption disabled:opacity-50 active:scale-[0.98] transition-all"
+                className="bg-[var(--muted)] hover:bg-[var(--border)] text-[var(--foreground)] border border-[var(--hairline)] font-semibold py-1.5 px-3 rounded-lg text-caption disabled:opacity-50 active:scale-[0.98] transition-all"
               >
                 {t('sync_conflict_keep_remote', 'Keep cloud version')}
               </button>

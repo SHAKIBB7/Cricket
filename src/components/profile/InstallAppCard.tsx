@@ -51,10 +51,10 @@ export function InstallAppCard() {
   };
 
   return (
-    <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] px-2.5 py-2 sm:px-3 shadow-elev1">
+    <div className="bg-[var(--card)] rounded-2xl border border-[var(--hairline)] p-4 shadow-elev1">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-lg bg-emerald-500/15 flex items-center justify-center shrink-0">
             <Smartphone className="w-5 h-5 text-emerald-600 dark:text-emerald-400 stroke-[1.75]" />
           </div>
           <div className="min-w-0">
@@ -91,7 +91,7 @@ export function InstallAppCard() {
               <span>{t('how_to_install', 'How to install')}</span>
             </button>
           ) : (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-caption font-semibold bg-[var(--muted)] text-[var(--muted-foreground)] border border-[var(--border)]">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-caption font-semibold bg-[var(--muted)] text-[var(--muted-foreground)] border border-[var(--hairline)]">
               <span>{t('install_not_supported', 'Not supported in this browser')}</span>
             </span>
           )}

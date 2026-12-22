@@ -13,6 +13,8 @@ import { AuthContext } from '@/context/AuthContext';
 import { Entrance } from '@/components/motion/Entrance';
 
 interface CloudflareBackupSectionProps {
+  /** Grouped-list mode: parent card owns border/padding. */
+  embedded?: boolean;
   onRestoreComplete?: () => void;
   onNotify?: (message: { type: 'success' | 'error' | 'info'; text: string }) => void;
 }
@@ -31,7 +33,7 @@ interface PendingImport {
  * survives a lost phone without a Drive account. Firestore
  * remains the live database — this is a snapshot, not sync.
  */
-export function CloudflareBackupSection({ onRestoreComplete, onNotify }: CloudflareBackupSectionProps) {
+export function CloudflareBackupSection({ onRestoreComplete, onNotify, embedded = false }: CloudflareBackupSectionProps) {
   const { t } = useLanguage();
   const user = useContext(AuthContext)?.user ?? null;
   const [errorNotice, setErrorNotice] = useState<string | null>(null);
@@ -145,11 +147,11 @@ export function CloudflareBackupSection({ onRestoreComplete, onNotify }: Cloudfl
   return (
     <div
       data-testid="cloudflare-backup-section"
-      className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-2.5 sm:p-3 shadow-elev1 space-y-2.5"
+      className={embedded ? "space-y-2.5" : "bg-[var(--card)] rounded-2xl border border-[var(--hairline)] p-4 shadow-elev1 space-y-2.5"}
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
-          <div className="w-9 h-9 rounded-lg bg-orange-500/15 border border-orange-500/30 flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-lg bg-orange-500/15 flex items-center justify-center shrink-0">
             <CloudUpload className="w-5 h-5 text-orange-600 dark:text-orange-400 stroke-[1.75]" />
           </div>
           <div className="min-w-0">
@@ -202,7 +204,7 @@ export function CloudflareBackupSection({ onRestoreComplete, onNotify }: Cloudfl
             data-testid="cloudflare-backup-restore-button"
             onClick={handleFetch}
             disabled={busy !== null || !configured}
-            className="px-2 py-2 min-h-[44px] justify-center rounded-lg bg-[var(--card)] hover:bg-[var(--muted)] border border-[var(--border)] disabled:opacity-50 text-[var(--foreground)] font-semibold text-caption inline-flex items-center gap-2 transition-colors shadow-elev1"
+            className="px-2 py-2 min-h-[44px] justify-center rounded-lg bg-[var(--card)] hover:bg-[var(--muted)] border border-[var(--hairline)] disabled:opacity-50 text-[var(--foreground)] font-semibold text-caption inline-flex items-center gap-2 transition-colors shadow-elev1"
           >
             {busy === 'fetch' ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CloudDownload className="w-4 h-4" />}
             <span>{busy === 'fetch' ? t('cf_fetching', 'Fetching…') : t('cf_restore', 'Restore from Cloudflare')}</span>
@@ -218,8 +220,8 @@ export function CloudflareBackupSection({ onRestoreComplete, onNotify }: Cloudfl
           data-testid="cloudflare-restore-confirmation-modal"
           className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
         >
-          <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl max-w-md w-full p-4 shadow-elev3 space-y-3">
-            <div className="flex items-center justify-between pb-3 border-b border-[var(--border)]">
+          <div className="bg-[var(--card)] border border-[var(--hairline)] rounded-xl max-w-md w-full p-4 shadow-elev3 space-y-3">
+            <div className="flex items-center justify-between pb-3">
               <h4 className="font-bold text-base text-[var(--foreground)]">{t('cf_restore_title', 'Restore from Cloudflare Backup')}</h4>
               <button
                 type="button"
@@ -247,14 +249,14 @@ export function CloudflareBackupSection({ onRestoreComplete, onNotify }: Cloudfl
                 </p>
               )}
               <div className="space-y-2 pt-1">
-                <label className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${restoreMode === 'merge' ? 'border-blue-500 bg-blue-500/10' : 'border-[var(--border)] bg-[var(--background)] hover:bg-muted/40'}`}>
+                <label className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${restoreMode === 'merge' ? 'border-blue-500 bg-blue-500/10' : 'border-[var(--hairline)] bg-[var(--background)] hover:bg-muted/40'}`}>
                   <input type="radio" name="cloudflareRestoreMode" value="merge" checked={restoreMode === 'merge'} onChange={() => setRestoreMode('merge')} className="mt-0.5 text-blue-600 focus-visible:ring-blue-500" />
                   <div>
                     <span className="font-bold text-md text-[var(--foreground)] block">{t('fb_merge_title', 'Merge with Local Data (Recommended)')}</span>
                     <span className="text-sm text-[var(--muted-foreground)]">{t('fb_merge_desc', 'Adds new records and updates only where the file copy is newer — newer local records are never overwritten.')}</span>
                   </div>
                 </label>
-                <label className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${restoreMode === 'replace' ? 'border-amber-500 bg-amber-500/10' : 'border-[var(--border)] bg-[var(--background)] hover:bg-muted/40'}`}>
+                <label className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${restoreMode === 'replace' ? 'border-amber-500 bg-amber-500/10' : 'border-[var(--hairline)] bg-[var(--background)] hover:bg-muted/40'}`}>
                   <input type="radio" name="cloudflareRestoreMode" value="replace" checked={restoreMode === 'replace'} onChange={() => setRestoreMode('replace')} className="mt-0.5 text-amber-600 focus-visible:ring-amber-500" />
                   <div>
                     <span className="font-bold text-md text-amber-600 dark:text-amber-400 block">{t('fb_replace_title', 'Replace Local Data Completely')}</span>
@@ -263,12 +265,12 @@ export function CloudflareBackupSection({ onRestoreComplete, onNotify }: Cloudfl
                 </label>
               </div>
             </div>
-            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[var(--border)]">
+            <div className="flex items-center justify-end gap-2.5 pt-3">
               <button
                 type="button"
                 onClick={() => setPendingImport(null)}
                 disabled={busy === 'restore'}
-                className="px-3.5 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--muted)] text-[var(--foreground)] text-md font-medium transition-colors"
+                className="px-3.5 py-1.5 rounded-xl border border-[var(--hairline)] bg-[var(--background)] hover:bg-[var(--muted)] text-[var(--foreground)] text-md font-medium transition-colors"
               >
                 {t('cancel', 'Cancel')}
               </button>

@@ -133,7 +133,7 @@ export function DeleteAccountSection({ onNotify, onDeleted }: DeleteAccountSecti
   };
 
   return (
-    <div className="pt-3 mt-1 border-t border-red-500/20 space-y-3">
+    <div className="pt-4 mt-2 space-y-3">
       <p className="font-medium text-[var(--foreground)] text-base">
         {t(
           'profile_delete_account_details',

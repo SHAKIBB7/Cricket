@@ -309,7 +309,7 @@ describe('Account & User Profile Page Redesign — Compact Enterprise UI/UX Suit
       // Danger Zone heading
       expect(html).toContain('Danger Zone');
       // Must be a disclosure (<details>)
-      expect(html).toContain('<details class="group border border-red-500/25');
+      expect(html).toContain('<details class="group border border-red-500/15');
       // Clearly outlines data scope
       expect(html).toContain('All locally recorded match scorecards &amp; ball-by-ball history');
       expect(html).toContain('Saved teams, squads, and custom player rosters');

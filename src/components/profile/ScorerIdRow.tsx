@@ -39,7 +39,7 @@ export function ScorerIdRow({ uid }: { uid: string }) {
   return (
     <div
       data-testid="scorer-id-row"
-      className="rounded-lg border border-[var(--border)] bg-muted/60 px-2.5 py-2"
+      className="rounded-xl bg-muted/60 px-2.5 py-2"
     >
       <div className="flex items-center gap-2">
         <Users className="w-4 h-4 shrink-0 text-[var(--muted-foreground)]" aria-hidden="true" />

@@ -28,6 +28,8 @@ import {
 } from 'lucide-react';
 
 interface GoogleDriveBackupSectionProps {
+  /** Grouped-list mode: parent card owns border/padding. */
+  embedded?: boolean;
   userUid?: string | null;
   onRestoreComplete?: () => void;
   onNotify?: (message: { type: 'success' | 'error' | 'info'; text: string }) => void;
@@ -37,6 +39,7 @@ export function GoogleDriveBackupSection({
   userUid,
   onRestoreComplete,
   onNotify,
+  embedded = false,
 }: GoogleDriveBackupSectionProps) {
   const { t } = useLanguage();
 
@@ -243,7 +246,7 @@ export function GoogleDriveBackupSection({
   return (
     <div
       data-testid="google-drive-backup-section"
-      className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-2.5 sm:p-3 shadow-elev1 space-y-2.5"
+      className={embedded ? "space-y-2.5" : "bg-[var(--card)] rounded-2xl border border-[var(--hairline)] p-4 shadow-elev1 space-y-2.5"}
     >
       <ConfirmationDialog
         open={!!backupToDelete}
@@ -257,7 +260,7 @@ export function GoogleDriveBackupSection({
       {/* ── CARD HEADER ── */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
-          <div className="w-9 h-9 rounded-lg bg-blue-500/15 border border-blue-500/30 flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-lg bg-blue-500/15 flex items-center justify-center shrink-0">
             <HardDrive className="w-5 h-5 text-blue-600 dark:text-blue-400 stroke-[1.75]" />
           </div>
           <div className="min-w-0">
@@ -338,7 +341,7 @@ export function GoogleDriveBackupSection({
           data-testid="refresh-backups-button"
           onClick={handleListBackups}
           disabled={isLoadingBackups || isBackingUp}
-          className="px-2 py-2 min-h-[44px] justify-center rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--muted)] text-[var(--foreground)] text-caption font-medium inline-flex items-center gap-1.5 transition-colors"
+          className="px-2 py-2 min-h-[44px] justify-center rounded-lg border border-[var(--hairline)] bg-[var(--background)] hover:bg-[var(--muted)] text-[var(--foreground)] text-caption font-medium inline-flex items-center gap-1.5 transition-colors"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isLoadingBackups ? 'animate-spin' : ''}`} />
           <span>{backups.length > 0 ? t('gd_refresh_archives', 'Refresh Archives') : t('gd_view_archives', 'View Drive Archives')}</span>
@@ -347,7 +350,7 @@ export function GoogleDriveBackupSection({
 
       {/* ── BACKUPS LIST ── */}
       {backups.length > 0 ? (
-        <div data-testid="backups-list" className="space-y-2 pt-2 border-t border-[var(--border)]">
+        <div data-testid="backups-list" className="space-y-2 pt-2">
           <div className="flex items-center justify-between text-caption text-[var(--muted-foreground)] px-1">
             <span className="font-semibold text-base text-[var(--foreground)]">
               {t('gd_available_snapshots', 'Available Drive Snapshots')} ({backups.length})
@@ -362,7 +365,7 @@ export function GoogleDriveBackupSection({
               <div
                 key={file.id}
                 data-testid={`backup-item-${file.id}`}
-                className="p-2.5 rounded-lg bg-muted/40 border border-[var(--border)] flex items-center justify-between gap-3 transition-colors hover:bg-muted/60"
+                className="p-2.5 rounded-lg bg-muted/40 flex items-center justify-between gap-3 transition-colors hover:bg-muted/60"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
@@ -424,7 +427,7 @@ export function GoogleDriveBackupSection({
           </div>
         </div>
       ) : (
-        <details className="group bg-muted/20 rounded-lg px-2.5 py-1.5 border border-[var(--border)] text-caption text-[var(--muted-foreground)]">
+        <details className="group bg-muted/20 rounded-lg px-2.5 py-1.5 text-caption text-[var(--muted-foreground)]">
           <summary className="font-medium text-[var(--foreground)] text-caption flex items-center gap-1.5 cursor-pointer select-none min-h-[32px]">
             <ShieldCheck className="w-4 h-4 text-blue-500 shrink-0" />
             <span className="truncate">{t('gd_recovery_title', 'Disaster Recovery & Independent Snapshot Archive')}</span>
@@ -441,8 +444,8 @@ export function GoogleDriveBackupSection({
           data-testid="restore-confirmation-modal"
           className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
         >
-          <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl max-w-md w-full p-4 shadow-elev3 space-y-3">
-            <div className="flex items-center justify-between pb-3 border-b border-[var(--border)]">
+          <div className="bg-[var(--card)] border border-[var(--hairline)] rounded-xl max-w-md w-full p-4 shadow-elev3 space-y-3">
+            <div className="flex items-center justify-between pb-3">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-lg bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center">
                   <Database className="w-4 h-4" />
@@ -473,7 +476,7 @@ export function GoogleDriveBackupSection({
                   className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
                     restoreMode === 'merge'
                       ? 'border-blue-500 bg-blue-500/10'
-                      : 'border-[var(--border)] bg-[var(--background)] hover:bg-muted/40'
+                      : 'border-[var(--hairline)] bg-[var(--background)] hover:bg-muted/40'
                   }`}
                 >
                   <input
@@ -498,7 +501,7 @@ export function GoogleDriveBackupSection({
                   className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
                     restoreMode === 'replace'
                       ? 'border-amber-500 bg-amber-500/10'
-                      : 'border-[var(--border)] bg-[var(--background)] hover:bg-muted/40'
+                      : 'border-[var(--hairline)] bg-[var(--background)] hover:bg-muted/40'
                   }`}
                 >
                   <input
@@ -522,12 +525,12 @@ export function GoogleDriveBackupSection({
             </div>
 
             {/* Modal Actions */}
-            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[var(--border)]">
+            <div className="flex items-center justify-end gap-2.5 pt-3">
               <button
                 type="button"
                 onClick={() => setSelectedBackupForRestore(null)}
                 disabled={isRestoringId !== null}
-                className="px-3.5 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--muted)] text-[var(--foreground)] text-md font-medium transition-colors"
+                className="px-3.5 py-1.5 rounded-xl border border-[var(--hairline)] bg-[var(--background)] hover:bg-[var(--muted)] text-[var(--foreground)] text-md font-medium transition-colors"
               >
                 {t('cancel', 'Cancel')}
               </button>

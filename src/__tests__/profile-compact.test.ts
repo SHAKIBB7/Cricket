@@ -18,8 +18,8 @@ describe('Account & Profile compact layout', () => {
     expect(page).not.toContain('p-4 sm:p-5');
     expect(page).not.toContain('space-y-4 sm:space-y-5');
     expect(page).not.toContain('gap-4 sm:gap-5');
-    expect(page).toContain('p-2 sm:p-3 shadow-elev1 space-y-2');
-    expect(page).toContain('grid grid-cols-1 lg:grid-cols-12 gap-2');
+    expect(page).toContain('rounded-2xl border border-[var(--hairline)] p-4 shadow-elev1 space-y-3');
+    expect(page).toContain('grid grid-cols-1 lg:grid-cols-12 gap-6');
   });
 
   it('section headings are small uppercase, not text-lg', () => {
@@ -35,7 +35,7 @@ describe('Account & Profile compact layout', () => {
   });
 
   it('stat tiles are compact with smaller numerals', () => {
-    expect(page).toContain('p-2 rounded-lg');
+    expect(page).toContain('p-2 rounded-xl');
     expect(page).toContain('text-base sm:text-lg font-bold text-[var(--foreground)] num-font');
     expect(page).not.toContain('text-xl sm:text-2xl');
   });
@@ -54,8 +54,8 @@ describe('Account & Profile compact layout', () => {
     ]) {
       const src = read(file);
       expect(src).not.toContain('p-4 sm:p-5');
-      expect(src).toContain('rounded-xl border');
-      expect(src).toMatch(/p-2\.5|px-2\.5 py-2/);
+      expect(src).toContain('rounded-2xl border');
+      expect(src).toMatch(/p-4|embedded/);
     }
   });
 });
@@ -81,7 +81,7 @@ describe('Account & Profile compact round 2 (structural, 2026-12-14)', () => {
 
   it('install is one row; drive/file buttons side-by-side 44px; disaster box collapsible', () => {
     const install = read('src/components/profile/InstallAppCard.tsx');
-    expect(install).toContain('px-2.5 py-2 sm:px-3');
+    expect(install).toContain('rounded-2xl border border-[var(--hairline)] p-4');
     expect(install).not.toContain('flex-wrap');
     for (const f of ['src/components/profile/GoogleDriveBackupSection.tsx','src/components/profile/LocalFileBackupSection.tsx']) {
       const src = read(f);
