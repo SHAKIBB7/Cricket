@@ -482,6 +482,7 @@ export const bnDictionary: Record<string, string> = {
   newm_teams_available: 'দল উপলব্ধ',
   newm_toss_bypassed: 'Target Chess Mode-এ টস বাইপাস হয়েছে',
   newm_toss_decision: 'টস সিদ্ধান্ত',
+  tourney_toss_bats_first: '{team} আগে ব্যাটিং করবে',
   newm_toss_results: 'টস ফলাফল',
   newm_use_detected: 'শনাক্তটি ব্যবহার করুন',
   newm_user_defined: 'ব্যবহারকারী-সংজ্ঞায়িত',

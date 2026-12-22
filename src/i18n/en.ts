@@ -482,6 +482,7 @@ export const enDictionary: Record<string, string> = {
   newm_teams_available: 'teams available',
   newm_toss_bypassed: 'Toss Bypassed in Target Chess Mode',
   newm_toss_decision: 'Toss decision',
+  tourney_toss_bats_first: '{team} will bat first',
   newm_toss_results: 'Toss Results',
   newm_use_detected: 'Use Detected',
   newm_user_defined: 'User-Defined',

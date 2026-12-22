@@ -28,6 +28,7 @@ import { MatchScorecard } from '@/domain/cricket/types';
 import { BowlingLimiter } from '@/domain/cricket/bowling-limiter/BowlingLimiter';
 import { TeamBadgeIcon } from '@/components/common/TeamBadgeIcon';
 import { ConfirmationDialog } from '@/components/overlay/ConfirmationDialog';
+import { UnifiedModal } from '@/components/overlay/UnifiedModal';
 import {
   generateRoundRobinFixtures,
   generateKnockoutFixtures,
@@ -79,6 +80,12 @@ export default function TournamentDetailPage() {
  const [tournament, setTournament] = useState<Tournament | null>(null);
  const [activeTab, setActiveTab] = useState<'fixtures' | 'schedule' | 'standings' | 'playoffs' | 'leaders'>('fixtures');
  const [confirmAction, setConfirmAction] = useState<'league' | 'knockout' | null>(null);
+ // Tournament toss step (2026-12-22): Score Match used to launch
+ // straight into opening players with home team batting hardcoded.
+ // The fixture now asks toss winner + bat/bowl first, like New Match.
+ const [tossFixture, setTossFixture] = useState<TournamentFixture | null>(null);
+ const [tossWinnerSide, setTossWinnerSide] = useState<'home' | 'away'>('home');
+ const [tossDecision, setTossDecision] = useState<'Batting' | 'Bowling'>('Batting');
  const [matches, setMatches] = useState<MatchScorecard[]>([]);
  const [loading, setLoading] = useState(true);
  const [loadError, setLoadError] = useState(false);
@@ -355,13 +362,17 @@ export default function TournamentDetailPage() {
  await persistTournament(updated);
  };
 
- const handleLaunchMatch = (fixture: TournamentFixture) => {
+ const handleLaunchMatch = (
+ fixture: TournamentFixture,
+ winnerSide: 'home' | 'away',
+ decision: 'Batting' | 'Bowling'
+ ) => {
  const setupData = {
  teamA: fixture.homeTeam,
  teamB: fixture.awayTeam || '',
  overs: tournament.matchOvers,
- tossWinner: fixture.homeTeam,
- tossDecision: 'Batting',
+ tossWinner: winnerSide === 'home' ? fixture.homeTeam : fixture.awayTeam || '',
+ tossDecision: decision,
  venue: '',
   advancedSettings: {
    tournamentId: tournament.id,
@@ -770,7 +781,11 @@ export default function TournamentDetailPage() {
  </Link>
  ) : (
  <button
- onClick={() => handleLaunchMatch(fixture)}
+ onClick={() => {
+ setTossWinnerSide('home');
+ setTossDecision('Batting');
+ setTossFixture(fixture);
+ }}
  className="bg-tourney-navy hover:bg-tourney-navy-deep text-white font-bold flex items-center justify-center active:scale-[0.98] transition-all px-3.5 rounded-xl text-caption gap-2 min-h-[40px] py-2 shadow-[0_10px_24px_-10px_rgba(24,24,104,0.55)] w-full dark:ring-1 dark:ring-white/20"
  >
  <Play className="fill-current shrink-0 w-3.5 h-3.5" />
@@ -1488,6 +1503,105 @@ export default function TournamentDetailPage() {
  }}
  onCancel={() => setConfirmAction(null)}
  />
+
+ <UnifiedModal
+ open={tossFixture !== null}
+ onClose={() => setTossFixture(null)}
+ ariaLabel={t('newm_toss_results', 'Toss Results')}
+ >
+ {tossFixture && (
+ <div className="p-5 space-y-4" data-testid="tournament-toss-step">
+ <div>
+ <h2 className="text-lg font-black">{t('newm_toss_results', 'Toss Results')}</h2>
+ <p className="text-caption text-[var(--muted-foreground)] font-semibold mt-0.5">
+ {tossFixture.homeTeam} {t('analytics_vs', 'vs')} {tossFixture.awayTeam}
+ </p>
+ </div>
+ <div>
+ <p className="font-semibold text-caption mb-2 text-[var(--muted-foreground)]">{t('newm_who_won_toss', 'Who won the toss?')}</p>
+ <div className="grid grid-cols-2 gap-2">
+ {(['home', 'away'] as const).map((side) => (
+ <button
+ key={side}
+ type="button"
+ aria-pressed={tossWinnerSide === side}
+ onClick={() => setTossWinnerSide(side)}
+ className={`p-3 min-h-[44px] rounded-xl border text-left font-bold text-caption transition-all flex items-center gap-2 ${
+ tossWinnerSide === side
+ ? 'border-emerald-500 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 shadow-elev2'
+ : 'border-[var(--border)] bg-[var(--muted)] text-[var(--muted-foreground)] shadow-elev1'
+ }`}
+ >
+ <TeamBadgeIcon type={side} size="xs" />
+ <span className="block truncate font-extrabold text-body-small min-w-0">
+ {side === 'home' ? tossFixture.homeTeam : tossFixture.awayTeam}
+ </span>
+ </button>
+ ))}
+ </div>
+ </div>
+ <div>
+ <p className="font-semibold text-caption mb-2 text-[var(--muted-foreground)]">{t('newm_toss_decision', 'Toss decision')}</p>
+ <div className="grid grid-cols-2 gap-2">
+ {(['Batting', 'Bowling'] as const).map((decision) => (
+ <button
+ key={decision}
+ type="button"
+ aria-pressed={tossDecision === decision}
+ onClick={() => setTossDecision(decision)}
+ className={`p-3 min-h-[44px] rounded-xl border text-center font-bold text-caption transition-all flex items-center justify-center gap-2 ${
+ tossDecision === decision
+ ? 'border-emerald-500 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 shadow-elev2'
+ : 'border-[var(--border)] bg-[var(--muted)] text-[var(--muted-foreground)] shadow-elev1'
+ }`}
+ >
+ <img
+ src={decision === 'Batting' ? '/assets/illustrations/st_bat.png' : '/assets/illustrations/opening_bowler.png'}
+ alt=""
+ aria-hidden="true"
+ className="object-contain shrink-0 w-4 h-4"
+ />
+ <span className="truncate">
+ {decision === 'Batting'
+ ? t('newm_elected_bat', 'Elected to Bat')
+ : t('newm_elected_bowl', 'Elected to Bowl')}
+ </span>
+ </button>
+ ))}
+ </div>
+ </div>
+ <p className="text-caption font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-3 py-2.5 text-center">
+ {t('tourney_toss_bats_first', '{team} will bat first').replace(
+ '{team}',
+ (tossWinnerSide === 'home') === (tossDecision === 'Batting')
+ ? tossFixture.homeTeam
+ : tossFixture.awayTeam || ''
+ )}
+ </p>
+ <div className="flex gap-3">
+ <button
+ type="button"
+ onClick={() => setTossFixture(null)}
+ className="min-h-[44px] flex-1 rounded-xl border border-[var(--border)] px-4 font-medium"
+ >
+ {t('cancel', 'Cancel')}
+ </button>
+ <button
+ type="button"
+ onClick={() => {
+ const fixture = tossFixture;
+ setTossFixture(null);
+ handleLaunchMatch(fixture, tossWinnerSide, tossDecision);
+ }}
+ className="min-h-[44px] flex-[2] rounded-xl px-4 font-bold bg-tourney-navy hover:bg-tourney-navy-deep text-white flex items-center justify-center gap-2"
+ >
+ <Play className="fill-current shrink-0 w-3.5 h-3.5" />
+ {t('tournaments_id_score_match', 'Score Match')}
+ </button>
+ </div>
+ </div>
+ )}
+ </UnifiedModal>
 
  </div>
 );
