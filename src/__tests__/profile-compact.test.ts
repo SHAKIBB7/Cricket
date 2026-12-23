@@ -19,7 +19,7 @@ describe('Account & Profile compact layout', () => {
     expect(page).not.toContain('space-y-4 sm:space-y-5');
     expect(page).not.toContain('gap-4 sm:gap-5');
     expect(page).toContain('rounded-2xl border border-[var(--hairline)] p-4 shadow-elev1 space-y-3');
-    expect(page).toContain('grid grid-cols-1 lg:grid-cols-12 gap-6');
+    expect(page).toContain('grid grid-cols-1 lg:grid-cols-12 gap-4');
   });
 
   it('section headings are small uppercase, not text-lg', () => {

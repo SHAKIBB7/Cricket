@@ -634,7 +634,7 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="max-w-4xl xl:max-w-5xl mx-auto w-full space-y-6 pb-6 pb-safe">
+    <div className="max-w-4xl xl:max-w-5xl mx-auto w-full space-y-4 pb-6 pb-safe">
       {/* ── Page Header — spacing, not a line (2026-12-23) ── */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
@@ -678,9 +678,9 @@ export default function ProfilePage() {
       {/* ═══════════════════════════════════════════════════════════════ */}
       {/* ── ENTERPRISE RESPONSIVE DASHBOARD LAYOUT ─────────────────── */}
       {/* ═══════════════════════════════════════════════════════════════ */}
-      <RevealGroup reveal={reveal} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <RevealGroup reveal={reveal} className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* ── LEFT COLUMN: Profile Hero, Identity, Preferences (cols 12 -> 5) ── */}
-        <div className="lg:col-span-5 space-y-6">
+        <div className="lg:col-span-5 space-y-4">
           {/* 1. Main Profile Card */}
           <RevealItem>
           <div className="bg-[var(--card)] rounded-2xl border border-[var(--hairline)] p-4 shadow-elev1 space-y-3">
@@ -1228,7 +1228,7 @@ export default function ProfilePage() {
         </div>
 
         {/* ── RIGHT COLUMN: Stats, Sync, Google Drive, Backups, Danger Zone (cols 12 -> 7) ── */}
-        <div className="lg:col-span-7 space-y-6">
+        <div className="lg:col-span-7 space-y-4">
           {/* 1. Interactive Account Overview Metrics */}
           <div className="bg-[var(--card)] rounded-2xl border border-[var(--hairline)] p-4 shadow-elev1 space-y-3">
             <div className="flex items-center justify-between">

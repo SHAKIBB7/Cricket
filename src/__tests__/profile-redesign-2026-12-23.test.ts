@@ -1,6 +1,6 @@
 /**
  * TAIMUR 2026-12-23 Profile redesign rules:
- * 1 spacing not lines (24px group gaps), 2 hairline 1px light
+ * 1 spacing not lines (group gaps: 24px at redesign, TAIMUR chose 16px same day), 2 hairline 1px light
  * borders, 3 inset dividers from the text column.
  */
 import { describe, expect, it } from 'vitest';
@@ -11,9 +11,12 @@ const read = (p: string) => readFileSync(join(root, p), 'utf8');
 const page = read('src/app/profile/page.tsx');
 
 describe('Profile redesign 2026-12-23', () => {
-  it('24px group rhythm, header has no line', () => {
-    expect(page).toContain('space-y-6 pb-6');
-    expect(page).toContain('lg:grid-cols-12 gap-6');
+  it('16px group rhythm, header has no line', () => {
+    expect(page).toContain('space-y-4 pb-6');
+    expect(page).toContain('lg:col-span-5 space-y-4');
+    expect(page).toContain('lg:col-span-7 space-y-4');
+    expect(page).not.toContain('space-y-6');
+    expect(page).toContain('lg:grid-cols-12 gap-4');
     expect(page).not.toContain('justify-between border-b');
   });
   it('cards use hairline token, no neutral --border lines', () => {
